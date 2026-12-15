@@ -5,6 +5,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Push-Location -LiteralPath $root
 try {
+    & (Join-Path $PSScriptRoot 'Check-DesktopStages.ps1')
     $options = @()
     if ($NoRestore) {
         $options += '--no-restore'

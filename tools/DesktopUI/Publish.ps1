@@ -4,6 +4,7 @@ param(
     [switch] $NoRestore
 )
 $ErrorActionPreference='Stop'
+. (Join-Path $PSScriptRoot 'DesktopStage.ps1')
 $root=Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $project=Join-Path $PSScriptRoot 'DesktopUI.csproj'
 $options=@()
@@ -17,9 +18,11 @@ try {
         $release=Join-Path $dest.FullName $name
         $old=if (Test-Path -LiteralPath $release){(Get-FileHash -LiteralPath $release).Hash}
         # Only the single published file is staged. Reuse SDK intermediates across builds.
-        $stage=New-Item -ItemType Directory -Path (Join-Path $dest.FullName ('.desktop-'+[Guid]::NewGuid().ToString('N')))
-        $candidate=Join-Path $stage.FullName $name
+        Clear-AbandonedDesktopStages $dest
+        $staging=New-DesktopStage $dest
         try {
+            $stage=$staging.Folder
+            $candidate=Join-Path $stage.FullName $name
             dotnet publish $project -c Release "-p:UiMode=$mode" -o $stage.FullName --nologo @options
             if ($LASTEXITCODE -ne 0){throw "$mode publish failed"}
             if (@(Get-ChildItem -LiteralPath $stage.FullName -Force).Count -ne 1 -or !(Test-Path -LiteralPath $candidate -PathType Leaf)){throw "Expected only $name in publish output"}
@@ -45,8 +48,7 @@ try {
             if ((Get-FileHash -LiteralPath $release).Hash -ne $hash){throw "Release verification failed for $name"}
             Write-Output "$name $($digest.Substring(0,8)) verified, $((Get-Item -LiteralPath $release).Length) bytes"
         } finally {
-            if(Test-Path -LiteralPath $candidate -PathType Leaf){Remove-Item -LiteralPath $candidate -Force}
-            if (@(Get-ChildItem -LiteralPath $stage.FullName -Force).Count -eq 0){$stage.Delete()}
+            Close-DesktopStage $dest $staging.Lease
         }
     }
 } finally { Pop-Location }
