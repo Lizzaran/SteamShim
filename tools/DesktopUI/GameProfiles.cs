@@ -193,6 +193,53 @@ internal sealed partial class Profile
             throw new IOException("Could not verify the saved library settings.");
     }
 
+    internal static void EditEntry(GameLibrary library, GameRecord game, string title, string folder)
+    {
+        if (string.IsNullOrWhiteSpace(title) || title.AsSpan().ContainsAny('\n', '\r'))
+            throw new InvalidDataException("Enter a game name.");
+        var edited = game.Copy();
+        edited.Title = title.Trim();
+        if (!string.Equals(folder, game.Folder, StringComparison.OrdinalIgnoreCase))
+        {
+            if (!FilePath.IsPathFullyQualified(folder) || !Directory.Exists(folder))
+                throw new DirectoryNotFoundException("Choose an existing folder.");
+            var next = FilePath.TrimEndingDirectorySeparator(FilePath.GetFullPath(folder));
+            string Relocate(string value)
+            {
+                if (!FilePath.IsPathFullyQualified(value) || !FilePath.IsPathFullyQualified(game.Folder))
+                    return value;
+                var relative = FilePath.GetRelativePath(game.Folder, value);
+                if (relative == ".")
+                    return next;
+                if (
+                    relative == ".."
+                    || relative.StartsWith(".." + FilePath.DirectorySeparatorChar, StringComparison.Ordinal)
+                    || FilePath.IsPathFullyQualified(relative)
+                )
+                    return value;
+                return FilePath.GetFullPath(relative, next);
+            }
+            if (!UsesGameIni(game) && game.GuiSettings != null)
+            {
+                var values = ReadManaged(game, library);
+                values.Validate();
+                edited = WithSettings(
+                    edited,
+                    values with
+                    {
+                        InstallDir = Relocate(values.InstallDir),
+                        Executable = Relocate(values.Executable),
+                        WorkingFolder = Relocate(values.WorkingFolder),
+                        DataDirectory = Relocate(values.DataDirectory),
+                    }
+                );
+            }
+            edited.Exe = Relocate(game.Exe);
+            edited.Folder = next;
+        }
+        library.Update(edited);
+    }
+
     public static void MoveSettings(GameLibrary library, GameRecord game, bool toStandalone)
     {
         if (UsesGameIni(game) == toStandalone)

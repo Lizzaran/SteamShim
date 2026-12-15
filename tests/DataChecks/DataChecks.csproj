@@ -35,6 +35,8 @@
         <Compile Include="../../src/SteamShim.Shell/Library/GameRecord.cs" Link="GameRecord.cs" />
         <Compile Include="../../src/SteamShim.Shell/ViewModels/*.cs" Link="Editor/%(Filename)%(Extension)" />
         <Compile Include="../../src/SteamShim.Shell/Views/WindowHeader.cs" Link="Editor/WindowHeader.cs" />
+        <Compile Include="../../tools/DesktopUI/CoverStore.cs" Link="Editor/CoverStore.cs" />
+        <Compile Include="../../tools/DesktopUI/ProfileIndex.cs" Link="Editor/ProfileIndex.cs" />
         <Compile Include="../../tools/DesktopUI/Profile.cs" Link="Editor/DesktopProfile.cs" />
         <Compile Include="../../tools/DesktopUI/GameProfiles.cs" Link="Editor/GameProfiles.cs" />
         <Compile Include="../../tools/DesktopUI/ProfileMove.cs" Link="Editor/ProfileMove.cs" />

@@ -173,7 +173,7 @@ public sealed class GameLibrary : IDisposable
                 Version = source.Version,
                 NextId = source.NextId,
                 Extra = source.Extra,
-                Games = source.Games.ConvertAll(g => g.Copy()),
+                Games = [.. source.Games],
                 Dlc = [.. source.Dlc],
             };
 
@@ -330,12 +330,19 @@ public sealed class GameLibrary : IDisposable
         doc.Games.Find(g => g.Id == id)
         ?? throw new InvalidOperationException("This game is no longer in the library.");
 
+    // Each change owns its lists. Clone just the record that is going to be mutated.
+    private static GameRecord ForWrite(LibraryDocument doc, long id)
+    {
+        var record = Existing(doc, id);
+        return doc.Games[doc.Games.IndexOf(record)] = record.Copy();
+    }
+
     // Saving a GUI profile must not rebuild the separate DLC index or change installation data.
     internal void UpdateDesktopProfile(GameRecord game) =>
         Change(
             doc =>
             {
-                var existing = Existing(doc, game.Id);
+                var existing = ForWrite(doc, game.Id);
                 if (game.EditStamp is null || !ReferenceEquals(existing.EditStamp, game.EditStamp))
                     throw new IOException("The game has changed. Reopen its settings.");
                 existing.ProfileMode = game.ProfileMode;
@@ -381,7 +388,7 @@ public sealed class GameLibrary : IDisposable
     public DateTime MarkPlayed(long gameId)
     {
         var played = DateTime.UtcNow;
-        Change(doc => Existing(doc, gameId).LastPlayed = played);
+        Change(doc => ForWrite(doc, gameId).LastPlayed = played);
         return played;
     }
 
