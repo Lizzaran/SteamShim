@@ -78,9 +78,16 @@ internal sealed class CoverStore(
                     break;
                 if (file.FullName == path)
                     continue;
-                var length = file.Length;
-                file.Delete();
-                total -= length;
+                try
+                {
+                    var length = file.Length;
+                    file.Delete();
+                    total -= length;
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    // A viewer may hold an old image open. Continue with the next oldest file.
+                }
             }
         }
     }
