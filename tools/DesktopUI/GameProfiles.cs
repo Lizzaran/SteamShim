@@ -65,8 +65,7 @@ internal sealed partial class Profile
         }
 
         var legacyPath = LegacyProfilePath(library, game);
-        var original = game.GuiSettings == null ? ReadExisting(legacyPath) : null;
-        var values = original == null ? ReadLibraryValues(game) : ReadIniSnapshot(legacyPath, original).Saved;
+        var values = ReadManaged(game, library, out var original);
         values.Validate();
         var current = game.Copy();
         return new Profile(library.LibraryPath, values)
@@ -76,8 +75,7 @@ internal sealed partial class Profile
             {
                 // A first JSON save also changes which file is authoritative. Protect
                 // both a legacy file and its absence until the library commit finishes.
-                using var guard =
-                    current.GuiSettings == null ? AtomicFile.AcquireDocumentWriter(legacyPath) : null;
+                using var guard = LockLegacySource(library, current);
                 if (guard != null)
                 {
                     var now = ReadExisting(legacyPath);
@@ -95,16 +93,22 @@ internal sealed partial class Profile
     internal static string LegacyProfilePath(GameLibrary library, GameRecord game) =>
         FilePath.Combine(LibraryFolder(library), "Profiles", $"{game.Id}.ini");
 
-    private static Preferences ReadManaged(GameRecord game, GameLibrary library)
+    // Keep an older editor from publishing new values while this operation is
+    // transferring the managed profile to another location.
+    private static IDisposable? LockLegacySource(GameLibrary library, GameRecord game) =>
+        game.GuiSettings == null && !UsesGameIni(game)
+            ? AtomicFile.AcquireDocumentWriter(LegacyProfilePath(library, game))
+            : null;
+
+    private static Preferences ReadManaged(GameRecord game, GameLibrary library) =>
+        ReadManaged(game, library, out _);
+
+    private static Preferences ReadManaged(GameRecord game, GameLibrary library, out byte[]? original)
     {
         // Before library storage, the GUI saved a separate INI per entry.
-        if (game.GuiSettings == null)
-        {
-            var oldPath = LegacyProfilePath(library, game);
-            if (File.Exists(oldPath))
-                return Open(oldPath).Saved;
-        }
-        return ReadLibraryValues(game);
+        var path = LegacyProfilePath(library, game);
+        original = game.GuiSettings == null ? ReadExisting(path) : null;
+        return original == null ? ReadLibraryValues(game) : ReadIniSnapshot(path, original).Saved;
     }
 
     internal static Preferences ReadLibraryValues(GameRecord game)
@@ -242,7 +246,9 @@ internal sealed partial class Profile
             throw new InvalidDataException("Enter a game name.");
         var edited = game.Copy();
         edited.Title = title.Trim();
-        if (!string.Equals(folder, game.Folder, StringComparison.OrdinalIgnoreCase))
+        var relocating = !string.Equals(folder, game.Folder, StringComparison.OrdinalIgnoreCase);
+        using var legacy = relocating ? LockLegacySource(library, game) : null;
+        if (relocating)
         {
             if (!FilePath.IsPathFullyQualified(folder) || !Directory.Exists(folder))
                 throw new DirectoryNotFoundException("Choose an existing folder.");
@@ -302,6 +308,7 @@ internal sealed partial class Profile
         if (!Directory.Exists(game.Folder))
             throw new DirectoryNotFoundException($"The game folder is missing.\n\n{game.Folder}");
 
+        using var legacy = LockLegacySource(library, game);
         using var editor = AtomicFile.AcquireDocumentWriter(path);
         var old = ReadExisting(path);
         if (!toStandalone && old == null)

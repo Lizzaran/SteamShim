@@ -1,11 +1,89 @@
 using System.Net;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using SteamShim;
 using SteamShim.DesktopUI;
 using SteamShim.Shell.Library;
 using SteamShim.Shell.ViewModels;
 
 public sealed partial class DataChecks
 {
+    [TestMethod]
+    public void CheckLegacyMoveDuringSave()
+    {
+        using var library = GameLibrary.CreateTemporary();
+        var old = root.CreateSubdirectory("busy-legacy-old").FullName;
+        var next = root.CreateSubdirectory("busy-legacy-new").FullName;
+        var game = new GameRecord { Title = "Legacy", Folder = old };
+        library.Insert(game);
+        var legacy = Profile.LegacyProfilePath(library, game);
+        Directory.CreateDirectory(Path.GetDirectoryName(legacy)!);
+        var ini = Path.Combine(old, "SteamShim.ini");
+        var before = File.ReadAllBytes(library.LibraryPath);
+        File.WriteAllText(legacy, $"[Main]\nInstallDir={old}\nLanguage=german\n");
+        // A named mutex is recursive on the same thread. Simulate a separate editor.
+        using (AtomicFile.AcquireDocumentWriter(legacy))
+        {
+            Task.Factory.StartNew(
+                    () =>
+                    {
+                        Throws<IOException>(
+                            () => Profile.EditEntry(library, game, game.Title, next),
+                            "busy legacy profile blocks relocation"
+                        );
+                        Throws<IOException>(
+                            () => Profile.MoveSettings(library, game, true),
+                            "busy legacy profile blocks export"
+                        );
+                    },
+                    CancellationToken.None,
+                    TaskCreationOptions.LongRunning,
+                    TaskScheduler.Default
+                )
+                .GetAwaiter()
+                .GetResult();
+            Check(
+                before.SequenceEqual(File.ReadAllBytes(library.LibraryPath))
+                    && !File.Exists(ini)
+                    && !File.Exists(library.LibraryPath + ".profile-move"),
+                "blocked operations leave no partial changes"
+            );
+            File.WriteAllText(legacy, $"[Main]\nInstallDir={old}\nLanguage=french\n");
+        }
+        Profile.MoveSettings(library, game, true);
+        Check(Profile.Open(ini).Saved.Language == "french", "retry exports the completed save");
+    }
+
+    [TestMethod]
+    public void CheckAmbiguousIniHeaders()
+    {
+        using var library = GameLibrary.CreateTemporary();
+        var game = new GameRecord
+        {
+            Title = "Malformed",
+            Folder = root.CreateSubdirectory("damaged-section").FullName,
+            ProfileMode = "Standalone",
+        };
+        library.Insert(game);
+        var ini = Path.Combine(game.Folder, "SteamShim.ini");
+        var before = File.ReadAllBytes(library.LibraryPath);
+        foreach (var header in new[] { "[Other] ; version=2", "[Other=Value", "\uFEFF[Other" })
+        {
+            var text = $"[Main]\nBuildId=22\n{header}\nLanguage=german\n";
+            File.WriteAllText(ini, text);
+            Check(new ProfileIndex().Read(library, game).Warning != null, "misplaced field after " + header);
+            Throws<InvalidDataException>(
+                () => Profile.MoveSettings(library, game, false),
+                "ambiguous section cannot be imported"
+            );
+            Check(
+                File.ReadAllText(ini) == text && before.SequenceEqual(File.ReadAllBytes(library.LibraryPath)),
+                "invalid document kept intact"
+            );
+        }
+        File.WriteAllText(ini, "[Main]\nLanguage=italian\n[Other]\n[tag]=[one]\n");
+        Check(Profile.Open(ini).Saved.Language == "italian", "bracketed extension keys remain valid");
+    }
+
     [TestMethod]
     public void CheckLegacyEditConflict()
     {

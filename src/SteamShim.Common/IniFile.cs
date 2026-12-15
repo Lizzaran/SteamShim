@@ -185,8 +185,9 @@ public sealed class IniFile
             // A broken header would silently attach all following keys to the previous section.
             if (
                 checkSectionHeaders
-                && line.Kind == LineKind.Raw
-                && line.Text.AsSpan().TrimStart().StartsWith("[")
+                && line.Kind != LineKind.Header
+                && line.Text.AsSpan().TrimStart().TrimStart('\uFEFF').TrimStart().StartsWith("[")
+                && !(line.Kind == LineKind.KeyValue && line.Key.EndsWith(']'))
             )
                 throw new InvalidDataException(
                     "Malformed INI section header. Check the square brackets before editing."
