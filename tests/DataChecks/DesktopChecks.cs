@@ -197,6 +197,18 @@ public sealed partial class DataChecks
         Check(index.Read(library, game).Id == "622", "legacy indexed");
         Write(legacy, "[Profile.Game]\nAppId=623\n");
         Check(index.Read(library, game).Id == "623", "legacy rewrite with preserved timestamp");
+        for (int i = 0; i < 32; i++)
+        {
+            var id = (700 + i).ToString();
+            Write(legacy, $"[Profile.Game]\nAppId={id}\n");
+            Check(index.Read(library, game).Id == id, "rapid edits cannot reuse stale profile data");
+        }
+        var updates = index.Reads;
+        File.SetLastWriteTimeUtc(legacy, fixedTime.AddHours(1));
+        Check(
+            index.Read(library, game).Id == "731" && index.Reads == updates,
+            "timestamp-only change reuses parsed values"
+        );
     }
 
     [TestMethod]

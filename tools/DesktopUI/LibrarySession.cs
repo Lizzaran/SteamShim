@@ -14,7 +14,7 @@ internal sealed class LibrarySession : IDisposable
     private readonly GameLibrary library;
     private readonly CancellationTokenSource stop = new();
     private CancellationTokenSource? selection;
-    private FileStamp observed;
+    private FileStamp? observed;
     private int writing;
     private bool closePending;
     internal CancellationToken Token { get; }
@@ -84,9 +84,12 @@ internal sealed class LibrarySession : IDisposable
             Profile.RecoverInterruptedMove(library);
             return true;
         });
-        var snapshot = await ReadAsync(() =>
+        // Remember even an invalid document, so its repair is noticed without
+        // retrying the very same parse failure every five seconds.
+        observed = null;
+        observed = await ReadAsync(() => FileStamp.Read(library.LibraryPath));
+        return await ReadAsync(() =>
         {
-            var stamp = FileStamp.Read(library.LibraryPath);
             var records = library.LoadGames();
             var legacy = ProfileIndex.HasLegacyProfiles(library);
             var cards = new GameCardViewModel[records.Count];
@@ -99,10 +102,8 @@ internal sealed class LibrarySession : IDisposable
                     card.ApplyDetails(Index.Read(library, game, card.LibraryDetails, checkFolder: false));
                 cards[i] = card;
             }
-            return (stamp, cards);
+            return cards;
         });
-        observed = snapshot.stamp;
-        return snapshot.cards;
     }
 
     internal async Task<bool> LibraryChangedAsync(CancellationToken token)

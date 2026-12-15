@@ -38,7 +38,7 @@ public sealed partial class LauncherViewModel
             await Task.Delay(350, token);
             while (!token.IsCancellationRequested)
             {
-                if (!IsLoading && !confirming && owner.IsVisible && owner.IsEnabled && !LoadFailed)
+                if (!IsLoading && !confirming && owner.IsVisible && owner.IsEnabled)
                 {
                     try
                     {

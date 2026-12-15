@@ -10,8 +10,8 @@ internal readonly record struct CardDetails(string? Id, string? Exe, string? War
 
 internal readonly record struct FileStamp(long Size, long Written, long Changed, string? Digest = null)
 {
-    // On NTFS, setting LastWriteTime back to its previous value still changes ChangeTime.
-    // A metadata query avoids reading every INI's contents on every polling cycle.
+    // Consecutive writes can share both timestamps. Only a settled INI may use
+    // metadata alone, and periodically confirm even those entries by content.
     [StructLayout(LayoutKind.Sequential)]
     private struct BasicInfo
     {
@@ -30,8 +30,11 @@ internal readonly record struct FileStamp(long Size, long Written, long Changed,
         uint size
     );
 
-    internal static FileStamp Read(string path)
+    internal static FileStamp Read(string path) => Read(path, null, false, out _);
+
+    internal static FileStamp Read(string path, FileStamp? settled, bool keepBytes, out byte[]? bytes)
     {
+        bytes = null;
         if (!File.Exists(path))
             return new(-1, 0, 0);
         try
@@ -43,6 +46,8 @@ internal readonly record struct FileStamp(long Size, long Written, long Changed,
                 FileShare.ReadWrite | FileShare.Delete
             );
             const int fileBasicInfo = 0;
+            long written = 0,
+                changed = 0;
             if (
                 OperatingSystem.IsWindows()
                 && GetFileInformationByHandleEx(
@@ -53,10 +58,24 @@ internal readonly record struct FileStamp(long Size, long Written, long Changed,
                 ) != 0
                 && info.ChangeTime > 0
             )
-                return new(stream.Length, info.LastWriteTime, info.ChangeTime);
-
-            // Some filesystems do not expose a distinct change timestamp.
-            return new(stream.Length, 0, 0, Convert.ToHexString(SHA256.HashData(stream)));
+            {
+                written = info.LastWriteTime;
+                changed = info.ChangeTime;
+                if (
+                    settled is { } hit
+                    && hit.Size == stream.Length
+                    && hit.Written == written
+                    && hit.Changed == changed
+                )
+                    return hit;
+            }
+            if (!keepBytes)
+                return new(stream.Length, written, changed, Convert.ToHexString(SHA256.HashData(stream)));
+            if (stream.Length > Array.MaxLength)
+                throw new InvalidDataException("Profile is too large to read.");
+            bytes = new byte[(int)stream.Length];
+            stream.ReadExactly(bytes);
+            return new(bytes.Length, written, changed, Convert.ToHexString(SHA256.HashData(bytes)));
         }
         catch (IOException e) when (e is FileNotFoundException or DirectoryNotFoundException)
         {
@@ -68,9 +87,16 @@ internal readonly record struct FileStamp(long Size, long Written, long Changed,
 // One per library. A folder relocation cannot reuse the previous folder's entry.
 internal sealed class ProfileIndex
 {
-    private readonly Dictionary<string, (FileStamp Stamp, CardDetails Details)> cache = new(
-        StringComparer.OrdinalIgnoreCase
-    );
+    private readonly record struct Entry(FileStamp Stamp, CardDetails Details, long Verified)
+    {
+        internal bool Settled(long now) =>
+            Stamp.Changed > 0
+            && Verified - Stamp.Changed > 2 * TimeSpan.TicksPerSecond
+            && now >= Verified
+            && now - Verified < TimeSpan.TicksPerMinute;
+    }
+
+    private readonly Dictionary<string, Entry> cache = new(StringComparer.OrdinalIgnoreCase);
     internal int Reads { get; private set; }
 
     internal void Clear()
@@ -136,23 +162,32 @@ internal sealed class ProfileIndex
     {
         try
         {
-            var stamp = FileStamp.Read(path);
+            var now = DateTime.UtcNow.ToFileTimeUtc();
+            Entry prior;
+            lock (cache)
+                cache.TryGetValue(path, out prior);
+            var stamp = FileStamp.Read(path, prior.Settled(now) ? prior.Stamp : null, true, out var bytes);
             if (stamp.Size < 0)
             {
                 lock (cache)
                     cache.Remove(path);
                 return standalone ? new(null, null, "SteamShim.ini is missing") : fallback;
             }
+            if (bytes == null)
+                return prior.Details;
             lock (cache)
             {
-                if (cache.TryGetValue(path, out var hit) && hit.Stamp == stamp)
+                if (cache.TryGetValue(path, out var hit) && hit.Stamp.Digest == stamp.Digest)
+                {
+                    cache[path] = new(stamp, hit.Details, now);
                     return hit.Details;
+                }
                 Reads++;
             }
             CardDetails details;
             try
             {
-                var profile = Profile.Open(path);
+                var profile = Profile.ReadIniSnapshot(path, bytes);
                 if (standalone && !profile.HasProfileValues)
                     throw new InvalidDataException("No supported settings in the INI");
                 var saved = profile.Saved;
@@ -167,7 +202,7 @@ internal sealed class ProfileIndex
             {
                 if (cache.Count >= 8192)
                     cache.Clear();
-                cache[path] = (stamp, details);
+                cache[path] = new(stamp, details, now);
             }
             return details;
         }
