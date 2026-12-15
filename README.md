@@ -19,7 +19,8 @@ original client. SteamShim supports x64 and x86 (WOW64) targets.
 | `tests/` | core test suite, loader checks, overlay checks, tool tests (see [QUALITY.md](tests/QUALITY.md)) |
 | `src/SteamShim.Shell` | shared GUI layer between launcher and configurator: configuration editor, JSON game library, game-folder scanner, keyless Steam store lookups, standalone deployment and loader interop |
 | `src/SteamShim.Common` | shared primitives ( root namespace ): verbatim INI editor model, normalizing INI document, `SteamShim.ini` key schema, atomic file writer |
-| `src/SteamShim.Launcher` | `SteamShimLauncher.exe` — Avalonia launcher: manages the game library (`%LOCALAPPDATA%\SteamShim\launcher.db`), per-game INI settings via the shared editor, AppID/DLC search helpers and one-click standalone deployment into game folders |
+| `src/SteamShim.Launcher` | Avalonia launcher with a JSON library at `%LOCALAPPDATA%\SteamShim\library.json` and per-game settings in the shared editor |
+| [`tools/DesktopUI`](tools/DesktopUI/README.md) | Windows desktop editions `SteamShimLauncher.GUI.exe` and `SteamShimConfigurator.GUI.exe` for library and local profile management |
 | `tools/` | Python generators: flat slot registry extraction from real `steam_api64.dll` versions, legacy table generation, contract verification, source formatting |
 
 ## Quick start
@@ -81,9 +82,27 @@ explicitly ). NativeAOT still uses the MSVC link toolchain from the
 Visual Studio C++ workload ( the build scripts wire it up automatically if
 vswhere cannot see the classic VC tools component ).
 
+## Library and file safety
+
+Use `Ctrl+F` in the launcher to search the library by title, executable name or App ID. Press `Esc` in the search field to clear the filter. Arrow keys move the selection in the list. The launcher draws its landscapes locally and requires no cover art downloads.
+
+The library stores a previous version when updating an existing JSON file. The first save has no previous version. Library edits retain unknown JSON fields and reject duplicate folder paths. Reload the library before retrying a conflicting save.
+
+Removing a library entry leaves the game directory alone. Revert checks the recorded path and content hash before deleting files. Modified files and installations from older versions with no ownership records are left in place. A conflicting destination blocks installation.
+
+The editor asks whether to save, discard or cancel before switching files or closing a modified document. Validation and write failures leave edits open. The editor preserves the input encoding and line endings, rejects duplicate keys and unknown Boolean values, and reports write conflicts. A file without a byte-order mark is interpreted as UTF-8 if valid, otherwise as Windows-1252.
+
+### Library recovery
+
+1. Close all launcher windows. Copy the entire `%LOCALAPPDATA%\SteamShim` directory to a separate backup folder, including any database sidecar files.
+2. If `library.json` is missing or damaged and `library.json.previous` exists, reopen the launcher. In the desktop edition choose **Restore backup**, check the game count and confirm with **Restore**. The launcher validates the backup and retains a damaged primary file under `library.json.damaged-…`. It refuses to overwrite a readable library or one from a newer format. If the backup changes during confirmation, review it again.
+3. If the previous snapshot is unusable, keep the backup and recover from a known good copy of `library.json` with the launcher closed. Keep the existing files under separate names before restoring. Reopen the library and verify the titles and folders.
+4. For legacy `launcher.db` or `launcher.db.bak` files, keep both originals. The repository has no verified legacy schema. There is no automatic database conversion. Inspect a copy in a read-only SQLite viewer, export the game titles and folder paths, then recreate the missing library entries manually. Compare the entries with the export before retiring the old database. Renaming a database to `library.json` will not convert it.
+
 ## Verification chain
 
-- **4,650+ core tests** (`tests/SteamShim.Tests`) covering the emulation
+- **Data and editor checks** (`tests/DataChecks`) use disposable directories. See [test notes](tests/QUALITY.md).
+- **Core and native checks** (`tests/SteamShim.Tests`) covering the emulation
   interfaces, configuration, UTF-8 buffers, tickets, inventory and storage.
 - **11/11 loader suite** (`tests/LoaderChecks/run-loader-checks.ps1`):
   direct launch, launcher injection, debug mode, x86 delegation, all four
