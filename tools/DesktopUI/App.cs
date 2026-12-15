@@ -144,9 +144,22 @@ public sealed partial class GuiApplication : Application
         if (model.Selected is not { HasWarning: true, Executable: "" })
             return false;
         var point = DesktopWindow.Clamp(new PixelRect(-1920, 0, 1920, 1040), 1.5, 50, -300, 900, 620);
-        return point == new PixelPoint(-1350, 0)
-            && model.VisibleGames.Count == 2
-            && before.AsSpan().SequenceEqual(File.ReadAllBytes(temporary.LibraryPath));
+        if (
+            point != new PixelPoint(-1350, 0)
+            || model.VisibleGames.Count != 2
+            || !before.AsSpan().SequenceEqual(File.ReadAllBytes(temporary.LibraryPath))
+        )
+            return false;
+        // The user can add a folder again before the next external-change poll.
+        using var other = new GameLibrary(root);
+        other.Delete(model.Selected.Record.Id);
+        await model.AddFolderAsync(folder);
+        if (model.Selected?.Record.Folder != folder || model.Games.Count != 2)
+            return false;
+        other.LoadGames();
+        other.Delete(model.Selected.Record.Id);
+        await model.AddDroppedAsync([folder, folder]);
+        return model.Selected?.Record.Folder == folder && model.Games.Count == 2;
     }
 #endif
 

@@ -253,11 +253,16 @@ internal sealed partial class Profile
             if (!FilePath.IsPathFullyQualified(folder) || !Directory.Exists(folder))
                 throw new DirectoryNotFoundException("Choose an existing folder.");
             var next = FilePath.TrimEndingDirectorySeparator(FilePath.GetFullPath(folder));
+            var old = FilePath.IsPathFullyQualified(game.Folder)
+                ? GameLibrary.ExistingFolderKey(game.Folder)
+                : null;
             string Relocate(string value)
             {
-                if (!FilePath.IsPathFullyQualified(value) || !FilePath.IsPathFullyQualified(game.Folder))
+                if (old == null)
+                    return value.Equals(game.Folder, StringComparison.OrdinalIgnoreCase) ? next : value;
+                if (!FilePath.IsPathFullyQualified(value))
                     return value;
-                var relative = FilePath.GetRelativePath(game.Folder, value);
+                var relative = FilePath.GetRelativePath(old, value);
                 if (relative == ".")
                     return next;
                 if (

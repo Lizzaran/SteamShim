@@ -145,28 +145,19 @@ namespace SteamShim.Launcher.ViewModels
                         var folder = new DirectoryInfo(path);
                         if (!folder.Exists)
                             continue;
-                        var known = library.FindByFolder(folder.FullName);
-                        if (known != null)
-                        {
-                            last = known.Id;
-                            continue;
-                        }
-                        last = library.Insert(
-                            new()
-                            {
-                                Folder = folder.FullName,
-                                Title = folder.Name,
-                                Arch = "",
-                            }
-                        );
-                        count++;
+                        // Refresh once per drop so a stale cached entry cannot swallow a new game.
+                        var entry = AddOrSelect(folder, refresh: last == null);
+                        last = entry.Id;
+                        if (entry.Added)
+                            count++;
                     }
                     return (last, count);
                 });
                 if (session.Stopping)
                     return;
                 ClearFilters();
-                await ReloadAsync(result.last);
+                if (await ReloadAsync(result.last) == null && (result.last.HasValue || LoadFailed))
+                    return;
                 Success(
                     result.count == 0 ? "No new folders"
                     : result.count == 1 ? "Game added"

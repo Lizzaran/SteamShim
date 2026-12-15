@@ -286,17 +286,31 @@ public sealed class GameLibrary : IDisposable
     private static string FolderKey(string folder) =>
         Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
 
-    private static bool SameFolder(string left, string right) =>
-        string.Equals(FolderKey(left), FolderKey(right), StringComparison.OrdinalIgnoreCase);
+    // Keep a malformed legacy path editable. It cannot match a new, valid selection.
+    internal static string? ExistingFolderKey(string folder)
+    {
+        try
+        {
+            return FolderKey(folder);
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null;
+        }
+    }
+
+    private static bool MatchesFolder(GameRecord game, string key) =>
+        string.Equals(ExistingFolderKey(game.Folder), key, StringComparison.OrdinalIgnoreCase);
 
     private static void CheckFolder(LibraryDocument doc, string folder, GameRecord? previous = null)
     {
         // Duplicates in older libraries remain individually editable.
-        if (previous is not null && SameFolder(previous.Folder, folder))
-        {
+        if (previous?.Folder == folder)
             return;
-        }
-        if (doc.Games.Any(g => SameFolder(g.Folder, folder)))
+        var key = FolderKey(folder);
+        if (previous is not null && MatchesFolder(previous, key))
+            return;
+        if (doc.Games.Any(g => MatchesFolder(g, key)))
         {
             throw new InvalidOperationException(
                 "This game folder is already in the library - open its settings instead of adding it again."
@@ -304,16 +318,14 @@ public sealed class GameLibrary : IDisposable
         }
     }
 
-    public GameRecord? FindByFolder(string folder)
+    public GameRecord? FindByFolder(string folder) => FindByFolder(folder, refresh: false);
+
+    internal GameRecord? FindByFolder(string folder, bool refresh)
     {
         lock (gate)
         {
             var key = FolderKey(folder);
-            return Read()
-                .Games.FirstOrDefault(g =>
-                    string.Equals(FolderKey(g.Folder), key, StringComparison.OrdinalIgnoreCase)
-                )
-                ?.Copy();
+            return Read(refresh).Games.FirstOrDefault(g => MatchesFolder(g, key))?.Copy();
         }
     }
 

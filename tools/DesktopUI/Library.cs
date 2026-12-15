@@ -237,7 +237,7 @@ namespace SteamShim.Launcher.ViewModels
                 )
                     return;
                 await WriteAsync(() => library.RestorePrevious(backup));
-                SearchText = "";
+                ClearFilters();
                 await ReloadAsync();
             }
             catch (Exception e)
@@ -271,23 +271,29 @@ namespace SteamShim.Launcher.ViewModels
             }
         }
 
+        private (long Id, bool Added) AddOrSelect(DirectoryInfo folder, bool refresh)
+        {
+            var path = Path.TrimEndingDirectorySeparator(folder.FullName);
+            if (library.FindByFolder(path, refresh) is { } known)
+                return (known.Id, false);
+            var id = library.Insert(
+                new GameRecord
+                {
+                    Title = folder.Name,
+                    Folder = path,
+                    Arch = "",
+                }
+            );
+            return (id, true);
+        }
+
         internal async Task AddFolderAsync(string path)
         {
             var folder = new DirectoryInfo(Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)));
-            var id = await WriteAsync(() =>
-                library.FindByFolder(folder.FullName)?.Id
-                ?? library.Insert(
-                    new GameRecord
-                    {
-                        Title = folder.Name,
-                        Folder = folder.FullName,
-                        Arch = "",
-                    }
-                )
-            );
+            var (id, _) = await WriteAsync(() => AddOrSelect(folder, refresh: true));
             ClearFilters();
-            await ReloadAsync(id);
-            Success("Game selected");
+            if (await ReloadAsync(id) != null)
+                Success("Game selected");
         }
 
         internal async Task RemoveAsync(GameCardViewModel card)

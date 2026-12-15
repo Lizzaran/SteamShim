@@ -8,6 +8,52 @@ using SteamShim.Shell.ViewModels;
 public sealed partial class DataChecks
 {
     [TestMethod]
+    public void CheckDamagedFolderEntry()
+    {
+        using var library = GameLibrary.CreateTemporary();
+        var known = root.CreateSubdirectory("valid-path").FullName;
+        var target = root.CreateSubdirectory("fixed-path").FullName;
+        var invalid = Path.Combine(root.FullName, "old") + "\0folder";
+        File.WriteAllText(
+            library.LibraryPath,
+            System.Text.Json.JsonSerializer.Serialize(
+                new
+                {
+                    Games = new[]
+                    {
+                        new
+                        {
+                            Id = 1,
+                            Title = "Old",
+                            Folder = invalid,
+                        },
+                        new
+                        {
+                            Id = 2,
+                            Title = "Valid",
+                            Folder = known,
+                        },
+                    },
+                    Dlc = Array.Empty<object>(),
+                }
+            )
+        );
+        var bad = library.LoadGames().First(g => g.Id == 1);
+        Check(library.FindByFolder(known)?.Title == "Valid", "bad folder does not hide a valid game");
+        var extra = root.CreateSubdirectory("additional-path").FullName;
+        library.Insert(new GameRecord { Title = "Extra", Folder = extra });
+        Throws<InvalidOperationException>(
+            () => Profile.EditEntry(library, bad, "Duplicate", known),
+            "duplicate rejection still applies to a damaged game"
+        );
+        Profile.EditEntry(library, bad, "Fixed", target);
+        Check(
+            library.FindByFolder(target)?.Title == "Fixed" && library.LoadGames().Count == 3,
+            "a damaged game can be relinked without removal"
+        );
+    }
+
+    [TestMethod]
     public void CheckLegacyMoveDuringSave()
     {
         using var library = GameLibrary.CreateTemporary();
