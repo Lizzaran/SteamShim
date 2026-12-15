@@ -1,0 +1,48 @@
+namespace SteamShim.DesktopUI;
+
+public static class DesktopInfo
+{
+#if DESKTOP_BUILDINFO
+    internal static string BuildId => DesktopBuildInfo.Id;
+    public static string Version => "v" + DesktopBuildInfo.Version;
+#else
+    internal static string BuildId => "development";
+    public static string Version => "Dev";
+#endif
+    public static string Label => Version + "  ·  " + BuildId[..8];
+    public static string Details => $"Build {BuildId}\nWindows x64";
+    internal static bool LogToDisk { get; set; }
+    private static readonly object LogGate = new();
+
+    // Do not store paths, query strings, user data or exception messages.
+    internal static void Record(string operation, Exception error)
+    {
+        if (error is OperationCanceledException)
+            return;
+        var line =
+            $"{DateTime.UtcNow:O} {Label} {operation} {error.GetType().Name} 0x{error.HResult:X8}{Environment.NewLine}";
+        if (!LogToDisk)
+            return;
+        try
+        {
+            lock (LogGate)
+            {
+                var folder = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "SteamShim"
+                );
+                Directory.CreateDirectory(folder);
+                var file = new FileInfo(Path.Combine(folder, "desktop.log"));
+                if (file.Exists && file.Length > 256 * 1024)
+                    File.WriteAllText(file.FullName, line);
+                else
+                    File.AppendAllText(file.FullName, line);
+            }
+        }
+        catch (Exception problem)
+            when (problem is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            // Diagnostics must not change the result of the original operation.
+        }
+    }
+}

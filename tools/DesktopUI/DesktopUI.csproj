@@ -1,0 +1,100 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <OutputType>WinExe</OutputType>
+        <UiMode Condition="'$(UiMode)' == ''">Launcher</UiMode>
+        <AssemblyName>SteamShim$(UiMode).GUI</AssemblyName>
+        <DefineConstants Condition="'$(UiMode)' == 'Configurator'"
+            >$(DefineConstants);CONFIGURATOR</DefineConstants>
+        <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+        <SelfContained>true</SelfContained>
+        <PublishAot>true</PublishAot>
+        <StaticExecutable>true</StaticExecutable>
+        <OptimizationPreference>Size</OptimizationPreference>
+        <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
+        <MetadataUpdaterSupport>false</MetadataUpdaterSupport>
+        <DebugType>none</DebugType>
+        <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+        <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+        <Product>SteamShim Desktop GUI</Product>
+        <DefineConstants>$(DefineConstants);DESKTOP_BUILDINFO</DefineConstants>
+    </PropertyGroup>
+    <ItemGroup>
+        <PackageReference Include="Avalonia" Version="$(AvaloniaVersion)" />
+        <PackageReference Include="Avalonia.Desktop" Version="$(AvaloniaVersion)" />
+        <PackageReference Include="Avalonia.Themes.Fluent" Version="$(AvaloniaVersion)" />
+        <PackageReference Include="Avalonia.Fonts.Inter" Version="$(AvaloniaVersion)" />
+        <PackageReference Include="2ndLAB.SkiaSharp.Static" Version="3.119.0-10.0.26100.0-1.1c7d845" />
+        <PackageReference Include="2ndLAB.ANGLE.Static" Version="7151.0.0-10.0.26100.0-1.79e529b" />
+        <DirectPInvoke Include="libHarfBuzzSharp;libSkiaSharp;av_libglesv2" />
+        <LinkerArg Include="d3d9.lib;dxguid.lib;dxgi.lib;Gdi32.lib;User32.lib;synchronization.lib" />
+        <LinkerArg Include="fontsub.lib;Ole32.lib;USP10.lib;d3d12.lib;d3dcompiler.lib" />
+        <LinkerArg Include="/LTCG" />
+        <Compile Include="*.cs" />
+        <Compile Include="../../src/SteamShim.Shell/Views/WindowHeader.cs" />
+        <AvaloniaXaml
+            Include="../../src/SteamShim.Shell/Views/DesktopStyles.axaml"
+            Link="DesktopStyles.axaml"
+        />
+        <Compile Include="../../src/SteamShim.Launcher/Views/LibraryArtwork.cs" />
+        <Compile Include="../../src/SteamShim.Shell/Views/EditorDialogs.cs" />
+        <Compile Include="../../src/SteamShim.Shell/ViewModels/EditorContracts.cs" />
+        <Compile Include="../../src/SteamShim.Shell/Library/GameLibrary.cs" />
+        <Compile Include="../../src/SteamShim.Shell/Library/PublicStoreClient.cs" />
+        <Compile Include="../../src/SteamShim.Shell/Library/GameRecord.cs" />
+        <Compile Include="../../src/SteamShim.Common/IniFile.cs" />
+        <Compile Include="../../src/SteamShim.Common/IniDocument.cs" />
+        <Compile Include="../../src/SteamShim.Shell/ViewModels/ObservableObject.cs" />
+        <Compile Include="../../src/SteamShim.Shell/Views/ConfigEditorView.axaml.cs" />
+        <Compile Include="../../src/SteamShim.Shell/Views/UnsavedChanges.cs" />
+        <Compile Include="../../src/SteamShim.Configurator/Views/MainWindow.axaml.cs" />
+        <Compile Include="../../src/SteamShim.Common/AtomicFile.cs" />
+    </ItemGroup>
+    <!-- A real input fingerprint also works for unpublished/uncommitted changes. -->
+    <Target Name="DesktopFingerprint" BeforeTargets="PrepareForBuild">
+        <MakeDir Directories="$(IntermediateOutputPath)" />
+        <ItemGroup>
+            <_DesktopInput Include="@(Compile);*.axaml;../../src/SteamShim.Shell/Views/DesktopStyles.axaml;$(MSBuildProjectFullPath);../../Directory.Build.props;../../global.json" />
+        </ItemGroup>
+        <GetFileHash Files="@(_DesktopInput)" Algorithm="SHA256">
+            <Output TaskParameter="Items" ItemName="_DesktopDigest" />
+        </GetFileHash>
+        <PropertyGroup>
+            <_Manifest>$(IntermediateOutputPath)Desktop.$(UiMode).inputs</_Manifest>
+        </PropertyGroup>
+        <WriteLinesToFile
+            File="$(_Manifest)"
+            Lines="$(UiMode);$(NETCoreSdkVersion);$(Version);@(_DesktopDigest->'%(FileHash)')"
+            Overwrite="true"
+            WriteOnlyWhenDifferent="true"
+        />
+        <GetFileHash Files="$(_Manifest)" Algorithm="SHA256">
+            <Output TaskParameter="Hash" PropertyName="DesktopFingerprint" />
+        </GetFileHash>
+        <PropertyGroup>
+            <InformationalVersion>$(Version)+$(DesktopFingerprint)</InformationalVersion>
+            <_VersionFile>$(IntermediateOutputPath)Desktop.$(UiMode).g.cs</_VersionFile>
+        </PropertyGroup>
+        <WriteLinesToFile
+            File="$(_VersionFile)"
+            Lines="namespace SteamShim.DesktopUI {internal static class DesktopBuildInfo {internal const string Version = &quot;$(Version)&quot;%3B internal const string Id = &quot;$(DesktopFingerprint)&quot;%3B}}"
+            Overwrite="true"
+            WriteOnlyWhenDifferent="true"
+        />
+        <ItemGroup>
+            <Compile Include="$(_VersionFile)" />
+        </ItemGroup>
+    </Target>
+    <!-- Native rendering is statically linked. Keep build inputs out of the published GUI. -->
+    <Target
+        Name="ExcludeLinkedGraphicsFiles"
+        AfterTargets="ComputeFilesToPublish"
+        Condition="'$(PublishAot)' == 'true'"
+    >
+        <ItemGroup>
+            <ResolvedFileToPublish
+                Remove="@(ResolvedFileToPublish)"
+                Condition="'%(Extension)' == '.lib' Or '%(Extension)' == '.pdb' Or '%(Filename)%(Extension)' == 'av_libglesv2.dll' Or '%(Filename)%(Extension)' == 'libHarfBuzzSharp.dll' Or '%(Filename)%(Extension)' == 'libSkiaSharp.dll'"
+            />
+        </ItemGroup>
+    </Target>
+</Project>

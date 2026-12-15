@@ -1,0 +1,217 @@
+<Window
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="clr-namespace:SteamShim.DesktopUI"
+    xmlns:views="clr-namespace:SteamShim.Shell.Views"
+    x:Class="SteamShim.Shell.Views.StorePicker"
+    Width="740"
+    Height="600"
+    MinWidth="580"
+    MinHeight="460"
+    MaxWidth="1040"
+    MaxHeight="850"
+    CanMaximize="False"
+    WindowStartupLocation="CenterOwner"
+    ShowInTaskbar="False"
+    Title="Steam Store"
+>
+    <Window.Styles>
+        <!-- Fluent aligns the indicator to the first line. Center it on the whole DLC row. -->
+        <Style Selector="CheckBox.storeChoice /template/ Grid#RootGrid > Grid">
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+    </Window.Styles>
+    <Grid RowDefinitions="Auto,*,Auto">
+        <views:WindowHeader>
+            <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                <PathIcon Classes="mark" />
+                <TextBlock Name="Heading" Classes="heading" />
+            </StackPanel>
+        </views:WindowHeader>
+        <Grid Grid.Row="1" Margin="24,20" RowDefinitions="Auto,Auto,Auto,*" RowSpacing="12">
+            <Grid Name="SearchBar" ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <Grid>
+                    <TextBox
+                        Name="Query"
+                        MaxLength="160"
+                        Padding="38,9,14,9"
+                        PlaceholderText="Game name or App ID"
+                        AutomationProperties.Name="Search Steam Store"
+                        KeyDown="OnQueryKey"
+                    />
+                    <PathIcon
+                        Classes="small"
+                        Data="{DynamicResource SearchIcon}"
+                        HorizontalAlignment="Left"
+                        Foreground="{DynamicResource SubText}"
+                        Margin="13,0,0,0"
+                        IsHitTestVisible="False"
+                    />
+                </Grid>
+                <Button
+                    Name="Search"
+                    Grid.Column="1"
+                    Content="Search"
+                    Classes="primary"
+                    Click="OnSearch"
+                    MinWidth="100"
+                />
+            </Grid>
+            <Grid Name="FilterBar" IsVisible="False" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                <Button Content="Back" Name="Back" Click="OnBack" />
+                <TextBox
+                    Grid.Column="1"
+                    Name="Filter"
+                    PlaceholderText="Filter by DLC name or ID"
+                    AutomationProperties.Name="Filter DLC"
+                    TextChanged="OnFilter"
+                />
+                <Button Grid.Column="2" Name="SelectAll" Content="Select visible" Click="OnSelectVisible" />
+            </Grid>
+            <ProgressBar Grid.Row="1" Name="Busy" Height="3" IsIndeterminate="True" IsVisible="False" />
+            <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <TextBlock Name="Section" FontSize="16" Classes="heading" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="1" Name="Count" Classes="subtle" />
+            </Grid>
+            <Border Grid.Row="3" Classes="panel" Padding="6" ClipToBounds="True">
+                <Grid>
+                    <StackPanel
+                        Name="Empty"
+                        VerticalAlignment="Center"
+                        HorizontalAlignment="Center"
+                        Spacing="12"
+                        Margin="16"
+                    >
+                        <PathIcon
+                            Width="26"
+                            Height="26"
+                            Foreground="{DynamicResource AccentText}"
+                            Data="{DynamicResource SearchIcon}"
+                        />
+                        <TextBlock
+                            Name="Message"
+                            FontWeight="SemiBold"
+                            FontSize="16"
+                            TextAlignment="Center"
+                            TextWrapping="Wrap"
+                        />
+                        <TextBlock
+                            Name="Hint"
+                            Classes="subtle"
+                            TextAlignment="Center"
+                            TextWrapping="Wrap"
+                            MaxWidth="440"
+                            LineHeight="20"
+                        />
+                    </StackPanel>
+                    <ScrollViewer
+                        Name="GameScroll"
+                        IsVisible="False"
+                        HorizontalScrollBarVisibility="Disabled"
+                    >
+                        <ItemsControl Name="Games">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="ui:StoreItem">
+                                    <Button
+                                        Classes="flat storeRow"
+                                        HorizontalAlignment="Stretch"
+                                        HorizontalContentAlignment="Stretch"
+                                        Click="OnGame"
+                                        Padding="14,12"
+                                    >
+                                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="16">
+                                            <TextBlock
+                                                Text="{Binding Name}"
+                                                TextWrapping="Wrap"
+                                                Foreground="{DynamicResource MainText}"
+                                                VerticalAlignment="Center"
+                                            />
+                                            <TextBlock
+                                                Grid.Column="1"
+                                                Text="{Binding IdText}"
+                                                Classes="subtle"
+                                            />
+                                            <PathIcon
+                                                Grid.Column="2"
+                                                Data="M4,1 L11,8 L4,15 2.5,13.5 8,8 2.5,2.5 Z"
+                                                Width="9"
+                                                Height="14"
+                                                Foreground="{DynamicResource AccentText}"
+                                            />
+                                        </Grid>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                    <ScrollViewer Name="DlcScroll" IsVisible="False" HorizontalScrollBarVisibility="Disabled">
+                        <ItemsControl Name="AddOns">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <VirtualizingStackPanel />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="ui:StoreChoice">
+                                    <CheckBox
+                                        Classes="storeChoice"
+                                        HorizontalAlignment="Stretch"
+                                        HorizontalContentAlignment="Stretch"
+                                        Padding="8,10,12,10"
+                                        Margin="10,1,0,1"
+                                        MinHeight="44"
+                                        AutomationProperties.Name="{Binding Item.Name}"
+                                        IsChecked="{Binding Chosen,Mode=TwoWay}"
+                                        IsEnabled="{Binding Available}"
+                                    >
+                                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
+                                            <TextBlock
+                                                Text="{Binding Item.Name}"
+                                                TextWrapping="Wrap"
+                                                VerticalAlignment="Center"
+                                            />
+                                            <TextBlock
+                                                Grid.Column="1"
+                                                Text="In profile"
+                                                Foreground="{DynamicResource AccentText}"
+                                                FontSize="12"
+                                                IsVisible="{Binding !Available}"
+                                                VerticalAlignment="Center"
+                                            />
+                                            <TextBlock
+                                                Grid.Column="2"
+                                                Text="{Binding Item.IdText}"
+                                                Classes="subtle"
+                                            />
+                                        </Grid>
+                                    </CheckBox>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+        </Grid>
+        <Border
+            Grid.Row="2"
+            Padding="24,15"
+            Background="{DynamicResource PaneBrush}"
+            BorderBrush="{DynamicResource EdgeBrush}"
+            BorderThickness="0,1,0,0"
+        >
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                <TextBlock Name="Footer" Classes="subtle" TextWrapping="Wrap" LineHeight="18" />
+                <Button Name="Dismiss" Grid.Column="1" Content="Cancel" IsCancel="True" Click="OnCancel" />
+                <Button
+                    Name="Apply"
+                    Grid.Column="2"
+                    Classes="primary"
+                    Content="Add selected"
+                    IsVisible="False"
+                    IsEnabled="False"
+                    Click="OnApply"
+                />
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

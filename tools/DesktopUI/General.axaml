@@ -1,0 +1,464 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="clr-namespace:SteamShim.Shell.ViewModels"
+    x:Class="SteamShim.Shell.Views.ConfigEditorView"
+    x:DataType="vm:ConfigEditorViewModel"
+>
+    <Design.DataContext>
+        <vm:ConfigEditorViewModel />
+    </Design.DataContext>
+    <Grid RowDefinitions="*,Auto">
+        <!-- Sections -->
+        <TabControl Grid.Row="0" Classes="sections" TabStripPlacement="Left" Margin="18,22,18,14">
+            <TabItem Header="General">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="18" Margin="22,0,10,12" MaxWidth="900">
+                        <TextBlock Text="General" Classes="sectionTitle" />
+                        <Border Classes="panel" Padding="22,20,22,23">
+                            <StackPanel Spacing="18">
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <PathIcon
+                                        Classes="small"
+                                        Data="{DynamicResource SettingsIcon}"
+                                        Foreground="{DynamicResource AccentText}"
+                                    />
+                                    <TextBlock Text="Game preferences" Classes="heading" FontSize="16" />
+                                </StackPanel>
+                                <Grid ColumnDefinitions="3*,2*" ColumnSpacing="16">
+                                    <StackPanel Spacing="8">
+                                        <TextBlock Text="Language" Classes="fieldLabel" />
+                                        <TextBox
+                                            Text="{Binding Language}"
+                                            AutomationProperties.Name="Language"
+                                        />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="8">
+                                        <TextBlock Text="Build ID" Classes="fieldLabel" />
+                                        <TextBox
+                                            Text="{Binding BuildId}"
+                                            AutomationProperties.Name="Build ID"
+                                        />
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                        <Border Classes="panel" Padding="22,20,22,23">
+                            <StackPanel Spacing="17">
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <PathIcon
+                                        Classes="small"
+                                        Data="{DynamicResource FolderIcon}"
+                                        Foreground="{DynamicResource AccentText}"
+                                    />
+                                    <TextBlock Text="Local folders" Classes="heading" FontSize="16" />
+                                </StackPanel>
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="Installation directory" Classes="fieldLabel" />
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="9">
+                                        <TextBox
+                                            Text="{Binding InstallDir}"
+                                            PlaceholderText="Choose a folder"
+                                            AutomationProperties.Name="Installation directory"
+                                        />
+                                        <Button
+                                            Grid.Column="1"
+                                            Content="Browse…"
+                                            Command="{Binding BrowseInstallDirCommand}"
+                                        />
+                                    </Grid>
+                                </StackPanel>
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="Data directory" Classes="fieldLabel" />
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="9">
+                                        <TextBox
+                                            Text="{Binding DataDirectory}"
+                                            PlaceholderText="Choose a folder"
+                                            AutomationProperties.Name="Data directory"
+                                        />
+                                        <Button
+                                            Grid.Column="1"
+                                            Content="Browse…"
+                                            Command="{Binding BrowseDataDirCommand}"
+                                        />
+                                    </Grid>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="Game &amp; Loader">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="18" Margin="22,0,10,12" MaxWidth="900">
+                        <TextBlock Text="Game &amp; Loader" Classes="sectionTitle" />
+                        <TextBlock
+                            Classes="subtle"
+                            TextWrapping="Wrap"
+                            Text="These paths and arguments are saved as local profile information."
+                        />
+                        <Border Classes="panel" Padding="22,20,22,23">
+                            <StackPanel Spacing="18">
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="Game executable" Classes="fieldLabel" />
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="9">
+                                        <TextBox
+                                            Text="{Binding Executable}"
+                                            AutomationProperties.Name="Game executable"
+                                        />
+                                        <Button
+                                            Grid.Column="1"
+                                            Content="Browse…"
+                                            Command="{Binding BrowseGameCommand}"
+                                        />
+                                    </Grid>
+                                </StackPanel>
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="Game arguments" Classes="fieldLabel" />
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="9">
+                                        <TextBox
+                                            Text="{Binding Arguments}"
+                                            AutomationProperties.Name="Game arguments"
+                                        />
+                                    </Grid>
+                                </StackPanel>
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="Working directory" Classes="fieldLabel" />
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="9">
+                                        <TextBox
+                                            Text="{Binding WorkingFolder}"
+                                            AutomationProperties.Name="Working directory"
+                                        />
+                                        <Button
+                                            Grid.Column="1"
+                                            Content="Browse…"
+                                            Command="{Binding BrowseFolderCommand}"
+                                        />
+                                    </Grid>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="Injection &amp; Stealth">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="18" Margin="22,0,10,12" MaxWidth="900">
+                        <TextBlock Text="Injection &amp; Stealth" Classes="sectionTitle" />
+                        <Border Classes="panel" Padding="22,20,22,23">
+                            <StackPanel Spacing="18">
+                                <TextBlock
+                                    Classes="heading"
+                                    Text="Unavailable in this editor"
+                                    FontSize="16"
+                                />
+                                <TextBlock
+                                    Classes="subtle"
+                                    TextWrapping="Wrap"
+                                    LineHeight="22"
+                                    Text="This editor does not configure injection or concealment. Saving changes to an open INI file leaves these settings untouched."
+                                />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="Steam Fix">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="18" Margin="22,0,10,12" MaxWidth="900">
+                        <TextBlock Text="Steam Fix" Classes="sectionTitle" />
+                        <TextBlock
+                            Classes="subtle"
+                            TextWrapping="Wrap"
+                            Text="These preferences are saved in your profile. Steam settings stay unchanged."
+                        />
+                        <Border Classes="panel" Padding="22,20,22,23">
+                            <StackPanel Spacing="18">
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="Steam App ID" Classes="fieldLabel" />
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="9">
+                                        <TextBox
+                                            Text="{Binding AppId}"
+                                            AutomationProperties.Name="Steam App ID"
+                                        />
+                                        <Button
+                                            Grid.Column="1"
+                                            Name="FindApp"
+                                            Classes="primary"
+                                            Click="OnFindApp"
+                                        >
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <PathIcon
+                                                    Classes="small"
+                                                    Data="{DynamicResource SearchIcon}"
+                                                />
+                                                <TextBlock Text="Find App ID" />
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
+                                </StackPanel>
+                                <Border Classes="divider" />
+                                <ToggleSwitch
+                                    Content="Steam overlay preference"
+                                    IsChecked="{Binding Overlay}"
+                                />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="Interfaces">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="18" Margin="22,0,10,12" MaxWidth="900">
+                        <TextBlock Text="Interfaces" Classes="sectionTitle" />
+                        <TextBlock
+                            Classes="subtle"
+                            TextWrapping="Wrap"
+                            Text="Select the interfaces you want to list in this profile."
+                        />
+                        <Border Classes="panel" Padding="22,20,22,23">
+                            <StackPanel Spacing="18">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                    <StackPanel Spacing="5">
+                                        <TextBlock Classes="heading" FontSize="16" Text="All interfaces" />
+                                        <TextBlock Classes="subtle" Text="{Binding InterfaceSummary}" />
+                                    </StackPanel>
+                                    <ToggleSwitch
+                                        Grid.Column="1"
+                                        Name="ToggleAllInterfaces"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.Name="All interfaces"
+                                        OffContent="{Binding InterfaceOffLabel}"
+                                        IsChecked="{Binding AllInterfaces, Mode=TwoWay}"
+                                    />
+                                </Grid>
+                                <Border Classes="divider" />
+                                <ItemsControl ItemsSource="{Binding Interfaces}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <UniformGrid Columns="2" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:InterfaceChoice">
+                                            <ToggleSwitch
+                                                Content="{Binding Name}"
+                                                IsChecked="{Binding Enabled}"
+                                                Margin="0,6"
+                                            />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="DLC">
+                <Grid RowDefinitions="Auto,Auto,*" RowSpacing="16" Margin="22,0,10,12" MaxWidth="900">
+                    <TextBlock Text="DLC" Classes="sectionTitle" />
+                    <TextBlock
+                        Grid.Row="1"
+                        Classes="subtle"
+                        TextWrapping="Wrap"
+                        Text="This profile lists DLC names and IDs. Editing it does not change ownership or installed files."
+                    />
+                    <Border Grid.Row="2" Classes="panel" Padding="20,18,16,12">
+                        <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="14">
+                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10" Margin="0,0,4,0">
+                                <StackPanel Spacing="5" VerticalAlignment="Center">
+                                    <TextBlock
+                                        Classes="heading"
+                                        FontSize="16"
+                                        Text="{Binding ImportSource}"
+                                    />
+                                    <TextBlock
+                                        Classes="subtle"
+                                        TextWrapping="Wrap"
+                                        Text="{Binding ImportHint}"
+                                    />
+                                </StackPanel>
+                                <Button
+                                    Grid.Column="1"
+                                    Content="Undo"
+                                    IsVisible="{Binding CanUndoDlcChange}"
+                                    Name="UndoDlc"
+                                    Command="{Binding UndoDlcCommand}"
+                                />
+                                <Button
+                                    Grid.Column="2"
+                                    Name="AddAllDlc"
+                                    Content="{Binding ImportButton}"
+                                    IsEnabled="{Binding CanImportDlc}"
+                                    Classes="primary"
+                                    Click="OnAddAllDlc"
+                                    MinWidth="118"
+                                    ToolTip.Tip="Replace the entire DLC list using the game ID from Steam Fix."
+                                />
+                            </Grid>
+                            <Border Grid.Row="1" Classes="divider" Margin="0,0,4,0" />
+                            <Grid
+                                Grid.Row="2"
+                                ColumnDefinitions="*,Auto,Auto,Auto"
+                                ColumnSpacing="8"
+                                Margin="0,0,4,0"
+                            >
+                                <TextBlock Classes="heading" FontSize="16" Text="{Binding DlcHeading}" />
+                                <Button
+                                    Grid.Column="1"
+                                    Content="Add manually"
+                                    Padding="10,8"
+                                    Name="AddManualDlc"
+                                    Click="OnAddManualDlc"
+                                    Command="{Binding AddDlcCommand}"
+                                />
+                                <Button Grid.Column="2" Name="FindDlc" Click="OnFindDlc" Padding="10,8">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <PathIcon Classes="small" Data="{DynamicResource SearchIcon}" />
+                                        <TextBlock Text="Find DLC" />
+                                    </StackPanel>
+                                </Button>
+                                <Button
+                                    Grid.Column="3"
+                                    Name="ClearDlc"
+                                    Content="Clear all"
+                                    Padding="9,8"
+                                    Classes="danger"
+                                    IsEnabled="{Binding CanClearDlc}"
+                                    AutomationProperties.Name="Clear all DLC"
+                                    Click="OnClearDlc"
+                                />
+                            </Grid>
+                            <TextBlock
+                                Grid.Row="3"
+                                Classes="subtle"
+                                Text="No add-ons in this profile."
+                                IsVisible="{Binding !HasDlc}"
+                                HorizontalAlignment="Center"
+                            />
+                            <ItemsControl
+                                Grid.Row="3"
+                                Name="DlcRows"
+                                ItemsSource="{Binding Dlcs}"
+                                IsVisible="{Binding HasDlc}"
+                            >
+                                <ItemsControl.Template>
+                                    <ControlTemplate>
+                                        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                                            <ItemsPresenter
+                                                Name="PART_ItemsPresenter"
+                                                ItemsPanel="{TemplateBinding ItemsPanel}"
+                                            />
+                                        </ScrollViewer>
+                                    </ControlTemplate>
+                                </ItemsControl.Template>
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <VirtualizingStackPanel />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:AddOnRow">
+                                        <Grid
+                                            ColumnDefinitions="110,*,Auto"
+                                            ColumnSpacing="10"
+                                            Margin="0,0,0,10"
+                                        >
+                                            <TextBox
+                                                Text="{Binding Id}"
+                                                PlaceholderText="DLC ID"
+                                                AutomationProperties.Name="DLC ID"
+                                            />
+                                            <TextBox
+                                                Grid.Column="1"
+                                                Text="{Binding Name}"
+                                                ToolTip.Tip="{Binding Name}"
+                                                PlaceholderText="Display name"
+                                                AutomationProperties.Name="Display name"
+                                            />
+                                            <Button
+                                                Grid.Column="2"
+                                                Content="Remove"
+                                                Classes="danger"
+                                                Command="{Binding RemoveCommand}"
+                                            />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </TabItem>
+        </TabControl>
+        <Border
+            Grid.Row="1"
+            Padding="22,11"
+            Background="{DynamicResource PaneBrush}"
+            BorderThickness="0,1,0,0"
+            BorderBrush="{DynamicResource EdgeBrush}"
+        >
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                <StackPanel
+                    Orientation="Horizontal"
+                    Spacing="9"
+                    IsVisible="{Binding IsDirty}"
+                    VerticalAlignment="Center"
+                >
+                    <Ellipse Fill="#FFD194" Width="8" Height="8" />
+                    <TextBlock
+                        Text="Unsaved changes"
+                        Foreground="#FFD194"
+                        FontWeight="SemiBold"
+                        FontSize="13"
+                    />
+                </StackPanel>
+                <TextBlock
+                    Grid.Column="1"
+                    Classes="subtle"
+                    Text="{Binding Status}"
+                    ToolTip.Tip="{Binding Status}"
+                    TextTrimming="CharacterEllipsis"
+                />
+            </Grid>
+        </Border>
+    </Grid>
+    <UserControl.Styles>
+        <Style Selector="TabControl.sections TabItem">
+            <Setter Property="Width" Value="182" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,0,0,6" />
+            <Setter Property="Foreground" Value="{DynamicResource SubText}" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Name="Section" CornerRadius="8" Background="Transparent" Padding="15,13">
+                        <ContentPresenter
+                            Content="{TemplateBinding Header}"
+                            ContentTemplate="{TemplateBinding HeaderTemplate}"
+                            VerticalContentAlignment="Center"
+                        />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="TabControl.sections TabItem:pointerover /template/ Border#Section">
+            <Setter Property="Background" Value="{DynamicResource CardBrush}" />
+        </Style>
+        <Style Selector="TabControl.sections TabItem:selected /template/ Border#Section">
+            <Setter Property="Background" Value="{DynamicResource SelectedBrush}" />
+        </Style>
+        <Style Selector="TabControl.sections TabItem:selected">
+            <Setter Property="Foreground" Value="#D5D1FF" />
+        </Style>
+        <Style Selector="TextBlock.fieldLabel">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Foreground" Value="#D2D4E5" />
+        </Style>
+        <Style Selector="TextBlock.sectionTitle">
+            <Setter Property="FontSize" Value="26" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,1,0,1" />
+        </Style>
+    </UserControl.Styles>
+</UserControl>
