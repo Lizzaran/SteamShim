@@ -1,3 +1,5 @@
+using SteamShim.Shell.ViewModels;
+
 namespace SteamShim.DesktopUI;
 
 public static class DesktopInfo
@@ -14,15 +16,28 @@ public static class DesktopInfo
     internal static bool LogToDisk { get; set; }
     private static readonly object LogGate = new();
 
+    // Keep diagnostic details separate from the user-facing message. No dialogs after shutdown.
+    internal static Task ReportAsync(
+        IDialogs dialogs,
+        string operation,
+        string title,
+        Exception error,
+        CancellationToken stopping = default
+    )
+    {
+        Record(operation, error);
+        if (stopping.IsCancellationRequested || error is OperationCanceledException)
+            return Task.CompletedTask;
+        return dialogs.ShowError(title, error.Message);
+    }
+
     // Do not store paths, query strings, user data or exception messages.
     internal static void Record(string operation, Exception error)
     {
-        if (error is OperationCanceledException)
+        if (!LogToDisk || error is OperationCanceledException)
             return;
         var line =
             $"{DateTime.UtcNow:O} {Label} {operation} {error.GetType().Name} 0x{error.HResult:X8}{Environment.NewLine}";
-        if (!LogToDisk)
-            return;
         try
         {
             lock (LogGate)

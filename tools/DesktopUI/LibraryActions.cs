@@ -52,7 +52,7 @@ namespace SteamShim.Launcher.ViewModels
                         return;
                     title = renamed;
                 }
-                await Background(() =>
+                await WriteAsync(() =>
                 {
                     Profile.EditEntry(library, game, title, path);
                     return true;
@@ -64,7 +64,13 @@ namespace SteamShim.Launcher.ViewModels
             catch (Exception e)
             {
                 await ReloadAsync(card.Record.Id);
-                await dialogs.ShowError("Cannot update library entry", e.Message);
+                await DesktopInfo.ReportAsync(
+                    dialogs,
+                    "library-edit",
+                    "Cannot update library entry",
+                    e,
+                    session.Token
+                );
             }
             finally
             {
@@ -77,7 +83,7 @@ namespace SteamShim.Launcher.ViewModels
             if (!DesktopInfo.LogToDisk || !StoreSearch.IsId(card.AppIdText, out _))
                 return;
             var id = card.AppIdText;
-            var token = lifetime.Token;
+            var token = session.Token;
             Success("Refreshing artwork…");
             try
             {
@@ -109,7 +115,13 @@ namespace SteamShim.Launcher.ViewModels
             catch (OperationCanceledException) { }
             catch (Exception error)
             {
-                await dialogs.ShowError("Cannot refresh artwork", error.Message);
+                await DesktopInfo.ReportAsync(
+                    dialogs,
+                    "artwork-refresh",
+                    "Cannot refresh artwork",
+                    error,
+                    session.Token
+                );
             }
         }
 
@@ -122,13 +134,13 @@ namespace SteamShim.Launcher.ViewModels
                 var folders = paths.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
                 if (folders.Length == 0)
                     return;
-                var result = await Background(() =>
+                var result = await WriteAsync(() =>
                 {
                     long? last = null;
                     var count = 0;
                     foreach (var path in folders)
                     {
-                        if (lifetime.IsCancellationRequested)
+                        if (session.Stopping)
                             break;
                         var folder = new DirectoryInfo(path);
                         if (!folder.Exists)
@@ -151,7 +163,7 @@ namespace SteamShim.Launcher.ViewModels
                     }
                     return (last, count);
                 });
-                if (lifetime.IsCancellationRequested)
+                if (session.Stopping)
                     return;
                 ClearFilters();
                 await ReloadAsync(result.last);
@@ -163,10 +175,16 @@ namespace SteamShim.Launcher.ViewModels
             }
             catch (Exception e)
             {
-                if (lifetime.IsCancellationRequested)
+                if (session.Stopping)
                     return;
                 await ReloadAsync();
-                await dialogs.ShowError("Cannot add folders", e.Message);
+                await DesktopInfo.ReportAsync(
+                    dialogs,
+                    "library-drop",
+                    "Cannot add folders",
+                    e,
+                    session.Token
+                );
             }
         }
     }

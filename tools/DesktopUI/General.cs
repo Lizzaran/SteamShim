@@ -231,8 +231,7 @@ public sealed partial class ConfigEditorViewModel : ObservableObject
         }
         catch (Exception e)
         {
-            DesktopInfo.Record("profile", e);
-            await dialogs.ShowError("Open failed", e.Message);
+            await DesktopInfo.ReportAsync(dialogs, "profile-open", "Open failed", e);
         }
     }
 
@@ -284,8 +283,7 @@ public sealed partial class ConfigEditorViewModel : ObservableObject
         }
         catch (Exception e)
         {
-            DesktopInfo.Record("profile", e);
-            await dialogs.ShowError("Save failed", e.Message);
+            await DesktopInfo.ReportAsync(dialogs, "profile-save", "Save failed", e);
             return false;
         }
     }

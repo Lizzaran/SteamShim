@@ -287,10 +287,11 @@ internal sealed class DesktopWindow
         }
         catch (Exception e)
         {
-            DesktopInfo.Record("path", e);
-            await new EditorDialogs(owner).ShowError(
+            await DesktopInfo.ReportAsync(
+                new EditorDialogs(owner),
+                copy ? "path-copy" : "path-open",
                 copy ? "Cannot copy path" : "Cannot open folder",
-                e.Message
+                e
             );
         }
     }

@@ -13,6 +13,7 @@ namespace SteamShim.Launcher.ViewModels
         private readonly Window owner;
         private readonly GameLibrary library;
         private readonly EditorDialogs dialogs;
+        private readonly LibrarySession session;
         private string search = "";
         private CancellationTokenSource? activeSearch;
         private bool applyingSearchResults;
@@ -42,8 +43,7 @@ namespace SteamShim.Launcher.ViewModels
             set => Set(ref selected, value, () =>
                 {
                     Raise(nameof(HasSelection));
-                    if (value is not null && !applyingSearchResults)
-                        _ = value.LoadDetailsAsync(library, index);
+                    _ = session.SelectAsync(applyingSearchResults ? null : value);
                 });
         }
         public string SearchText
@@ -80,6 +80,7 @@ namespace SteamShim.Launcher.ViewModels
         {
             owner = window;
             this.library = library;
+            session = new LibrarySession(owner, library);
             owner.Closed += StopMonitoring;
             dialogs = new EditorDialogs(owner);
             ClearSearchCommand = new RelayCommand(ClearFilters);
@@ -99,7 +100,7 @@ namespace SteamShim.Launcher.ViewModels
             });
             var placement = new DesktopWindow(window, "launcher", () => Selected?.Record.Id);
             InitialLoad = ReloadAsync(placement.SelectedId);
-            _ = MonitorAsync(lifetime.Token);
+            _ = MonitorAsync(session.Token);
         }
 
         private async Task ConfirmModeChangeAsync(GameCardViewModel card, string mode)
@@ -127,21 +128,26 @@ namespace SteamShim.Launcher.ViewModels
                 )
                     return;
 
-                await Background(() =>
+                await WriteAsync(() =>
                 {
                     Profile.MoveSettings(library, card.Record, toStandalone);
                     return true;
                 });
-                index.Forget(card.Record.Folder);
+                session.Index.Forget(card.Record.Folder);
                 ModeFilter = 0;
                 await ReloadAsync(card.Record.Id);
                 Success("Settings moved to " + mode);
             }
             catch (Exception e)
             {
-                DesktopInfo.Record("library", e);
                 await ReloadAsync(card.Record.Id);
-                await dialogs.ShowError("Could not change settings mode", e.Message);
+                await DesktopInfo.ReportAsync(
+                    dialogs,
+                    "profile-move",
+                    "Could not change settings mode",
+                    e,
+                    session.Token
+                );
             }
             finally
             {
@@ -151,37 +157,21 @@ namespace SteamShim.Launcher.ViewModels
 
         internal async Task<GameCardViewModel?> ReloadAsync(long? preferredId = null)
         {
-            if (IsLoading)
+            if (session.Stopping || IsLoading)
                 return null;
             CancelSearch();
+            _ = session.SelectAsync(null);
             canRestore = false;
             try
             {
-                Games = await Background(() =>
-                {
-                    Profile.RecoverInterruptedMove(library);
-                    var snapshot = FileStamp.Read(library.LibraryPath);
-                    var records = library.LoadGames();
-                    var legacy = ProfileIndex.HasLegacyProfiles(library);
-                    var cards = records
-                        .Select(game =>
-                        {
-                            var card = new GameCardViewModel(game);
-                            if (legacy && card.IsManaged && game.GuiSettings == null)
-                                card.ApplyDetails(
-                                    index.Read(library, game, card.LibraryDetails, checkFolder: false)
-                                );
-                            return card;
-                        })
-                        .ToArray();
-                    observed = snapshot;
-                    return cards;
-                });
+                Games = await BusyAsync(session.LoadAsync);
                 loadError = null;
             }
             catch (Exception e)
             {
-                DesktopInfo.Record("library", e);
+                if (session.Stopping)
+                    return null;
+                DesktopInfo.Record("library-load", e);
                 Games = [];
                 loadError = e.Message;
                 canRestore = e is InvalidDataException && library.HasBackup;
@@ -198,16 +188,23 @@ namespace SteamShim.Launcher.ViewModels
             return preferred;
         }
 
-        private async Task<T> Background<T>(Func<T> work)
+        private Task<T> WriteAsync<T>(Func<T> work) => BusyAsync(() => session.WriteAsync(work));
+
+        private Task<T> ReadAsync<T>(Func<T> work) => BusyAsync(() => session.ReadAsync(work));
+
+        private async Task<T> BusyAsync<T>(Func<Task<T>> work)
         {
             IsLoading = true;
             try
             {
-                return await Task.Run(work);
+                var result = await work();
+                session.Token.ThrowIfCancellationRequested();
+                return result;
             }
             finally
             {
-                IsLoading = false;
+                if (!session.Stopping)
+                    IsLoading = false;
             }
         }
 
@@ -218,7 +215,7 @@ namespace SteamShim.Launcher.ViewModels
             confirming = true;
             try
             {
-                var backup = await Background(library.PreviewPrevious);
+                var backup = await ReadAsync(library.PreviewPrevious);
                 var count = backup.Count == 1 ? "1 game" : $"{backup.Count} games";
                 if (
                     !await dialogs.Confirm(
@@ -229,15 +226,20 @@ namespace SteamShim.Launcher.ViewModels
                     )
                 )
                     return;
-                await Background(() => library.RestorePrevious(backup));
+                await WriteAsync(() => library.RestorePrevious(backup));
                 SearchText = "";
                 await ReloadAsync();
             }
             catch (Exception e)
             {
-                DesktopInfo.Record("library", e);
                 await ReloadAsync();
-                await dialogs.ShowError("Cannot restore library", e.Message);
+                await DesktopInfo.ReportAsync(
+                    dialogs,
+                    "library-restore",
+                    "Cannot restore library",
+                    e,
+                    session.Token
+                );
             }
             finally
             {
@@ -254,16 +256,15 @@ namespace SteamShim.Launcher.ViewModels
             }
             catch (Exception e)
             {
-                DesktopInfo.Record("library", e);
                 await ReloadAsync(Selected?.Record.Id);
-                await dialogs.ShowError("Cannot add game", e.Message);
+                await DesktopInfo.ReportAsync(dialogs, "library-add", "Cannot add game", e, session.Token);
             }
         }
 
         internal async Task AddFolderAsync(string path)
         {
             var folder = new DirectoryInfo(Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)));
-            var id = await Background(() =>
+            var id = await WriteAsync(() =>
                 library.FindByFolder(folder.FullName)?.Id
                 ?? library.Insert(
                     new GameRecord
@@ -295,7 +296,7 @@ namespace SteamShim.Launcher.ViewModels
                     )
                 )
                     return;
-                await Background(() =>
+                await WriteAsync(() =>
                 {
                     library.Delete(card.Record.Id);
                     return true;
@@ -307,9 +308,14 @@ namespace SteamShim.Launcher.ViewModels
             }
             catch (Exception e)
             {
-                DesktopInfo.Record("library", e);
                 await ReloadAsync(card.Record.Id);
-                await dialogs.ShowError("Cannot remove game", e.Message);
+                await DesktopInfo.ReportAsync(
+                    dialogs,
+                    "library-remove",
+                    "Cannot remove game",
+                    e,
+                    session.Token
+                );
             }
             finally
             {
@@ -320,9 +326,11 @@ namespace SteamShim.Launcher.ViewModels
         private void Filter(GameCardViewModel? preferred)
         {
             CancelSearch();
+            if (session.Stopping)
+                return;
             var term = search.Trim();
             if (term.Length > 0 && Games.Any(g => g.IsStandalone))
-                activeSearch = new CancellationTokenSource();
+                activeSearch = CancellationTokenSource.CreateLinkedTokenSource(session.Token);
             Raise(nameof(EmptySearchText));
             ShowMatches(preferred, term);
             if (activeSearch is { } request)
@@ -357,7 +365,7 @@ namespace SteamShim.Launcher.ViewModels
                         {
                             token.ThrowIfCancellationRequested();
                             if (card.IsStandalone)
-                                rows.Add((card, index.Read(library, card.Record)));
+                                rows.Add((card, session.Index.Read(library, card.Record)));
                         }
                         return rows;
                     },
@@ -377,7 +385,7 @@ namespace SteamShim.Launcher.ViewModels
             finally
             {
                 applyingSearchResults = false;
-                if (activeSearch == request)
+                if (activeSearch == request && !session.Stopping)
                 {
                     activeSearch = null;
                     Raise(nameof(EmptySearchText));
@@ -433,20 +441,25 @@ namespace SteamShim.Launcher.ViewModels
                     card == null
                         ? new ConfigEditorViewModel()
                         : new ConfigEditorViewModel(
-                            await Background(() => Profile.ForGame(card.Record, library))
+                            await ReadAsync(() => Profile.ForGame(card.Record, library))
                         );
                 await new SteamShim.Configurator.Views.MainWindow(editor).ShowDialog(owner);
                 if (card != null)
                 {
                     if (card.IsStandalone)
-                        index.Forget(card.Record.Folder);
+                        session.Index.Forget(card.Record.Folder);
                     await ReloadAsync(card.Record.Id);
                 }
             }
             catch (Exception e)
             {
-                DesktopInfo.Record("library", e);
-                await dialogs.ShowError("Cannot open settings", e.Message);
+                await DesktopInfo.ReportAsync(
+                    dialogs,
+                    "profile-edit",
+                    "Cannot open settings",
+                    e,
+                    session.Token
+                );
             }
         }
     }

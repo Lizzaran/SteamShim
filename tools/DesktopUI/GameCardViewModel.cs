@@ -57,12 +57,13 @@ public sealed class GameCardViewModel : ObservableObject
 
     internal void RefreshArtwork() => RaiseAll();
 
-    internal async Task LoadDetailsAsync(GameLibrary library, ProfileIndex index)
+    internal async Task LoadDetailsAsync(GameLibrary library, ProfileIndex index, CancellationToken token)
     {
         if (!IsStandalone)
             return;
         var version = ++detailVersion;
-        var details = await Task.Run(() => index.Read(library, Record));
+        var details = await Task.Run(() => index.Read(library, Record), token);
+        token.ThrowIfCancellationRequested();
         if (version == detailVersion)
             ApplyDetails(details);
     }

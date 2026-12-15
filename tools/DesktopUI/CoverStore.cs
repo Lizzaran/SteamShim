@@ -9,7 +9,8 @@ internal sealed class CoverStore(
     TimeProvider? clock = null,
     string? directory = null,
     Func<byte[], bool>? decodable = null,
-    long diskBudget = 192L * 1024 * 1024
+    long diskBudget = 192L * 1024 * 1024,
+    Action<string, Exception>? diagnose = null
 )
 {
     internal static HttpClient NewClient() =>
@@ -87,6 +88,7 @@ internal sealed class CoverStore(
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
                     // A viewer may hold an old image open. Continue with the next oldest file.
+                    diagnose?.Invoke("artwork-evict", e);
                 }
             }
         }
@@ -153,14 +155,19 @@ internal sealed class CoverStore(
                             KeepOnDisk(path, bytes);
                         }
                         catch (Exception failure)
-                            when (!refresh && failure is IOException or UnauthorizedAccessException) { }
+                            when (!refresh && failure is IOException or UnauthorizedAccessException)
+                        {
+                            diagnose?.Invoke("artwork-cache", failure);
+                        }
                     }
                 }
                 catch (Exception e)
                     when ((e is HttpRequestException or OperationCanceledException)
                         && !cancel.IsCancellationRequested
                     )
-                { /* An offline library still has its local artwork. */
+                {
+                    if (refresh)
+                        diagnose?.Invoke("artwork-refresh", e);
                 }
             if (refresh && bytes == null)
                 return null;

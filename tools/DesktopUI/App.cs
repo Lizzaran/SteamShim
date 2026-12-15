@@ -117,6 +117,15 @@ public sealed partial class GuiApplication : Application
         if (model.Selected?.ExeName != "updated.exe")
             return false;
         model.SearchText = "";
+        File.WriteAllText(ini, "[Profile.Game]\nAppId=64995267\nExecutable=renamed.exe\n");
+        File.SetLastWriteTimeUtc(ini, stamp);
+        await model.RefreshDetailsAsync(default);
+        if (model.Selected?.ExeName != "renamed.exe")
+            return false;
+        File.WriteAllText(ini, "[Main\nLanguage=french\n");
+        await model.RefreshDetailsAsync(default);
+        if (model.Selected is not { HasWarning: true, Executable: "" })
+            return false;
         var point = DesktopWindow.Clamp(new PixelRect(-1920, 0, 1920, 1040), 1.5, 50, -300, 900, 620);
         return point == new PixelPoint(-1350, 0)
             && model.VisibleGames.Count == 2
