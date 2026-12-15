@@ -355,10 +355,14 @@ public sealed partial class ConfigEditorViewModel : ObservableObject
         };
     }
 
-    private void Load(Profile source)
+    internal void Load(Profile source)
     {
         previousDlc = null;
         CancelDlcImport();
+        // Keep the bound collection stable. Replacing it lets the two-way ComboBox
+        // write the old selection into a profile that has just been opened.
+        if (!LanguageOptions.Contains(source.Saved.Language))
+            LanguageOptions.Add(source.Saved.Language);
         profile = source;
         draft = source.Saved;
         Interfaces = Profile
@@ -399,6 +403,10 @@ public sealed partial class ConfigEditorViewModel : ObservableObject
             return false;
         try
         {
+            if (InvalidEditedPath is { } field)
+                throw new InvalidDataException(
+                    $"Correct the invalid Windows path in “{field}” before saving."
+                );
             var path =
                 saveAs || profile.Path == null
                     ? await dialogs.PickSaveFile(

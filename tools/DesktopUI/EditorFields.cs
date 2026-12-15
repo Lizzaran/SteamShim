@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+
 namespace SteamShim.Shell.ViewModels;
 
 public sealed class InterfaceChoice(string name, bool enabled, Action changed) : ObservableObject
@@ -93,8 +95,7 @@ public sealed partial class ConfigEditorViewModel
         "vietnamese",
         "indonesian",
     ];
-    public string[] LanguageOptions =>
-        Languages.Contains(profile.Saved.Language) ? Languages : [profile.Saved.Language, .. Languages];
+    public ObservableCollection<string> LanguageOptions { get; } = new(Languages);
     public string? BuildError => Preferences.BuildError(BuildId);
     public string? AppError => Preferences.AppError(AppId);
 
@@ -105,7 +106,9 @@ public sealed partial class ConfigEditorViewModel
         var span = path.AsSpan();
         if (span.StartsWith(@"\\?\"))
             span = span[4..];
-        if (span.IndexOfAny("<>\"|?*") >= 0 || path.Any(char.IsControl))
+        if (span.Length >= 2 && char.IsAsciiLetter(span[0]) && span[1] == ':')
+            span = span[2..];
+        if (span.IndexOfAny("<>\"|?*:") >= 0 || path.Any(char.IsControl))
             return "This path contains invalid Windows characters.";
         return null;
     }
@@ -114,6 +117,15 @@ public sealed partial class ConfigEditorViewModel
     public string? DataError => CheckPath(DataDirectory);
     public string? WorkingError => CheckPath(WorkingFolder);
     public string? ExecutableError => CheckPath(Executable);
+
+    // Existing profiles can contain placeholders that are not Windows paths.
+    // Require a valid path when the user has edited that particular field.
+    internal string? InvalidEditedPath =>
+        InstallChanged && InstallError != null ? "Installation directory"
+        : DataChanged && DataError != null ? "Data directory"
+        : WorkingChanged && WorkingError != null ? "Working directory"
+        : ExecutableChanged && ExecutableError != null ? "Game executable"
+        : null;
     public bool LanguageChanged => Language != profile.Saved.Language;
     public bool BuildChanged => BuildId != profile.Saved.BuildId;
     public bool InstallChanged => InstallDir != profile.Saved.InstallDir;
