@@ -26,7 +26,8 @@ internal sealed class DesktopWindow
     private readonly double minimumWidth;
     private readonly double minimumHeight;
     private DesktopPlacement? last;
-    private Size initialSize;
+    private readonly Size initialSize;
+    private readonly PixelPoint? initialPosition;
     internal long? SelectedId => last?.SelectedId;
 
     internal DesktopWindow(Window window, string name, Func<long?>? selection = null)
@@ -64,7 +65,8 @@ internal sealed class DesktopWindow
         {
             var area = screen.WorkingArea;
             window.WindowStartupLocation = WindowStartupLocation.Manual;
-            window.Position = Clamp(area, screen.Scaling, prior.Left, prior.Top, window.Width, window.Height);
+            initialPosition = Clamp(area, screen.Scaling, prior.Left, prior.Top, window.Width, window.Height);
+            window.Position = initialPosition.Value;
         }
         initialSize = new Size(window.Width, window.Height);
         window.Opened += Opened;
@@ -111,7 +113,7 @@ internal sealed class DesktopWindow
     private void Opened(object? sender, EventArgs e)
     {
         // Windows extends the client area into the caption during the first layout.
-        // Restore logical dimensions after that transition, without assuming a fixed caption height.
+        // The first layout can also recenter a window after its XAML has been initialized.
         Dispatcher.UIThread.Post(
             () =>
             {
@@ -119,11 +121,12 @@ internal sealed class DesktopWindow
                     return;
                 window.Width = initialSize.Width;
                 window.Height = initialSize.Height;
-                var screen = window.Screens.ScreenFromWindow(window);
+                var target = initialPosition is { } saved ? window.Screens.ScreenFromPoint(saved) : null;
+                var screen = target ?? window.Screens.ScreenFromWindow(window);
                 Fit(screen, false);
                 if (screen != null)
                 {
-                    var position = window.Position;
+                    var position = target != null && initialPosition is { } prior ? prior : window.Position;
                     window.Position = Clamp(
                         screen.WorkingArea,
                         screen.Scaling,
