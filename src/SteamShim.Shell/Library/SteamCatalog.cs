@@ -1,5 +1,6 @@
-using System.Net.Http.Json;
+using System.Globalization;
 using System.Text.Json;
+using static SteamShim.Shell.Library.PublicStoreClient;
 
 namespace SteamShim.Shell.Library;
 
@@ -16,118 +17,138 @@ public sealed record DlcEntry(long AppId, string Name);
 /// </summary>
 public sealed class SteamCatalog : IDisposable
 {
-    private readonly HttpClient client = new(new SocketsHttpHandler { UseCookies = false })
+    private readonly HttpClient client;
+
+    private readonly PublicStoreClient store;
+
+    public SteamCatalog()
+        : this(null) { }
+
+    internal SteamCatalog(HttpMessageHandler? handler, TimeSpan? lifetime = null)
     {
-        Timeout = TimeSpan.FromSeconds(15),
-    };
+        client = CreateClient(handler);
+        store = new PublicStoreClient(client, lifetime);
+    }
+
+    private async Task<JsonElement> RequestAsync(string query, CancellationToken cancel)
+    {
+        try
+        {
+            return await store
+                .GetAsync($"https://store.steampowered.com/api/{query}&l=english&cc=US", cancel)
+                .ConfigureAwait(false);
+        }
+        catch (HttpRequestException error) when (error.StatusCode != null)
+        {
+            return default;
+        }
+    }
+
+    private static bool TryData(JsonElement root, string id, out JsonElement data)
+    {
+        data = default;
+        return root.ValueKind == JsonValueKind.Object
+            && root.TryGetProperty(id, out var app)
+            && app.ValueKind == JsonValueKind.Object
+            && app.TryGetProperty("data"u8, out data)
+            && data.ValueKind == JsonValueKind.Object;
+    }
 
     public async Task<IList<AppIdSuggestion>> SearchAppIdAsync(string term, CancellationToken cancel)
     {
-        var url =
-            $"https://store.steampowered.com/api/storesearch/?term={Uri.EscapeDataString(term)}&l=english&cc=US";
-        using var response = await client.GetAsync(url, cancel);
-        if (!response.IsSuccessStatusCode)
-        {
-            return Array.Empty<AppIdSuggestion>();
-        }
-
-        using var document = await JsonDocument.ParseAsync(
-            await response.Content.ReadAsStreamAsync(cancel),
-            cancellationToken: cancel
-        );
+        cancel.ThrowIfCancellationRequested();
+        if (string.IsNullOrWhiteSpace(term))
+            return [];
+        var doc = await RequestAsync($"storesearch/?term={Uri.EscapeDataString(term.Trim())}", cancel)
+            .ConfigureAwait(false);
         if (
-            !document.RootElement.TryGetProperty("items", out var items)
+            doc.ValueKind != JsonValueKind.Object
+            || !doc.TryGetProperty("items"u8, out var items)
             || items.ValueKind != JsonValueKind.Array
         )
-        {
-            return Array.Empty<AppIdSuggestion>();
-        }
+            return [];
 
+        var seen = new HashSet<uint>();
         var suggestions = new List<AppIdSuggestion>();
-        foreach (var item in items.EnumerateArray().Take(20))
+        foreach (var item in items.EnumerateArray())
         {
-            if (!item.TryGetProperty("id", out var id) || id.ValueKind != JsonValueKind.Number)
-            {
+            cancel.ThrowIfCancellationRequested();
+            if (
+                item.ValueKind != JsonValueKind.Object
+                || !item.TryGetProperty("id"u8, out var field)
+                || !TryId(field, out var id)
+                || Name(item) is not { Length: > 0 } name
+                || !seen.Add(id)
+            )
                 continue;
-            }
-
-            var name = item.TryGetProperty("name", out var nameElement) ? nameElement.GetString() ?? "" : "";
-            suggestions.Add(new AppIdSuggestion(id.GetInt64(), name));
+            suggestions.Add(new AppIdSuggestion(id, name));
+            if (suggestions.Count == 20)
+                break;
         }
-
         return suggestions;
     }
 
-    /// <summary>
-    /// Fetches the DLC AppIDs attached to a game via the public appdetails
-    /// endpoint and resolves their names. Unresolvable names stay empty - the
-    /// INI only needs the IDs.
-    /// </summary>
+    /// <summary>Return catalog IDs in store order. Missing display names stay empty.</summary>
     public async Task<IList<DlcEntry>> FetchDlcAsync(long appId, CancellationToken cancel)
     {
-        var url = $"https://store.steampowered.com/api/appdetails?appids={appId}&l=english&cc=US";
-        using var response = await client.GetAsync(url, cancel);
-        if (!response.IsSuccessStatusCode)
-        {
-            return Array.Empty<DlcEntry>();
-        }
+        cancel.ThrowIfCancellationRequested();
+        if (appId is <= 0 or > uint.MaxValue)
+            return [];
 
-        using var document = await JsonDocument.ParseAsync(
-            await response.Content.ReadAsStreamAsync(cancel),
-            cancellationToken: cancel
-        );
-        if (
-            !document.RootElement.TryGetProperty(appId.ToString(), out var app)
-            || !app.TryGetProperty("data", out var data)
-            || data.ValueKind != JsonValueKind.Object
-            || !data.TryGetProperty("dlc", out var dlc)
-            || dlc.ValueKind != JsonValueKind.Array
-        )
+        var entries = new List<DlcEntry>();
+        var appKey = appId.ToString(CultureInfo.InvariantCulture);
         {
-            return Array.Empty<DlcEntry>();
-        }
-
-        var ids = dlc.EnumerateArray()
-            .Where(e => e.ValueKind == JsonValueKind.Number)
-            .Select(e => e.GetInt64())
-            .Distinct()
-            .ToList();
-        if (ids.Count == 0)
-        {
-            return Array.Empty<DlcEntry>();
-        }
-
-        // Resolve names in batches ( the endpoint accepts a comma separated list ).
-        var names = new Dictionary<long, string>();
-        foreach (var batch in ids.Chunk(20))
-        {
-            var batchUrl =
-                $"https://store.steampowered.com/api/appdetails?appids={string.Join(',', batch.Select(i => i.ToString()))}&filters=basic&l=english&cc=US";
-            using var batchResponse = await client.GetAsync(batchUrl, cancel);
-            if (!batchResponse.IsSuccessStatusCode)
+            var doc = await RequestAsync("appdetails?appids=" + appKey, cancel).ConfigureAwait(false);
+            if (
+                !TryData(doc, appKey, out var data)
+                || !data.TryGetProperty("dlc"u8, out var list)
+                || list.ValueKind != JsonValueKind.Array
+            )
+                return [];
+            var seen = new HashSet<uint>();
+            foreach (var item in list.EnumerateArray())
             {
-                continue;
-            }
-
-            using var batchDocument = await JsonDocument.ParseAsync(
-                await batchResponse.Content.ReadAsStreamAsync(cancel),
-                cancellationToken: cancel
-            );
-            foreach (var property in batchDocument.RootElement.EnumerateObject())
-            {
-                if (
-                    property.Value.TryGetProperty("data", out var entryData)
-                    && entryData.ValueKind == JsonValueKind.Object
-                    && entryData.TryGetProperty("name", out var entryName)
-                    && long.TryParse(property.Name, out var entryId)
-                )
-                {
-                    names[entryId] = entryName.GetString() ?? "";
-                }
+                cancel.ThrowIfCancellationRequested();
+                if (TryId(item, out var id) && id != appId && seen.Add(id))
+                    entries.Add(new DlcEntry(id, ""));
             }
         }
 
-        return ids.Select(id => new DlcEntry(id, names.GetValueOrDefault(id, ""))).ToList();
+        // Release the original response before resolving optional display names.
+        const int batchSize = 20;
+        for (int first = 0; first < entries.Count; first += batchSize)
+        {
+            cancel.ThrowIfCancellationRequested();
+            int end = Math.Min(entries.Count, first + batchSize);
+            var ids = new string[end - first];
+            for (int i = first; i < end; i++)
+                ids[i - first] = entries[i].AppId.ToString(CultureInfo.InvariantCulture);
+            try
+            {
+                var names = await RequestAsync(
+                        $"appdetails?appids={string.Join(',', ids)}&filters=basic",
+                        cancel
+                    )
+                    .ConfigureAwait(false);
+                if (names.ValueKind != JsonValueKind.Object)
+                    continue;
+                for (int i = first; i < end; i++)
+                    if (TryData(names, ids[i - first], out var data) && Name(data) is { Length: > 0 } name)
+                        entries[i] = entries[i] with { Name = name };
+            }
+            catch (JsonException)
+            {
+                // A malformed name batch does not invalidate the original IDs.
+            }
+            catch (HttpRequestException)
+            {
+                // Keep the IDs and any names already resolved if the connection drops.
+                break;
+            }
+        }
+
+        cancel.ThrowIfCancellationRequested();
+        return entries;
     }
 
     public void Dispose() => client.Dispose();
