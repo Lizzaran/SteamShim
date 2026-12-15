@@ -1,0 +1,498 @@
+{
+  "SteamShim.AchievementDefinition": {
+    "Attributes": "Public, Sealed, BeforeFieldInit",
+    "Base": "System.Object",
+    "Interfaces": [
+      "System.IEquatable\u00601[SteamShim.AchievementDefinition]"
+    ],
+    "Constructors": [
+      "None System.String Name,None System.String DisplayName,None System.String Description,None System.Boolean Hidden"
+    ],
+    "Fields": [],
+    "Properties": [
+      "System.Boolean Hidden get=True set=True",
+      "System.String Description get=True set=True",
+      "System.String DisplayName get=True set=True",
+      "System.String Name get=True set=True"
+    ],
+    "Methods": [
+      "Public, Final, Virtual, HideBySig, VtableLayoutMask System.Boolean Equals(None SteamShim.AchievementDefinition other)",
+      "Public, HideBySig SteamShim.AchievementDefinition \u003CClone\u003E$()",
+      "Public, HideBySig System.Void Deconstruct(Out System.String\u0026 Name,Out System.String\u0026 DisplayName,Out System.String\u0026 Description,Out System.Boolean\u0026 Hidden)",
+      "Public, HideBySig, SpecialName System.Boolean get_Hidden()",
+      "Public, HideBySig, SpecialName System.String get_Description()",
+      "Public, HideBySig, SpecialName System.String get_DisplayName()",
+      "Public, HideBySig, SpecialName System.String get_Name()",
+      "Public, HideBySig, SpecialName System.Void set_Description(None System.String value)",
+      "Public, HideBySig, SpecialName System.Void set_DisplayName(None System.String value)",
+      "Public, HideBySig, SpecialName System.Void set_Hidden(None System.Boolean value)",
+      "Public, HideBySig, SpecialName System.Void set_Name(None System.String value)",
+      "Public, Static, HideBySig, SpecialName System.Boolean op_Equality(None SteamShim.AchievementDefinition left,None SteamShim.AchievementDefinition right)",
+      "Public, Static, HideBySig, SpecialName System.Boolean op_Inequality(None SteamShim.AchievementDefinition left,None SteamShim.AchievementDefinition right)",
+      "Public, Virtual, HideBySig System.Boolean Equals(None System.Object obj)",
+      "Public, Virtual, HideBySig System.Int32 GetHashCode()",
+      "Public, Virtual, HideBySig System.String ToString()"
+    ]
+  },
+  "SteamShim.CallbackDispatcher": {
+    "Attributes": "Public, Sealed, BeforeFieldInit",
+    "Base": "System.Object",
+    "Interfaces": [],
+    "Constructors": [
+      ""
+    ],
+    "Fields": [
+      "Public, Static, Literal, HasDefault System.UInt64 FirstHandle = 1337",
+      "Public, Static, Literal, HasDefault System.UInt64 LastHandle = 20000"
+    ],
+    "Properties": [],
+    "Methods": [
+      "Public, HideBySig System.Boolean IsCompleted(None System.UInt64 handle,Out System.Boolean\u0026 failed)",
+      "Public, HideBySig System.Boolean TryDequeue(Out SteamShim.CallbackResult\u0026 result)",
+      "Public, HideBySig System.Boolean TryGet(None System.UInt64 handle,None System.Int32 expectedId,None System.Span\u00601[System.Byte] destination,Out System.Boolean\u0026 failed)",
+      "Public, HideBySig System.UInt64 AllocateOpaque()",
+      "Public, HideBySig System.UInt64 Complete(None System.Int32 callbackId,None System.ReadOnlySpan\u00601[System.Byte] payload,Optional, HasDefault System.Boolean failed = False)",
+      "Public, HideBySig System.UInt64 CompleteWithHandle(None System.Int32 callbackId,None System.Func\u00602[System.UInt64,System.Byte[]] payload,Optional, HasDefault System.Boolean failed = False)",
+      "Public, HideBySig System.Void AddEvent(None System.Int32 callbackId,None System.ReadOnlySpan\u00601[System.Byte] payload)",
+      "Public, Static, HideBySig System.Boolean IsLocal(None System.UInt64 handle)"
+    ]
+  },
+  "SteamShim.CallbackResult": {
+    "Attributes": "Public, Sealed, BeforeFieldInit",
+    "Base": "System.Object",
+    "Interfaces": [
+      "System.IEquatable\u00601[SteamShim.CallbackResult]"
+    ],
+    "Constructors": [
+      "None System.UInt64 Handle,None System.Int32 CallbackId,None System.Byte[] Payload,None System.Boolean Failed"
+    ],
+    "Fields": [],
+    "Properties": [
+      "System.Boolean Failed get=True set=True",
+      "System.Byte[] Payload get=True set=True",
+      "System.Int32 CallbackId get=True set=True",
+      "System.UInt64 Handle get=True set=True"
+    ],
+    "Methods": [
+      "Public, Final, Virtual, HideBySig, VtableLayoutMask System.Boolean Equals(None SteamShim.CallbackResult other)",
+      "Public, HideBySig SteamShim.CallbackResult \u003CClone\u003E$()",
+      "Public, HideBySig System.Void Deconstruct(Out System.UInt64\u0026 Handle,Out System.Int32\u0026 CallbackId,Out System.Byte[]\u0026 Payload,Out System.Boolean\u0026 Failed)",
+      "Public, HideBySig, SpecialName System.Boolean get_Failed()",
+      "Public, HideBySig, SpecialName System.Byte[] get_Payload()",
+      "Public, HideBySig, SpecialName System.Int32 get_CallbackId()",
+      "Public, HideBySig, SpecialName System.UInt64 get_Handle()",
+      "Public, HideBySig, SpecialName System.Void set_CallbackId(None System.Int32 value)",
+      "Public, HideBySig, SpecialName System.Void set_Failed(None System.Boolean value)",
+      "Public, HideBySig, SpecialName System.Void set_Handle(None System.UInt64 value)",
+      "Public, HideBySig, SpecialName System.Void set_Payload(None System.Byte[] value)",
+      "Public, Static, HideBySig, SpecialName System.Boolean op_Equality(None SteamShim.CallbackResult left,None SteamShim.CallbackResult right)",
+      "Public, Static, HideBySig, SpecialName System.Boolean op_Inequality(None SteamShim.CallbackResult left,None SteamShim.CallbackResult right)",
+      "Public, Virtual, HideBySig System.Boolean Equals(None System.Object obj)",
+      "Public, Virtual, HideBySig System.Int32 GetHashCode()",
+      "Public, Virtual, HideBySig System.String ToString()"
+    ]
+  },
+  "SteamShim.Dlc": {
+    "Attributes": "Public, Sealed, BeforeFieldInit",
+    "Base": "System.Object",
+    "Interfaces": [
+      "System.IEquatable\u00601[SteamShim.Dlc]"
+    ],
+    "Constructors": [
+      "None System.UInt32 Id,None System.String Name"
+    ],
+    "Fields": [],
+    "Properties": [
+      "System.String Name get=True set=True",
+      "System.UInt32 Id get=True set=True"
+    ],
+    "Methods": [
+      "Public, Final, Virtual, HideBySig, VtableLayoutMask System.Boolean Equals(None SteamShim.Dlc other)",
+      "Public, HideBySig SteamShim.Dlc \u003CClone\u003E$()",
+      "Public, HideBySig System.Void Deconstruct(Out System.UInt32\u0026 Id,Out System.String\u0026 Name)",
+      "Public, HideBySig, SpecialName System.String get_Name()",
+      "Public, HideBySig, SpecialName System.UInt32 get_Id()",
+      "Public, HideBySig, SpecialName System.Void set_Id(None System.UInt32 value)",
+      "Public, HideBySig, SpecialName System.Void set_Name(None System.String value)",
+      "Public, Static, HideBySig, SpecialName System.Boolean op_Equality(None SteamShim.Dlc left,None SteamShim.Dlc right)",
+      "Public, Static, HideBySig, SpecialName System.Boolean op_Inequality(None SteamShim.Dlc left,None SteamShim.Dlc right)",
+      "Public, Virtual, HideBySig System.Boolean Equals(None System.Object obj)",
+      "Public, Virtual, HideBySig System.Int32 GetHashCode()",
+      "Public, Virtual, HideBySig System.String ToString()"
+    ]
+  },
+  "SteamShim.FixConfiguration": {
+    "Attributes": "Public, Sealed, BeforeFieldInit",
+    "Base": "System.Object",
+    "Interfaces": [],
+    "Constructors": [
+      ""
+    ],
+    "Fields": [],
+    "Properties": [
+      "SteamShim.IniDocument SourceIni get=True set=True",
+      "System.Boolean HideModule get=True set=True",
+      "System.Boolean Overlay get=True set=True",
+      "System.Boolean PhotonIntegration get=True set=True",
+      "System.Boolean StrictInterfaces get=True set=True",
+      "System.Boolean UnlockAllDlc get=True set=True",
+      "System.Collections.Generic.Dictionary\u00602[System.String,System.Boolean] Interfaces get=True set=True",
+      "System.Collections.Generic.IReadOnlyList\u00601[SteamShim.Dlc] Dlcs get=True set=True",
+      "System.Int32 BuildId get=True set=True",
+      "System.String InstallDir get=True set=True",
+      "System.String Language get=True set=True",
+      "System.String SourceDirectory get=True set=True",
+      "System.UInt32 FakeAppId get=True set=True",
+      "System.UInt32 RealAppId get=True set=True"
+    ],
+    "Methods": [
+      "Public, HideBySig System.Boolean Enabled(None System.String name)",
+      "Public, HideBySig System.Boolean Owns(None System.UInt32 id)",
+      "Public, HideBySig System.Collections.Generic.IReadOnlyDictionary\u00602[System.String,System.String] ConnectedEnvironment()",
+      "Public, HideBySig System.Collections.Generic.IReadOnlyDictionary\u00602[System.String,System.String] InitialEnvironment()",
+      "Public, HideBySig System.UInt64 RewriteFriendGame(None System.UInt64 gameId)",
+      "Public, HideBySig, SpecialName SteamShim.IniDocument get_SourceIni()",
+      "Public, HideBySig, SpecialName System.Boolean get_HideModule()",
+      "Public, HideBySig, SpecialName System.Boolean get_Overlay()",
+      "Public, HideBySig, SpecialName System.Boolean get_PhotonIntegration()",
+      "Public, HideBySig, SpecialName System.Boolean get_StrictInterfaces()",
+      "Public, HideBySig, SpecialName System.Boolean get_UnlockAllDlc()",
+      "Public, HideBySig, SpecialName System.Collections.Generic.Dictionary\u00602[System.String,System.Boolean] get_Interfaces()",
+      "Public, HideBySig, SpecialName System.Collections.Generic.IReadOnlyList\u00601[SteamShim.Dlc] get_Dlcs()",
+      "Public, HideBySig, SpecialName System.Int32 get_BuildId()",
+      "Public, HideBySig, SpecialName System.String get_InstallDir()",
+      "Public, HideBySig, SpecialName System.String get_Language()",
+      "Public, HideBySig, SpecialName System.String get_SourceDirectory()",
+      "Public, HideBySig, SpecialName System.UInt32 get_FakeAppId()",
+      "Public, HideBySig, SpecialName System.UInt32 get_RealAppId()",
+      "Public, HideBySig, SpecialName System.Void set_BuildId(None System.Int32 value)",
+      "Public, HideBySig, SpecialName System.Void set_Dlcs(None System.Collections.Generic.IReadOnlyList\u00601[SteamShim.Dlc] value)",
+      "Public, HideBySig, SpecialName System.Void set_FakeAppId(None System.UInt32 value)",
+      "Public, HideBySig, SpecialName System.Void set_HideModule(None System.Boolean value)",
+      "Public, HideBySig, SpecialName System.Void set_InstallDir(None System.String value)",
+      "Public, HideBySig, SpecialName System.Void set_Interfaces(None System.Collections.Generic.Dictionary\u00602[System.String,System.Boolean] value)",
+      "Public, HideBySig, SpecialName System.Void set_Language(None System.String value)",
+      "Public, HideBySig, SpecialName System.Void set_Overlay(None System.Boolean value)",
+      "Public, HideBySig, SpecialName System.Void set_PhotonIntegration(None System.Boolean value)",
+      "Public, HideBySig, SpecialName System.Void set_RealAppId(None System.UInt32 value)",
+      "Public, HideBySig, SpecialName System.Void set_SourceDirectory(None System.String value)",
+      "Public, HideBySig, SpecialName System.Void set_SourceIni(None SteamShim.IniDocument value)",
+      "Public, HideBySig, SpecialName System.Void set_StrictInterfaces(None System.Boolean value)",
+      "Public, HideBySig, SpecialName System.Void set_UnlockAllDlc(None System.Boolean value)",
+      "Public, Static, HideBySig SteamShim.FixConfiguration Load(None System.String path)",
+      "Public, Static, HideBySig System.Void ApplyEnvironment(None System.Collections.Generic.IReadOnlyDictionary\u00602[System.String,System.String] values)"
+    ]
+  },
+  "SteamShim.FixRuntime": {
+    "Attributes": "Public, Sealed, BeforeFieldInit",
+    "Base": "System.Object",
+    "Interfaces": [],
+    "Constructors": [
+      "None SteamShim.FixConfiguration configuration,None System.String dataDirectory"
+    ],
+    "Fields": [],
+    "Properties": [
+      "SteamShim.CallbackDispatcher Callbacks get=True set=False",
+      "SteamShim.FixConfiguration Configuration get=True set=False",
+      "SteamShim.LocalInventory Inventory get=True set=False",
+      "SteamShim.LocalLeaderboards Leaderboards get=True set=False",
+      "SteamShim.LocalStats Stats get=True set=False",
+      "SteamShim.LocalStorage Storage get=True set=False",
+      "SteamShim.LocalWorkshop Workshop get=True set=False",
+      "SteamShim.SchemaCatalog Schema get=True set=False",
+      "SteamShim.TicketService Tickets get=True set=False",
+      "System.String DataDirectory get=True set=False",
+      "System.String PersonaName get=True set=True",
+      "System.UInt64 SteamId get=True set=True"
+    ],
+    "Methods": [
+      "Public, HideBySig, SpecialName SteamShim.CallbackDispatcher get_Callbacks()",
+      "Public, HideBySig, SpecialName SteamShim.FixConfiguration get_Configuration()",
+      "Public, HideBySig, SpecialName SteamShim.LocalInventory get_Inventory()",
+      "Public, HideBySig, SpecialName SteamShim.LocalLeaderboards get_Leaderboards()",
+      "Public, HideBySig, SpecialName SteamShim.LocalStats get_Stats()",
+      "Public, HideBySig, SpecialName SteamShim.LocalStorage get_Storage()",
+      "Public, HideBySig, SpecialName SteamShim.LocalWorkshop get_Workshop()",
+      "Public, HideBySig, SpecialName SteamShim.SchemaCatalog get_Schema()",
+      "Public, HideBySig, SpecialName SteamShim.TicketService get_Tickets()",
+      "Public, HideBySig, SpecialName System.String get_DataDirectory()",
+      "Public, HideBySig, SpecialName System.String get_PersonaName()",
+      "Public, HideBySig, SpecialName System.UInt64 get_SteamId()",
+      "Public, HideBySig, SpecialName System.Void set_PersonaName(None System.String value)",
+      "Public, HideBySig, SpecialName System.Void set_SteamId(None System.UInt64 value)"
+    ]
+  },
+  "SteamShim.IWelcomePlatform": {
+    "Attributes": "Public, ClassSemanticsMask, Abstract, BeforeFieldInit",
+    "Base": null,
+    "Interfaces": [],
+    "Constructors": [],
+    "Fields": [],
+    "Properties": [],
+    "Methods": [
+      "Public, Virtual, HideBySig, VtableLayoutMask, Abstract System.Void ShowWelcome()"
+    ]
+  },
+  "SteamShim.LocalInventory": {
+    "Attributes": "Public, Sealed, BeforeFieldInit",
+    "Base": "System.Object",
+    "Interfaces": [],
+    "Constructors": [
+      "None System.String definitionsPath,None System.String savedPath"
+    ],
+    "Fields": [],
+    "Properties": [
+      "System.Boolean Available get=True set=False",
+      "System.Int32 DefinitionCount get=True set=False",
+      "System.Int32[] DefinitionIds get=True set=False"
+    ],
+    "Methods": [
+      "Public, HideBySig SteamShim.LocalInventory NewContext()",
+      "Public, HideBySig SteamShim.LocalInventory\u002BResult Find(None System.Int32 handle)",
+      "Public, HideBySig System.Boolean RemoveProperty(None System.UInt64 handle,None System.UInt64 item,None System.String name)",
+      "Public, HideBySig System.Boolean SetProperty(None System.UInt64 handle,None System.UInt64 item,None System.String name,None System.String value)",
+      "Public, HideBySig System.Boolean Submit(None SteamShim.CallbackDispatcher callbacks,None System.UInt64 handle)",
+      "Public, HideBySig System.Byte[] Serialize(None System.Int32 handle)",
+      "Public, HideBySig System.Int32 Create(None SteamShim.CallbackDispatcher callbacks,Optional, HasDefault System.Int32[] ids = ,Optional, HasDefault System.Nullable\u00601[System.UInt32] timestamp = )",
+      "Public, HideBySig System.Int32 Deserialize(None SteamShim.CallbackDispatcher callbacks,None System.ReadOnlySpan\u00601[System.Byte] bytes)",
+      "Public, HideBySig System.String DefinitionProperty(None System.Int32 id,None System.String property)",
+      "Public, HideBySig System.Void Destroy(None System.Int32 handle)",
+      "Public, HideBySig, SpecialName System.Boolean get_Available()",
+      "Public, HideBySig, SpecialName System.Int32 get_DefinitionCount()",
+      "Public, HideBySig, SpecialName System.Int32[] get_DefinitionIds()",
+      "Public, Static, HideBySig System.UInt32 Timestamp()",
+      "Public, Static, HideBySig System.Void Ready(None SteamShim.CallbackDispatcher callbacks,None System.Int32 handle)"
+    ]
+  },
+  "SteamShim.LocalInventory\u002BResult": {
+    "Attributes": "NestedPublic, Sealed, BeforeFieldInit",
+    "Base": "System.Object",
+    "Interfaces": [],
+    "Constructors": [
+      "None System.Int32 id,None System.UInt32 timestamp,None System.Int32[] items"
+    ],
+    "Fields": [
+      "Public System.Int32 Id",
+      "Public System.Int32[] Items",
+      "Public System.UInt32 Timestamp"
+    ],
+    "Properties": [],
+    "Methods": []
+  },
+  "SteamShim.LocalLeaderboards": {
+    "Attributes": "Public, Sealed, BeforeFieldInit",
+    "Base": "System.Object",
+    "Interfaces": [],
+    "Constructors": [
+      "None SteamShim.CallbackDispatcher callbacks"
+    ],
+    "Fields": [],
+    "Properties": [],
+    "Methods": [
+      "Public, HideBySig SteamShim.LocalLeaderboards\u002BBoard Find(None System.UInt64 id)",
+      "Public, HideBySig System.Byte[] Entry(None System.UInt64 entries,None System.UInt64 steamId)",
+      "Public, HideBySig System.UInt64 Create(None System.String name,None System.Int32 sort,None System.Int32 display)",
+      "Public, HideBySig System.UInt64 Download(None System.UInt64 board)"
+    ]
+  },
+  "SteamShim.LocalLeaderboards\u002BBoard": {
+    "Attributes": "NestedPublic, Sealed, BeforeFieldInit",
+    "Base": "System.Object",
+    "Interfaces": [
+      "System.IEquatable\u00601[SteamShim.LocalLeaderboards\u002BBoard]"
+    ],
+    "Constructors": [
+      "None System.UInt64 Handle,None System.String Name,None System.Int32 Sort,None System.Int32 Display"
+    ],
+    "Fields": [
+      "Public System.UInt64 Entries"
+    ],
+    "Properties": [
+      "System.Int32 Display get=True set=True",
+      "System.Int32 Sort get=True set=True",
+      "System.String Name get=True set=True",
+      "System.UInt64 Handle get=True set=True"
+    ],
+    "Methods": [
+      "Public, Final, Virtual, HideBySig, VtableLayoutMask System.Boolean Equals(None SteamShim.LocalLeaderboards\u002BBoard other)",
+      "Public, HideBySig SteamShim.LocalLeaderboards\u002BBoard \u003CClone\u003E$()",
+      "Public, HideBySig System.Void Deconstruct(Out System.UInt64\u0026 Handle,Out System.String\u0026 Name,Out System.Int32\u0026 Sort,Out System.Int32\u0026 Display)",
+      "Public, HideBySig, SpecialName System.Int32 get_Display()",
+      "Public, HideBySig, SpecialName System.Int32 get_Sort()",
+      "Public, HideBySig, SpecialName System.String get_Name()",
+      "Public, HideBySig, SpecialName System.UInt64 get_Handle()",
+      "Public, HideBySig, SpecialName System.Void set_Display(None System.Int32 value)",
+      "Public, HideBySig, SpecialName System.Void set_Handle(None System.UInt64 value)",
+      "Public, HideBySig, SpecialName System.Void set_Name(None System.String value)",
+      "Public, HideBySig, SpecialName System.Void set_Sort(None System.Int32 value)",
+      "Public, Static, HideBySig, SpecialName System.Boolean op_Equality(None SteamShim.LocalLeaderboards\u002BBoard left,None SteamShim.LocalLeaderboards\u002BBoard right)",
+      "Public, Static, HideBySig, SpecialName System.Boolean op_Inequality(None SteamShim.LocalLeaderboards\u002BBoard left,None SteamShim.LocalLeaderboards\u002BBoard right)",
+      "Public, Virtual, HideBySig System.Boolean Equals(None System.Object obj)",
+      "Public, Virtual, HideBySig System.Int32 GetHashCode()",
+      "Public, Virtual, HideBySig System.String ToString()"
+    ]
+  },
+  "SteamShim.LocalStats": {
+    "Attributes": "Public, Sealed, BeforeFieldInit",
+    "Base": "System.Object",
+    "Interfaces": [],
+    "Constructors": [
+      "None System.String root"
+    ],
+    "Fields": [],
+    "Properties": [
+      "System.String LastSaveError get=True set=False"
+    ],
+    "Methods": [
+      "Public, HideBySig System.Int32 GetInt(None System.String name)",
+      "Public, HideBySig System.Single GetFloat(None System.String name)",
+      "Public, HideBySig System.ValueTuple\u00602[System.Boolean,System.UInt32] GetAchievement(None System.String name)",
+      "Public, HideBySig System.Void Reset(None System.Boolean resetAchievements)",
+      "Public, HideBySig System.Void SetAchievement(None System.String name,None System.Boolean unlocked,Optional, HasDefault System.Nullable\u00601[System.UInt32] unixTime = )",
+      "Public, HideBySig System.Void SetFloat(None System.String name,None System.Single value)",
+      "Public, HideBySig System.Void SetInt(None System.String name,None System.Int32 value)",
+      "Public, HideBySig System.Void Store()",
+      "Public, HideBySig System.Void StoreIfChanged()",
+      "Public, HideBySig, SpecialName System.String get_LastSaveError()"
+    ]
+  },
+  "SteamShim.LocalStorage": {
+    "Attributes": "Public, Sealed, BeforeFieldInit",
+    "Base": "System.Object",
+    "Interfaces": [],
+    "Constructors": [
+      "None System.String root"
+    ],
+    "Fields": [
+      "Public, Static, Literal, HasDefault System.UInt64 QuotaBytes = 104857600"
+    ],
+    "Properties": [
+      "System.String Root get=True set=False"
+    ],
+    "Methods": [
+      "Public, HideBySig System.Boolean CloseStream(None System.UInt64 handle)",
+      "Public, HideBySig System.Boolean Delete(None System.String name)",
+      "Public, HideBySig System.Boolean Exists(None System.String name)",
+      "Public, HideBySig System.Boolean Write(None System.String name,None System.ReadOnlySpan\u00601[System.Byte] bytes)",
+      "Public, HideBySig System.Boolean WriteStream(None System.UInt64 handle,None System.ReadOnlySpan\u00601[System.Byte] bytes)",
+      "Public, HideBySig System.Int32 Read(None System.String name,None System.Span\u00601[System.Byte] destination,Optional, HasDefault System.UInt32 offset = 0)",
+      "Public, HideBySig System.Int32 Size(None System.String name)",
+      "Public, HideBySig System.Int64 Timestamp(None System.String name)",
+      "Public, HideBySig System.String[] Files()",
+      "Public, HideBySig System.UInt64 OpenStream(None System.String name)",
+      "Public, HideBySig, SpecialName System.String get_Root()"
+    ]
+  },
+  "SteamShim.LocalWorkshop": {
+    "Attributes": "Public, Sealed, BeforeFieldInit",
+    "Base": "System.Object",
+    "Interfaces": [],
+    "Constructors": [
+      "None System.String root,None SteamShim.IniDocument configuration"
+    ],
+    "Fields": [
+      "Public, Static, Literal, HasDefault System.Int32 DetailsCallbackSize = 9784",
+      "Public, Static, Literal, HasDefault System.Int32 DetailsSize = 9776"
+    ],
+    "Properties": [
+      "System.Collections.Generic.IReadOnlyList\u00601[SteamShim.WorkshopItem] Items get=True set=False"
+    ],
+    "Methods": [
+      "Public, HideBySig SteamShim.LocalWorkshop NewContext()",
+      "Public, HideBySig System.Boolean Exists(None System.UInt64 query)",
+      "Public, HideBySig System.Boolean QueryResult(None System.UInt64 query,None System.UInt32 index,None System.Span\u00601[System.Byte] destination,None System.UInt32 appId,None System.UInt64 steamId)",
+      "Public, HideBySig System.Boolean Release(None System.UInt64 query)",
+      "Public, HideBySig System.Nullable\u00601[System.ValueTuple\u00603[System.UInt64,System.UInt32,System.String]] InstallInfo(None System.UInt64 id)",
+      "Public, HideBySig System.UInt64 Create(Optional, HasDefault System.UInt64[] details = )",
+      "Public, HideBySig System.UInt64 RequestDetails(None SteamShim.CallbackDispatcher callbacks,None System.UInt64 id,None System.UInt32 appId,None System.UInt64 steamId)",
+      "Public, HideBySig System.UInt64 Send(None SteamShim.CallbackDispatcher callbacks,None System.UInt64 query)",
+      "Public, HideBySig, SpecialName System.Collections.Generic.IReadOnlyList\u00601[SteamShim.WorkshopItem] get_Items()",
+      "Public, Static, HideBySig System.Void FillDetails(None System.Span\u00601[System.Byte] destination,None SteamShim.WorkshopItem item,None System.UInt32 appId,None System.UInt64 steamId)"
+    ]
+  },
+  "SteamShim.SchemaCatalog": {
+    "Attributes": "Public, Sealed, BeforeFieldInit",
+    "Base": "System.Object",
+    "Interfaces": [],
+    "Constructors": [
+      "None SteamShim.FixConfiguration configuration"
+    ],
+    "Fields": [],
+    "Properties": [
+      "System.Boolean IsLoading get=True set=False",
+      "System.Collections.Generic.IReadOnlyList\u00601[SteamShim.AchievementDefinition] Achievements get=True set=False",
+      "System.Collections.Generic.IReadOnlyList\u00601[System.String] Stats get=True set=False",
+      "System.String LastError get=True set=False",
+      "System.Threading.Tasks.Task Completion get=True set=False"
+    ],
+    "Methods": [
+      "Public, HideBySig System.Boolean TryGetSnapshot(Out System.Collections.Generic.IReadOnlyList\u00601[System.String]\u0026 stats,Out System.Collections.Generic.IReadOnlyList\u00601[SteamShim.AchievementDefinition]\u0026 achievements)",
+      "Public, HideBySig System.String Attribute(None System.String name,None System.String key)",
+      "Public, HideBySig, SpecialName System.Boolean get_IsLoading()",
+      "Public, HideBySig, SpecialName System.Collections.Generic.IReadOnlyList\u00601[SteamShim.AchievementDefinition] get_Achievements()",
+      "Public, HideBySig, SpecialName System.Collections.Generic.IReadOnlyList\u00601[System.String] get_Stats()",
+      "Public, HideBySig, SpecialName System.String get_LastError()",
+      "Public, HideBySig, SpecialName System.Threading.Tasks.Task get_Completion()"
+    ]
+  },
+  "SteamShim.TicketService": {
+    "Attributes": "Public, Sealed, BeforeFieldInit",
+    "Base": "System.Object",
+    "Interfaces": [],
+    "Constructors": [
+      "None SteamShim.FixConfiguration configuration"
+    ],
+    "Fields": [],
+    "Properties": [],
+    "Methods": [
+      "Public, HideBySig System.UInt32 ProcessSession(None System.Span\u00601[System.Byte] ticket,None System.UInt32\u0026 length,None System.UInt32 originalHandle)"
+    ]
+  },
+  "SteamShim.WelcomeGuard": {
+    "Attributes": "Public, Abstract, Sealed, BeforeFieldInit",
+    "Base": "System.Object",
+    "Interfaces": [],
+    "Constructors": [],
+    "Fields": [
+      "Public, Static, Literal, HasDefault System.String Caption = SteamShim",
+      "Public, Static, Literal, HasDefault System.String Message = SteamShim is active.\nThis message appears once per game build.\nEnjoy :)"
+    ],
+    "Properties": [],
+    "Methods": [
+      "Public, Static, HideBySig System.String BuildFingerprint(None System.String targetExePath)",
+      "Public, Static, HideBySig System.Void RunOnce(None System.String dataDirectory,None System.String targetExePath,None SteamShim.IWelcomePlatform platform)"
+    ]
+  },
+  "SteamShim.WorkshopItem": {
+    "Attributes": "Public, Sealed, BeforeFieldInit",
+    "Base": "System.Object",
+    "Interfaces": [
+      "System.IEquatable\u00601[SteamShim.WorkshopItem]"
+    ],
+    "Constructors": [
+      "None System.UInt64 Id,None System.String Title,None System.String Folder"
+    ],
+    "Fields": [],
+    "Properties": [
+      "System.String Folder get=True set=True",
+      "System.String Title get=True set=True",
+      "System.UInt64 Id get=True set=True"
+    ],
+    "Methods": [
+      "Public, Final, Virtual, HideBySig, VtableLayoutMask System.Boolean Equals(None SteamShim.WorkshopItem other)",
+      "Public, HideBySig SteamShim.WorkshopItem \u003CClone\u003E$()",
+      "Public, HideBySig System.Void Deconstruct(Out System.UInt64\u0026 Id,Out System.String\u0026 Title,Out System.String\u0026 Folder)",
+      "Public, HideBySig, SpecialName System.String get_Folder()",
+      "Public, HideBySig, SpecialName System.String get_Title()",
+      "Public, HideBySig, SpecialName System.UInt64 get_Id()",
+      "Public, HideBySig, SpecialName System.Void set_Folder(None System.String value)",
+      "Public, HideBySig, SpecialName System.Void set_Id(None System.UInt64 value)",
+      "Public, HideBySig, SpecialName System.Void set_Title(None System.String value)",
+      "Public, Static, HideBySig, SpecialName System.Boolean op_Equality(None SteamShim.WorkshopItem left,None SteamShim.WorkshopItem right)",
+      "Public, Static, HideBySig, SpecialName System.Boolean op_Inequality(None SteamShim.WorkshopItem left,None SteamShim.WorkshopItem right)",
+      "Public, Virtual, HideBySig System.Boolean Equals(None System.Object obj)",
+      "Public, Virtual, HideBySig System.Int32 GetHashCode()",
+      "Public, Virtual, HideBySig System.String ToString()"
+    ]
+  }
+}

@@ -1,0 +1,19 @@
+<Solution>
+    <Folder Name="/src/">
+        <Project Path="../src/SteamOverlay/SteamOverlay.csproj" />
+        <Project Path="../src/SteamShim.Loader/SteamShim.Loader.csproj" />
+    </Folder>
+    <Folder Name="/tests/">
+        <Project Path="SteamOverlayChecks/SteamOverlayChecks.csproj" />
+    </Folder>
+    <Folder Name="/tests/LoaderChecks/">
+        <Project Path="LoaderChecks/LoaderTestTarget/LoaderTestTarget.csproj" />
+        <Project Path="LoaderChecks/LoaderTestLauncher/LoaderTestLauncher.csproj" />
+        <Project Path="LoaderChecks/LoaderTestDll/LoaderTestDll.csproj" />
+        <Project Path="LoaderChecks/LoaderTestGui/LoaderTestGui.csproj" />
+        <Project Path="LoaderChecks/AttributeRepro/AttributeRepro.csproj" />
+    </Folder>
+    <Folder Name="/tools/">
+        <Project Path="../tools/ContractVerifier/ContractVerifier.csproj" />
+    </Folder>
+</Solution>

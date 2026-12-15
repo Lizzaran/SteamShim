@@ -1,0 +1,201 @@
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace SteamShim.Loader;
+
+internal enum InjectionMethod
+{
+    Auto,
+    LoadLib,
+    NtThread,
+    Apc,
+    Hijack,
+}
+
+internal static unsafe partial class Injector
+{
+    public static int Err() => Marshal.GetLastWin32Error();
+
+    public static string Describe(int e, string what)
+    {
+        string msg = new Win32Exception(e).Message;
+        return string.IsNullOrEmpty(what) ? $"Win32 error {e}: {msg}" : $"{what} (Win32 error {e}: {msg})";
+    }
+
+    public static string MethodToName(InjectionMethod m) =>
+        m switch
+        {
+            InjectionMethod.LoadLib => "loadlib",
+            InjectionMethod.NtThread => "nt",
+            InjectionMethod.Apc => "apc",
+            InjectionMethod.Hijack => "hijack",
+            _ => "auto",
+        };
+
+    /// <summary>
+    /// Injects the DLL into the opened target process. Methods modeled after the
+    /// GuidedHacking injector: loadlib (CreateRemoteThread), nt (NtCreateThreadEx),
+    /// apc (QueueUserAPC/-2), hijack (thread-context hijack with a rescue stub),
+    /// auto (loadlib, then nt, apc, hijack on failure). The calling process must
+    /// have the same bitness as the target (the kernel32 base is bitness-dependent).
+    /// 'usedMethod' reports the method that actually succeeded: with a fixed
+    /// method that very method, with auto the stage that last had success (if all
+    /// fail, the initial value Auto remains).
+    /// </summary>
+    public static bool TryInjectRemote(
+        IntPtr hProcess,
+        int pid,
+        uint knownThreadId,
+        string dllAbsPath,
+        InjectionMethod method,
+        Logger log,
+        out uint moduleBase,
+        out InjectionMethod usedMethod,
+        out string? methodLabel,
+        out string? error
+    )
+    {
+        moduleBase = 0;
+        usedMethod = InjectionMethod.Auto;
+        methodLabel = null;
+        error = null;
+
+        byte[] payload = Encoding.Unicode.GetBytes(dllAbsPath + "\0");
+
+        IntPtr k32 = Native.GetModuleHandleW("kernel32.dll");
+        IntPtr loadLibraryW = k32 == IntPtr.Zero ? IntPtr.Zero : Native.GetProcAddress(k32, "LoadLibraryW");
+        if (loadLibraryW == IntPtr.Zero)
+        {
+            error = "GetProcAddress(kernel32, LoadLibraryW) failed.";
+            return false;
+        }
+
+        uint baseLocal = 0;
+        InjectionMethod usedLocal = InjectionMethod.Auto;
+        string? labelLocal = null;
+        string? lastError = null;
+
+        bool Try(InjectionMethod m)
+        {
+            baseLocal = 0;
+            labelLocal = null;
+            string? err = null;
+
+            // A fresh remote block per attempt: a failed stage already frees its
+            // block in some error paths (timeout stages deliberately do not, since
+            // the thread could still read it). With a dedicated block per stage no
+            // subsequent stage is handed an already-freed pointer - with a fixed
+            // method the behavior stays identical (exactly one block per call).
+            IntPtr remote = Native.VirtualAllocEx(
+                hProcess,
+                IntPtr.Zero,
+                (UIntPtr)(uint)payload.Length,
+                Native.MEM_COMMIT | Native.MEM_RESERVE,
+                Native.PAGE_READWRITE
+            );
+            if (remote == IntPtr.Zero)
+            {
+                lastError = Describe(Err(), "VirtualAllocEx");
+                return false;
+            }
+
+            bool writeOk;
+            UIntPtr written;
+            fixed (byte* p = payload)
+            {
+                writeOk = Native.WriteProcessMemory(
+                    hProcess,
+                    remote,
+                    p,
+                    (UIntPtr)(uint)payload.Length,
+                    out written
+                );
+            }
+            if (!writeOk || (uint)written != (uint)payload.Length)
+            {
+                Native.VirtualFreeEx(hProcess, remote, UIntPtr.Zero, Native.MEM_RELEASE);
+                lastError = Describe(Err(), "WriteProcessMemory");
+                return false;
+            }
+
+            bool ok;
+            switch (m)
+            {
+                case InjectionMethod.LoadLib:
+                    ok = TryLoadLib(hProcess, loadLibraryW, remote, out baseLocal, out labelLocal, out err);
+                    break;
+                case InjectionMethod.NtThread:
+                    ok = TryNtThread(hProcess, loadLibraryW, remote, out baseLocal, out labelLocal, out err);
+                    break;
+                case InjectionMethod.Apc:
+                    ok = TryApc(hProcess, pid, knownThreadId, loadLibraryW, remote, out labelLocal, out err);
+                    break;
+                case InjectionMethod.Hijack:
+                    ok = TryHijack(
+                        hProcess,
+                        pid,
+                        knownThreadId,
+                        loadLibraryW,
+                        remote,
+                        out labelLocal,
+                        out err
+                    );
+                    break;
+                default:
+                    err = "Unknown method.";
+                    ok = false;
+                    break;
+            }
+
+            if (!ok)
+            {
+                lastError = err;
+                return false;
+            }
+            return true;
+        }
+
+        bool success;
+        if (method == InjectionMethod.Auto)
+        {
+            // Auto chain: loadlib -> nt -> apc -> hijack. Each stage is only tried
+            // if the previous one failed; the last stage's error message stays in 'error'.
+            InjectionMethod[] chain =
+            {
+                InjectionMethod.LoadLib,
+                InjectionMethod.NtThread,
+                InjectionMethod.Apc,
+                InjectionMethod.Hijack,
+            };
+            success = false;
+            for (int i = 0; i < chain.Length; i++)
+            {
+                if (Try(chain[i]))
+                {
+                    success = true;
+                    usedLocal = chain[i];
+                    break;
+                }
+                if (i + 1 < chain.Length)
+                {
+                    log.Detail(
+                        $"Method {MethodToName(chain[i])} failed ({lastError}) - "
+                            + $"trying {MethodToName(chain[i + 1])} as fallback ..."
+                    );
+                }
+            }
+        }
+        else
+        {
+            success = Try(method);
+            usedLocal = method;
+        }
+
+        moduleBase = baseLocal;
+        usedMethod = usedLocal;
+        methodLabel = labelLocal;
+        error = success ? null : lastError;
+        return success;
+    }
+}

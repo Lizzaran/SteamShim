@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    </PropertyGroup>
+    <ItemGroup>
+        <ProjectReference Include="../../src/SteamShim.Native/SteamShim.Native.csproj" />
+    </ItemGroup>
+    <ItemGroup></ItemGroup>
+    <ItemGroup>
+        <Content
+            Include="../../build/metadata/interface-tables.json"
+            Link="interface-tables.json"
+            CopyToOutputDirectory="PreserveNewest"
+        />
+    </ItemGroup>
+</Project>

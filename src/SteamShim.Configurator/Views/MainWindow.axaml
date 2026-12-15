@@ -1,0 +1,45 @@
+<Window
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="clr-namespace:SteamShim.Shell.ViewModels;assembly=SteamShim.Shell"
+    xmlns:views="clr-namespace:SteamShim.Shell.Views;assembly=SteamShim.Shell"
+    x:Class="SteamShim.Configurator.Views.MainWindow"
+    x:DataType="vm:ConfigEditorViewModel"
+    Title="{Binding WindowTitle}"
+    Width="900"
+    Height="700"
+    MinWidth="760"
+    MinHeight="560"
+    WindowStartupLocation="CenterScreen"
+>
+    <Design.DataContext>
+        <vm:ConfigEditorViewModel />
+    </Design.DataContext>
+
+    <Grid RowDefinitions="Auto,*" Margin="16">
+        <!-- Header -->
+        <Grid ColumnDefinitions="*,Auto,Auto,Auto" Grid.Row="0" Margin="0,0,0,12">
+            <StackPanel Grid.Column="0">
+                <TextBlock Text="SteamShim Configurator" FontSize="22" FontWeight="SemiBold" />
+                <TextBlock
+                    Text="{Binding FilePath}"
+                    Opacity="0.55"
+                    FontSize="12"
+                    IsVisible="{Binding FilePath, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                />
+            </StackPanel>
+            <Button Grid.Column="1" Content="Open…" Command="{Binding OpenCommand}" Margin="0,0,8,0" />
+            <Button
+                Grid.Column="2"
+                Content="Save"
+                Command="{Binding SaveCommand}"
+                Margin="0,0,8,0"
+                Classes="accent"
+            />
+            <Button Grid.Column="3" Content="Save As…" Command="{Binding SaveAsCommand}" />
+        </Grid>
+
+        <!-- Shared editor ( also embedded by the launcher's game detail page ) -->
+        <views:ConfigEditorView Grid.Row="1" />
+    </Grid>
+</Window>

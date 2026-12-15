@@ -1,0 +1,73 @@
+using System.Runtime.InteropServices;
+
+namespace SteamOverlay;
+
+internal static class OverlayExports
+{
+    private static readonly OverlaySession Session = new();
+
+    [UnmanagedCallersOnly(EntryPoint = "SteamOverlay_CheckInstallation")]
+    internal static int CheckInstallation() => Invoke(OverlayInstallation.Check, nameof(CheckInstallation));
+
+    [UnmanagedCallersOnly(EntryPoint = "SteamOverlay_StartRenderer")]
+    internal static int StartRenderer() => Invoke(OverlayInstallation.StartRenderer, nameof(StartRenderer));
+
+    [UnmanagedCallersOnly(EntryPoint = "SteamOverlay_Initialize")]
+    internal static int Initialize() => Invoke(StartSession, nameof(Initialize));
+
+    [UnmanagedCallersOnly(EntryPoint = "SteamOverlay_IsEnabled")]
+    internal static int IsEnabled() =>
+        Invoke(static () => Session.CheckOverlay(SteamClient.FromActiveApi), nameof(IsEnabled));
+
+    [UnmanagedCallersOnly(EntryPoint = "SteamOverlay_Shutdown")]
+    internal static int Shutdown() => Invoke(static () => Session.Stop(), nameof(Shutdown));
+
+    [UnmanagedCallersOnly(EntryPoint = "SteamOverlay_GetLastError")]
+    internal static int GetLastError(nint buffer, int capacity)
+    {
+        try
+        {
+            return OverlayDiagnostics.Copy(buffer, capacity);
+        }
+        catch (Exception)
+        {
+            return -1;
+        }
+    }
+
+    private static OverlayResult StartSession()
+    {
+        var client = SteamClient.FromLoadedApi();
+        return client is null ? OverlayResult.ApiNotLoaded : Session.Start(client);
+    }
+
+    internal static int Invoke(Func<OverlayResult> operation, string name)
+    {
+        try
+        {
+            OverlayDiagnostics.Clear();
+            var result = operation();
+            if ((int)result < 0)
+            {
+                OverlayDiagnostics.Report(name, result);
+            }
+            return (int)result;
+        }
+        catch (EntryPointNotFoundException error)
+        {
+            OverlayDiagnostics.Report(name, OverlayResult.IncompatibleApi, error);
+            return (int)OverlayResult.IncompatibleApi;
+        }
+        catch (System.ComponentModel.Win32Exception error)
+        {
+            OverlayDiagnostics.Report(name, OverlayResult.InitializationFailed, error);
+            return (int)OverlayResult.InitializationFailed;
+        }
+        catch (Exception error)
+        {
+            // Managed exceptions cannot cross the native API boundary.
+            OverlayDiagnostics.Report(name, OverlayResult.UnexpectedError, error);
+            return (int)OverlayResult.UnexpectedError;
+        }
+    }
+}

@@ -1,0 +1,222 @@
+[
+  {
+    "name": "Breakpad_SteamMiniDumpInit",
+    "ordinal": 1,
+    "rva": "0x60330"
+  },
+  {
+    "name": "Breakpad_SteamSendMiniDump",
+    "ordinal": 2,
+    "rva": "0x60340"
+  },
+  {
+    "name": "Breakpad_SteamSetAppID",
+    "ordinal": 3,
+    "rva": "0x60350"
+  },
+  {
+    "name": "Breakpad_SteamSetSteamID",
+    "ordinal": 4,
+    "rva": "0x60360"
+  },
+  {
+    "name": "Breakpad_SteamWriteMiniDumpSetComment",
+    "ordinal": 5,
+    "rva": "0x60370"
+  },
+  {
+    "name": "Breakpad_SteamWriteMiniDumpUsingExceptionInfoWithBuildId",
+    "ordinal": 6,
+    "rva": "0x60380"
+  },
+  {
+    "name": "CreateInterface",
+    "ordinal": 7,
+    "rva": "0x5ff70"
+  },
+  {
+    "name": "SteamShim",
+    "ordinal": 8,
+    "rva": "0x5fd30"
+  },
+  {
+    "name": "ShellExecuteA",
+    "ordinal": 9,
+    "rva": "0x5fd40"
+  },
+  {
+    "name": "ShellExecuteW",
+    "ordinal": 10,
+    "rva": "0x5fd90"
+  },
+  {
+    "name": "Steam_BConnected",
+    "ordinal": 11,
+    "rva": "0x60390"
+  },
+  {
+    "name": "Steam_BGetCallback",
+    "ordinal": 12,
+    "rva": "0x5fde0"
+  },
+  {
+    "name": "Steam_BLoggedOn",
+    "ordinal": 13,
+    "rva": "0x603a0"
+  },
+  {
+    "name": "Steam_BReleaseSteamPipe",
+    "ordinal": 14,
+    "rva": "0x603b0"
+  },
+  {
+    "name": "Steam_ConnectToGlobalUser",
+    "ordinal": 15,
+    "rva": "0x603c0"
+  },
+  {
+    "name": "Steam_CreateGlobalUser",
+    "ordinal": 16,
+    "rva": "0x603d0"
+  },
+  {
+    "name": "Steam_CreateLocalUser",
+    "ordinal": 17,
+    "rva": "0x603e0"
+  },
+  {
+    "name": "Steam_CreateSteamPipe",
+    "ordinal": 18,
+    "rva": "0x603f0"
+  },
+  {
+    "name": "Steam_FreeLastCallback",
+    "ordinal": 19,
+    "rva": "0x5ff30"
+  },
+  {
+    "name": "Steam_GSBLoggedOn",
+    "ordinal": 20,
+    "rva": "0x60410"
+  },
+  {
+    "name": "Steam_GSBSecure",
+    "ordinal": 21,
+    "rva": "0x60420"
+  },
+  {
+    "name": "Steam_GSGetSteam2GetEncryptionKeyToSendToNewClient",
+    "ordinal": 22,
+    "rva": "0x60430"
+  },
+  {
+    "name": "Steam_GSGetSteamID",
+    "ordinal": 23,
+    "rva": "0x60440"
+  },
+  {
+    "name": "Steam_GSLogOff",
+    "ordinal": 24,
+    "rva": "0x60450"
+  },
+  {
+    "name": "Steam_GSLogOn",
+    "ordinal": 25,
+    "rva": "0x60460"
+  },
+  {
+    "name": "Steam_GSRemoveUserConnect",
+    "ordinal": 26,
+    "rva": "0x60470"
+  },
+  {
+    "name": "Steam_GSSendSteam2UserConnect",
+    "ordinal": 27,
+    "rva": "0x60480"
+  },
+  {
+    "name": "Steam_GSSendSteam3UserConnect",
+    "ordinal": 28,
+    "rva": "0x60490"
+  },
+  {
+    "name": "Steam_GSSendUserDisconnect",
+    "ordinal": 29,
+    "rva": "0x604a0"
+  },
+  {
+    "name": "Steam_GSSendUserStatusResponse",
+    "ordinal": 30,
+    "rva": "0x604b0"
+  },
+  {
+    "name": "Steam_GSSetServerType",
+    "ordinal": 31,
+    "rva": "0x604c0"
+  },
+  {
+    "name": "Steam_GSSetSpawnCount",
+    "ordinal": 32,
+    "rva": "0x604d0"
+  },
+  {
+    "name": "Steam_GSUpdateStatus",
+    "ordinal": 33,
+    "rva": "0x604e0"
+  },
+  {
+    "name": "Steam_GetAPICallResult",
+    "ordinal": 34,
+    "rva": "0x5fee0"
+  },
+  {
+    "name": "Steam_GetGSHandle",
+    "ordinal": 35,
+    "rva": "0x60400"
+  },
+  {
+    "name": "Steam_InitiateGameConnection",
+    "ordinal": 36,
+    "rva": "0x604f0"
+  },
+  {
+    "name": "Steam_IsKnownInterface",
+    "ordinal": 37,
+    "rva": "0x60500"
+  },
+  {
+    "name": "Steam_LogOff",
+    "ordinal": 38,
+    "rva": "0x60510"
+  },
+  {
+    "name": "Steam_LogOn",
+    "ordinal": 39,
+    "rva": "0x60520"
+  },
+  {
+    "name": "Steam_NotifyMissingInterface",
+    "ordinal": 40,
+    "rva": "0x60530"
+  },
+  {
+    "name": "Steam_ReleaseThreadLocalMemory",
+    "ordinal": 41,
+    "rva": "0x60540"
+  },
+  {
+    "name": "Steam_ReleaseUser",
+    "ordinal": 42,
+    "rva": "0x60550"
+  },
+  {
+    "name": "Steam_SetLocalIPBinding",
+    "ordinal": 43,
+    "rva": "0x60560"
+  },
+  {
+    "name": "Steam_TerminateGameConnection",
+    "ordinal": 44,
+    "rva": "0x60570"
+  }
+]

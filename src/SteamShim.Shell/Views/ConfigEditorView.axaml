@@ -1,0 +1,316 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="clr-namespace:SteamShim.Shell.ViewModels;assembly=SteamShim.Shell"
+    x:Class="SteamShim.Shell.Views.ConfigEditorView"
+    x:DataType="vm:ConfigEditorViewModel"
+>
+    <Design.DataContext>
+        <vm:ConfigEditorViewModel />
+    </Design.DataContext>
+
+    <Grid RowDefinitions="*,Auto,Auto">
+        <!-- Sections -->
+        <TabControl Grid.Row="0">
+            <TabItem Header="Game &amp; Loader">
+                <ScrollViewer>
+                    <StackPanel Spacing="10" Margin="0,12,8,12">
+                        <TextBlock Text="Executable to launch (INI: Exe)" Classes="sectionLabel" />
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBox
+                                Grid.Column="0"
+                                Text="{Binding ExePath}"
+                                PlaceholderText="C:\...\MyGame.exe"
+                            />
+                            <Button
+                                Grid.Column="1"
+                                Content="Browse…"
+                                Command="{Binding BrowseExeCommand}"
+                                Margin="8,0,0,0"
+                            />
+                        </Grid>
+
+                        <TextBlock
+                            Text="DLL(s) to inject (INI: Dll, semicolon-separated for multiple)"
+                            Classes="sectionLabel"
+                        />
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBox
+                                Grid.Column="0"
+                                Text="{Binding DllList}"
+                                PlaceholderText="SteamShim.dll;SteamOverlay.dll"
+                            />
+                            <Button
+                                Grid.Column="1"
+                                Content="Add…"
+                                Command="{Binding BrowseDllCommand}"
+                                Margin="8,0,0,0"
+                            />
+                        </Grid>
+
+                        <TextBlock
+                            Text="Inject target for the launcher case (INI: Inject, wildcards * and ?)"
+                            Classes="sectionLabel"
+                        />
+                        <TextBox Text="{Binding InjectPattern}" PlaceholderText="CrashHandler.exe" />
+
+                        <TextBlock Text="Game arguments (INI: Args)" Classes="sectionLabel" />
+                        <TextBox Text="{Binding GameArgs}" PlaceholderText="-novid -windowed" />
+
+                        <TextBlock
+                            Text="Working directory (empty = the executable's folder)"
+                            Classes="sectionLabel"
+                        />
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBox Grid.Column="0" Text="{Binding WorkDir}" />
+                            <Button
+                                Grid.Column="1"
+                                Content="Browse…"
+                                Command="{Binding BrowseWorkDirCommand}"
+                                Margin="8,0,0,0"
+                            />
+                        </Grid>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <TabItem Header="Injection &amp; Stealth">
+                <ScrollViewer>
+                    <StackPanel Spacing="10" Margin="0,12,8,12">
+                        <TextBlock Text="Method (INI: Method)" Classes="sectionLabel" />
+                        <ComboBox SelectedItem="{Binding Method}" ItemsSource="{Binding Methods}" />
+
+                        <TextBlock
+                            Text="Bootstrap export (INI: Bootstrap, 'off' disables)"
+                            Classes="sectionLabel"
+                        />
+                        <TextBox Text="{Binding BootstrapName}" PlaceholderText="SteamShim_Attach" />
+
+                        <TextBlock
+                            Text="Parent process spoof (INI: SpoofParent, 'off' disables)"
+                            Classes="sectionLabel"
+                        />
+                        <TextBox Text="{Binding SpoofParent}" PlaceholderText="explorer.exe" />
+
+                        <TextBlock Text="Behavior" Classes="sectionLabel" />
+                        <UniformGrid Columns="2">
+                            <ToggleSwitch Content="Verify injection (Verify)" IsChecked="{Binding Verify}" />
+                            <ToggleSwitch
+                                Content="Intercept child processes before their first command (Debug)"
+                                IsChecked="{Binding DebugMode}"
+                            />
+                            <ToggleSwitch
+                                Content="Hide console window (Hidden)"
+                                IsChecked="{Binding Hidden}"
+                            />
+                            <ToggleSwitch
+                                Content="Exit immediately after launch (NoWait)"
+                                IsChecked="{Binding NoWait}"
+                            />
+                            <ToggleSwitch
+                                Content="Detailed loader output (Verbose)"
+                                IsChecked="{Binding Verbose}"
+                            />
+                            <ToggleSwitch
+                                Content="Only print loader errors (Quiet)"
+                                IsChecked="{Binding Quiet}"
+                            />
+                        </UniformGrid>
+
+                        <TextBlock
+                            Text="Steam relaunch handling ( GoldSrc and friends relaunch through Steam )"
+                            Classes="sectionLabel"
+                        />
+                        <UniformGrid Columns="2">
+                            <ToggleSwitch
+                                Content="Move an existing steam_appid.txt aside while the game runs (RemoveSteamAppId)"
+                                IsChecked="{Binding RemoveSteamAppId}"
+                            />
+                        </UniformGrid>
+
+                        <Grid ColumnDefinitions="*,*,Auto" Margin="0,4,0,0">
+                            <StackPanel Grid.Column="0" Spacing="6" Margin="0,0,12,0">
+                                <TextBlock Text="Poll interval in ms (PollMs)" Classes="sectionLabel" />
+                                <TextBox Text="{Binding PollMs}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Spacing="6" Margin="0,0,12,0">
+                                <TextBlock
+                                    Text="Linger after process exit in s (Linger)"
+                                    Classes="sectionLabel"
+                                />
+                                <TextBox Text="{Binding Linger}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Spacing="6">
+                                <TextBlock Text="Log file (Log)" Classes="sectionLabel" />
+                                <TextBox Text="{Binding LogFile}" Width="180" />
+                            </StackPanel>
+                        </Grid>
+
+                        <TextBlock
+                            Text="Never inject (INI: Skip, wildcards, semicolon-separated)"
+                            Classes="sectionLabel"
+                        />
+                        <TextBox Text="{Binding SkipPatterns}" PlaceholderText="crashpad*.exe;conhost.exe" />
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <TabItem Header="Steam Fix">
+                <ScrollViewer>
+                    <StackPanel Spacing="10" Margin="0,12,8,12">
+                        <Grid ColumnDefinitions="*,*,Auto" Margin="0,0,0,4">
+                            <StackPanel Grid.Column="0" Spacing="6" Margin="0,0,12,0">
+                                <TextBlock Text="RealAppId (required)" Classes="sectionLabel" />
+                                <TextBox Text="{Binding RealAppId}" PlaceholderText="5472080" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Spacing="6" Margin="0,0,12,0">
+                                <TextBlock Text="FakeAppId" Classes="sectionLabel" />
+                                <TextBox Text="{Binding FakeAppId}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Spacing="6">
+                                <TextBlock Text="BuildId" Classes="sectionLabel" />
+                                <TextBox Text="{Binding BuildId}" />
+                            </StackPanel>
+                        </Grid>
+
+                        <TextBlock Text="Language (INI: Language)" Classes="sectionLabel" />
+                        <TextBox Text="{Binding Language}" />
+
+                        <TextBlock
+                            Text="Installation directory (empty = the INI folder)"
+                            Classes="sectionLabel"
+                        />
+                        <TextBox Text="{Binding InstallDir}" />
+
+                        <TextBlock Text="Behavior" Classes="sectionLabel" />
+                        <UniformGrid Columns="2">
+                            <ToggleSwitch
+                                Content="Unlock all DLC (UnlockAllDLC)"
+                                IsChecked="{Binding UnlockAllDlc}"
+                            />
+                            <ToggleSwitch
+                                Content="DLL cloaking (HideModule)"
+                                IsChecked="{Binding HideModule}"
+                            />
+                            <ToggleSwitch
+                                Content="Steam overlay in game (Overlay)"
+                                IsChecked="{Binding Overlay}"
+                            />
+                            <ToggleSwitch
+                                Content="Photon integration"
+                                IsChecked="{Binding PhotonIntegration}"
+                            />
+                            <ToggleSwitch
+                                Content="Strict interfaces: no dynamic fallback (StrictInterfaces)"
+                                IsChecked="{Binding StrictInterfaces}"
+                            />
+                        </UniformGrid>
+
+                        <TextBlock
+                            Text="Data directory override, empty = default Public Documents (Reconstruction: DataDirectory)"
+                            Classes="sectionLabel"
+                        />
+                        <TextBox Text="{Binding DataDirectory}" PlaceholderText="C:\my-game-data" />
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <TabItem Header="Interfaces">
+                <ScrollViewer>
+                    <StackPanel Spacing="10" Margin="0,12,8,12">
+                        <TextBlock
+                            Text="Wrap only the enabled Steam interfaces (section [Interfaces])"
+                            Classes="sectionLabel"
+                        />
+                        <ItemsControl ItemsSource="{Binding Interfaces}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:InterfaceToggle">
+                                    <ToggleSwitch
+                                        Content="{Binding Name}"
+                                        IsChecked="{Binding Enabled}"
+                                        Margin="0,0,0,8"
+                                    />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <TabItem Header="DLC">
+                <Grid RowDefinitions="Auto,*,Auto" Margin="0,12,8,12">
+                    <TextBlock
+                        Grid.Row="0"
+                        Text="DLC IDs with display names (section [DLC])"
+                        Classes="sectionLabel"
+                    />
+                    <ListBox
+                        Grid.Row="1"
+                        ItemsSource="{Binding Dlcs}"
+                        SelectedItem="{Binding SelectedDlc}"
+                        Margin="0,8,0,8"
+                    >
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:DlcEntry">
+                                <Grid ColumnDefinitions="160,*,10" Margin="0,4,0,4">
+                                    <TextBox Grid.Column="0" Text="{Binding Id}" PlaceholderText="DLC ID" />
+                                    <TextBox
+                                        Grid.Column="1"
+                                        Text="{Binding Name}"
+                                        PlaceholderText="Display name"
+                                        Margin="8,0,0,0"
+                                    />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
+                        <Button Content="Add DLC" Command="{Binding AddDlcCommand}" />
+                        <Button Content="Remove selected" Command="{Binding RemoveDlcCommand}" />
+                    </StackPanel>
+                </Grid>
+            </TabItem>
+        </TabControl>
+
+        <!-- Warnings -->
+        <Border
+            Grid.Row="1"
+            Classes="warningBar"
+            IsVisible="{Binding Warnings, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+        >
+            <TextBlock Text="{Binding Warnings}" TextWrapping="Wrap" />
+        </Border>
+
+        <!-- CLI preview + status -->
+        <StackPanel Grid.Row="2" Spacing="6" Margin="0,12,0,0">
+            <Grid ColumnDefinitions="*,Auto,Auto">
+                <TextBlock Grid.Column="0" Text="CLI preview (for shortcuts)" Classes="sectionLabel" />
+                <Button Grid.Column="1" Content="Copy" Command="{Binding CopyCliCommand}" Margin="0,0,8,0" />
+            </Grid>
+            <TextBox
+                Text="{Binding CliPreview}"
+                IsReadOnly="True"
+                TextWrapping="Wrap"
+                FontFamily="Consolas,Menlo,monospace"
+                MinHeight="52"
+            />
+            <TextBlock Text="{Binding Status}" Opacity="0.65" FontSize="12" />
+        </StackPanel>
+    </Grid>
+
+    <UserControl.Styles>
+        <Style Selector="TextBlock.sectionLabel">
+            <Setter Property="Opacity" Value="0.8" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,6,0,0" />
+        </Style>
+        <Style Selector="Border.warningBar">
+            <Setter Property="Background" Value="#33FFF1C4" />
+            <Setter Property="BorderBrush" Value="#66FFB900" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="8,6" />
+            <Setter Property="Margin" Value="0,8,0,0" />
+        </Style>
+    </UserControl.Styles>
+</UserControl>

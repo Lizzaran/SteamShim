@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <SharedTests>../SteamShim.Tests</SharedTests>
+    </PropertyGroup>
+    <ItemGroup>
+        <ProjectReference Include="../../src/SteamShim.Core/SteamShim.Core.csproj" />
+        <Compile Include="$(SharedTests)/CoreTestSupport.cs" Link="CoreTestSupport.cs" />
+        <Compile Include="$(SharedTests)/TestCallbacks.cs" Link="TestCallbacks.cs" />
+        <Compile Include="$(SharedTests)/TestStorageAndStats.cs" Link="TestStorageAndStats.cs" />
+        <Compile Include="$(SharedTests)/TestInventoryAndWorkshop.cs" Link="TestInventoryAndWorkshop.cs" />
+    </ItemGroup>
+</Project>

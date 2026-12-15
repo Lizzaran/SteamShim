@@ -1,0 +1,4187 @@
+[
+  {
+    "interface": "ISteamApps009",
+    "version_string": "STEAMAPPS_INTERFACE_VERSION009",
+    "slot": 0,
+    "method": "BIsSubscribed",
+    "signature": "bool BIsSubscribed()",
+    "rva": "0x54b10",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamApps009",
+    "version_string": "STEAMAPPS_INTERFACE_VERSION009",
+    "slot": 1,
+    "method": "BIsLowViolence",
+    "signature": "bool BIsLowViolence()",
+    "rva": "0x56c50",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamApps009",
+    "version_string": "STEAMAPPS_INTERFACE_VERSION009",
+    "slot": 2,
+    "method": "BIsCybercafe",
+    "signature": "bool BIsCybercafe()",
+    "rva": "0x56b00",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamApps009",
+    "version_string": "STEAMAPPS_INTERFACE_VERSION009",
+    "slot": 3,
+    "method": "BIsVACBanned",
+    "signature": "bool BIsVACBanned()",
+    "rva": "0x56b10",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamApps009",
+    "version_string": "STEAMAPPS_INTERFACE_VERSION009",
+    "slot": 4,
+    "method": "GetCurrentGameLanguage",
+    "signature": "const char *GetCurrentGameLanguage()",
+    "rva": "0x5acc0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamApps009",
+    "version_string": "STEAMAPPS_INTERFACE_VERSION009",
+    "slot": 5,
+    "method": "GetAvailableGameLanguages",
+    "signature": "const char *GetAvailableGameLanguages()",
+    "rva": "0x56b40",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamApps009",
+    "version_string": "STEAMAPPS_INTERFACE_VERSION009",
+    "slot": 6,
+    "method": "BIsSubscribedApp",
+    "signature": "bool BIsSubscribedApp( AppId_t appID )",
+    "rva": "0x5acf0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamApps009",
+    "version_string": "STEAMAPPS_INTERFACE_VERSION009",
+    "slot": 7,
+    "method": "BIsDlcInstalled",
+    "signature": "bool BIsDlcInstalled( AppId_t appID )",
+    "rva": "0x5acf0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamApps009",
+    "version_string": "STEAMAPPS_INTERFACE_VERSION009",
+    "slot": 8,
+    "method": "GetEarliestPurchaseUnixTime",
+    "signature": "uint32 GetEarliestPurchaseUnixTime( AppId_t nAppID )",
+    "rva": "0x5ad60",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamApps009",
+    "version_string": "STEAMAPPS_INTERFACE_VERSION009",
+    "slot": 9,
+    "method": "BIsSubscribedFromFreeWeekend",
+    "signature": "bool BIsSubscribedFromFreeWeekend()",
+    "rva": "0x56d40",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamApps009",
+    "version_string": "STEAMAPPS_INTERFACE_VERSION009",
+    "slot": 10,
+    "method": "GetDLCCount",
+    "signature": "int GetDLCCount()",
+    "rva": "0x5ada0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamApps009",
+    "version_string": "STEAMAPPS_INTERFACE_VERSION009",
+    "slot": 11,
+    "method": "BGetDLCDataByIndex",
+    "signature": "bool BGetDLCDataByIndex( int iDLC, AppId_t *pAppID, bool *pbAvailable, char *pchName, int cchNameBufferSize )",
+    "rva": "0x5adc0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamApps009",
+    "version_string": "STEAMAPPS_INTERFACE_VERSION009",
+    "slot": 12,
+    "method": "InstallDLC",
+    "signature": "void InstallDLC( AppId_t nAppID )",
+    "rva": "0x56bf0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamApps009",
+    "version_string": "STEAMAPPS_INTERFACE_VERSION009",
+    "slot": 13,
+    "method": "UninstallDLC",
+    "signature": "void UninstallDLC( AppId_t nAppID )",
+    "rva": "0x56d70",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamApps009",
+    "version_string": "STEAMAPPS_INTERFACE_VERSION009",
+    "slot": 14,
+    "method": "RequestAppProofOfPurchaseKey",
+    "signature": "void RequestAppProofOfPurchaseKey( AppId_t nAppID )",
+    "rva": "0x56c20",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamApps009",
+    "version_string": "STEAMAPPS_INTERFACE_VERSION009",
+    "slot": 15,
+    "method": "GetCurrentBetaName",
+    "signature": "bool GetCurrentBetaName( char *pchName, int cchNameBufferSize )",
+    "rva": "0x55f80",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamApps009",
+    "version_string": "STEAMAPPS_INTERFACE_VERSION009",
+    "slot": 16,
+    "method": "MarkContentCorrupt",
+    "signature": "bool MarkContentCorrupt( bool bMissingFilesOnly )",
+    "rva": "0x55f90",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamApps009",
+    "version_string": "STEAMAPPS_INTERFACE_VERSION009",
+    "slot": 17,
+    "method": "GetInstalledDepots",
+    "signature": "uint32 GetInstalledDepots( AppId_t appID, DepotId_t *pvecDepots, uint32 cMaxDepots )",
+    "rva": "0x5aea0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamApps009",
+    "version_string": "STEAMAPPS_INTERFACE_VERSION009",
+    "slot": 18,
+    "method": "GetAppInstallDir",
+    "signature": "uint32 GetAppInstallDir( AppId_t appID, char *pchFolder, uint32 cchFolderBufferSize )",
+    "rva": "0x5ae50",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamApps009",
+    "version_string": "STEAMAPPS_INTERFACE_VERSION009",
+    "slot": 19,
+    "method": "BIsAppInstalled",
+    "signature": "bool BIsAppInstalled( AppId_t appID )",
+    "rva": "0x5acf0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamApps009",
+    "version_string": "STEAMAPPS_INTERFACE_VERSION009",
+    "slot": 20,
+    "method": "GetAppOwner",
+    "signature": "CSteamID GetAppOwner()",
+    "rva": "0x5aeb0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamApps009",
+    "version_string": "STEAMAPPS_INTERFACE_VERSION009",
+    "slot": 21,
+    "method": "GetLaunchQueryParam",
+    "signature": "const char *GetLaunchQueryParam( const char *pchKey )",
+    "rva": "0x55fe0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamApps009",
+    "version_string": "STEAMAPPS_INTERFACE_VERSION009",
+    "slot": 22,
+    "method": "GetDlcDownloadProgress",
+    "signature": "bool GetDlcDownloadProgress( AppId_t nAppID, uint64 *punBytesDownloaded, uint64 *punBytesTotal )",
+    "rva": "0x55ff0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamApps009",
+    "version_string": "STEAMAPPS_INTERFACE_VERSION009",
+    "slot": 23,
+    "method": "GetAppBuildId",
+    "signature": "int GetAppBuildId()",
+    "rva": "0x5aed0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamApps009",
+    "version_string": "STEAMAPPS_INTERFACE_VERSION009",
+    "slot": 24,
+    "method": "RequestAllProofOfPurchaseKeys",
+    "signature": "void RequestAllProofOfPurchaseKeys()",
+    "rva": "0x56ce0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamApps009",
+    "version_string": "STEAMAPPS_INTERFACE_VERSION009",
+    "slot": 25,
+    "method": "GetFileDetails",
+    "signature": "SteamAPICall_t GetFileDetails( const char* pszFileName )",
+    "rva": "0x56010",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamApps009",
+    "version_string": "STEAMAPPS_INTERFACE_VERSION009",
+    "slot": 26,
+    "method": "GetLaunchCommandLine",
+    "signature": "int GetLaunchCommandLine( char *pszCommandLine, int cubCommandLine )",
+    "rva": "0x56020",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamApps009",
+    "version_string": "STEAMAPPS_INTERFACE_VERSION009",
+    "slot": 27,
+    "method": "BIsSubscribedFromFamilySharing",
+    "signature": "bool BIsSubscribedFromFamilySharing()",
+    "rva": "0x54980",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamApps009",
+    "version_string": "STEAMAPPS_INTERFACE_VERSION009",
+    "slot": 28,
+    "method": "BIsTimedTrial",
+    "signature": "bool BIsTimedTrial( uint32* punSecondsAllowed, uint32* punSecondsPlayed )",
+    "rva": "0x54980",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamApps009",
+    "version_string": "STEAMAPPS_INTERFACE_VERSION009",
+    "slot": 29,
+    "method": "SetDlcContext",
+    "signature": "bool SetDlcContext( AppId_t nAppID )",
+    "rva": "0x5acf0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamApps009",
+    "version_string": "STEAMAPPS_INTERFACE_VERSION009",
+    "slot": 30,
+    "method": "GetNumBetas",
+    "signature": "int GetNumBetas( int *pnAvailable, int *pnPrivate )",
+    "rva": "0x4a780",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamApps009",
+    "version_string": "STEAMAPPS_INTERFACE_VERSION009",
+    "slot": 31,
+    "method": "GetBetaInfo",
+    "signature": "bool GetBetaInfo( int iBetaIndex, uint32 *punFlags, uint32 *punBuildID, char *pchBetaName, int cchBetaName, char *pchDescription, int cchDescription, uint32 *punLastUpdated )",
+    "rva": "0x54980",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamApps009",
+    "version_string": "STEAMAPPS_INTERFACE_VERSION009",
+    "slot": 32,
+    "method": "SetActiveBeta",
+    "signature": "bool SetActiveBeta( const char *pchBetaName )",
+    "rva": "0x54980",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamApps009",
+    "version_string": "STEAMAPPS_INTERFACE_VERSION009",
+    "slot": 33,
+    "method": "SetGamePerformanceSetting",
+    "signature": "void SetGamePerformanceSetting( EGamePerformanceSetting setting )",
+    "rva": "0x56390",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamApps009",
+    "version_string": "STEAMAPPS_INTERFACE_VERSION009",
+    "slot": 34,
+    "method": "SetGameRenderResolution",
+    "signature": "void SetGameRenderResolution( uint32 unWidth, uint32 unHeight )",
+    "rva": "0x563a0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamAppTicket001",
+    "version_string": "STEAMAPPTICKET_INTERFACE_VERSION001",
+    "slot": 0,
+    "method": "GetAppOwnershipTicketData",
+    "signature": "uint32 GetAppOwnershipTicketData( uint32 nAppID, void *pvBuffer, uint32 cbBufferLength, uint32 *piAppId, uint32 *piSteamId, uint32 *piSignature, uint32 *pcbSignature )",
+    "rva": "0x5af10",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamClient023",
+    "version_string": "SteamClient023",
+    "slot": 0,
+    "method": "CreateSteamPipe",
+    "signature": "HSteamPipe CreateSteamPipe()",
+    "rva": "0x56af0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamClient023",
+    "version_string": "SteamClient023",
+    "slot": 1,
+    "method": "BReleaseSteamPipe",
+    "signature": "bool BReleaseSteamPipe( HSteamPipe hSteamPipe )",
+    "rva": "0x56c50",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamClient023",
+    "version_string": "SteamClient023",
+    "slot": 2,
+    "method": "ConnectToGlobalUser",
+    "signature": "HSteamUser ConnectToGlobalUser( HSteamPipe hSteamPipe )",
+    "rva": "0x5f1b0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamClient023",
+    "version_string": "SteamClient023",
+    "slot": 3,
+    "method": "CreateLocalUser",
+    "signature": "HSteamUser CreateLocalUser( HSteamPipe *phSteamPipe, EAccountType eAccountType )",
+    "rva": "0x56b10",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamClient023",
+    "version_string": "SteamClient023",
+    "slot": 4,
+    "method": "ReleaseUser",
+    "signature": "void ReleaseUser( HSteamPipe hSteamPipe, HSteamUser hUser )",
+    "rva": "0x57060",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamClient023",
+    "version_string": "SteamClient023",
+    "slot": 5,
+    "method": "GetISteamUser",
+    "signature": "ISteamUser *GetISteamUser( HSteamUser hSteamUser, HSteamPipe hSteamPipe, const char *pchVersion )",
+    "rva": "0x5f1d0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamClient023",
+    "version_string": "SteamClient023",
+    "slot": 6,
+    "method": "GetISteamGameServer",
+    "signature": "ISteamGameServer *GetISteamGameServer( HSteamUser hSteamUser, HSteamPipe hSteamPipe, const char *pchVersion )",
+    "rva": "0x56b50",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamClient023",
+    "version_string": "SteamClient023",
+    "slot": 7,
+    "method": "SetLocalIPBinding",
+    "signature": "void SetLocalIPBinding( const SteamIPAddress_t &unIP, uint16 usPort )",
+    "rva": "0x56b60",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamClient023",
+    "version_string": "SteamClient023",
+    "slot": 8,
+    "method": "GetISteamFriends",
+    "signature": "ISteamFriends *GetISteamFriends( HSteamUser hSteamUser, HSteamPipe hSteamPipe, const char *pchVersion )",
+    "rva": "0x5f210",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamClient023",
+    "version_string": "SteamClient023",
+    "slot": 9,
+    "method": "GetISteamUtils",
+    "signature": "ISteamUtils *GetISteamUtils( HSteamPipe hSteamPipe, const char *pchVersion )",
+    "rva": "0x5f250",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamClient023",
+    "version_string": "SteamClient023",
+    "slot": 10,
+    "method": "GetISteamMatchmaking",
+    "signature": "ISteamMatchmaking *GetISteamMatchmaking( HSteamUser hSteamUser, HSteamPipe hSteamPipe, const char *pchVersion )",
+    "rva": "0x56bd0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamClient023",
+    "version_string": "SteamClient023",
+    "slot": 11,
+    "method": "GetISteamMatchmakingServers",
+    "signature": "ISteamMatchmakingServers *GetISteamMatchmakingServers( HSteamUser hSteamUser, HSteamPipe hSteamPipe, const char *pchVersion )",
+    "rva": "0x56be0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamClient023",
+    "version_string": "SteamClient023",
+    "slot": 12,
+    "method": "GetISteamGenericInterface",
+    "signature": "void *GetISteamGenericInterface( HSteamUser hSteamUser, HSteamPipe hSteamPipe, const char *pchVersion )",
+    "rva": "0x5f410",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamClient023",
+    "version_string": "SteamClient023",
+    "slot": 13,
+    "method": "GetISteamUserStats",
+    "signature": "ISteamUserStats *GetISteamUserStats( HSteamUser hSteamUser, HSteamPipe hSteamPipe, const char *pchVersion )",
+    "rva": "0x5f350",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamClient023",
+    "version_string": "SteamClient023",
+    "slot": 14,
+    "method": "GetISteamGameServerStats",
+    "signature": "ISteamGameServerStats *GetISteamGameServerStats( HSteamUser hSteamuser, HSteamPipe hSteamPipe, const char *pchVersion )",
+    "rva": "0x56c20",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamClient023",
+    "version_string": "SteamClient023",
+    "slot": 15,
+    "method": "GetISteamApps",
+    "signature": "ISteamApps *GetISteamApps( HSteamUser hSteamUser, HSteamPipe hSteamPipe, const char *pchVersion )",
+    "rva": "0x5f390",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamClient023",
+    "version_string": "SteamClient023",
+    "slot": 16,
+    "method": "GetISteamNetworking",
+    "signature": "ISteamNetworking *GetISteamNetworking( HSteamUser hSteamUser, HSteamPipe hSteamPipe, const char *pchVersion )",
+    "rva": "0x55f90",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamClient023",
+    "version_string": "SteamClient023",
+    "slot": 17,
+    "method": "GetISteamRemoteStorage",
+    "signature": "ISteamRemoteStorage *GetISteamRemoteStorage( HSteamUser hSteamuser, HSteamPipe hSteamPipe, const char *pchVersion )",
+    "rva": "0x5f2d0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamClient023",
+    "version_string": "SteamClient023",
+    "slot": 18,
+    "method": "GetISteamScreenshots",
+    "signature": "ISteamScreenshots *GetISteamScreenshots( HSteamUser hSteamuser, HSteamPipe hSteamPipe, const char *pchVersion )",
+    "rva": "0x55fb0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamClient023",
+    "version_string": "SteamClient023",
+    "slot": 19,
+    "method": "RunFrame",
+    "signature": "void RunFrame()",
+    "rva": "0x55fc0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamClient023",
+    "version_string": "SteamClient023",
+    "slot": 20,
+    "method": "GetIPCCallCount",
+    "signature": "uint32 GetIPCCallCount()",
+    "rva": "0x55fd0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamClient023",
+    "version_string": "SteamClient023",
+    "slot": 21,
+    "method": "SetWarningMessageHook",
+    "signature": "void SetWarningMessageHook( SteamAPIWarningMessageHook_t pFunction )",
+    "rva": "0x55fe0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamClient023",
+    "version_string": "SteamClient023",
+    "slot": 22,
+    "method": "BShutdownIfAllPipesClosed",
+    "signature": "bool BShutdownIfAllPipesClosed()",
+    "rva": "0x55ff0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamClient023",
+    "version_string": "SteamClient023",
+    "slot": 23,
+    "method": "GetISteamHTTP",
+    "signature": "ISteamHTTP *GetISteamHTTP( HSteamUser hSteamuser, HSteamPipe hSteamPipe, const char *pchVersion )",
+    "rva": "0x56000",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamClient023",
+    "version_string": "SteamClient023",
+    "slot": 24,
+    "method": "GetISteamController",
+    "signature": "ISteamController *GetISteamController( HSteamUser hSteamUser, HSteamPipe hSteamPipe, const char *pchVersion )",
+    "rva": "0x56ce0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamClient023",
+    "version_string": "SteamClient023",
+    "slot": 25,
+    "method": "GetISteamUGC",
+    "signature": "ISteamUGC *GetISteamUGC( HSteamUser hSteamUser, HSteamPipe hSteamPipe, const char *pchVersion )",
+    "rva": "0x5f590",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamClient023",
+    "version_string": "SteamClient023",
+    "slot": 26,
+    "method": "GetISteamMusic",
+    "signature": "ISteamMusic *GetISteamMusic( HSteamUser hSteamuser, HSteamPipe hSteamPipe, const char *pchVersion )",
+    "rva": "0x56020",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamClient023",
+    "version_string": "SteamClient023",
+    "slot": 27,
+    "method": "GetISteamHTMLSurface",
+    "signature": "ISteamHTMLSurface *GetISteamHTMLSurface(HSteamUser hSteamuser, HSteamPipe hSteamPipe, const char *pchVersion)",
+    "rva": "0x56350",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamClient023",
+    "version_string": "SteamClient023",
+    "slot": 28,
+    "method": "DEPRECATED_Set_SteamAPI_CPostAPIResultInProcess",
+    "signature": "void DEPRECATED_Set_SteamAPI_CPostAPIResultInProcess( void (*)() )",
+    "rva": "0x56360",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamClient023",
+    "version_string": "SteamClient023",
+    "slot": 29,
+    "method": "DEPRECATED_Remove_SteamAPI_CPostAPIResultInProcess",
+    "signature": "void DEPRECATED_Remove_SteamAPI_CPostAPIResultInProcess( void (*)() )",
+    "rva": "0x56370",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamClient023",
+    "version_string": "SteamClient023",
+    "slot": 30,
+    "method": "Set_SteamAPI_CCheckCallbackRegisteredInProcess",
+    "signature": "void Set_SteamAPI_CCheckCallbackRegisteredInProcess( SteamAPI_CheckCallbackRegistered_t func )",
+    "rva": "0x56380",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamClient023",
+    "version_string": "SteamClient023",
+    "slot": 31,
+    "method": "GetISteamInventory",
+    "signature": "ISteamInventory *GetISteamInventory( HSteamUser hSteamuser, HSteamPipe hSteamPipe, const char *pchVersion )",
+    "rva": "0x5f5d0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamClient023",
+    "version_string": "SteamClient023",
+    "slot": 32,
+    "method": "GetISteamVideo",
+    "signature": "ISteamVideo *GetISteamVideo( HSteamUser hSteamuser, HSteamPipe hSteamPipe, const char *pchVersion )",
+    "rva": "0x56140",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamClient023",
+    "version_string": "SteamClient023",
+    "slot": 33,
+    "method": "GetISteamParentalSettings",
+    "signature": "ISteamParentalSettings *GetISteamParentalSettings( HSteamUser hSteamuser, HSteamPipe hSteamPipe, const char *pchVersion )",
+    "rva": "0x56390",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamClient023",
+    "version_string": "SteamClient023",
+    "slot": 34,
+    "method": "GetISteamInput",
+    "signature": "ISteamInput *GetISteamInput( HSteamUser hSteamUser, HSteamPipe hSteamPipe, const char *pchVersion )",
+    "rva": "0x563a0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamClient023",
+    "version_string": "SteamClient023",
+    "slot": 35,
+    "method": "GetISteamParties",
+    "signature": "ISteamParties *GetISteamParties( HSteamUser hSteamUser, HSteamPipe hSteamPipe, const char *pchVersion )",
+    "rva": "0x56410",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamClient023",
+    "version_string": "SteamClient023",
+    "slot": 36,
+    "method": "GetISteamRemotePlay",
+    "signature": "ISteamRemotePlay *GetISteamRemotePlay( HSteamUser hSteamUser, HSteamPipe hSteamPipe, const char *pchVersion )",
+    "rva": "0x563b0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamClient023",
+    "version_string": "SteamClient023",
+    "slot": 37,
+    "method": "DestroyAllInterfaces",
+    "signature": "void DestroyAllInterfaces()",
+    "rva": "0x563c0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 0,
+    "method": "GetPersonaName",
+    "signature": "const char *GetPersonaName()",
+    "rva": "0x56af0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 1,
+    "method": "GetPersonaState",
+    "signature": "EPersonaState GetPersonaState()",
+    "rva": "0x56c50",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 2,
+    "method": "GetFriendCount",
+    "signature": "int GetFriendCount( int iFriendFlags )",
+    "rva": "0x56b00",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 3,
+    "method": "GetFriendByIndex",
+    "signature": "CSteamID GetFriendByIndex( int iFriend, int iFriendFlags )",
+    "rva": "0x57040",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 4,
+    "method": "GetFriendRelationship",
+    "signature": "EFriendRelationship GetFriendRelationship( CSteamID steamIDFriend )",
+    "rva": "0x57060",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 5,
+    "method": "GetFriendPersonaState",
+    "signature": "EPersonaState GetFriendPersonaState( CSteamID steamIDFriend )",
+    "rva": "0x56b40",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 6,
+    "method": "GetFriendPersonaName",
+    "signature": "const char *GetFriendPersonaName( CSteamID steamIDFriend )",
+    "rva": "0x56b50",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 7,
+    "method": "GetFriendGamePlayed",
+    "signature": "bool GetFriendGamePlayed( CSteamID steamIDFriend, STEAM_OUT_STRUCT() FriendGameInfo_t *pFriendGameInfo )",
+    "rva": "0x57070",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 8,
+    "method": "GetFriendPersonaNameHistory",
+    "signature": "const char *GetFriendPersonaNameHistory( CSteamID steamIDFriend, int iPersonaName )",
+    "rva": "0x56c60",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 9,
+    "method": "GetFriendSteamLevel",
+    "signature": "int GetFriendSteamLevel( CSteamID steamIDFriend )",
+    "rva": "0x56d40",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 10,
+    "method": "GetPlayerNickname",
+    "signature": "const char *GetPlayerNickname( CSteamID steamIDPlayer )",
+    "rva": "0x56bd0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 11,
+    "method": "GetFriendsGroupCount",
+    "signature": "int GetFriendsGroupCount()",
+    "rva": "0x56be0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 12,
+    "method": "GetFriendsGroupIDByIndex",
+    "signature": "FriendsGroupID_t GetFriendsGroupIDByIndex( int iFG )",
+    "rva": "0x56bf0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 13,
+    "method": "GetFriendsGroupName",
+    "signature": "const char *GetFriendsGroupName( FriendsGroupID_t friendsGroupID )",
+    "rva": "0x56d70",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 14,
+    "method": "GetFriendsGroupMembersCount",
+    "signature": "int GetFriendsGroupMembersCount( FriendsGroupID_t friendsGroupID )",
+    "rva": "0x56c20",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 15,
+    "method": "GetFriendsGroupMembersList",
+    "signature": "void GetFriendsGroupMembersList( FriendsGroupID_t friendsGroupID, STEAM_OUT_ARRAY_CALL(nMembersCount, GetFriendsGroupMembersCount, friendsGroupID ) CSteamID *pOutSteamIDMembers, int nMembersCount )",
+    "rva": "0x55f80",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 16,
+    "method": "HasFriend",
+    "signature": "bool HasFriend( CSteamID steamIDFriend, int iFriendFlags )",
+    "rva": "0x55f90",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 17,
+    "method": "GetClanCount",
+    "signature": "int GetClanCount()",
+    "rva": "0x55fa0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 18,
+    "method": "GetClanByIndex",
+    "signature": "CSteamID GetClanByIndex( int iClan )",
+    "rva": "0x56df0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 19,
+    "method": "GetClanName",
+    "signature": "const char *GetClanName( CSteamID steamIDClan )",
+    "rva": "0x55fc0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 20,
+    "method": "GetClanTag",
+    "signature": "const char *GetClanTag( CSteamID steamIDClan )",
+    "rva": "0x55fd0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 21,
+    "method": "GetClanActivityCounts",
+    "signature": "bool GetClanActivityCounts( CSteamID steamIDClan, int *pnOnline, int *pnInGame, int *pnChatting )",
+    "rva": "0x570c0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 22,
+    "method": "DownloadClanActivityCounts",
+    "signature": "SteamAPICall_t DownloadClanActivityCounts( STEAM_ARRAY_COUNT(cClansToRequest) CSteamID *psteamIDClans, int cClansToRequest )",
+    "rva": "0x55ff0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 23,
+    "method": "GetFriendCountFromSource",
+    "signature": "int GetFriendCountFromSource( CSteamID steamIDSource )",
+    "rva": "0x56000",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 24,
+    "method": "GetFriendFromSourceByIndex",
+    "signature": "CSteamID GetFriendFromSourceByIndex( CSteamID steamIDSource, int iFriend )",
+    "rva": "0x570d0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 25,
+    "method": "IsUserInSource",
+    "signature": "bool IsUserInSource( CSteamID steamIDUser, CSteamID steamIDSource )",
+    "rva": "0x56010",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 26,
+    "method": "SetInGameVoiceSpeaking",
+    "signature": "void SetInGameVoiceSpeaking( CSteamID steamIDUser, bool bSpeaking )",
+    "rva": "0x56020",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 27,
+    "method": "ActivateGameOverlay",
+    "signature": "void ActivateGameOverlay( const char *pchDialog )",
+    "rva": "0x56350",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 28,
+    "method": "ActivateGameOverlayToUser",
+    "signature": "void ActivateGameOverlayToUser( const char *pchDialog, CSteamID steamID )",
+    "rva": "0x56360",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 29,
+    "method": "ActivateGameOverlayToWebPage",
+    "signature": "void ActivateGameOverlayToWebPage( const char *pchURL, EActivateGameOverlayToWebPageMode eMode = k_EActivateGameOverlayToWebPageMode_Default )",
+    "rva": "0x56370",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 30,
+    "method": "ActivateGameOverlayToStore",
+    "signature": "void ActivateGameOverlayToStore( AppId_t nAppID, EOverlayToStoreFlag eFlag )",
+    "rva": "0x56380",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 31,
+    "method": "SetPlayedWith",
+    "signature": "void SetPlayedWith( CSteamID steamIDUserPlayedWith )",
+    "rva": "0x56130",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 32,
+    "method": "ActivateGameOverlayInviteDialog",
+    "signature": "void ActivateGameOverlayInviteDialog( CSteamID steamIDLobby )",
+    "rva": "0x56140",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 33,
+    "method": "GetSmallFriendAvatar",
+    "signature": "int GetSmallFriendAvatar( CSteamID steamIDFriend )",
+    "rva": "0x56390",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 34,
+    "method": "GetMediumFriendAvatar",
+    "signature": "int GetMediumFriendAvatar( CSteamID steamIDFriend )",
+    "rva": "0x563a0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 35,
+    "method": "GetLargeFriendAvatar",
+    "signature": "int GetLargeFriendAvatar( CSteamID steamIDFriend )",
+    "rva": "0x56410",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 36,
+    "method": "RequestUserInformation",
+    "signature": "bool RequestUserInformation( CSteamID steamIDUser, bool bRequireNameOnly )",
+    "rva": "0x563b0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 37,
+    "method": "RequestClanOfficerList",
+    "signature": "SteamAPICall_t RequestClanOfficerList( CSteamID steamIDClan )",
+    "rva": "0x563c0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 38,
+    "method": "GetClanOwner",
+    "signature": "CSteamID GetClanOwner( CSteamID steamIDClan )",
+    "rva": "0x570f0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 39,
+    "method": "GetClanOfficerCount",
+    "signature": "int GetClanOfficerCount( CSteamID steamIDClan )",
+    "rva": "0x563e0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 40,
+    "method": "GetClanOfficerByIndex",
+    "signature": "CSteamID GetClanOfficerByIndex( CSteamID steamIDClan, int iOfficer )",
+    "rva": "0x57110",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 41,
+    "method": "SetRichPresence",
+    "signature": "bool SetRichPresence( const char *pchKey, const char *pchValue )",
+    "rva": "0x56430",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 42,
+    "method": "ClearRichPresence",
+    "signature": "void ClearRichPresence()",
+    "rva": "0x56440",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 43,
+    "method": "GetFriendRichPresence",
+    "signature": "const char *GetFriendRichPresence( CSteamID steamIDFriend, const char *pchKey )",
+    "rva": "0x56450",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 44,
+    "method": "GetFriendRichPresenceKeyCount",
+    "signature": "int GetFriendRichPresenceKeyCount( CSteamID steamIDFriend )",
+    "rva": "0x563f0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 45,
+    "method": "GetFriendRichPresenceKeyByIndex",
+    "signature": "const char *GetFriendRichPresenceKeyByIndex( CSteamID steamIDFriend, int iKey )",
+    "rva": "0x56400",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 46,
+    "method": "RequestFriendRichPresence",
+    "signature": "void RequestFriendRichPresence( CSteamID steamIDFriend )",
+    "rva": "0x56530",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 47,
+    "method": "InviteUserToGame",
+    "signature": "bool InviteUserToGame( CSteamID steamIDFriend, const char *pchConnectString )",
+    "rva": "0x56540",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 48,
+    "method": "GetCoplayFriendCount",
+    "signature": "int GetCoplayFriendCount()",
+    "rva": "0x56460",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 49,
+    "method": "GetCoplayFriend",
+    "signature": "CSteamID GetCoplayFriend( int iCoplayFriend )",
+    "rva": "0x56e50",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 50,
+    "method": "GetFriendCoplayTime",
+    "signature": "int GetFriendCoplayTime( CSteamID steamIDFriend )",
+    "rva": "0x56590",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 51,
+    "method": "GetFriendCoplayGame",
+    "signature": "AppId_t GetFriendCoplayGame( CSteamID steamIDFriend )",
+    "rva": "0x565a0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 52,
+    "method": "JoinClanChatRoom",
+    "signature": "SteamAPICall_t JoinClanChatRoom( CSteamID steamIDClan )",
+    "rva": "0x565b0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 53,
+    "method": "LeaveClanChatRoom",
+    "signature": "bool LeaveClanChatRoom( CSteamID steamIDClan )",
+    "rva": "0x565c0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 54,
+    "method": "GetClanChatMemberCount",
+    "signature": "int GetClanChatMemberCount( CSteamID steamIDClan )",
+    "rva": "0x56550",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 55,
+    "method": "GetChatMemberByIndex",
+    "signature": "CSteamID GetChatMemberByIndex( CSteamID steamIDClan, int iUser )",
+    "rva": "0x57130",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 56,
+    "method": "SendClanChatMessage",
+    "signature": "bool SendClanChatMessage( CSteamID steamIDClanChat, const char *pchText )",
+    "rva": "0x56570",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 57,
+    "method": "GetClanChatMessage",
+    "signature": "int GetClanChatMessage( CSteamID steamIDClanChat, int iMessage, void *prgchText, int cchTextMax, EChatEntryType *peChatEntryType, STEAM_OUT_STRUCT() CSteamID *psteamidChatter )",
+    "rva": "0x57150",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 58,
+    "method": "IsClanChatAdmin",
+    "signature": "bool IsClanChatAdmin( CSteamID steamIDClanChat, CSteamID steamIDUser )",
+    "rva": "0x56760",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 59,
+    "method": "IsClanChatWindowOpenInSteam",
+    "signature": "bool IsClanChatWindowOpenInSteam( CSteamID steamIDClanChat )",
+    "rva": "0x565d0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 60,
+    "method": "OpenClanChatWindowInSteam",
+    "signature": "bool OpenClanChatWindowInSteam( CSteamID steamIDClanChat )",
+    "rva": "0x565e0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 61,
+    "method": "CloseClanChatWindowInSteam",
+    "signature": "bool CloseClanChatWindowInSteam( CSteamID steamIDClanChat )",
+    "rva": "0x565f0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 62,
+    "method": "SetListenForFriendsMessages",
+    "signature": "bool SetListenForFriendsMessages( bool bInterceptEnabled )",
+    "rva": "0x56600",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 63,
+    "method": "ReplyToFriendMessage",
+    "signature": "bool ReplyToFriendMessage( CSteamID steamIDFriend, const char *pchMsgToSend )",
+    "rva": "0x56610",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 64,
+    "method": "GetFriendMessage",
+    "signature": "int GetFriendMessage( CSteamID steamIDFriend, int iMessageID, void *pvData, int cubData, EChatEntryType *peChatEntryType )",
+    "rva": "0x57160",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 65,
+    "method": "GetFollowerCount",
+    "signature": "SteamAPICall_t GetFollowerCount( CSteamID steamID )",
+    "rva": "0x56630",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 66,
+    "method": "IsFollowing",
+    "signature": "SteamAPICall_t IsFollowing( CSteamID steamID )",
+    "rva": "0x566d0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 67,
+    "method": "EnumerateFollowingList",
+    "signature": "SteamAPICall_t EnumerateFollowingList( uint32 unStartIndex )",
+    "rva": "0x566e0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 68,
+    "method": "IsClanPublic",
+    "signature": "bool IsClanPublic( CSteamID steamIDClan )",
+    "rva": "0x566f0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 69,
+    "method": "IsClanOfficialGameGroup",
+    "signature": "bool IsClanOfficialGameGroup( CSteamID steamIDClan )",
+    "rva": "0x56700",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 70,
+    "method": "GetNumChatsWithUnreadPriorityMessages",
+    "signature": "int GetNumChatsWithUnreadPriorityMessages()",
+    "rva": "0x56710",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 71,
+    "method": "ActivateGameOverlayRemotePlayTogetherInviteDialog",
+    "signature": "void ActivateGameOverlayRemotePlayTogetherInviteDialog( CSteamID steamIDLobby )",
+    "rva": "0x56720",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 72,
+    "method": "RegisterProtocolInOverlayBrowser",
+    "signature": "bool RegisterProtocolInOverlayBrowser( const char *pchProtocol )",
+    "rva": "0x56730",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 73,
+    "method": "ActivateGameOverlayInviteDialogConnectString",
+    "signature": "void ActivateGameOverlayInviteDialogConnectString( const char *pchConnectString )",
+    "rva": "0x56740",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 74,
+    "method": "RequestEquippedProfileItems",
+    "signature": "SteamAPICall_t RequestEquippedProfileItems( CSteamID steamID )",
+    "rva": "0x56770",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 75,
+    "method": "BHasEquippedProfileItem",
+    "signature": "bool BHasEquippedProfileItem( CSteamID steamID, ECommunityProfileItemType itemType )",
+    "rva": "0x56780",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 76,
+    "method": "GetProfileItemPropertyString",
+    "signature": "const char *GetProfileItemPropertyString( CSteamID steamID, ECommunityProfileItemType itemType, ECommunityProfileItemProperty prop )",
+    "rva": "0x56830",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamFriends018",
+    "version_string": "SteamFriends018",
+    "slot": 77,
+    "method": "GetProfileItemPropertyUint",
+    "signature": "uint32 GetProfileItemPropertyUint( CSteamID steamID, ECommunityProfileItemType itemType, ECommunityProfileItemProperty prop )",
+    "rva": "0x56840",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamInventory003",
+    "version_string": "STEAMINVENTORY_INTERFACE_V003",
+    "slot": 0,
+    "method": "GetResultStatus",
+    "signature": "EResult GetResultStatus( SteamInventoryResult_t resultHandle )",
+    "rva": "0x547d0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamInventory003",
+    "version_string": "STEAMINVENTORY_INTERFACE_V003",
+    "slot": 1,
+    "method": "GetResultItems",
+    "signature": "bool GetResultItems( SteamInventoryResult_t resultHandle, STEAM_OUT_ARRAY_COUNT( punOutItemsArraySize,Output array) SteamItemDetails_t *pOutItemsArray, uint32 *punOutItemsArraySize )",
+    "rva": "0x54810",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamInventory003",
+    "version_string": "STEAMINVENTORY_INTERFACE_V003",
+    "slot": 2,
+    "method": "GetResultItemProperty",
+    "signature": "bool GetResultItemProperty( SteamInventoryResult_t resultHandle, uint32 unItemIndex, const char *pchPropertyName, STEAM_OUT_STRING_COUNT( punValueBufferSizeOut ) char *pchValueBuffer, uint32 *punValueBufferSizeOut )",
+    "rva": "0x54b20",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamInventory003",
+    "version_string": "STEAMINVENTORY_INTERFACE_V003",
+    "slot": 3,
+    "method": "GetResultTimestamp",
+    "signature": "uint32 GetResultTimestamp( SteamInventoryResult_t resultHandle )",
+    "rva": "0x548d0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamInventory003",
+    "version_string": "STEAMINVENTORY_INTERFACE_V003",
+    "slot": 4,
+    "method": "CheckResultSteamID",
+    "signature": "bool CheckResultSteamID( SteamInventoryResult_t resultHandle, CSteamID steamIDExpected )",
+    "rva": "0x54900",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamInventory003",
+    "version_string": "STEAMINVENTORY_INTERFACE_V003",
+    "slot": 5,
+    "method": "DestroyResult",
+    "signature": "void DestroyResult( SteamInventoryResult_t resultHandle )",
+    "rva": "0x54930",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamInventory003",
+    "version_string": "STEAMINVENTORY_INTERFACE_V003",
+    "slot": 6,
+    "method": "GetAllItems",
+    "signature": "bool GetAllItems( SteamInventoryResult_t *pResultHandle )",
+    "rva": "0x54940",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamInventory003",
+    "version_string": "STEAMINVENTORY_INTERFACE_V003",
+    "slot": 7,
+    "method": "GetItemsByID",
+    "signature": "bool GetItemsByID( SteamInventoryResult_t *pResultHandle, STEAM_ARRAY_COUNT( unCountInstanceIDs ) const SteamItemInstanceID_t *pInstanceIDs, uint32 unCountInstanceIDs )",
+    "rva": "0x54950",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamInventory003",
+    "version_string": "STEAMINVENTORY_INTERFACE_V003",
+    "slot": 8,
+    "method": "SerializeResult",
+    "signature": "bool SerializeResult( SteamInventoryResult_t resultHandle, STEAM_OUT_BUFFER_COUNT(punOutBufferSize) void *pOutBuffer, uint32 *punOutBufferSize )",
+    "rva": "0x54960",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamInventory003",
+    "version_string": "STEAMINVENTORY_INTERFACE_V003",
+    "slot": 9,
+    "method": "DeserializeResult",
+    "signature": "bool DeserializeResult( SteamInventoryResult_t *pOutResultHandle, STEAM_BUFFER_COUNT(punOutBufferSize) const void *pBuffer, uint32 unBufferSize, bool bRESERVED_MUST_BE_FALSE = false )",
+    "rva": "0x54970",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamInventory003",
+    "version_string": "STEAMINVENTORY_INTERFACE_V003",
+    "slot": 10,
+    "method": "GenerateItems",
+    "signature": "bool GenerateItems( SteamInventoryResult_t *pResultHandle, STEAM_ARRAY_COUNT(unArrayLength) const SteamItemDef_t *pArrayItemDefs, STEAM_ARRAY_COUNT(unArrayLength) const uint32 *punArrayQuantity, uint32 unArrayLength )",
+    "rva": "0x54980",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamInventory003",
+    "version_string": "STEAMINVENTORY_INTERFACE_V003",
+    "slot": 11,
+    "method": "GrantPromoItems",
+    "signature": "bool GrantPromoItems( SteamInventoryResult_t *pResultHandle )",
+    "rva": "0x54990",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamInventory003",
+    "version_string": "STEAMINVENTORY_INTERFACE_V003",
+    "slot": 12,
+    "method": "AddPromoItem",
+    "signature": "bool AddPromoItem( SteamInventoryResult_t *pResultHandle, SteamItemDef_t itemDef )",
+    "rva": "0x549a0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamInventory003",
+    "version_string": "STEAMINVENTORY_INTERFACE_V003",
+    "slot": 13,
+    "method": "AddPromoItems",
+    "signature": "bool AddPromoItems( SteamInventoryResult_t *pResultHandle, STEAM_ARRAY_COUNT(unArrayLength) const SteamItemDef_t *pArrayItemDefs, uint32 unArrayLength )",
+    "rva": "0x549c0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamInventory003",
+    "version_string": "STEAMINVENTORY_INTERFACE_V003",
+    "slot": 14,
+    "method": "ConsumeItem",
+    "signature": "bool ConsumeItem( SteamInventoryResult_t *pResultHandle, SteamItemInstanceID_t itemConsume, uint32 unQuantity )",
+    "rva": "0x549c0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamInventory003",
+    "version_string": "STEAMINVENTORY_INTERFACE_V003",
+    "slot": 15,
+    "method": "ExchangeItems",
+    "signature": "bool ExchangeItems( SteamInventoryResult_t *pResultHandle, STEAM_ARRAY_COUNT(unArrayGenerateLength) const SteamItemDef_t *pArrayGenerate, STEAM_ARRAY_COUNT(unArrayGenerateLength) const uint32 *punArrayGenerateQuantity, uint32 unArrayGenerateLength, STEAM_ARRAY_COUNT(unArrayDestroyLength) const SteamItemInstanceID_t *pArrayDestroy, STEAM_ARRAY_COUNT(unArrayDestroyLength) const uint32 *punArrayDestroyQuantity, uint32 unArrayDestroyLength )",
+    "rva": "0x549e0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamInventory003",
+    "version_string": "STEAMINVENTORY_INTERFACE_V003",
+    "slot": 16,
+    "method": "TransferItemQuantity",
+    "signature": "bool TransferItemQuantity( SteamInventoryResult_t *pResultHandle, SteamItemInstanceID_t itemIdSource, uint32 unQuantity, SteamItemInstanceID_t itemIdDest )",
+    "rva": "0x54a20",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamInventory003",
+    "version_string": "STEAMINVENTORY_INTERFACE_V003",
+    "slot": 17,
+    "method": "SendItemDropHeartbeat",
+    "signature": "void SendItemDropHeartbeat()",
+    "rva": "0x54a50",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamInventory003",
+    "version_string": "STEAMINVENTORY_INTERFACE_V003",
+    "slot": 18,
+    "method": "TriggerItemDrop",
+    "signature": "bool TriggerItemDrop( SteamInventoryResult_t *pResultHandle, SteamItemDef_t dropListDefinition )",
+    "rva": "0x549a0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamInventory003",
+    "version_string": "STEAMINVENTORY_INTERFACE_V003",
+    "slot": 19,
+    "method": "TradeItems",
+    "signature": "bool TradeItems( SteamInventoryResult_t *pResultHandle, CSteamID steamIDTradePartner, STEAM_ARRAY_COUNT(nArrayGiveLength) const SteamItemInstanceID_t *pArrayGive, STEAM_ARRAY_COUNT(nArrayGiveLength) const uint32 *pArrayGiveQuantity, uint32 nArrayGiveLength, STEAM_ARRAY_COUNT(nArrayGetLength) const SteamItemInstanceID_t *pArrayGet, STEAM_ARRAY_COUNT(nArrayGetLength) const uint32 *pArrayGetQuantity, uint32 nArrayGetLength )",
+    "rva": "0x54a60",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamInventory003",
+    "version_string": "STEAMINVENTORY_INTERFACE_V003",
+    "slot": 20,
+    "method": "LoadItemDefinitions",
+    "signature": "bool LoadItemDefinitions()",
+    "rva": "0x54aa0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamInventory003",
+    "version_string": "STEAMINVENTORY_INTERFACE_V003",
+    "slot": 21,
+    "method": "GetItemDefinitionIDs",
+    "signature": "bool GetItemDefinitionIDs( STEAM_OUT_ARRAY_COUNT(punItemDefIDsArraySize,List of item definition IDs) SteamItemDef_t *pItemDefIDs, STEAM_DESC(Size of array is passed in and actual size used is returned in this param) uint32 *punItemDefIDsArraySize )",
+    "rva": "0x54ae0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamInventory003",
+    "version_string": "STEAMINVENTORY_INTERFACE_V003",
+    "slot": 22,
+    "method": "GetItemDefinitionProperty",
+    "signature": "bool GetItemDefinitionProperty( SteamItemDef_t iDefinition, const char *pchPropertyName, STEAM_OUT_STRING_COUNT(punValueBufferSizeOut) char *pchValueBuffer, uint32 *punValueBufferSizeOut )",
+    "rva": "0x54af0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamInventory003",
+    "version_string": "STEAMINVENTORY_INTERFACE_V003",
+    "slot": 23,
+    "method": "RequestEligiblePromoItemDefinitionsIDs",
+    "signature": "SteamAPICall_t RequestEligiblePromoItemDefinitionsIDs( CSteamID steamID )",
+    "rva": "0x54b00",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamInventory003",
+    "version_string": "STEAMINVENTORY_INTERFACE_V003",
+    "slot": 24,
+    "method": "GetEligiblePromoItemDefinitionIDs",
+    "signature": "bool GetEligiblePromoItemDefinitionIDs( CSteamID steamID, STEAM_OUT_ARRAY_COUNT(punItemDefIDsArraySize,List of item definition IDs) SteamItemDef_t *pItemDefIDs, STEAM_DESC(Size of array is passed in and actual size used is returned in this param) uint32 *punItemDefIDsArraySize )",
+    "rva": "0x54b10",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamInventory003",
+    "version_string": "STEAMINVENTORY_INTERFACE_V003",
+    "slot": 25,
+    "method": "StartPurchase",
+    "signature": "SteamAPICall_t StartPurchase( STEAM_ARRAY_COUNT(unArrayLength) const SteamItemDef_t *pArrayItemDefs, STEAM_ARRAY_COUNT(unArrayLength) const uint32 *punArrayQuantity, uint32 unArrayLength )",
+    "rva": "0x4a780",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamInventory003",
+    "version_string": "STEAMINVENTORY_INTERFACE_V003",
+    "slot": 26,
+    "method": "RequestPrices",
+    "signature": "SteamAPICall_t RequestPrices()",
+    "rva": "0x54b30",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamInventory003",
+    "version_string": "STEAMINVENTORY_INTERFACE_V003",
+    "slot": 27,
+    "method": "GetNumItemsWithPrices",
+    "signature": "uint32 GetNumItemsWithPrices()",
+    "rva": "0x54b40",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamInventory003",
+    "version_string": "STEAMINVENTORY_INTERFACE_V003",
+    "slot": 28,
+    "method": "GetItemsWithPrices",
+    "signature": "bool GetItemsWithPrices( STEAM_ARRAY_COUNT(unArrayLength) STEAM_OUT_ARRAY_COUNT(pArrayItemDefs, Items with prices) SteamItemDef_t *pArrayItemDefs, STEAM_ARRAY_COUNT(unArrayLength) STEAM_OUT_ARRAY_COUNT(pPrices, List of prices for the given item defs) uint64 *pCurrentPrices, STEAM_ARRAY_COUNT(unArrayLength) STEAM_OUT_ARRAY_COUNT(pPrices, List of prices for the given item defs) uint64 *pBasePrices, uint32 unArrayLength )",
+    "rva": "0x54c50",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamInventory003",
+    "version_string": "STEAMINVENTORY_INTERFACE_V003",
+    "slot": 29,
+    "method": "GetItemPrice",
+    "signature": "bool GetItemPrice( SteamItemDef_t iDefinition, uint64 *pCurrentPrice, uint64 *pBasePrice )",
+    "rva": "0x54cb0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamInventory003",
+    "version_string": "STEAMINVENTORY_INTERFACE_V003",
+    "slot": 30,
+    "method": "StartUpdateProperties",
+    "signature": "SteamInventoryUpdateHandle_t StartUpdateProperties()",
+    "rva": "0x54bc0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamInventory003",
+    "version_string": "STEAMINVENTORY_INTERFACE_V003",
+    "slot": 31,
+    "method": "RemoveProperty",
+    "signature": "bool RemoveProperty( SteamInventoryUpdateHandle_t handle, SteamItemInstanceID_t nItemID, const char *pchPropertyName )",
+    "rva": "0x54bd0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamInventory003",
+    "version_string": "STEAMINVENTORY_INTERFACE_V003",
+    "slot": 32,
+    "method": "SetProperty",
+    "signature": "bool SetProperty( SteamInventoryUpdateHandle_t handle, SteamItemInstanceID_t nItemID, const char *pchPropertyName, const char *pchPropertyValue )",
+    "rva": "0x54c30",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamInventory003",
+    "version_string": "STEAMINVENTORY_INTERFACE_V003",
+    "slot": 33,
+    "method": "SetProperty",
+    "signature": "bool SetProperty( SteamInventoryUpdateHandle_t handle, SteamItemInstanceID_t nItemID, const char *pchPropertyName, bool bValue )",
+    "rva": "0x54c20",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamInventory003",
+    "version_string": "STEAMINVENTORY_INTERFACE_V003",
+    "slot": 34,
+    "method": "SetProperty",
+    "signature": "bool SetProperty( SteamInventoryUpdateHandle_t handle, SteamItemInstanceID_t nItemID, const char *pchPropertyName, int64 nValue )",
+    "rva": "0x54bf0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamInventory003",
+    "version_string": "STEAMINVENTORY_INTERFACE_V003",
+    "slot": 35,
+    "method": "SetProperty",
+    "signature": "bool SetProperty( SteamInventoryUpdateHandle_t handle, SteamItemInstanceID_t nItemID, const char *pchPropertyName, float flValue )",
+    "rva": "0x54be0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamInventory003",
+    "version_string": "STEAMINVENTORY_INTERFACE_V003",
+    "slot": 36,
+    "method": "SubmitUpdateProperties",
+    "signature": "bool SubmitUpdateProperties( SteamInventoryUpdateHandle_t handle, SteamInventoryResult_t * pResultHandle )",
+    "rva": "0x54c40",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamInventory003",
+    "version_string": "STEAMINVENTORY_INTERFACE_V003",
+    "slot": 37,
+    "method": "InspectItem",
+    "signature": "bool InspectItem( SteamInventoryResult_t *pResultHandle, const char *pchItemToken )",
+    "rva": "0x54ce0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 0,
+    "method": "FileWrite",
+    "signature": "bool FileWrite( const char *pchFile, const void *pvData, int32 cubData )",
+    "rva": "0x5a830",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 1,
+    "method": "FileRead",
+    "signature": "int32 FileRead( const char *pchFile, void *pvData, int32 cubDataToRead )",
+    "rva": "0x5a840",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 2,
+    "method": "FileWriteAsync",
+    "signature": "SteamAPICall_t FileWriteAsync( const char *pchFile, const void *pvData, uint32 cubData )",
+    "rva": "0x5aa30",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 3,
+    "method": "FileReadAsync",
+    "signature": "SteamAPICall_t FileReadAsync( const char *pchFile, uint32 nOffset, uint32 cubToRead )",
+    "rva": "0x5aab0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 4,
+    "method": "FileReadAsyncComplete",
+    "signature": "bool FileReadAsyncComplete( SteamAPICall_t hReadCall, void *pvBuffer, uint32 cubToRead )",
+    "rva": "0x5aac0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 5,
+    "method": "FileForget",
+    "signature": "bool FileForget( const char *pchFile )",
+    "rva": "0x5a860",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 6,
+    "method": "FileDelete",
+    "signature": "bool FileDelete( const char *pchFile )",
+    "rva": "0x5a860",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 7,
+    "method": "FileShare",
+    "signature": "SteamAPICall_t FileShare( const char *pchFile )",
+    "rva": "0x5a8c0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 8,
+    "method": "SetSyncPlatforms",
+    "signature": "bool SetSyncPlatforms( const char *pchFile, ERemoteStoragePlatform eRemoteStoragePlatform )",
+    "rva": "0x56c60",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 9,
+    "method": "FileWriteStreamOpen",
+    "signature": "UGCFileWriteStreamHandle_t FileWriteStreamOpen( const char *pchFile )",
+    "rva": "0x5a920",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 10,
+    "method": "FileWriteStreamWriteChunk",
+    "signature": "bool FileWriteStreamWriteChunk( UGCFileWriteStreamHandle_t writeHandle, const void *pvData, int32 cubData )",
+    "rva": "0x5a930",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 11,
+    "method": "FileWriteStreamClose",
+    "signature": "bool FileWriteStreamClose( UGCFileWriteStreamHandle_t writeHandle )",
+    "rva": "0x5a990",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 12,
+    "method": "FileWriteStreamCancel",
+    "signature": "bool FileWriteStreamCancel( UGCFileWriteStreamHandle_t writeHandle )",
+    "rva": "0x5a990",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 13,
+    "method": "FileExists",
+    "signature": "bool FileExists( const char *pchFile )",
+    "rva": "0x5a850",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 14,
+    "method": "FilePersisted",
+    "signature": "bool FilePersisted( const char *pchFile )",
+    "rva": "0x5a850",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 15,
+    "method": "GetFileSize",
+    "signature": "int32 GetFileSize( const char *pchFile )",
+    "rva": "0x5a870",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 16,
+    "method": "GetFileTimestamp",
+    "signature": "int64 GetFileTimestamp( const char *pchFile )",
+    "rva": "0x5a8d0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 17,
+    "method": "GetSyncPlatforms",
+    "signature": "ERemoteStoragePlatform GetSyncPlatforms( const char *pchFile )",
+    "rva": "0x55fa0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 18,
+    "method": "GetFileCount",
+    "signature": "int32 GetFileCount()",
+    "rva": "0x5a880",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 19,
+    "method": "GetFileNameAndSize",
+    "signature": "const char *GetFileNameAndSize( int iFile, int32 *pnFileSizeInBytes )",
+    "rva": "0x5a890",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 20,
+    "method": "GetQuota",
+    "signature": "bool GetQuota( uint64 *pnTotalBytes, uint64 *puAvailableBytes )",
+    "rva": "0x5ab00",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 21,
+    "method": "IsCloudEnabledForAccount",
+    "signature": "bool IsCloudEnabledForAccount()",
+    "rva": "0x54b10",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 22,
+    "method": "IsCloudEnabledForApp",
+    "signature": "bool IsCloudEnabledForApp()",
+    "rva": "0x54b10",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 23,
+    "method": "SetCloudEnabledForApp",
+    "signature": "void SetCloudEnabledForApp( bool bEnabled )",
+    "rva": "0x56000",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 24,
+    "method": "UGCDownload",
+    "signature": "SteamAPICall_t UGCDownload( UGCHandle_t hContent, uint32 unPriority )",
+    "rva": "0x56ce0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 25,
+    "method": "GetUGCDownloadProgress",
+    "signature": "bool GetUGCDownloadProgress( UGCHandle_t hContent, int32 *pnBytesDownloaded, int32 *pnBytesExpected )",
+    "rva": "0x56010",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 26,
+    "method": "GetUGCDetails",
+    "signature": "bool GetUGCDetails( UGCHandle_t hContent, AppId_t *pnAppID, STEAM_OUT_STRING() char **ppchName, int32 *pnFileSizeInBytes, STEAM_OUT_STRUCT() CSteamID *pSteamIDOwner )",
+    "rva": "0x5aad0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 27,
+    "method": "UGCRead",
+    "signature": "int32 UGCRead( UGCHandle_t hContent, void *pvData, int32 cubDataToRead, uint32 cOffset, EUGCReadAction eAction )",
+    "rva": "0x5a9f0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 28,
+    "method": "GetCachedUGCCount",
+    "signature": "int32 GetCachedUGCCount()",
+    "rva": "0x56360",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 29,
+    "method": "GetCachedUGCHandle",
+    "signature": "UGCHandle_t GetCachedUGCHandle( int32 iCachedContent )",
+    "rva": "0x56370",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 30,
+    "method": "PublishWorkshopFile",
+    "signature": "SteamAPICall_t PublishWorkshopFile( const char *pchFile, const char *pchPreviewFile, AppId_t nConsumerAppId, const char *pchTitle, const char *pchDescription, ERemoteStoragePublishedFileVisibility eVisibility, SteamParamStringArray_t *pTags, EWorkshopFileType eWorkshopFileType )",
+    "rva": "0x5aae0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 31,
+    "method": "CreatePublishedFileUpdateRequest",
+    "signature": "PublishedFileUpdateHandle_t CreatePublishedFileUpdateRequest( PublishedFileId_t unPublishedFileId )",
+    "rva": "0x56130",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 32,
+    "method": "UpdatePublishedFileFile",
+    "signature": "bool UpdatePublishedFileFile( PublishedFileUpdateHandle_t updateHandle, const char *pchFile )",
+    "rva": "0x56140",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 33,
+    "method": "UpdatePublishedFilePreviewFile",
+    "signature": "bool UpdatePublishedFilePreviewFile( PublishedFileUpdateHandle_t updateHandle, const char *pchPreviewFile )",
+    "rva": "0x56390",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 34,
+    "method": "UpdatePublishedFileTitle",
+    "signature": "bool UpdatePublishedFileTitle( PublishedFileUpdateHandle_t updateHandle, const char *pchTitle )",
+    "rva": "0x563a0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 35,
+    "method": "UpdatePublishedFileDescription",
+    "signature": "bool UpdatePublishedFileDescription( PublishedFileUpdateHandle_t updateHandle, const char *pchDescription )",
+    "rva": "0x56410",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 36,
+    "method": "UpdatePublishedFileVisibility",
+    "signature": "bool UpdatePublishedFileVisibility( PublishedFileUpdateHandle_t updateHandle, ERemoteStoragePublishedFileVisibility eVisibility )",
+    "rva": "0x563b0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 37,
+    "method": "UpdatePublishedFileTags",
+    "signature": "bool UpdatePublishedFileTags( PublishedFileUpdateHandle_t updateHandle, SteamParamStringArray_t *pTags )",
+    "rva": "0x563c0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 38,
+    "method": "CommitPublishedFileUpdate",
+    "signature": "SteamAPICall_t CommitPublishedFileUpdate( PublishedFileUpdateHandle_t updateHandle )",
+    "rva": "0x563d0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 39,
+    "method": "GetPublishedFileDetails",
+    "signature": "SteamAPICall_t GetPublishedFileDetails( PublishedFileId_t unPublishedFileId, uint32 unMaxSecondsOld )",
+    "rva": "0x563e0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 40,
+    "method": "DeletePublishedFile",
+    "signature": "SteamAPICall_t DeletePublishedFile( PublishedFileId_t unPublishedFileId )",
+    "rva": "0x56420",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 41,
+    "method": "EnumerateUserPublishedFiles",
+    "signature": "SteamAPICall_t EnumerateUserPublishedFiles( uint32 unStartIndex )",
+    "rva": "0x56430",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 42,
+    "method": "SubscribePublishedFile",
+    "signature": "SteamAPICall_t SubscribePublishedFile( PublishedFileId_t unPublishedFileId )",
+    "rva": "0x56440",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 43,
+    "method": "EnumerateUserSubscribedFiles",
+    "signature": "SteamAPICall_t EnumerateUserSubscribedFiles( uint32 unStartIndex )",
+    "rva": "0x56450",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 44,
+    "method": "UnsubscribePublishedFile",
+    "signature": "SteamAPICall_t UnsubscribePublishedFile( PublishedFileId_t unPublishedFileId )",
+    "rva": "0x563f0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 45,
+    "method": "UpdatePublishedFileSetChangeDescription",
+    "signature": "bool UpdatePublishedFileSetChangeDescription( PublishedFileUpdateHandle_t updateHandle, const char *pchChangeDescription )",
+    "rva": "0x56400",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 46,
+    "method": "GetPublishedItemVoteDetails",
+    "signature": "SteamAPICall_t GetPublishedItemVoteDetails( PublishedFileId_t unPublishedFileId )",
+    "rva": "0x56530",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 47,
+    "method": "UpdateUserPublishedItemVote",
+    "signature": "SteamAPICall_t UpdateUserPublishedItemVote( PublishedFileId_t unPublishedFileId, bool bVoteUp )",
+    "rva": "0x56540",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 48,
+    "method": "GetUserPublishedItemVoteDetails",
+    "signature": "SteamAPICall_t GetUserPublishedItemVoteDetails( PublishedFileId_t unPublishedFileId )",
+    "rva": "0x56460",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 49,
+    "method": "EnumerateUserSharedWorkshopFiles",
+    "signature": "SteamAPICall_t EnumerateUserSharedWorkshopFiles( CSteamID steamId, uint32 unStartIndex, SteamParamStringArray_t *pRequiredTags, SteamParamStringArray_t *pExcludedTags )",
+    "rva": "0x5aaf0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 50,
+    "method": "PublishVideo",
+    "signature": "SteamAPICall_t PublishVideo( EWorkshopVideoProvider eVideoProvider, const char *pchVideoAccount, const char *pchVideoIdentifier, const char *pchPreviewFile, AppId_t nConsumerAppId, const char *pchTitle, const char *pchDescription, ERemoteStoragePublishedFileVisibility eVisibility, SteamParamStringArray_t *pTags )",
+    "rva": "0x5aa10",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 51,
+    "method": "SetUserPublishedFileAction",
+    "signature": "SteamAPICall_t SetUserPublishedFileAction( PublishedFileId_t unPublishedFileId, EWorkshopFileAction eAction )",
+    "rva": "0x565a0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 52,
+    "method": "EnumeratePublishedFilesByUserAction",
+    "signature": "SteamAPICall_t EnumeratePublishedFilesByUserAction( EWorkshopFileAction eAction, uint32 unStartIndex )",
+    "rva": "0x565b0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 53,
+    "method": "EnumeratePublishedWorkshopFiles",
+    "signature": "SteamAPICall_t EnumeratePublishedWorkshopFiles( EWorkshopEnumerationType eEnumerationType, uint32 unStartIndex, uint32 unCount, uint32 unDays, SteamParamStringArray_t *pTags, SteamParamStringArray_t *pUserTags )",
+    "rva": "0x56fa0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 54,
+    "method": "UGCDownloadToLocation",
+    "signature": "SteamAPICall_t UGCDownloadToLocation( UGCHandle_t hContent, const char *pchLocation, uint32 unPriority )",
+    "rva": "0x56550",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 55,
+    "method": "GetLocalFileChangeCount",
+    "signature": "int32 GetLocalFileChangeCount()",
+    "rva": "0x56560",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 56,
+    "method": "GetLocalFileChange",
+    "signature": "const char *GetLocalFileChange( int iFile, ERemoteStorageLocalFileChange *pEChangeType, ERemoteStorageFilePathType *pEFilePathType )",
+    "rva": "0x56570",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 57,
+    "method": "BeginFileWriteBatch",
+    "signature": "bool BeginFileWriteBatch()",
+    "rva": "0x56580",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamRemoteStorage016",
+    "version_string": "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+    "slot": 58,
+    "method": "EndFileWriteBatch",
+    "signature": "bool EndFileWriteBatch()",
+    "rva": "0x56760",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 0,
+    "method": "CreateQueryUserUGCRequest",
+    "signature": "UGCQueryHandle_t CreateQueryUserUGCRequest( AccountID_t unAccountID, EUserUGCList eListType, EUGCMatchingUGCType eMatchingUGCType, EUserUGCListSortOrder eSortOrder, AppId_t nCreatorAppID, AppId_t nConsumerAppID, uint32 unPage )",
+    "rva": "0x55eb0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 1,
+    "method": "CreateQueryAllUGCRequest",
+    "signature": "UGCQueryHandle_t CreateQueryAllUGCRequest( EUGCQuery eQueryType, EUGCMatchingUGCType eMatchingeMatchingUGCTypeFileType, AppId_t nCreatorAppID, AppId_t nConsumerAppID, uint32 unPage )",
+    "rva": "0x56750",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 2,
+    "method": "CreateQueryAllUGCRequest",
+    "signature": "UGCQueryHandle_t CreateQueryAllUGCRequest( EUGCQuery eQueryType, EUGCMatchingUGCType eMatchingeMatchingUGCTypeFileType, AppId_t nCreatorAppID, AppId_t nConsumerAppID, const char *pchCursor = NULL )",
+    "rva": "0x55ec0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 3,
+    "method": "CreateQueryUGCDetailsRequest",
+    "signature": "UGCQueryHandle_t CreateQueryUGCDetailsRequest( PublishedFileId_t *pvecPublishedFileID, uint32 unNumPublishedFileIDs )",
+    "rva": "0x56150",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 4,
+    "method": "SendQueryUGCRequest",
+    "signature": "SteamAPICall_t SendQueryUGCRequest( UGCQueryHandle_t handle )",
+    "rva": "0x55ed0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 5,
+    "method": "GetQueryUGCResult",
+    "signature": "bool GetQueryUGCResult( UGCQueryHandle_t handle, uint32 index, SteamUGCDetails_t *pDetails )",
+    "rva": "0x55ee0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 6,
+    "method": "GetQueryUGCNumTags",
+    "signature": "uint32 GetQueryUGCNumTags( UGCQueryHandle_t handle, uint32 index )",
+    "rva": "0x562b0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 7,
+    "method": "GetQueryUGCTag",
+    "signature": "bool GetQueryUGCTag( UGCQueryHandle_t handle, uint32 index, uint32 indexTag, STEAM_OUT_STRING_COUNT( cchValueSize ) char* pchValue, uint32 cchValueSize )",
+    "rva": "0x56860",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 8,
+    "method": "GetQueryUGCTagDisplayName",
+    "signature": "bool GetQueryUGCTagDisplayName( UGCQueryHandle_t handle, uint32 index, uint32 indexTag, STEAM_OUT_STRING_COUNT( cchValueSize ) char* pchValue, uint32 cchValueSize )",
+    "rva": "0x568f0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 9,
+    "method": "GetQueryUGCPreviewURL",
+    "signature": "bool GetQueryUGCPreviewURL( UGCQueryHandle_t handle, uint32 index, STEAM_OUT_STRING_COUNT(cchURLSize) char *pchURL, uint32 cchURLSize )",
+    "rva": "0x56160",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 10,
+    "method": "GetQueryUGCMetadata",
+    "signature": "bool GetQueryUGCMetadata( UGCQueryHandle_t handle, uint32 index, STEAM_OUT_STRING_COUNT(cchMetadatasize) char *pchMetadata, uint32 cchMetadatasize )",
+    "rva": "0x56170",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 11,
+    "method": "GetQueryUGCChildren",
+    "signature": "bool GetQueryUGCChildren( UGCQueryHandle_t handle, uint32 index, PublishedFileId_t* pvecPublishedFileID, uint32 cMaxEntries )",
+    "rva": "0x56210",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 12,
+    "method": "GetQueryUGCStatistic",
+    "signature": "bool GetQueryUGCStatistic( UGCQueryHandle_t handle, uint32 index, EItemStatistic eStatType, uint64 *pStatValue )",
+    "rva": "0x56640",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 13,
+    "method": "GetQueryUGCNumAdditionalPreviews",
+    "signature": "uint32 GetQueryUGCNumAdditionalPreviews( UGCQueryHandle_t handle, uint32 index )",
+    "rva": "0x562b0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 14,
+    "method": "GetQueryUGCAdditionalPreview",
+    "signature": "bool GetQueryUGCAdditionalPreview( UGCQueryHandle_t handle, uint32 index, uint32 previewIndex, STEAM_OUT_STRING_COUNT(cchURLSize) char *pchURLOrVideoID, uint32 cchURLSize, STEAM_OUT_STRING_COUNT(cchOriginalFileNameSize) char *pchOriginalFileName, uint32 cchOriginalFileNameSize, EItemPreviewType *pPreviewType )",
+    "rva": "0x56330",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 15,
+    "method": "GetQueryUGCNumKeyValueTags",
+    "signature": "uint32 GetQueryUGCNumKeyValueTags( UGCQueryHandle_t handle, uint32 index )",
+    "rva": "0x562b0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 16,
+    "method": "GetQueryUGCKeyValueTag",
+    "signature": "bool GetQueryUGCKeyValueTag( UGCQueryHandle_t handle, uint32 index, uint32 keyValueTagIndex, STEAM_OUT_STRING_COUNT(cchKeySize) char *pchKey, uint32 cchKeySize, STEAM_OUT_STRING_COUNT(cchValueSize) char *pchValue, uint32 cchValueSize )",
+    "rva": "0x56790",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 17,
+    "method": "GetQueryUGCKeyValueTag",
+    "signature": "bool GetQueryUGCKeyValueTag( UGCQueryHandle_t handle, uint32 index, const char *pchKey, STEAM_OUT_STRING_COUNT(cchValueSize) char *pchValue, uint32 cchValueSize )",
+    "rva": "0x56480",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 18,
+    "method": "GetNumSupportedGameVersions",
+    "signature": "uint32 GetNumSupportedGameVersions( UGCQueryHandle_t handle, uint32 index )",
+    "rva": "0x55fb0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 19,
+    "method": "GetSupportedGameVersionData",
+    "signature": "bool GetSupportedGameVersionData( UGCQueryHandle_t handle, uint32 index, uint32 versionIndex, STEAM_OUT_STRING_COUNT( cchGameBranchSize ) char *pchGameBranchMin, STEAM_OUT_STRING_COUNT( cchGameBranchSize ) char *pchGameBranchMax, uint32 cchGameBranchSize )",
+    "rva": "0x56a90",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 20,
+    "method": "GetQueryUGCContentDescriptors",
+    "signature": "uint32 GetQueryUGCContentDescriptors( UGCQueryHandle_t handle, uint32 index, EUGCContentDescriptorID *pvecDescriptors, uint32 cMaxEntries )",
+    "rva": "0x56a40",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 21,
+    "method": "ReleaseQueryUGCRequest",
+    "signature": "bool ReleaseQueryUGCRequest( UGCQueryHandle_t handle )",
+    "rva": "0x55ef0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 22,
+    "method": "AddRequiredTag",
+    "signature": "bool AddRequiredTag( UGCQueryHandle_t handle, const char *pTagName )",
+    "rva": "0x55f00",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 23,
+    "method": "AddRequiredTagGroup",
+    "signature": "bool AddRequiredTagGroup( UGCQueryHandle_t handle, const SteamParamStringArray_t *pTagGroups )",
+    "rva": "0x55f00",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 24,
+    "method": "AddExcludedTag",
+    "signature": "bool AddExcludedTag( UGCQueryHandle_t handle, const char *pTagName )",
+    "rva": "0x55f00",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 25,
+    "method": "SetReturnOnlyIDs",
+    "signature": "bool SetReturnOnlyIDs( UGCQueryHandle_t handle, bool bReturnOnlyIDs )",
+    "rva": "0x55f00",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 26,
+    "method": "SetReturnKeyValueTags",
+    "signature": "bool SetReturnKeyValueTags( UGCQueryHandle_t handle, bool bReturnKeyValueTags )",
+    "rva": "0x55f00",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 27,
+    "method": "SetReturnLongDescription",
+    "signature": "bool SetReturnLongDescription( UGCQueryHandle_t handle, bool bReturnLongDescription )",
+    "rva": "0x55f00",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 28,
+    "method": "SetReturnMetadata",
+    "signature": "bool SetReturnMetadata( UGCQueryHandle_t handle, bool bReturnMetadata )",
+    "rva": "0x55f00",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 29,
+    "method": "SetReturnChildren",
+    "signature": "bool SetReturnChildren( UGCQueryHandle_t handle, bool bReturnChildren )",
+    "rva": "0x55f00",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 30,
+    "method": "SetReturnAdditionalPreviews",
+    "signature": "bool SetReturnAdditionalPreviews( UGCQueryHandle_t handle, bool bReturnAdditionalPreviews )",
+    "rva": "0x55f00",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 31,
+    "method": "SetReturnTotalOnly",
+    "signature": "bool SetReturnTotalOnly( UGCQueryHandle_t handle, bool bReturnTotalOnly )",
+    "rva": "0x55f00",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 32,
+    "method": "SetReturnPlaytimeStats",
+    "signature": "bool SetReturnPlaytimeStats( UGCQueryHandle_t handle, uint32 unDays )",
+    "rva": "0x55f00",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 33,
+    "method": "SetLanguage",
+    "signature": "bool SetLanguage( UGCQueryHandle_t handle, const char *pchLanguage )",
+    "rva": "0x55f00",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 34,
+    "method": "SetAllowCachedResponse",
+    "signature": "bool SetAllowCachedResponse( UGCQueryHandle_t handle, uint32 unMaxAgeSeconds )",
+    "rva": "0x55f00",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 35,
+    "method": "SetAdminQuery",
+    "signature": "bool SetAdminQuery( UGCUpdateHandle_t handle, bool bAdminQuery )",
+    "rva": "0x56410",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 36,
+    "method": "SetCloudFileNameFilter",
+    "signature": "bool SetCloudFileNameFilter( UGCQueryHandle_t handle, const char *pMatchCloudFileName )",
+    "rva": "0x55f00",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 37,
+    "method": "SetMatchAnyTag",
+    "signature": "bool SetMatchAnyTag( UGCQueryHandle_t handle, bool bMatchAnyTag )",
+    "rva": "0x55f00",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 38,
+    "method": "SetSearchText",
+    "signature": "bool SetSearchText( UGCQueryHandle_t handle, const char *pSearchText )",
+    "rva": "0x55f00",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 39,
+    "method": "SetRankedByTrendDays",
+    "signature": "bool SetRankedByTrendDays( UGCQueryHandle_t handle, uint32 unDays )",
+    "rva": "0x55f00",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 40,
+    "method": "SetTimeCreatedDateRange",
+    "signature": "bool SetTimeCreatedDateRange( UGCQueryHandle_t handle, RTime32 rtStart, RTime32 rtEnd )",
+    "rva": "0x55f00",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 41,
+    "method": "SetTimeUpdatedDateRange",
+    "signature": "bool SetTimeUpdatedDateRange( UGCQueryHandle_t handle, RTime32 rtStart, RTime32 rtEnd )",
+    "rva": "0x55f00",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 42,
+    "method": "AddRequiredKeyValueTag",
+    "signature": "bool AddRequiredKeyValueTag( UGCQueryHandle_t handle, const char *pKey, const char *pValue )",
+    "rva": "0x55f00",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 43,
+    "method": "RequestUGCDetails",
+    "signature": "SteamAPICall_t RequestUGCDetails( PublishedFileId_t nPublishedFileID, uint32 unMaxAgeSeconds )",
+    "rva": "0x55f70",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 44,
+    "method": "CreateItem",
+    "signature": "SteamAPICall_t CreateItem( AppId_t nConsumerAppId, EWorkshopFileType eFileType )",
+    "rva": "0x563f0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 45,
+    "method": "StartItemUpdate",
+    "signature": "UGCUpdateHandle_t StartItemUpdate( AppId_t nConsumerAppId, PublishedFileId_t nPublishedFileID )",
+    "rva": "0x56400",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 46,
+    "method": "SetItemTitle",
+    "signature": "bool SetItemTitle( UGCUpdateHandle_t handle, const char *pchTitle )",
+    "rva": "0x56530",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 47,
+    "method": "SetItemDescription",
+    "signature": "bool SetItemDescription( UGCUpdateHandle_t handle, const char *pchDescription )",
+    "rva": "0x56540",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 48,
+    "method": "SetItemUpdateLanguage",
+    "signature": "bool SetItemUpdateLanguage( UGCUpdateHandle_t handle, const char *pchLanguage )",
+    "rva": "0x56460",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 49,
+    "method": "SetItemMetadata",
+    "signature": "bool SetItemMetadata( UGCUpdateHandle_t handle, const char *pchMetaData )",
+    "rva": "0x56470",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 50,
+    "method": "SetItemVisibility",
+    "signature": "bool SetItemVisibility( UGCUpdateHandle_t handle, ERemoteStoragePublishedFileVisibility eVisibility )",
+    "rva": "0x56590",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 51,
+    "method": "SetItemTags",
+    "signature": "bool SetItemTags( UGCUpdateHandle_t updateHandle, const SteamParamStringArray_t *pTags, bool bAllowAdminTags = false )",
+    "rva": "0x565a0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 52,
+    "method": "SetItemContent",
+    "signature": "bool SetItemContent( UGCUpdateHandle_t handle, const char *pszContentFolder )",
+    "rva": "0x565b0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 53,
+    "method": "SetItemPreview",
+    "signature": "bool SetItemPreview( UGCUpdateHandle_t handle, const char *pszPreviewFile )",
+    "rva": "0x565c0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 54,
+    "method": "SetAllowLegacyUpload",
+    "signature": "bool SetAllowLegacyUpload( UGCUpdateHandle_t handle, bool bAllowLegacyUpload )",
+    "rva": "0x56550",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 55,
+    "method": "RemoveAllItemKeyValueTags",
+    "signature": "bool RemoveAllItemKeyValueTags( UGCUpdateHandle_t handle )",
+    "rva": "0x56560",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 56,
+    "method": "RemoveItemKeyValueTags",
+    "signature": "bool RemoveItemKeyValueTags( UGCUpdateHandle_t handle, const char *pchKey )",
+    "rva": "0x56570",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 57,
+    "method": "AddItemKeyValueTag",
+    "signature": "bool AddItemKeyValueTag( UGCUpdateHandle_t handle, const char *pchKey, const char *pchValue )",
+    "rva": "0x56580",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 58,
+    "method": "AddItemPreviewFile",
+    "signature": "bool AddItemPreviewFile( UGCUpdateHandle_t handle, const char *pszPreviewFile, EItemPreviewType type )",
+    "rva": "0x56760",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 59,
+    "method": "AddItemPreviewVideo",
+    "signature": "bool AddItemPreviewVideo( UGCUpdateHandle_t handle, const char *pszVideoID )",
+    "rva": "0x565d0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 60,
+    "method": "UpdateItemPreviewFile",
+    "signature": "bool UpdateItemPreviewFile( UGCUpdateHandle_t handle, uint32 index, const char *pszPreviewFile )",
+    "rva": "0x565e0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 61,
+    "method": "UpdateItemPreviewVideo",
+    "signature": "bool UpdateItemPreviewVideo( UGCUpdateHandle_t handle, uint32 index, const char *pszVideoID )",
+    "rva": "0x565f0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 62,
+    "method": "RemoveItemPreview",
+    "signature": "bool RemoveItemPreview( UGCUpdateHandle_t handle, uint32 index )",
+    "rva": "0x56600",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 63,
+    "method": "AddContentDescriptor",
+    "signature": "bool AddContentDescriptor( UGCUpdateHandle_t handle, EUGCContentDescriptorID descid )",
+    "rva": "0x56610",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 64,
+    "method": "RemoveContentDescriptor",
+    "signature": "bool RemoveContentDescriptor( UGCUpdateHandle_t handle, EUGCContentDescriptorID descid )",
+    "rva": "0x56620",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 65,
+    "method": "SetRequiredGameVersions",
+    "signature": "bool SetRequiredGameVersions( UGCUpdateHandle_t handle, const char *pszGameBranchMin, const char *pszGameBranchMax )",
+    "rva": "0x56630",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 66,
+    "method": "SubmitItemUpdate",
+    "signature": "SteamAPICall_t SubmitItemUpdate( UGCUpdateHandle_t handle, const char *pchChangeNote )",
+    "rva": "0x566d0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 67,
+    "method": "GetItemUpdateProgress",
+    "signature": "EItemUpdateStatus GetItemUpdateProgress( UGCUpdateHandle_t handle, uint64 *punBytesProcessed, uint64* punBytesTotal )",
+    "rva": "0x4a780",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 68,
+    "method": "SetUserItemVote",
+    "signature": "SteamAPICall_t SetUserItemVote( PublishedFileId_t nPublishedFileID, bool bVoteUp )",
+    "rva": "0x566f0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 69,
+    "method": "GetUserItemVote",
+    "signature": "SteamAPICall_t GetUserItemVote( PublishedFileId_t nPublishedFileID )",
+    "rva": "0x56700",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 70,
+    "method": "AddItemToFavorites",
+    "signature": "SteamAPICall_t AddItemToFavorites( AppId_t nAppId, PublishedFileId_t nPublishedFileID )",
+    "rva": "0x56710",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 71,
+    "method": "RemoveItemFromFavorites",
+    "signature": "SteamAPICall_t RemoveItemFromFavorites( AppId_t nAppId, PublishedFileId_t nPublishedFileID )",
+    "rva": "0x56720",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 72,
+    "method": "SubscribeItem",
+    "signature": "SteamAPICall_t SubscribeItem( PublishedFileId_t nPublishedFileID )",
+    "rva": "0x56730",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 73,
+    "method": "UnsubscribeItem",
+    "signature": "SteamAPICall_t UnsubscribeItem( PublishedFileId_t nPublishedFileID )",
+    "rva": "0x56740",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 74,
+    "method": "GetNumSubscribedItems",
+    "signature": "uint32 GetNumSubscribedItems( bool bIncludeLocallyDisabled = false )",
+    "rva": "0x56030",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 75,
+    "method": "GetSubscribedItems",
+    "signature": "uint32 GetSubscribedItems( PublishedFileId_t* pvecPublishedFileID, uint32 cMaxEntries, bool bIncludeLocallyDisabled = false )",
+    "rva": "0x56050",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 76,
+    "method": "GetItemState",
+    "signature": "uint32 GetItemState( PublishedFileId_t nPublishedFileID )",
+    "rva": "0x560e0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 77,
+    "method": "GetItemInstallInfo",
+    "signature": "bool GetItemInstallInfo( PublishedFileId_t nPublishedFileID, uint64 *punSizeOnDisk, STEAM_OUT_STRING_COUNT( cchFolderSize ) char *pchFolder, uint32 cchFolderSize, uint32 *punTimeStamp )",
+    "rva": "0x56120",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 78,
+    "method": "GetItemDownloadInfo",
+    "signature": "bool GetItemDownloadInfo( PublishedFileId_t nPublishedFileID, uint64 *punBytesDownloaded, uint64 *punBytesTotal )",
+    "rva": "0x56850",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 79,
+    "method": "DownloadItem",
+    "signature": "bool DownloadItem( PublishedFileId_t nPublishedFileID, bool bHighPriority )",
+    "rva": "0x56980",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 80,
+    "method": "BInitWorkshopForGameServer",
+    "signature": "bool BInitWorkshopForGameServer( DepotId_t unWorkshopDepotID, const char *pszFolder )",
+    "rva": "0x56990",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 81,
+    "method": "SuspendDownloads",
+    "signature": "void SuspendDownloads( bool bSuspend )",
+    "rva": "0x569a0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 82,
+    "method": "StartPlaytimeTracking",
+    "signature": "SteamAPICall_t StartPlaytimeTracking( PublishedFileId_t *pvecPublishedFileID, uint32 unNumPublishedFileIDs )",
+    "rva": "0x569b0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 83,
+    "method": "StopPlaytimeTracking",
+    "signature": "SteamAPICall_t StopPlaytimeTracking( PublishedFileId_t *pvecPublishedFileID, uint32 unNumPublishedFileIDs )",
+    "rva": "0x569c0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 84,
+    "method": "StopPlaytimeTrackingForAllItems",
+    "signature": "SteamAPICall_t StopPlaytimeTrackingForAllItems()",
+    "rva": "0x569d0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 85,
+    "method": "AddDependency",
+    "signature": "SteamAPICall_t AddDependency( PublishedFileId_t nParentPublishedFileID, PublishedFileId_t nChildPublishedFileID )",
+    "rva": "0x569e0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 86,
+    "method": "RemoveDependency",
+    "signature": "SteamAPICall_t RemoveDependency( PublishedFileId_t nParentPublishedFileID, PublishedFileId_t nChildPublishedFileID )",
+    "rva": "0x56a00",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 87,
+    "method": "AddAppDependency",
+    "signature": "SteamAPICall_t AddAppDependency( PublishedFileId_t nPublishedFileID, AppId_t nAppID )",
+    "rva": "0x56a10",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 88,
+    "method": "RemoveAppDependency",
+    "signature": "SteamAPICall_t RemoveAppDependency( PublishedFileId_t nPublishedFileID, AppId_t nAppID )",
+    "rva": "0x56a20",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 89,
+    "method": "GetAppDependencies",
+    "signature": "SteamAPICall_t GetAppDependencies( PublishedFileId_t nPublishedFileID )",
+    "rva": "0x56a30",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 90,
+    "method": "DeleteItem",
+    "signature": "SteamAPICall_t DeleteItem( PublishedFileId_t nPublishedFileID )",
+    "rva": "0x56a50",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 91,
+    "method": "ShowWorkshopEULA",
+    "signature": "bool ShowWorkshopEULA()",
+    "rva": "0x56a60",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 92,
+    "method": "GetWorkshopEULAStatus",
+    "signature": "SteamAPICall_t GetWorkshopEULAStatus()",
+    "rva": "0x56a70",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 93,
+    "method": "GetUserContentDescriptorPreferences",
+    "signature": "uint32 GetUserContentDescriptorPreferences( EUGCContentDescriptorID *pvecDescriptors, uint32 cMaxEntries )",
+    "rva": "0x56a80",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 94,
+    "method": "SetItemsDisabledLocally",
+    "signature": "bool SetItemsDisabledLocally( PublishedFileId_t *pvecPublishedFileIDs, uint32 unNumPublishedFileIDs, bool bDisabledLocally )",
+    "rva": "0x56aa0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 95,
+    "method": "SetSubscriptionsLoadOrder",
+    "signature": "bool SetSubscriptionsLoadOrder( PublishedFileId_t *pvecPublishedFileIDs, uint32 unNumPublishedFileIDs )",
+    "rva": "0x56ab0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 96,
+    "method": "MarkDownloadedItemAsUnused",
+    "signature": "bool MarkDownloadedItemAsUnused( PublishedFileId_t nPublishedFileID )",
+    "rva": "0x56ac0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 97,
+    "method": "GetNumDownloadedItems",
+    "signature": "uint32 GetNumDownloadedItems()",
+    "rva": "0x56ad0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUGC021",
+    "version_string": "STEAMUGC_INTERFACE_VERSION021",
+    "slot": 98,
+    "method": "GetDownloadedItems",
+    "signature": "uint32 GetDownloadedItems( PublishedFileId_t *pvecPublishedFileIDs, uint32 cMaxEntries )",
+    "rva": "0x56ae0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUser023",
+    "version_string": "SteamUser023",
+    "slot": 0,
+    "method": "GetHSteamUser",
+    "signature": "HSteamUser GetHSteamUser()",
+    "rva": "0x56af0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUser023",
+    "version_string": "SteamUser023",
+    "slot": 1,
+    "method": "BLoggedOn",
+    "signature": "bool BLoggedOn()",
+    "rva": "0x56c50",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUser023",
+    "version_string": "SteamUser023",
+    "slot": 2,
+    "method": "GetSteamID",
+    "signature": "CSteamID GetSteamID()",
+    "rva": "0x592a0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUser023",
+    "version_string": "SteamUser023",
+    "slot": 3,
+    "method": "InitiateGameConnection_DEPRECATED",
+    "signature": "int InitiateGameConnection_DEPRECATED( void *pAuthBlob, int cbMaxAuthBlob, CSteamID steamIDGameServer, uint32 unIPServer, uint16 usPortServer, bool bSecure )",
+    "rva": "0x59360",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUser023",
+    "version_string": "SteamUser023",
+    "slot": 4,
+    "method": "TerminateGameConnection_DEPRECATED",
+    "signature": "void TerminateGameConnection_DEPRECATED( uint32 unIPServer, uint16 usPortServer )",
+    "rva": "0x57060",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUser023",
+    "version_string": "SteamUser023",
+    "slot": 5,
+    "method": "TrackAppUsageEvent",
+    "signature": "void TrackAppUsageEvent( CGameID gameID, int eAppUsageEvent, const char *pchExtraInfo = \"\" )",
+    "rva": "0x59330",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUser023",
+    "version_string": "SteamUser023",
+    "slot": 6,
+    "method": "GetUserDataFolder",
+    "signature": "bool GetUserDataFolder( char *pchBuffer, int cubBuffer )",
+    "rva": "0x56b50",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUser023",
+    "version_string": "SteamUser023",
+    "slot": 7,
+    "method": "StartVoiceRecording",
+    "signature": "void StartVoiceRecording( )",
+    "rva": "0x56b60",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUser023",
+    "version_string": "SteamUser023",
+    "slot": 8,
+    "method": "StopVoiceRecording",
+    "signature": "void StopVoiceRecording( )",
+    "rva": "0x56c60",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUser023",
+    "version_string": "SteamUser023",
+    "slot": 9,
+    "method": "GetAvailableVoice",
+    "signature": "EVoiceResult GetAvailableVoice( uint32 *pcbCompressed, uint32 *pcbUncompressed_Deprecated = 0, uint32 nUncompressedVoiceDesiredSampleRate_Deprecated = 0 )",
+    "rva": "0x56d40",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUser023",
+    "version_string": "SteamUser023",
+    "slot": 10,
+    "method": "GetVoice",
+    "signature": "EVoiceResult GetVoice( bool bWantCompressed, void *pDestBuffer, uint32 cbDestBufferSize, uint32 *nBytesWritten, bool bWantUncompressed_Deprecated = false, void *pUncompressedDestBuffer_Deprecated = 0, uint32 cbUncompressedDestBufferSize_Deprecated = 0, uint32 *nUncompressBytesWritten_Deprecated = 0, uint32 nUncompressedVoiceDesiredSampleRate_Deprecated = 0 )",
+    "rva": "0x59460",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUser023",
+    "version_string": "SteamUser023",
+    "slot": 11,
+    "method": "DecompressVoice",
+    "signature": "EVoiceResult DecompressVoice( const void *pCompressed, uint32 cbCompressed, void *pDestBuffer, uint32 cbDestBufferSize, uint32 *nBytesWritten, uint32 nDesiredSampleRate )",
+    "rva": "0x59480",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUser023",
+    "version_string": "SteamUser023",
+    "slot": 12,
+    "method": "GetVoiceOptimalSampleRate",
+    "signature": "uint32 GetVoiceOptimalSampleRate()",
+    "rva": "0x56bf0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUser023",
+    "version_string": "SteamUser023",
+    "slot": 13,
+    "method": "GetAuthSessionTicket",
+    "signature": "HAuthTicket GetAuthSessionTicket( void *pTicket, int cbMaxTicket, uint32 *pcbTicket, const SteamNetworkingIdentity *pSteamNetworkingIdentity )",
+    "rva": "0x59530",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUser023",
+    "version_string": "SteamUser023",
+    "slot": 14,
+    "method": "GetAuthTicketForWebApi",
+    "signature": "HAuthTicket GetAuthTicketForWebApi( const char *pchIdentity )",
+    "rva": "0x59580",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUser023",
+    "version_string": "SteamUser023",
+    "slot": 15,
+    "method": "BeginAuthSession",
+    "signature": "EBeginAuthSessionResult BeginAuthSession( const void *pAuthTicket, int cbAuthTicket, CSteamID steamID )",
+    "rva": "0x55f80",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUser023",
+    "version_string": "SteamUser023",
+    "slot": 16,
+    "method": "EndAuthSession",
+    "signature": "void EndAuthSession( CSteamID steamID )",
+    "rva": "0x55f90",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUser023",
+    "version_string": "SteamUser023",
+    "slot": 17,
+    "method": "CancelAuthTicket",
+    "signature": "void CancelAuthTicket( HAuthTicket hAuthTicket )",
+    "rva": "0x55fa0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUser023",
+    "version_string": "SteamUser023",
+    "slot": 18,
+    "method": "UserHasLicenseForApp",
+    "signature": "EUserHasLicenseForAppResult UserHasLicenseForApp( CSteamID steamID, AppId_t appID )",
+    "rva": "0x593e0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUser023",
+    "version_string": "SteamUser023",
+    "slot": 19,
+    "method": "BIsBehindNAT",
+    "signature": "bool BIsBehindNAT()",
+    "rva": "0x55fc0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUser023",
+    "version_string": "SteamUser023",
+    "slot": 20,
+    "method": "AdvertiseGame",
+    "signature": "void AdvertiseGame( CSteamID steamIDGameServer, uint32 unIPServer, uint16 usPortServer )",
+    "rva": "0x55fd0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUser023",
+    "version_string": "SteamUser023",
+    "slot": 21,
+    "method": "RequestEncryptedAppTicket",
+    "signature": "SteamAPICall_t RequestEncryptedAppTicket( void *pDataToInclude, int cbDataToInclude )",
+    "rva": "0x55fe0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUser023",
+    "version_string": "SteamUser023",
+    "slot": 22,
+    "method": "GetEncryptedAppTicket",
+    "signature": "bool GetEncryptedAppTicket( void *pTicket, int cbMaxTicket, uint32 *pcbTicket )",
+    "rva": "0x55ff0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUser023",
+    "version_string": "SteamUser023",
+    "slot": 23,
+    "method": "GetGameBadgeLevel",
+    "signature": "int GetGameBadgeLevel( int nSeries, bool bFoil )",
+    "rva": "0x56000",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUser023",
+    "version_string": "SteamUser023",
+    "slot": 24,
+    "method": "GetPlayerSteamLevel",
+    "signature": "int GetPlayerSteamLevel()",
+    "rva": "0x56ce0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUser023",
+    "version_string": "SteamUser023",
+    "slot": 25,
+    "method": "RequestStoreAuthURL",
+    "signature": "SteamAPICall_t RequestStoreAuthURL( const char *pchRedirectURL )",
+    "rva": "0x56010",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUser023",
+    "version_string": "SteamUser023",
+    "slot": 26,
+    "method": "BIsPhoneVerified",
+    "signature": "bool BIsPhoneVerified()",
+    "rva": "0x56020",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUser023",
+    "version_string": "SteamUser023",
+    "slot": 27,
+    "method": "BIsTwoFactorEnabled",
+    "signature": "bool BIsTwoFactorEnabled()",
+    "rva": "0x56350",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUser023",
+    "version_string": "SteamUser023",
+    "slot": 28,
+    "method": "BIsPhoneIdentifying",
+    "signature": "bool BIsPhoneIdentifying()",
+    "rva": "0x56360",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUser023",
+    "version_string": "SteamUser023",
+    "slot": 29,
+    "method": "BIsPhoneRequiringVerification",
+    "signature": "bool BIsPhoneRequiringVerification()",
+    "rva": "0x56370",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUser023",
+    "version_string": "SteamUser023",
+    "slot": 30,
+    "method": "GetMarketEligibility",
+    "signature": "SteamAPICall_t GetMarketEligibility()",
+    "rva": "0x56380",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUser023",
+    "version_string": "SteamUser023",
+    "slot": 31,
+    "method": "GetDurationControl",
+    "signature": "SteamAPICall_t GetDurationControl()",
+    "rva": "0x56130",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUser023",
+    "version_string": "SteamUser023",
+    "slot": 32,
+    "method": "BSetDurationControlOnlineState",
+    "signature": "bool BSetDurationControlOnlineState( EDurationControlOnlineState eNewState )",
+    "rva": "0x56140",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 0,
+    "method": "GetStat",
+    "signature": "bool GetStat( const char *pchName, int32 *pData )",
+    "rva": "0x58650",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 1,
+    "method": "GetStat",
+    "signature": "bool GetStat( const char *pchName, float *pData )",
+    "rva": "0x585f0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 2,
+    "method": "SetStat",
+    "signature": "bool SetStat( const char *pchName, int32 nData )",
+    "rva": "0x58710",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 3,
+    "method": "SetStat",
+    "signature": "bool SetStat( const char *pchName, float fData )",
+    "rva": "0x586b0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 4,
+    "method": "UpdateAvgRateStat",
+    "signature": "bool UpdateAvgRateStat( const char *pchName, float flCountThisSession, double dSessionLength )",
+    "rva": "0x54b10",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 5,
+    "method": "GetAchievement",
+    "signature": "bool GetAchievement( const char *pchName, bool *pbAchieved )",
+    "rva": "0x58770",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 6,
+    "method": "SetAchievement",
+    "signature": "bool SetAchievement( const char *pchName )",
+    "rva": "0x587d0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 7,
+    "method": "ClearAchievement",
+    "signature": "bool ClearAchievement( const char *pchName )",
+    "rva": "0x587e0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 8,
+    "method": "GetAchievementAndUnlockTime",
+    "signature": "bool GetAchievementAndUnlockTime( const char *pchName, bool *pbAchieved, uint32 *punUnlockTime )",
+    "rva": "0x58940",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 9,
+    "method": "StoreStats",
+    "signature": "bool StoreStats()",
+    "rva": "0x58570",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 10,
+    "method": "GetAchievementIcon",
+    "signature": "int GetAchievementIcon( const char *pchName )",
+    "rva": "0x56bd0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 11,
+    "method": "GetAchievementDisplayAttribute",
+    "signature": "const char *GetAchievementDisplayAttribute( const char *pchName, const char *pchKey )",
+    "rva": "0x58830",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 12,
+    "method": "IndicateAchievementProgress",
+    "signature": "bool IndicateAchievementProgress( const char *pchName, uint32 nCurProgress, uint32 nMaxProgress )",
+    "rva": "0x58570",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 13,
+    "method": "GetNumAchievements",
+    "signature": "uint32 GetNumAchievements()",
+    "rva": "0x582b0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 14,
+    "method": "GetAchievementName",
+    "signature": "const char *GetAchievementName( uint32 iAchievement )",
+    "rva": "0x58b80",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 15,
+    "method": "RequestUserStats",
+    "signature": "SteamAPICall_t RequestUserStats( CSteamID steamIDUser )",
+    "rva": "0x58bf0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 16,
+    "method": "GetUserStat",
+    "signature": "bool GetUserStat( CSteamID steamIDUser, const char *pchName, int32 *pData )",
+    "rva": "0x58390",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 17,
+    "method": "GetUserStat",
+    "signature": "bool GetUserStat( CSteamID steamIDUser, const char *pchName, float *pData )",
+    "rva": "0x58330",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 18,
+    "method": "GetUserAchievement",
+    "signature": "bool GetUserAchievement( CSteamID steamIDUser, const char *pchName, bool *pbAchieved )",
+    "rva": "0x584b0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 19,
+    "method": "GetUserAchievementAndUnlockTime",
+    "signature": "bool GetUserAchievementAndUnlockTime( CSteamID steamIDUser, const char *pchName, bool *pbAchieved, uint32 *punUnlockTime )",
+    "rva": "0x58a10",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 20,
+    "method": "ResetAllStats",
+    "signature": "bool ResetAllStats( bool bAchievementsToo )",
+    "rva": "0x58880",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 21,
+    "method": "FindOrCreateLeaderboard",
+    "signature": "SteamAPICall_t FindOrCreateLeaderboard( const char *pchLeaderboardName, ELeaderboardSortMethod eLeaderboardSortMethod, ELeaderboardDisplayType eLeaderboardDisplayType )",
+    "rva": "0x58890",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 22,
+    "method": "FindLeaderboard",
+    "signature": "SteamAPICall_t FindLeaderboard( const char *pchLeaderboardName )",
+    "rva": "0x588a0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 23,
+    "method": "GetLeaderboardName",
+    "signature": "const char *GetLeaderboardName( SteamLeaderboard_t hSteamLeaderboard )",
+    "rva": "0x588c0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 24,
+    "method": "GetLeaderboardEntryCount",
+    "signature": "int GetLeaderboardEntryCount( SteamLeaderboard_t hSteamLeaderboard )",
+    "rva": "0x582a0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 25,
+    "method": "GetLeaderboardSortMethod",
+    "signature": "ELeaderboardSortMethod GetLeaderboardSortMethod( SteamLeaderboard_t hSteamLeaderboard )",
+    "rva": "0x588d0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 26,
+    "method": "GetLeaderboardDisplayType",
+    "signature": "ELeaderboardDisplayType GetLeaderboardDisplayType( SteamLeaderboard_t hSteamLeaderboard )",
+    "rva": "0x588e0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 27,
+    "method": "DownloadLeaderboardEntries",
+    "signature": "SteamAPICall_t DownloadLeaderboardEntries( SteamLeaderboard_t hSteamLeaderboard, ELeaderboardDataRequest eLeaderboardDataRequest, int nRangeStart, int nRangeEnd )",
+    "rva": "0x588f0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 28,
+    "method": "DownloadLeaderboardEntriesForUsers",
+    "signature": "SteamAPICall_t DownloadLeaderboardEntriesForUsers( SteamLeaderboard_t hSteamLeaderboard, STEAM_ARRAY_COUNT_D(cUsers, Array of users to retrieve) CSteamID *prgUsers, int cUsers )",
+    "rva": "0x58ab0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 29,
+    "method": "GetDownloadedLeaderboardEntry",
+    "signature": "bool GetDownloadedLeaderboardEntry( SteamLeaderboardEntries_t hSteamLeaderboardEntries, int index, LeaderboardEntry_t *pLeaderboardEntry, int32 *pDetails, int cDetailsMax )",
+    "rva": "0x58900",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 30,
+    "method": "UploadLeaderboardScore",
+    "signature": "SteamAPICall_t UploadLeaderboardScore( SteamLeaderboard_t hSteamLeaderboard, ELeaderboardUploadScoreMethod eLeaderboardUploadScoreMethod, int32 nScore, const int32 *pScoreDetails, int cScoreDetailsCount )",
+    "rva": "0x58930",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 31,
+    "method": "AttachLeaderboardUGC",
+    "signature": "SteamAPICall_t AttachLeaderboardUGC( SteamLeaderboard_t hSteamLeaderboard, UGCHandle_t hUGC )",
+    "rva": "0x58aa0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 32,
+    "method": "GetNumberOfCurrentPlayers",
+    "signature": "SteamAPICall_t GetNumberOfCurrentPlayers()",
+    "rva": "0x56140",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 33,
+    "method": "RequestGlobalAchievementPercentages",
+    "signature": "SteamAPICall_t RequestGlobalAchievementPercentages()",
+    "rva": "0x56390",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 34,
+    "method": "GetMostAchievedAchievementInfo",
+    "signature": "int GetMostAchievedAchievementInfo( char *pchName, uint32 unNameBufLen, float *pflPercent, bool *pbAchieved )",
+    "rva": "0x58ae0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 35,
+    "method": "GetNextMostAchievedAchievementInfo",
+    "signature": "int GetNextMostAchievedAchievementInfo( int iIteratorPrevious, char *pchName, uint32 unNameBufLen, float *pflPercent, bool *pbAchieved )",
+    "rva": "0x58bd0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 36,
+    "method": "GetAchievementAchievedPercent",
+    "signature": "bool GetAchievementAchievedPercent( const char *pchName, float *pflPercent )",
+    "rva": "0x563b0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 37,
+    "method": "RequestGlobalStats",
+    "signature": "SteamAPICall_t RequestGlobalStats( int nHistoryDays )",
+    "rva": "0x58af0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 38,
+    "method": "GetGlobalStat",
+    "signature": "bool GetGlobalStat( const char *pchStatName, int64 *pData )",
+    "rva": "0x58b20",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 39,
+    "method": "GetGlobalStat",
+    "signature": "bool GetGlobalStat( const char *pchStatName, double *pData )",
+    "rva": "0x58b00",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 40,
+    "method": "GetGlobalStatHistory",
+    "signature": "int32 GetGlobalStatHistory( const char *pchStatName, STEAM_ARRAY_COUNT(cubData) int64 *pData, uint32 cubData )",
+    "rva": "0x58b60",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 41,
+    "method": "GetGlobalStatHistory",
+    "signature": "int32 GetGlobalStatHistory( const char *pchStatName, STEAM_ARRAY_COUNT(cubData) double *pData, uint32 cubData )",
+    "rva": "0x58b40",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 42,
+    "method": "GetAchievementProgressLimits",
+    "signature": "bool GetAchievementProgressLimits( const char *pchName, int32 *pnMinProgress, int32 *pnMaxProgress )",
+    "rva": "0x56440",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUserStats013",
+    "version_string": "STEAMUSERSTATS_INTERFACE_VERSION013",
+    "slot": 43,
+    "method": "GetAchievementProgressLimits",
+    "signature": "bool GetAchievementProgressLimits( const char *pchName, float *pfMinProgress, float *pfMaxProgress )",
+    "rva": "0x56450",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUtils011",
+    "version_string": "SteamUtils011",
+    "slot": 0,
+    "method": "GetSecondsSinceAppActive",
+    "signature": "uint32 GetSecondsSinceAppActive()",
+    "rva": "0x56af0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUtils011",
+    "version_string": "SteamUtils011",
+    "slot": 1,
+    "method": "GetSecondsSinceComputerActive",
+    "signature": "uint32 GetSecondsSinceComputerActive()",
+    "rva": "0x56c50",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUtils011",
+    "version_string": "SteamUtils011",
+    "slot": 2,
+    "method": "GetConnectedUniverse",
+    "signature": "EUniverse GetConnectedUniverse()",
+    "rva": "0x56b00",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUtils011",
+    "version_string": "SteamUtils011",
+    "slot": 3,
+    "method": "GetServerRealTime",
+    "signature": "uint32 GetServerRealTime()",
+    "rva": "0x56b10",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUtils011",
+    "version_string": "SteamUtils011",
+    "slot": 4,
+    "method": "GetIPCountry",
+    "signature": "const char *GetIPCountry()",
+    "rva": "0x57060",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUtils011",
+    "version_string": "SteamUtils011",
+    "slot": 5,
+    "method": "GetImageSize",
+    "signature": "bool GetImageSize( int iImage, uint32 *pnWidth, uint32 *pnHeight )",
+    "rva": "0x56b40",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUtils011",
+    "version_string": "SteamUtils011",
+    "slot": 6,
+    "method": "GetImageRGBA",
+    "signature": "bool GetImageRGBA( int iImage, uint8 *pubDest, int nDestBufferSize )",
+    "rva": "0x56b50",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUtils011",
+    "version_string": "SteamUtils011",
+    "slot": 7,
+    "method": "GetCurrentBatteryPower",
+    "signature": "uint8 GetCurrentBatteryPower()",
+    "rva": "0x56b60",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUtils011",
+    "version_string": "SteamUtils011",
+    "slot": 8,
+    "method": "GetAppID",
+    "signature": "uint32 GetAppID()",
+    "rva": "0x57250",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUtils011",
+    "version_string": "SteamUtils011",
+    "slot": 9,
+    "method": "SetOverlayNotificationPosition",
+    "signature": "void SetOverlayNotificationPosition( ENotificationPosition eNotificationPosition )",
+    "rva": "0x56d40",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUtils011",
+    "version_string": "SteamUtils011",
+    "slot": 10,
+    "method": "IsAPICallCompleted",
+    "signature": "bool IsAPICallCompleted( SteamAPICall_t hSteamAPICall, bool *pbFailed )",
+    "rva": "0x57330",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUtils011",
+    "version_string": "SteamUtils011",
+    "slot": 11,
+    "method": "GetAPICallFailureReason",
+    "signature": "ESteamAPICallFailure GetAPICallFailureReason( SteamAPICall_t hSteamAPICall )",
+    "rva": "0x56be0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUtils011",
+    "version_string": "SteamUtils011",
+    "slot": 12,
+    "method": "GetAPICallResult",
+    "signature": "bool GetAPICallResult( SteamAPICall_t hSteamAPICall, void *pCallback, int cubCallback, int iCallbackExpected, bool *pbFailed )",
+    "rva": "0x57360",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUtils011",
+    "version_string": "SteamUtils011",
+    "slot": 13,
+    "method": "RunFrame",
+    "signature": "void RunFrame()",
+    "rva": "0x56d70",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUtils011",
+    "version_string": "SteamUtils011",
+    "slot": 14,
+    "method": "GetIPCCallCount",
+    "signature": "uint32 GetIPCCallCount()",
+    "rva": "0x56c20",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUtils011",
+    "version_string": "SteamUtils011",
+    "slot": 15,
+    "method": "SetWarningMessageHook",
+    "signature": "void SetWarningMessageHook( SteamAPIWarningMessageHook_t pFunction )",
+    "rva": "0x55f80",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUtils011",
+    "version_string": "SteamUtils011",
+    "slot": 16,
+    "method": "IsOverlayEnabled",
+    "signature": "bool IsOverlayEnabled()",
+    "rva": "0x55f90",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUtils011",
+    "version_string": "SteamUtils011",
+    "slot": 17,
+    "method": "BOverlayNeedsPresent",
+    "signature": "bool BOverlayNeedsPresent()",
+    "rva": "0x55fa0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUtils011",
+    "version_string": "SteamUtils011",
+    "slot": 18,
+    "method": "CheckFileSignature",
+    "signature": "SteamAPICall_t CheckFileSignature( const char *szFileName )",
+    "rva": "0x55fb0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUtils011",
+    "version_string": "SteamUtils011",
+    "slot": 19,
+    "method": "ShowGamepadTextInput",
+    "signature": "bool ShowGamepadTextInput( EGamepadTextInputMode eInputMode, EGamepadTextInputLineMode eLineInputMode, const char *pchDescription, uint32 unCharMax, const char *pchExistingText )",
+    "rva": "0x56a90",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUtils011",
+    "version_string": "SteamUtils011",
+    "slot": 20,
+    "method": "GetEnteredGamepadTextLength",
+    "signature": "uint32 GetEnteredGamepadTextLength()",
+    "rva": "0x55fd0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUtils011",
+    "version_string": "SteamUtils011",
+    "slot": 21,
+    "method": "GetEnteredGamepadTextInput",
+    "signature": "bool GetEnteredGamepadTextInput( char *pchText, uint32 cchText )",
+    "rva": "0x55fe0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUtils011",
+    "version_string": "SteamUtils011",
+    "slot": 22,
+    "method": "GetSteamUILanguage",
+    "signature": "const char *GetSteamUILanguage()",
+    "rva": "0x55ff0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUtils011",
+    "version_string": "SteamUtils011",
+    "slot": 23,
+    "method": "IsSteamRunningInVR",
+    "signature": "bool IsSteamRunningInVR()",
+    "rva": "0x56000",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUtils011",
+    "version_string": "SteamUtils011",
+    "slot": 24,
+    "method": "SetOverlayNotificationInset",
+    "signature": "void SetOverlayNotificationInset( int nHorizontalInset, int nVerticalInset )",
+    "rva": "0x56ce0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUtils011",
+    "version_string": "SteamUtils011",
+    "slot": 25,
+    "method": "IsSteamInBigPictureMode",
+    "signature": "bool IsSteamInBigPictureMode()",
+    "rva": "0x56010",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUtils011",
+    "version_string": "SteamUtils011",
+    "slot": 26,
+    "method": "StartVRDashboard",
+    "signature": "void StartVRDashboard()",
+    "rva": "0x56020",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUtils011",
+    "version_string": "SteamUtils011",
+    "slot": 27,
+    "method": "IsVRHeadsetStreamingEnabled",
+    "signature": "bool IsVRHeadsetStreamingEnabled()",
+    "rva": "0x56350",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUtils011",
+    "version_string": "SteamUtils011",
+    "slot": 28,
+    "method": "SetVRHeadsetStreamingEnabled",
+    "signature": "void SetVRHeadsetStreamingEnabled( bool bEnabled )",
+    "rva": "0x56360",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUtils011",
+    "version_string": "SteamUtils011",
+    "slot": 29,
+    "method": "IsSteamChinaLauncher",
+    "signature": "bool IsSteamChinaLauncher()",
+    "rva": "0x56370",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUtils011",
+    "version_string": "SteamUtils011",
+    "slot": 30,
+    "method": "InitFilterText",
+    "signature": "bool InitFilterText( uint32 unFilterOptions = 0 )",
+    "rva": "0x56380",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUtils011",
+    "version_string": "SteamUtils011",
+    "slot": 31,
+    "method": "FilterText",
+    "signature": "int FilterText( ETextFilteringContext eContext, CSteamID sourceSteamID, const char *pchInputMessage, char *pchOutFilteredText, uint32 nByteSizeOutFilteredText )",
+    "rva": "0x57390",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUtils011",
+    "version_string": "SteamUtils011",
+    "slot": 32,
+    "method": "GetIPv6ConnectivityState",
+    "signature": "ESteamIPv6ConnectivityState GetIPv6ConnectivityState( ESteamIPv6ConnectivityProtocol eProtocol )",
+    "rva": "0x56140",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUtils011",
+    "version_string": "SteamUtils011",
+    "slot": 33,
+    "method": "ShowFloatingGamepadTextInput",
+    "signature": "bool ShowFloatingGamepadTextInput( EFloatingGamepadTextInputMode eKeyboardMode, int nTextFieldXPosition, int nTextFieldYPosition, int nTextFieldWidth, int nTextFieldHeight )",
+    "rva": "0x573a0",
+    "classification": "custom_or_adapted"
+  },
+  {
+    "interface": "ISteamUtils011",
+    "version_string": "SteamUtils011",
+    "slot": 34,
+    "method": "SetGameLauncherMode",
+    "signature": "void SetGameLauncherMode( bool bLauncherMode )",
+    "rva": "0x563a0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUtils011",
+    "version_string": "SteamUtils011",
+    "slot": 35,
+    "method": "DismissFloatingGamepadTextInput",
+    "signature": "bool DismissFloatingGamepadTextInput()",
+    "rva": "0x56410",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUtils011",
+    "version_string": "SteamUtils011",
+    "slot": 36,
+    "method": "DismissGamepadTextInput",
+    "signature": "bool DismissGamepadTextInput()",
+    "rva": "0x563b0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUtils011",
+    "version_string": "SteamUtils011",
+    "slot": 37,
+    "method": "IsRunningOnSteamHardware",
+    "signature": "ESteamHardwareType IsRunningOnSteamHardware()",
+    "rva": "0x563c0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUtils011",
+    "version_string": "SteamUtils011",
+    "slot": 38,
+    "method": "GetSteamHardwareDefaultConfig",
+    "signature": "ESteamHardwareDefaultConfig GetSteamHardwareDefaultConfig()",
+    "rva": "0x563d0",
+    "classification": "direct_forwarder"
+  },
+  {
+    "interface": "ISteamUtils011",
+    "version_string": "SteamUtils011",
+    "slot": 39,
+    "method": "IsRunningUnderProton",
+    "signature": "bool IsRunningUnderProton()",
+    "rva": "0x563e0",
+    "classification": "direct_forwarder"
+  }
+]

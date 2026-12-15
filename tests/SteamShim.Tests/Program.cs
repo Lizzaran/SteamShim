@@ -1,0 +1,57 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using SteamShim;
+
+unsafe partial class Program
+{
+    sealed class FakeWelcome : IWelcomePlatform
+    {
+        public int Shown;
+
+        public void ShowWelcome() => Shown++;
+    }
+
+    static nint expectedSelf;
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static byte OriginalBool(nint self) => self == expectedSelf ? (byte)1 : (byte)0;
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static nint OriginalSteamId(nint self, nint result)
+    {
+        *(ulong*)result = self == expectedSelf ? 0x0110000100001234UL : 0UL;
+        return result;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static byte OriginalFriendGame(nint self, ulong friend, nint info)
+    {
+        *(ulong*)info = 480;
+        return self == expectedSelf ? (byte)1 : (byte)0;
+    }
+
+    static nint Utf8(string text) => Marshal.StringToCoTaskMemUTF8(text);
+
+    static int Main(string[] args)
+    {
+        // The native runtime initialized below would show its one-time welcome
+        // dialog - automated test runs stay invisible.
+        Environment.SetEnvironmentVariable("STEAMSHIM_QUIET", "1");
+        var root = Path.GetFullPath(args.Length > 0 ? args[0] : "artifacts/work/tests");
+        WriteLocalFixtures(root);
+        var iniPath = Path.Combine(root, "SteamShim.ini");
+        File.WriteAllText(
+            iniPath,
+            "[Main]\nRealAppId=5472080\nFakeAppId=480\nBuildId=42\n[DLC]\n5473560=Supporter Pack\n[Interfaces]\nUtils=true\n[Reconstruction]\nSchemaCache=schema.json"
+        );
+        var config = FixConfiguration.Load(iniPath);
+        TestConfigurationAndGuard(config, iniPath);
+        TestStorageAndStats(root);
+        TestCallbacks();
+        TestInventoryAndWorkshop(root);
+        TestTickets();
+        TestNativeInterfaces(root, iniPath, config);
+        Console.WriteLine($"PASS: {checks} checks (C# core and native ABI)");
+        return 0;
+    }
+}

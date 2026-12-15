@@ -1,0 +1,211 @@
+<Window
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="clr-namespace:SteamShim.Launcher.ViewModels"
+    x:Class="SteamShim.Launcher.Views.MainWindow"
+    x:DataType="vm:LauncherViewModel"
+    Title="SteamShim Launcher"
+    Width="1020"
+    Height="680"
+    MinWidth="860"
+    MinHeight="560"
+    WindowStartupLocation="CenterScreen"
+>
+    <Design.DataContext>
+        <vm:LauncherViewModel />
+    </Design.DataContext>
+
+    <Grid ColumnDefinitions="220,*">
+        <!-- Sidebar -->
+        <Border Grid.Column="0" Classes="sidebar">
+            <StackPanel Margin="12">
+                <TextBlock Text="SteamShim" FontSize="20" FontWeight="Bold" Margin="4,0,0,6" />
+                <TextBlock Text="Launcher" Opacity="0.55" Margin="4,0,0,18" />
+                <Button
+                    Content="Add game…"
+                    Command="{Binding AddCommand}"
+                    Classes="accent"
+                    Margin="0,0,0,10"
+                />
+                <TextBlock Text="Library" FontWeight="SemiBold" Opacity="0.7" Margin="4,2,0,6" />
+                <ScrollViewer>
+                    <ItemsControl ItemsSource="{Binding Games}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:GameCardViewModel">
+                                <Button
+                                    Classes="cardButton"
+                                    Click="OnSelectCard"
+                                    DoubleTapped="OnPlayCard"
+                                    AutomationProperties.Name="{Binding Title}"
+                                    Tag="{Binding}"
+                                >
+                                    <StackPanel Margin="10,8" IsHitTestVisible="False">
+                                        <TextBlock
+                                            Text="{Binding Title}"
+                                            FontWeight="SemiBold"
+                                            TextTrimming="CharacterEllipsis"
+                                        />
+                                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,0">
+                                            <Border Classes="badge">
+                                                <TextBlock Text="{Binding Arch}" FontSize="11" />
+                                            </Border>
+                                            <Border Classes="badge">
+                                                <TextBlock
+                                                    Text="{Binding AppId, StringFormat='AppID {0}'}"
+                                                    FontSize="11"
+                                                />
+                                            </Border>
+                                        </StackPanel>
+                                        <TextBlock
+                                            Text="{Binding ExeName}"
+                                            Opacity="0.5"
+                                            FontSize="11"
+                                            Margin="0,4,0,0"
+                                            TextTrimming="CharacterEllipsis"
+                                        />
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+                <Button Content="Bundle folder…" Command="{Binding BrowseBundleCommand}" Margin="0,10,0,0" />
+            </StackPanel>
+        </Border>
+
+        <!-- Welcome pane when no game is selected -->
+        <StackPanel Grid.Column="1" Margin="24" Spacing="10" IsVisible="{Binding !HasSelection}">
+            <TextBlock Text="Welcome to SteamShim" FontSize="26" FontWeight="SemiBold" />
+            <TextBlock
+                Text="Add a game folder to begin. The launcher detects the executable, engine and Steam AppID automatically, configures the SteamShim.ini per game and can verify the whole setup with a real test launch."
+                Opacity="0.6"
+                TextWrapping="Wrap"
+                Margin="0,4,24,0"
+            />
+            <Button
+                Content="Add your first game…"
+                Classes="accent big"
+                Command="{Binding AddCommand}"
+                HorizontalAlignment="Left"
+                Margin="0,8,0,0"
+            />
+            <TextBlock Text="{Binding Status}" Opacity="0.65" FontSize="12" />
+        </StackPanel>
+
+        <!-- Detail pane of the selected game -->
+        <ScrollViewer Grid.Column="1" IsVisible="{Binding HasSelection}">
+            <StackPanel Margin="16" Spacing="10">
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <TextBlock
+                        Text="{Binding Selected.Title}"
+                        FontSize="26"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Border Classes="badge" IsVisible="{Binding Selected.Standalone}">
+                        <TextBlock Text="standalone" FontSize="11" />
+                    </Border>
+                    <Border Classes="badge">
+                        <TextBlock Text="{Binding Selected.Arch}" FontSize="11" />
+                    </Border>
+                    <Border Classes="badge">
+                        <TextBlock Text="{Binding Selected.AppId, StringFormat='AppID {0}'}" FontSize="11" />
+                    </Border>
+                    <TextBlock
+                        Text="{Binding Selected.LastPlayedText, StringFormat='Last played: {0}'}"
+                        Opacity="0.55"
+                        FontSize="12"
+                        VerticalAlignment="Center"
+                    />
+                </StackPanel>
+                <TextBlock
+                    Text="{Binding Selected.Record.Folder}"
+                    Opacity="0.6"
+                    FontSize="12"
+                    TextWrapping="Wrap"
+                />
+                <WrapPanel Orientation="Horizontal">
+                    <Button
+                        Content="{Binding Selected.PlayLabel}"
+                        Classes="accent big"
+                        Command="{Binding PlayCommand}"
+                        CommandParameter="{Binding Selected}"
+                        Margin="0,0,8,8"
+                    />
+                    <Button
+                        Content="Settings…"
+                        Classes="big"
+                        Command="{Binding EditCommand}"
+                        CommandParameter="{Binding Selected}"
+                        Margin="0,0,8,8"
+                    />
+                    <Button
+                        Content="Make standalone"
+                        Classes="big"
+                        Command="{Binding StandaloneCommand}"
+                        CommandParameter="{Binding Selected}"
+                        Margin="0,0,8,8"
+                    />
+                    <Button
+                        Content="Back to managed"
+                        Classes="big"
+                        Command="{Binding RevertCommand}"
+                        CommandParameter="{Binding Selected}"
+                        Margin="0,0,8,8"
+                    />
+                    <Button
+                        Content="Remove"
+                        Classes="big"
+                        Command="{Binding RemoveCommand}"
+                        CommandParameter="{Binding Selected}"
+                        Margin="0,0,8,8"
+                    />
+                </WrapPanel>
+                <TextBlock
+                    Text="Standalone deploys loader, shim, overlay, MinHook and the per-game INI into the game folder - the game then launches without this app. Managed keeps everything here: the launcher copies the per-game INI into its bundle and starts the loader."
+                    Opacity="0.55"
+                    FontSize="12"
+                    TextWrapping="Wrap"
+                    Margin="0,10,0,0"
+                />
+                <TextBlock Text="{Binding Status}" Opacity="0.65" FontSize="12" Margin="0,8,0,0" />
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+
+    <Window.Styles>
+        <Style Selector="Border.sidebar">
+            <Setter Property="Background" Value="#F2F2F2" />
+            <Setter Property="BorderBrush" Value="#DDD" />
+            <Setter Property="BorderThickness" Value="0,0,1,0" />
+        </Style>
+        <Style Selector="Button.cardButton">
+            <Setter Property="Background" Value="White" />
+            <Setter Property="BorderBrush" Value="#DDD" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Margin" Value="0,0,0,8" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Stretch" />
+            <Setter Property="Padding" Value="0" />
+        </Style>
+        <Style Selector="Button.cardButton:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#F7F7F7" />
+            <Setter Property="TextElement.Foreground" Value="#1B1B1B" />
+        </Style>
+        <Style Selector="Button.cardButton.selected">
+            <Setter Property="BorderBrush" Value="#0078D4" />
+            <Setter Property="Background" Value="#F0F7FD" />
+        </Style>
+        <Style Selector="Border.badge">
+            <Setter Property="Background" Value="#EEEEEE" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="6,2" />
+        </Style>
+        <Style Selector="Button.big">
+            <Setter Property="Padding" Value="16,10" />
+        </Style>
+    </Window.Styles>
+</Window>

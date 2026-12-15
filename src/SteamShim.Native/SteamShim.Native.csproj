@@ -1,0 +1,74 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <IsAotCompatible>true</IsAotCompatible>
+        <PublishAot>true</PublishAot>
+        <RuntimeFrameworkVersion>$(NativeRuntimeVersion)</RuntimeFrameworkVersion>
+        <OptimizationPreference>Speed</OptimizationPreference>
+        <!-- NativeAOT statically links ICU globalization data; the shim does
+             ordinal/invariant parsing only ( ANSI code pages come from the
+             explicitly registered CodePagesEncodingProvider ), so the
+             invariant mode is a pure size win. -->
+        <InvariantGlobalization>true</InvariantGlobalization>
+        <!-- Framework exception-resource keys are stripped: all our messages
+             are authored strings. -->
+        <UseSystemResourceKeys>true</UseSystemResourceKeys>
+        <NativeLib>Shared</NativeLib>
+        <AssemblyName>SteamShim</AssemblyName>
+        <MinHookDirectory>$(MSBuildProjectDirectory)/../../dependencies/MinHook</MinHookDirectory>
+        <MinHookVersion>1.3.4</MinHookVersion>
+        <MinHookStaticSha256>635A592E78E9FAD51142702E5AB60046A8E3C0072F98D62D54E0030EA28839DF</MinHookStaticSha256>
+        <MinHookStaticSha256x86>AD34C9EA4C413FFADD65EDAE54D54D2875CECD79764510603B3EA44B57088CD3</MinHookStaticSha256x86>
+        <!-- The real 32-bit steamclient serves its vtables with THISCALL
+             ( self in ECX, disassembly evidence: Steam_CreateSteamPipe does
+             "mov ecx, eax; jmp [edx]" ). The generated stubs and all
+             vtable casts therefore switch to Thiscall on x86. -->
+        <DefineConstants Condition="'$(RuntimeIdentifier)' == 'win-x86'"
+            >$(DefineConstants);STEAMSHIM_X86</DefineConstants>
+        <!-- CA2255 ( ModuleInitializer in a library ) is exactly the intended
+             scenario here: the module initializer is the managed equivalent
+             of DllMain and starts the load-time bootstrap. -->
+        <NoWarn>$(NoWarn);CA2255</NoWarn>
+    </PropertyGroup>
+    <ItemGroup>
+        <ProjectReference Include="../SteamShim.Core/SteamShim.Core.csproj" />
+    </ItemGroup>
+    <ItemGroup>
+        <!-- MinHook is linked STATICALLY: the pinned v1.3.4 source compiled
+             as MinHook.x64s.lib / MinHook.x86s.lib ( provenance and hashes in
+             dependencies/MinHook/dependency.json ). DirectPInvoke redirects
+             the MH_* P/Invokes onto the linked symbols - no MinHook DLL
+             ships anywhere. -->
+        <DirectPInvoke Include="MinHook" />
+        <LinkerArg
+            Condition="'$(RuntimeIdentifier)' == 'win-x64'"
+            Include="$(MinHookDirectory)/MinHook.x64s.lib"
+        />
+        <LinkerArg
+            Condition="'$(RuntimeIdentifier)' == 'win-x86'"
+            Include="$(MinHookDirectory)/MinHook.x86s.lib"
+        />
+        <None
+            Include="$(MinHookDirectory)/LICENSE.txt"
+            Link="MinHook-LICENSE.txt"
+            CopyToOutputDirectory="PreserveNewest"
+            CopyToPublishDirectory="PreserveNewest"
+        />
+    </ItemGroup>
+    <Target Name="VerifyOfficialMinHook" BeforeTargets="PrepareForBuild">
+        <GetFileHash Files="$(MinHookDirectory)/MinHook.x64s.lib" Algorithm="SHA256">
+            <Output TaskParameter="Items" ItemName="OfficialMinHookHash" />
+        </GetFileHash>
+        <Error
+            Condition="'%(OfficialMinHookHash.FileHash)' != '$(MinHookStaticSha256)'"
+            Text="MinHook.x64s.lib does not match the pinned static build of MinHook $(MinHookVersion)."
+        />
+        <GetFileHash Files="$(MinHookDirectory)/MinHook.x86s.lib" Algorithm="SHA256">
+            <Output TaskParameter="Items" ItemName="OfficialMinHookHash86" />
+        </GetFileHash>
+        <Error
+            Condition="'%(OfficialMinHookHash86.FileHash)' != '$(MinHookStaticSha256x86)'"
+            Text="MinHook.x86s.lib does not match the pinned static build of MinHook $(MinHookVersion)."
+        />
+    </Target>
+</Project>

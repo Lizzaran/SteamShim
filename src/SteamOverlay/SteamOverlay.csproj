@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net11.0-windows</TargetFramework>
+        <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+        <RuntimeFrameworkVersion>$(NativeRuntimeVersion)</RuntimeFrameworkVersion>
+        <PublishAot>true</PublishAot>
+        <!-- Same rationale as the shim: ordinal/invariant parsing only, ICU is dead weight. -->
+        <InvariantGlobalization>true</InvariantGlobalization>
+        <NativeLib>Shared</NativeLib>
+        <!-- PDB records can include the intermediate directory. Preserve debug builds for diagnosis. -->
+        <DebugType Condition="'$(Configuration)' == 'Release' and '$(OverlaySymbols)' != 'true'"
+            >none</DebugType>
+        <OptimizationPreference Condition="'$(Configuration)' == 'Release'">Size</OptimizationPreference>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <Description>Automatic Steamworks overlay startup for Windows x64 hosts. Pure managed build: the load-time startup runs via a C# module initializer - no C++ object, no MSVC required, plain dotnet publish.</Description>
+        <!-- CA2255 ( ModuleInitializer in a library ) is the intended pattern
+             here, exactly as in SteamShim.dll: the initializer is the managed
+             equivalent of DllMain and starts the load-time overlay renderer. -->
+        <NoWarn>$(NoWarn);CA2255</NoWarn>
+    </PropertyGroup>
+    <ItemGroup>
+        <InternalsVisibleTo Include="SteamOverlayChecks" />
+        <LinkerArg Include="/Brepro" Condition="'$(Configuration)' == 'Release'" />
+        <LinkerArg
+            Include="/PDBALTPATH:SteamOverlay.pdb"
+            Condition="'$(Configuration)' == 'Release' and '$(DebugType)' != 'none'"
+        />
+    </ItemGroup>
+</Project>

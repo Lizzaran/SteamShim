@@ -1,0 +1,914 @@
+{
+  "Inventory/0": {
+    "return": 1,
+    "buffers": {},
+    "error": ""
+  },
+  "Inventory/1": {
+    "return": 1,
+    "buffers": {
+      "outItemsArray": "6e1d6ffb67315e64f2be1b15b5453865267137fd4b74f4d9c87b8244f6fb931f",
+      "outItemsArraySize": "0727b8c82e7ce42a9139929f0ae4fde942df8dabbf2860bfbe66860d800b0823"
+    },
+    "error": ""
+  },
+  "Inventory/2": {
+    "return": 0,
+    "buffers": {
+      "propertyName": "6735046d0d3ceff15f5834558d98cdb7edc440c0de866feb9416c8af80cd8fb1",
+      "valueBuffer": "f3cc103136423a57975750907ebc1d367e2985ac6338976d4d5a439f50323f4a",
+      "valueBufferSizeOut": "0727b8c82e7ce42a9139929f0ae4fde942df8dabbf2860bfbe66860d800b0823"
+    },
+    "error": ""
+  },
+  "Inventory/3": {
+    "return": true,
+    "buffers": {},
+    "error": ""
+  },
+  "Inventory/4": {
+    "return": 1,
+    "buffers": {},
+    "error": ""
+  },
+  "Inventory/5": {
+    "return": null,
+    "buffers": {},
+    "error": ""
+  },
+  "Inventory/6": {
+    "return": 1,
+    "buffers": {
+      "resultHandle": "74c4c8166d85e2987b79925a6d125bd46bbd309b2eda579227ed45e4ca044196"
+    },
+    "error": ""
+  },
+  "Inventory/7": {
+    "return": 1,
+    "buffers": {
+      "resultHandle": "be766bb3486cf7903080d34579689258ae8ed85244809426a79c3156bea76619",
+      "instanceIDs": "d9d9d85f0422b2242dd2fc0bca193dd740ae39c1df6e68c172862f8d4871afd3"
+    },
+    "error": ""
+  },
+  "Inventory/8": {
+    "return": 1,
+    "buffers": {
+      "outBuffer": "3d2d94a44dedce76a228a73fe31d2fc59fd38e9926441479dc92a1c25e45de5b",
+      "outBufferSize": "0727b8c82e7ce42a9139929f0ae4fde942df8dabbf2860bfbe66860d800b0823"
+    },
+    "error": ""
+  },
+  "Inventory/9": {
+    "return": 1,
+    "buffers": {
+      "outResultHandle": "335425252d8e57131a649dfdd282dd5e772734f4cf69b1bf30cad573281c6271",
+      "buffer": "3d2d94a44dedce76a228a73fe31d2fc59fd38e9926441479dc92a1c25e45de5b"
+    },
+    "error": ""
+  },
+  "Inventory/10": {
+    "return": 0,
+    "buffers": {
+      "resultHandle": "f3cc103136423a57975750907ebc1d367e2985ac6338976d4d5a439f50323f4a",
+      "arrayItemDefs": "e3f4035627c213718757991d203e7cd59d9211968aeb39a5f0bf26eb6cbdfb91",
+      "arrayQuantity": "e3f4035627c213718757991d203e7cd59d9211968aeb39a5f0bf26eb6cbdfb91"
+    },
+    "error": ""
+  },
+  "Inventory/11": {
+    "return": 1,
+    "buffers": {
+      "resultHandle": "ee9fd4cc99c45239fd6dea73a94acb95f8861b98cbb600b561236fd647fde31c"
+    },
+    "error": ""
+  },
+  "Inventory/12": {
+    "return": 1,
+    "buffers": {
+      "resultHandle": "beda2eb426a6b4dfcdd13fddbe61bdc2335dab2ec1b6c7054c0d3c37736a3668"
+    },
+    "error": ""
+  },
+  "Inventory/13": {
+    "return": 1,
+    "buffers": {
+      "resultHandle": "0eed585becbba636dba2e9b28560a020a06cbf855de8d1fa01e50881b3a1c0c2",
+      "arrayItemDefs": "e3f4035627c213718757991d203e7cd59d9211968aeb39a5f0bf26eb6cbdfb91"
+    },
+    "error": ""
+  },
+  "Inventory/14": {
+    "return": 1,
+    "buffers": {
+      "resultHandle": "a611abec25d341b32a0d60c3240080e21e7dc685c0f2f9d1db9325f10e3e0e72"
+    },
+    "error": ""
+  },
+  "Inventory/15": {
+    "return": 1,
+    "buffers": {
+      "resultHandle": "a7b35ed84a5a71d456c3125573eef8057dc0a895f65c63297d94503b1306bb11",
+      "arrayGenerate": "e3f4035627c213718757991d203e7cd59d9211968aeb39a5f0bf26eb6cbdfb91",
+      "arrayGenerateQuantity": "e3f4035627c213718757991d203e7cd59d9211968aeb39a5f0bf26eb6cbdfb91",
+      "arrayDestroy": "e3f4035627c213718757991d203e7cd59d9211968aeb39a5f0bf26eb6cbdfb91",
+      "arrayDestroyQuantity": "e3f4035627c213718757991d203e7cd59d9211968aeb39a5f0bf26eb6cbdfb91"
+    },
+    "error": ""
+  },
+  "Inventory/16": {
+    "return": 1,
+    "buffers": {
+      "resultHandle": "2686f1733501697b42402ba7095293ffd2a658ab0689205a93cbffd1f1115b7e"
+    },
+    "error": ""
+  },
+  "Inventory/17": {
+    "return": null,
+    "buffers": {},
+    "error": ""
+  },
+  "Inventory/18": {
+    "return": 1,
+    "buffers": {
+      "resultHandle": "41c7013f54986982f7fd92a8c65c05458485403c2dd17d0b350b3e348e86e2b0"
+    },
+    "error": ""
+  },
+  "Inventory/19": {
+    "return": 1,
+    "buffers": {
+      "resultHandle": "199ab82a1c1b753c0b0f4c522a005f3ee7707d5c67ba6f6083577057b58c3221",
+      "arrayGive": "e3f4035627c213718757991d203e7cd59d9211968aeb39a5f0bf26eb6cbdfb91",
+      "arrayGiveQuantity": "e3f4035627c213718757991d203e7cd59d9211968aeb39a5f0bf26eb6cbdfb91",
+      "arrayGet": "e3f4035627c213718757991d203e7cd59d9211968aeb39a5f0bf26eb6cbdfb91",
+      "arrayGetQuantity": "e3f4035627c213718757991d203e7cd59d9211968aeb39a5f0bf26eb6cbdfb91"
+    },
+    "error": ""
+  },
+  "Inventory/20": {
+    "return": 1,
+    "buffers": {},
+    "error": ""
+  },
+  "Inventory/21": {
+    "return": 1,
+    "buffers": {
+      "itemDefIDs": "e3f4035627c213718757991d203e7cd59d9211968aeb39a5f0bf26eb6cbdfb91",
+      "itemDefIDsArraySize": "0727b8c82e7ce42a9139929f0ae4fde942df8dabbf2860bfbe66860d800b0823"
+    },
+    "error": ""
+  },
+  "Inventory/22": {
+    "return": 1,
+    "buffers": {
+      "propertyName": "6735046d0d3ceff15f5834558d98cdb7edc440c0de866feb9416c8af80cd8fb1",
+      "valueBuffer": "95adff044acab804c1c09d98b3911f16b9ac48780fa24ab534cb58180750fb6c",
+      "valueBufferSizeOut": "0727b8c82e7ce42a9139929f0ae4fde942df8dabbf2860bfbe66860d800b0823"
+    },
+    "error": ""
+  },
+  "Inventory/23": {
+    "return": 1350,
+    "buffers": {},
+    "error": ""
+  },
+  "Inventory/24": {
+    "return": 1,
+    "buffers": {
+      "itemDefIDs": "f3cc103136423a57975750907ebc1d367e2985ac6338976d4d5a439f50323f4a",
+      "itemDefIDsArraySize": "0727b8c82e7ce42a9139929f0ae4fde942df8dabbf2860bfbe66860d800b0823"
+    },
+    "error": ""
+  },
+  "Inventory/25": {
+    "return": 0,
+    "buffers": {
+      "arrayItemDefs": "e3f4035627c213718757991d203e7cd59d9211968aeb39a5f0bf26eb6cbdfb91",
+      "arrayQuantity": "e3f4035627c213718757991d203e7cd59d9211968aeb39a5f0bf26eb6cbdfb91"
+    },
+    "error": ""
+  },
+  "Inventory/26": {
+    "return": 1351,
+    "buffers": {},
+    "error": ""
+  },
+  "Inventory/27": {
+    "return": 2,
+    "buffers": {},
+    "error": ""
+  },
+  "Inventory/28": {
+    "return": 1,
+    "buffers": {
+      "arrayItemDefs": "e3f4035627c213718757991d203e7cd59d9211968aeb39a5f0bf26eb6cbdfb91",
+      "currentPrices": "f3cc103136423a57975750907ebc1d367e2985ac6338976d4d5a439f50323f4a",
+      "basePrices": "f3cc103136423a57975750907ebc1d367e2985ac6338976d4d5a439f50323f4a"
+    },
+    "error": ""
+  },
+  "Inventory/29": {
+    "return": 1,
+    "buffers": {
+      "currentPrice": "f3cc103136423a57975750907ebc1d367e2985ac6338976d4d5a439f50323f4a",
+      "basePrice": "f3cc103136423a57975750907ebc1d367e2985ac6338976d4d5a439f50323f4a"
+    },
+    "error": ""
+  },
+  "Inventory/30": {
+    "return": 1352,
+    "buffers": {},
+    "error": ""
+  },
+  "Inventory/31": {
+    "return": 0,
+    "buffers": {
+      "propertyName": "6735046d0d3ceff15f5834558d98cdb7edc440c0de866feb9416c8af80cd8fb1"
+    },
+    "error": ""
+  },
+  "Inventory/32": {
+    "return": 1,
+    "buffers": {
+      "propertyName": "6735046d0d3ceff15f5834558d98cdb7edc440c0de866feb9416c8af80cd8fb1"
+    },
+    "error": ""
+  },
+  "Inventory/33": {
+    "return": 1,
+    "buffers": {
+      "propertyName": "6735046d0d3ceff15f5834558d98cdb7edc440c0de866feb9416c8af80cd8fb1"
+    },
+    "error": ""
+  },
+  "Inventory/34": {
+    "return": 1,
+    "buffers": {
+      "propertyName": "6735046d0d3ceff15f5834558d98cdb7edc440c0de866feb9416c8af80cd8fb1"
+    },
+    "error": ""
+  },
+  "Inventory/35": {
+    "return": 1,
+    "buffers": {
+      "propertyName": "6735046d0d3ceff15f5834558d98cdb7edc440c0de866feb9416c8af80cd8fb1",
+      "propertyValue": "6735046d0d3ceff15f5834558d98cdb7edc440c0de866feb9416c8af80cd8fb1"
+    },
+    "error": ""
+  },
+  "Inventory/36": {
+    "return": 1,
+    "buffers": {
+      "resultHandle": "51a192020ce741a31befafb2f4ff5e3060e2cba832c9ef875deabe675b417d72"
+    },
+    "error": ""
+  },
+  "Inventory/37": {
+    "return": 1,
+    "buffers": {
+      "resultHandle": "95d7166b4e579b0b007cc8b57e3364202a4e00894c369e0262489d493df318a3",
+      "itemToken": "6735046d0d3ceff15f5834558d98cdb7edc440c0de866feb9416c8af80cd8fb1"
+    },
+    "error": ""
+  },
+  "Workshop/0": {
+    "return": 2001,
+    "buffers": {},
+    "error": ""
+  },
+  "Workshop/1": {
+    "return": 2002,
+    "buffers": {
+      "cursor": "6735046d0d3ceff15f5834558d98cdb7edc440c0de866feb9416c8af80cd8fb1"
+    },
+    "error": ""
+  },
+  "Workshop/2": {
+    "return": 2003,
+    "buffers": {},
+    "error": ""
+  },
+  "Workshop/3": {
+    "return": 2004,
+    "buffers": {
+      "pvecPublishedFileID": "81bac57f3e273d22cd049825d178e32ccd68479bf005cd937f645d12bf973472"
+    },
+    "error": ""
+  },
+  "Workshop/4": {
+    "return": 1354,
+    "buffers": {},
+    "error": ""
+  },
+  "Workshop/5": {
+    "return": 1,
+    "buffers": {
+      "details": "c6ed436e51d8b8d5e918b4cd8dd953aedbf3d0450af1217233b82745cedba22e"
+    },
+    "error": ""
+  },
+  "Workshop/6": {
+    "return": 1,
+    "buffers": {},
+    "error": ""
+  },
+  "Workshop/7": {
+    "return": 1,
+    "buffers": {
+      "value": "3130316b24cf67105043fa8aba8ade625901026969a644713cfdb1cc436ac570"
+    },
+    "error": ""
+  },
+  "Workshop/8": {
+    "return": 1,
+    "buffers": {
+      "value": "7dddff535d2e14cdfc0e38a33b3cdabfe7bc741ca713fb916790d65dd59f1007"
+    },
+    "error": ""
+  },
+  "Workshop/9": {
+    "return": 1,
+    "buffers": {
+      "uRL": "347656b5ea6defa76ab8ef058583d5e488863475d296c23c45f3a7110d3ebb57"
+    },
+    "error": ""
+  },
+  "Workshop/10": {
+    "return": 1,
+    "buffers": {
+      "metadata": "f22f0e21b5d862a474faaf9b9c3e21e24e4d9f96da0531bb94046d7c9f4634a0"
+    },
+    "error": ""
+  },
+  "Workshop/11": {
+    "return": 1,
+    "buffers": {
+      "pvecPublishedFileID": "81bac57f3e273d22cd049825d178e32ccd68479bf005cd937f645d12bf973472"
+    },
+    "error": ""
+  },
+  "Workshop/12": {
+    "return": 1,
+    "buffers": {
+      "statValue": "51a192020ce741a31befafb2f4ff5e3060e2cba832c9ef875deabe675b417d72"
+    },
+    "error": ""
+  },
+  "Workshop/13": {
+    "return": 1,
+    "buffers": {},
+    "error": ""
+  },
+  "Workshop/14": {
+    "return": 1,
+    "buffers": {
+      "uRLOrVideoID": "347656b5ea6defa76ab8ef058583d5e488863475d296c23c45f3a7110d3ebb57",
+      "originalFileName": "f3cc103136423a57975750907ebc1d367e2985ac6338976d4d5a439f50323f4a",
+      "previewType": "f3cc103136423a57975750907ebc1d367e2985ac6338976d4d5a439f50323f4a"
+    },
+    "error": ""
+  },
+  "Workshop/15": {
+    "return": 1,
+    "buffers": {},
+    "error": ""
+  },
+  "Workshop/16": {
+    "return": 1,
+    "buffers": {
+      "key": "6735046d0d3ceff15f5834558d98cdb7edc440c0de866feb9416c8af80cd8fb1",
+      "value": "f22f0e21b5d862a474faaf9b9c3e21e24e4d9f96da0531bb94046d7c9f4634a0"
+    },
+    "error": ""
+  },
+  "Workshop/17": {
+    "return": 1,
+    "buffers": {
+      "key": "f22f0e21b5d862a474faaf9b9c3e21e24e4d9f96da0531bb94046d7c9f4634a0",
+      "value": "f22f0e21b5d862a474faaf9b9c3e21e24e4d9f96da0531bb94046d7c9f4634a0"
+    },
+    "error": ""
+  },
+  "Workshop/22": {
+    "return": 1,
+    "buffers": {
+      "tagName": "6735046d0d3ceff15f5834558d98cdb7edc440c0de866feb9416c8af80cd8fb1"
+    },
+    "error": ""
+  },
+  "Workshop/23": {
+    "return": 1,
+    "buffers": {
+      "tagGroups": "f3cc103136423a57975750907ebc1d367e2985ac6338976d4d5a439f50323f4a"
+    },
+    "error": ""
+  },
+  "Workshop/24": {
+    "return": 1,
+    "buffers": {
+      "tagName": "6735046d0d3ceff15f5834558d98cdb7edc440c0de866feb9416c8af80cd8fb1"
+    },
+    "error": ""
+  },
+  "Workshop/25": {
+    "return": 1,
+    "buffers": {},
+    "error": ""
+  },
+  "Workshop/26": {
+    "return": 1,
+    "buffers": {},
+    "error": ""
+  },
+  "Workshop/27": {
+    "return": 1,
+    "buffers": {},
+    "error": ""
+  },
+  "Workshop/28": {
+    "return": 1,
+    "buffers": {},
+    "error": ""
+  },
+  "Workshop/29": {
+    "return": 1,
+    "buffers": {},
+    "error": ""
+  },
+  "Workshop/30": {
+    "return": 1,
+    "buffers": {},
+    "error": ""
+  },
+  "Workshop/31": {
+    "return": 1,
+    "buffers": {},
+    "error": ""
+  },
+  "Workshop/32": {
+    "return": 1,
+    "buffers": {},
+    "error": ""
+  },
+  "Workshop/33": {
+    "return": 1,
+    "buffers": {
+      "language": "6735046d0d3ceff15f5834558d98cdb7edc440c0de866feb9416c8af80cd8fb1"
+    },
+    "error": ""
+  },
+  "Workshop/34": {
+    "return": 1,
+    "buffers": {},
+    "error": ""
+  },
+  "Workshop/36": {
+    "return": 1,
+    "buffers": {
+      "matchCloudFileName": "6735046d0d3ceff15f5834558d98cdb7edc440c0de866feb9416c8af80cd8fb1"
+    },
+    "error": ""
+  },
+  "Workshop/37": {
+    "return": 1,
+    "buffers": {},
+    "error": ""
+  },
+  "Workshop/38": {
+    "return": 1,
+    "buffers": {
+      "searchText": "6735046d0d3ceff15f5834558d98cdb7edc440c0de866feb9416c8af80cd8fb1"
+    },
+    "error": ""
+  },
+  "Workshop/39": {
+    "return": 1,
+    "buffers": {},
+    "error": ""
+  },
+  "Workshop/40": {
+    "return": 1,
+    "buffers": {},
+    "error": ""
+  },
+  "Workshop/41": {
+    "return": 1,
+    "buffers": {},
+    "error": ""
+  },
+  "Workshop/42": {
+    "return": 1,
+    "buffers": {
+      "key": "6735046d0d3ceff15f5834558d98cdb7edc440c0de866feb9416c8af80cd8fb1",
+      "value": "f3cc103136423a57975750907ebc1d367e2985ac6338976d4d5a439f50323f4a"
+    },
+    "error": ""
+  },
+  "Workshop/43": {
+    "return": 1355,
+    "buffers": {},
+    "error": ""
+  },
+  "Workshop/67": {
+    "return": 0,
+    "buffers": {
+      "bytesProcessed": "f3cc103136423a57975750907ebc1d367e2985ac6338976d4d5a439f50323f4a",
+      "bytesTotal": "f3cc103136423a57975750907ebc1d367e2985ac6338976d4d5a439f50323f4a"
+    },
+    "error": ""
+  },
+  "Workshop/74": {
+    "return": 1,
+    "buffers": {},
+    "error": ""
+  },
+  "Workshop/75": {
+    "return": 1,
+    "buffers": {
+      "pvecPublishedFileID": "81bac57f3e273d22cd049825d178e32ccd68479bf005cd937f645d12bf973472"
+    },
+    "error": ""
+  },
+  "Workshop/76": {
+    "return": 5,
+    "buffers": {},
+    "error": ""
+  },
+  "Workshop/77": {
+    "return": 1,
+    "buffers": {
+      "sizeOnDisk": "86bfa2fdbc7870a7c897a5595e7790ef25eb66a375dbed7aa74342d5c23816b4",
+      "folder": "$ROOT\\Workshop\\42",
+      "timeStamp": {
+        "matches_directory_attributes": true,
+        "remaining_bytes_zero": true
+      }
+    },
+    "error": ""
+  },
+  "Workshop/21": {
+    "return": 1,
+    "buffers": {},
+    "error": ""
+  },
+  "Inventory/count/2147483648": {
+    "return": 0,
+    "buffers": {
+      "resultHandle": "f3cc103136423a57975750907ebc1d367e2985ac6338976d4d5a439f50323f4a",
+      "instanceIDs": "d9d9d85f0422b2242dd2fc0bca193dd740ae39c1df6e68c172862f8d4871afd3"
+    },
+    "error": "Arg_OverflowException"
+  },
+  "Inventory/count/4294967295": {
+    "return": 0,
+    "buffers": {
+      "resultHandle": "f3cc103136423a57975750907ebc1d367e2985ac6338976d4d5a439f50323f4a",
+      "instanceIDs": "d9d9d85f0422b2242dd2fc0bca193dd740ae39c1df6e68c172862f8d4871afd3"
+    },
+    "error": "Arg_OverflowException"
+  },
+  "Inventory/float/0": {
+    "return": 1,
+    "buffers": {
+      "propertyName": "6735046d0d3ceff15f5834558d98cdb7edc440c0de866feb9416c8af80cd8fb1"
+    },
+    "error": "Arg_OverflowException"
+  },
+  "Inventory/float-json/0": "bae25d59962c11c0c98c99c0a3c7159b14971a4a53c360ef60a8cb0b6545ce64",
+  "Inventory/float/1": {
+    "return": 1,
+    "buffers": {
+      "propertyName": "6735046d0d3ceff15f5834558d98cdb7edc440c0de866feb9416c8af80cd8fb1"
+    },
+    "error": "Arg_OverflowException"
+  },
+  "Inventory/float-json/1": "c35d8a8cf4a37c98683cfa276f91b198996e816d050fb47ce9c80f4af3f6a89c",
+  "Inventory/float/2": {
+    "return": 1,
+    "buffers": {
+      "propertyName": "6735046d0d3ceff15f5834558d98cdb7edc440c0de866feb9416c8af80cd8fb1"
+    },
+    "error": "Arg_OverflowException"
+  },
+  "Inventory/float-json/2": "c0d7e0fdcd96bca718717659585ba17fe3e2883829236ec75d86775a4cba0488",
+  "Inventory/float/3": {
+    "return": 1,
+    "buffers": {
+      "propertyName": "6735046d0d3ceff15f5834558d98cdb7edc440c0de866feb9416c8af80cd8fb1"
+    },
+    "error": "Arg_OverflowException"
+  },
+  "Inventory/float-json/3": "256a6f8131c884ec7b4c968bb3dc81bf50fc1f2488685009e031c281dabc0e17",
+  "Inventory/float/4": {
+    "return": 1,
+    "buffers": {
+      "propertyName": "6735046d0d3ceff15f5834558d98cdb7edc440c0de866feb9416c8af80cd8fb1"
+    },
+    "error": "Arg_OverflowException"
+  },
+  "Inventory/float-json/4": "5a66075d44558500f36244518f19230deb055e256f394446ae3a6367c3b1cf01",
+  "Workshop/missing-query/6/0": {
+    "return": 0,
+    "buffers": {},
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/6/18446744073709551615": {
+    "return": 0,
+    "buffers": {},
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/13/0": {
+    "return": 0,
+    "buffers": {},
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/13/18446744073709551615": {
+    "return": 0,
+    "buffers": {},
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/15/0": {
+    "return": 0,
+    "buffers": {},
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/15/18446744073709551615": {
+    "return": 0,
+    "buffers": {},
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/22/0": {
+    "return": 0,
+    "buffers": {
+      "tagName": "6735046d0d3ceff15f5834558d98cdb7edc440c0de866feb9416c8af80cd8fb1"
+    },
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/22/18446744073709551615": {
+    "return": 0,
+    "buffers": {
+      "tagName": "6735046d0d3ceff15f5834558d98cdb7edc440c0de866feb9416c8af80cd8fb1"
+    },
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/23/0": {
+    "return": 0,
+    "buffers": {
+      "tagGroups": "f3cc103136423a57975750907ebc1d367e2985ac6338976d4d5a439f50323f4a"
+    },
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/23/18446744073709551615": {
+    "return": 0,
+    "buffers": {
+      "tagGroups": "f3cc103136423a57975750907ebc1d367e2985ac6338976d4d5a439f50323f4a"
+    },
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/24/0": {
+    "return": 0,
+    "buffers": {
+      "tagName": "6735046d0d3ceff15f5834558d98cdb7edc440c0de866feb9416c8af80cd8fb1"
+    },
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/24/18446744073709551615": {
+    "return": 0,
+    "buffers": {
+      "tagName": "6735046d0d3ceff15f5834558d98cdb7edc440c0de866feb9416c8af80cd8fb1"
+    },
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/25/0": {
+    "return": 0,
+    "buffers": {},
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/25/18446744073709551615": {
+    "return": 0,
+    "buffers": {},
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/26/0": {
+    "return": 0,
+    "buffers": {},
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/26/18446744073709551615": {
+    "return": 0,
+    "buffers": {},
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/27/0": {
+    "return": 0,
+    "buffers": {},
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/27/18446744073709551615": {
+    "return": 0,
+    "buffers": {},
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/28/0": {
+    "return": 0,
+    "buffers": {},
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/28/18446744073709551615": {
+    "return": 0,
+    "buffers": {},
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/29/0": {
+    "return": 0,
+    "buffers": {},
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/29/18446744073709551615": {
+    "return": 0,
+    "buffers": {},
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/30/0": {
+    "return": 0,
+    "buffers": {},
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/30/18446744073709551615": {
+    "return": 0,
+    "buffers": {},
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/31/0": {
+    "return": 0,
+    "buffers": {},
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/31/18446744073709551615": {
+    "return": 0,
+    "buffers": {},
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/32/0": {
+    "return": 0,
+    "buffers": {},
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/32/18446744073709551615": {
+    "return": 0,
+    "buffers": {},
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/33/0": {
+    "return": 0,
+    "buffers": {
+      "language": "6735046d0d3ceff15f5834558d98cdb7edc440c0de866feb9416c8af80cd8fb1"
+    },
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/33/18446744073709551615": {
+    "return": 0,
+    "buffers": {
+      "language": "6735046d0d3ceff15f5834558d98cdb7edc440c0de866feb9416c8af80cd8fb1"
+    },
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/34/0": {
+    "return": 0,
+    "buffers": {},
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/34/18446744073709551615": {
+    "return": 0,
+    "buffers": {},
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/36/0": {
+    "return": 0,
+    "buffers": {
+      "matchCloudFileName": "6735046d0d3ceff15f5834558d98cdb7edc440c0de866feb9416c8af80cd8fb1"
+    },
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/36/18446744073709551615": {
+    "return": 0,
+    "buffers": {
+      "matchCloudFileName": "6735046d0d3ceff15f5834558d98cdb7edc440c0de866feb9416c8af80cd8fb1"
+    },
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/37/0": {
+    "return": 0,
+    "buffers": {},
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/37/18446744073709551615": {
+    "return": 0,
+    "buffers": {},
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/38/0": {
+    "return": 0,
+    "buffers": {
+      "searchText": "6735046d0d3ceff15f5834558d98cdb7edc440c0de866feb9416c8af80cd8fb1"
+    },
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/38/18446744073709551615": {
+    "return": 0,
+    "buffers": {
+      "searchText": "6735046d0d3ceff15f5834558d98cdb7edc440c0de866feb9416c8af80cd8fb1"
+    },
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/39/0": {
+    "return": 0,
+    "buffers": {},
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/39/18446744073709551615": {
+    "return": 0,
+    "buffers": {},
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/40/0": {
+    "return": 0,
+    "buffers": {},
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/40/18446744073709551615": {
+    "return": 0,
+    "buffers": {},
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/41/0": {
+    "return": 0,
+    "buffers": {},
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/41/18446744073709551615": {
+    "return": 0,
+    "buffers": {},
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/42/0": {
+    "return": 0,
+    "buffers": {
+      "key": "6735046d0d3ceff15f5834558d98cdb7edc440c0de866feb9416c8af80cd8fb1",
+      "value": "f3cc103136423a57975750907ebc1d367e2985ac6338976d4d5a439f50323f4a"
+    },
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/missing-query/42/18446744073709551615": {
+    "return": 0,
+    "buffers": {
+      "key": "6735046d0d3ceff15f5834558d98cdb7edc440c0de866feb9416c8af80cd8fb1",
+      "value": "f3cc103136423a57975750907ebc1d367e2985ac6338976d4d5a439f50323f4a"
+    },
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/query-count/2147483648": {
+    "return": 0,
+    "buffers": {
+      "pvecPublishedFileID": "81bac57f3e273d22cd049825d178e32ccd68479bf005cd937f645d12bf973472"
+    },
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/folder-capacity/2147483648": {
+    "return": 0,
+    "buffers": {
+      "sizeOnDisk": "86bfa2fdbc7870a7c897a5595e7790ef25eb66a375dbed7aa74342d5c23816b4",
+      "folder": "",
+      "timeStamp": {
+        "matches_directory_attributes": true,
+        "remaining_bytes_zero": true
+      }
+    },
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/query-count/4294967295": {
+    "return": 0,
+    "buffers": {
+      "pvecPublishedFileID": "81bac57f3e273d22cd049825d178e32ccd68479bf005cd937f645d12bf973472"
+    },
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/folder-capacity/4294967295": {
+    "return": 0,
+    "buffers": {
+      "sizeOnDisk": "86bfa2fdbc7870a7c897a5595e7790ef25eb66a375dbed7aa74342d5c23816b4",
+      "folder": "",
+      "timeStamp": {
+        "matches_directory_attributes": true,
+        "remaining_bytes_zero": true
+      }
+    },
+    "error": "Arg_OverflowException"
+  },
+  "Workshop/null-result-buffer": {
+    "return": 0,
+    "buffers": {},
+    "error": "Arg_OverflowException"
+  }
+}

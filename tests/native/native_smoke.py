@@ -1,0 +1,313 @@
+"""Exercise only the freshly built C# NativeAOT DLL and a local mock Steamclient.
+Creates/removes one unique HKCU test key; never launches a game or contacts Steam.
+"""
+
+import argparse
+import ctypes as c
+import json
+import uuid
+import winreg
+from pathlib import Path
+
+parser = argparse.ArgumentParser()
+parser.add_argument("dll", type=Path)
+parser.add_argument("--hide-module", action="store_true")
+parser.add_argument("--result", type=Path)
+args = parser.parse_args()
+folder = args.dll.resolve().parent
+app = 5472080
+kernel = c.WinDLL("kernel32", use_last_error=True)
+ini = f"[Main]\nRealAppId={app}\nFakeAppId=480\n[Misc]\nHideModule={str(args.hide_module).lower()}\n[DLC]\n5473560=Supporter Pack\n[Reconstruction]\nSchemaCache=schema.json\nDataDirectory=data\n"
+boolean_cases = {
+    "One": ("1", 1),
+    "True": ("true", 1),
+    "MixedTrue": ("TrUe", 1),
+    "Yes": ("YES", 1),
+    "On": ("On", 1),
+    "Zero": ("0", 0),
+    "False": ("false", 0),
+    "No": ("no", 0),
+    "Off": ("off", 0),
+    "Two": ("2", 0),
+    "Almost": ("trueX", 0),
+    "Empty": ("", 0),
+}
+ini += "[BooleanCases]\n" + "".join(f"{key}={value}\n" for key, (value, _) in boolean_cases.items())
+(folder / "SteamShim.ini").write_text(ini)
+(folder / "schema.json").write_text('{"game":{"availableGameStats":{"achievements":[]}}}')
+library = c.CDLL(str(args.dll.resolve()))
+checks = 0
+
+
+def check(condition, label):
+    global checks
+    assert condition, label
+    checks += 1
+
+
+def in_loader_lists(module):
+    ntdll = c.WinDLL("ntdll")
+    query = ntdll.NtQueryInformationProcess
+    query.argtypes = [c.c_void_p, c.c_int, c.c_void_p, c.c_uint32, c.c_void_p]
+    info = (c.c_void_p * 6)()
+    assert query(c.c_void_p(-1), 0, info, c.sizeof(info), None) == 0
+    ldr = c.c_void_p.from_address(info[1] + 0x18).value
+    for offset in (0x10, 0x20, 0x30):
+        head = ldr + offset
+        entry = c.c_void_p.from_address(head).value
+        while entry != head:
+            base = entry - (offset - 0x10)
+            if c.c_void_p.from_address(base + 0x30).value == module:
+                return True
+            entry = c.c_void_p.from_address(entry).value
+    return False
+
+
+library.SteamShim.restype = c.c_void_p
+fix = library.SteamShim()
+check(fix != 0, "SteamShim API object")
+fix_table = c.cast(fix, c.POINTER(c.POINTER(c.c_void_p)))[0]
+check(all(fix_table[i] for i in range(15)), "15 SteamShim API methods")
+
+
+def api(slot, result, *types):
+    return c.CFUNCTYPE(result, c.c_void_p, *types)(fix_table[slot])
+
+
+crt = c.CDLL("ucrtbase")
+crt.free.argtypes = [c.c_void_p]
+
+
+def returned(pointer, wide=False):
+    if not pointer:
+        return None
+    try:
+        return c.wstring_at(pointer) if wide else c.string_at(pointer).decode("utf-8")
+    finally:
+        crt.free(pointer)
+
+
+check(
+    returned(api(0, c.c_void_p, c.c_char_p)(fix, "Grüße".encode()), True) == "Grüße",
+    "allocated UTF-8 to UTF-16 conversion",
+)
+check(
+    returned(api(1, c.c_void_p, c.c_char_p, c.c_char_p)(fix, b"Main", b"RealAppId")) == str(app),
+    "allocated INI value",
+)
+check(
+    api(1, c.c_void_p, c.c_char_p, c.c_char_p)(fix, b"Main", b"missing") is None,
+    "missing INI value",
+)
+check(
+    api(2, c.c_uint8, c.c_char_p, c.c_char_p)(fix, b"Misc", b"HideModule")
+    == int(args.hide_module),
+    "INI boolean",
+)
+read_flag = api(2, c.c_uint8, c.c_char_p, c.c_char_p)
+for key, (_, expected) in boolean_cases.items():
+    check(read_flag(fix, b"BooleanCases", key.encode("ascii")) == expected, f"INI boolean {key}")
+for section, key in [
+    (b"missing", b"One"),
+    (b"BooleanCases", b"missing"),
+    (None, b"One"),
+    (b"BooleanCases", None),
+    (None, None),
+]:
+    check(read_flag(fix, section, key) == 0, f"INI boolean missing/null {section!r}/{key!r}")
+check(Path(returned(api(14, c.c_void_p)(fix))) == folder / "data", "public data path")
+get_error = library.SteamShim_LastError
+get_error.restype = c.c_char_p
+keyname = "Software\\CodexSteamShimTests\\" + str(uuid.uuid4())
+key = None
+try:
+    key = winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, keyname, 0, winreg.KEY_ALL_ACCESS)
+    mock = str(folder / "steamclient-mock.dll")
+    winreg.SetValueEx(key, "SteamClientDll64", 0, winreg.REG_SZ, mock)
+    # Querying invokes our RegQueryValueExW hook and loads only the mock DLL.
+    actual = winreg.QueryValueEx(key, "SteamClientDll64")[0]
+    check(
+        actual.lower() == str(args.dll.resolve()).lower(),
+        "registry path interception: " + repr(actual) + " " + repr(get_error()),
+    )
+    advapi = c.WinDLL("advapi32")
+    query_a = advapi.RegQueryValueExA
+    query_a.argtypes = [
+        c.c_void_p,
+        c.c_char_p,
+        c.c_void_p,
+        c.c_void_p,
+        c.c_void_p,
+        c.POINTER(c.c_uint32),
+    ]
+    query_a.restype = c.c_long
+    length = c.c_uint32()
+    check(
+        query_a(int(key), b"SteamClientDll64", None, None, None, c.byref(length)) == 0,
+        "ANSI registry size query",
+    )
+    buffer = c.create_string_buffer(max(length.value, 32768))
+    length.value = len(buffer)
+    check(
+        query_a(int(key), b"SteamClientDll64", None, None, buffer, c.byref(length)) == 0
+        and buffer.value.decode("mbcs").lower() == str(args.dll.resolve()).lower(),
+        "ANSI registry path interception",
+    )
+    length.value = 1
+    check(
+        query_a(int(key), b"SteamClientDll64", None, None, buffer, c.byref(length)) == 234,
+        "small registry buffer",
+    )
+    kernel.GetProcAddress.argtypes = [c.c_void_p, c.c_void_p]
+    kernel.GetProcAddress.restype = c.c_void_p
+    exports = json.loads(
+        (Path(__file__).resolve().parents[2] / "build/metadata/original-exports.json").read_text()
+    )
+    for entry in exports:
+        check(
+            kernel.GetProcAddress(library._handle, entry["ordinal"])
+            == c.cast(getattr(library, entry["name"]), c.c_void_p).value,
+            "name/ordinal " + entry["name"],
+        )
+    library.Steam_BConnected.argtypes = [c.c_int, c.c_int]
+    library.Steam_BConnected.restype = c.c_uint8
+    check(library.Steam_BConnected(17, 23) == 1, "legacy export forwarding")
+    library.Breakpad_SteamMiniDumpInit.argtypes = [
+        c.c_uint64,
+        c.c_double,
+        c.c_float,
+        c.c_uint64,
+        c.c_uint64,
+        c.c_double,
+    ]
+    library.Breakpad_SteamMiniDumpInit.restype = c.c_uint64
+    check(
+        library.Breakpad_SteamMiniDumpInit(11, 1.25, 2.5, 17, 19, 3.75) == 797,
+        "mixed register and stack export ABI",
+    )
+    library.CreateInterface.argtypes = [c.c_char_p, c.c_void_p]
+    library.CreateInterface.restype = c.c_void_p
+    apps = library.CreateInterface(b"STEAMAPPS_INTERFACE_VERSION009", None)
+    check(bool(apps), "CreateInterface wrapper")
+    vtable = c.cast(apps, c.POINTER(c.POINTER(c.c_void_p)))[0]
+    subscribed = c.CFUNCTYPE(c.c_uint8, c.c_void_p)(vtable[0])
+    check(subscribed(apps) == 1, "subscription override")
+    forwarded = c.CFUNCTYPE(c.c_uint8, c.c_void_p)(vtable[1])
+    check(forwarded(apps) == 1, "original method forwarding")
+    owns = c.CFUNCTYPE(c.c_uint8, c.c_void_p, c.c_uint32)(vtable[6])
+    check(owns(apps, 5473560) == 1 and owns(apps, 42) == 0, "DLC ownership")
+    owner = c.CFUNCTYPE(c.c_void_p, c.c_void_p, c.c_void_p)(vtable[20])
+    steamid = c.c_uint64()
+    owner(apps, c.byref(steamid))
+    check(steamid.value == 0x110000100001234, "MSVC hidden return buffer")
+    user = library.CreateInterface(b"SteamUser023", None)
+    ut = c.cast(user, c.POINTER(c.POINTER(c.c_void_p)))[0]
+    c.CFUNCTYPE(c.c_void_p, c.c_void_p, c.c_void_p)(ut[2])(user, c.byref(steamid))
+    check(api(3, c.c_uint64)(fix) == steamid.value, "SteamShim Steam ID")
+    check(
+        returned(api(4, c.c_void_p)(fix)) == str(steamid.value),
+        "SteamShim Steam ID string",
+    )
+    library.CreateInterface(b"SteamFriends018", None)
+    check(returned(api(5, c.c_void_p)(fix)) == "Local mock user", "captured persona name")
+    game = c.c_uint64(12345)
+    c.CFUNCTYPE(None, c.c_void_p, c.c_void_p, c.c_int, c.c_char_p)(ut[5])(
+        user, c.byref(game), 7, b"hello"
+    )
+    mock_lib = c.CDLL(mock)
+    mock_lib.MockTrackedValue.restype = c.c_uint64
+    check(
+        game.value == 12345 and mock_lib.MockTrackedValue() == 12345,
+        "CGameID passed as independent copy",
+    )
+    check(
+        bool(api(13, c.c_void_p, c.c_char_p, c.c_uint8)(fix, b"STEAMAPPS_INTERFACE_VERSION009", 0)),
+        "generic wrapped interface",
+    )
+    check(
+        bool(api(13, c.c_void_p, c.c_char_p, c.c_uint8)(fix, b"STEAMAPPS_INTERFACE_VERSION009", 1)),
+        "generic original interface",
+    )
+    module_range = api(7, c.c_void_p, c.c_char_p)(fix, b"steamclient-mock.dll")
+    check(bool(module_range), "module range discovery")
+    ranges = c.cast(module_range, c.POINTER(c.c_void_p))
+    check(ranges[0] == mock_lib._handle and ranges[1] > ranges[0], "module base and end")
+    # Use owned native memory for scanning/patching, never another process.
+    kernel.VirtualAlloc.argtypes = [c.c_void_p, c.c_size_t, c.c_uint32, c.c_uint32]
+    kernel.VirtualAlloc.restype = c.c_void_p
+    kernel.VirtualFree.argtypes = [c.c_void_p, c.c_size_t, c.c_uint32]
+    memory = kernel.VirtualAlloc(None, 4096, 0x3000, 4)
+    try:
+        c.memmove(memory, b"ABCD1234", 8)
+        limits = (c.c_size_t * 3)(memory, memory + 8, 0)
+        check(
+            api(8, c.c_void_p, c.c_void_p, c.c_char_p, c.c_char_p)(fix, limits, b"BC", b"xx")
+            == memory + 1,
+            "pattern scan",
+        )
+        check(
+            api(9, c.c_uint8, c.c_void_p, c.c_void_p, c.c_uint8, c.c_size_t)(
+                fix, limits, memory, 65, 2
+            )
+            == 1
+            and c.string_at(memory, 2) == b"AA",
+            "protected fill",
+        )
+        check(
+            api(10, c.c_uint8, c.c_void_p, c.c_void_p, c.c_char_p, c.c_size_t)(
+                fix, limits, memory, b"ZZ", 2
+            )
+            == 1
+            and c.string_at(memory, 2) == b"ZZ",
+            "protected copy",
+        )
+    finally:
+        kernel.VirtualFree(memory, 0, 0x8000)
+        crt.free(module_range)
+    target = mock_lib.MockHookTarget
+    target.argtypes = [c.c_int]
+    target.restype = c.c_int
+    replacement = c.CFUNCTYPE(c.c_int, c.c_int)(lambda value: value + 100)
+    trampoline = c.c_void_p()
+    check(
+        target(4) == 25
+        and api(11, c.c_uint8, c.c_void_p, c.c_void_p, c.c_void_p)(
+            fix,
+            c.cast(target, c.c_void_p),
+            c.cast(replacement, c.c_void_p),
+            c.byref(trampoline),
+        )
+        == 1,
+        "hook creation and activation",
+    )
+    check(
+        target(4) == 104 and c.CFUNCTYPE(c.c_int, c.c_int)(trampoline.value)(4) == 25,
+        "detour and original trampoline",
+    )
+    check(
+        api(12, c.c_uint8, c.c_void_p)(fix, c.cast(target, c.c_void_p)) == 1 and target(4) == 25,
+        "hook removal",
+    )
+    if args.hide_module:
+        # Modern Windows also has loader indexes. GetModuleHandle is therefore
+        # not a valid test - the loader lists themselves must be clean.
+        check(not in_loader_lists(library._handle), "HideModule PEB list unlink")
+        check(
+            in_loader_lists(mock_lib._handle)
+            and api(6, c.c_uint8, c.c_void_p)(fix, mock_lib._handle) == 1
+            and not in_loader_lists(mock_lib._handle),
+            "SteamShim hide-module method",
+        )
+    report = {
+        "native_smoke_checks": checks,
+        "passed": True,
+        "hide_module": args.hide_module,
+        "last_error": get_error().decode(),
+    }
+    if args.result:
+        args.result.write_text(json.dumps(report, indent=2) + "\n")
+    print(json.dumps(report, indent=2))
+finally:
+    if key is not None:
+        key.Close()
+    winreg.DeleteKey(winreg.HKEY_CURRENT_USER, keyname)

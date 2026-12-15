@@ -1,0 +1,15 @@
+<Project>
+    <PropertyGroup>
+        <ArtifactsRoot Condition="'$(ArtifactsRoot)' == ''"
+            >$(MSBuildThisFileDirectory)artifacts/managed</ArtifactsRoot>
+        <BaseOutputPath>$(ArtifactsRoot)/bin/$(MSBuildProjectName)/</BaseOutputPath>
+        <BaseIntermediateOutputPath>$(ArtifactsRoot)/obj/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
+        <TargetFramework>net11.0</TargetFramework>
+        <NativeRuntimeVersion>11.0.1</NativeRuntimeVersion>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+        <Deterministic>true</Deterministic>
+        <Optimize Condition="'$(Configuration)' == 'Release'">true</Optimize>
+    </PropertyGroup>
+</Project>

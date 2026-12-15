@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <RootNamespace>SteamShim</RootNamespace>
+        <IsAotCompatible>true</IsAotCompatible>
+        <Description>Shared primitives in the root SteamShim namespace: the verbatim-lossless INI editor model (IniFile), the normalizing INI document (IniDocument), the SteamShim.ini key schema (IniSchema) and the atomic file writer. Referenced by Core, Shell, Loader and the test suites - one home instead of three per-project parsers.</Description>
+    </PropertyGroup>
+</Project>

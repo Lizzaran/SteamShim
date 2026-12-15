@@ -1,0 +1,19 @@
+# Build outputs
+/artifacts/
+**/bin/
+**/obj/
+**/__pycache__/
+
+# Local toolchain and IDE state
+/.dotnet/
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.binlog
+
+# Diagnostics symbols and OS noise
+*.pdb
+Thumbs.db
+.DS_Store

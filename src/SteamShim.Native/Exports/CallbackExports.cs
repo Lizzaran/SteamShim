@@ -1,0 +1,151 @@
+using System.Buffers.Binary;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+
+namespace SteamShim;
+
+public static unsafe partial class Native
+{
+    [ThreadStatic]
+    private static nint currentCallbackBuffer;
+
+    [ThreadStatic]
+    private static bool isCurrentCallbackLocal;
+
+    [UnmanagedCallersOnly(EntryPoint = "Steam_BGetCallback", CallConvs = [typeof(CallConvCdecl)])]
+    public static byte GetCallback(int pipe, nint message)
+    {
+        try
+        {
+            if (
+                message != 0
+                && Runtime != null
+                && Runtime.Callbacks.TryDequeue(out var result)
+                && result != null
+            )
+            {
+                if (currentCallbackBuffer != 0)
+                {
+                    NativeMemory.Free((void*)currentCallbackBuffer);
+                }
+
+                var payload = result.Payload;
+                var id = result.CallbackId;
+                if (result.Handle != 0)
+                {
+                    payload = new byte[16];
+                    id = SteamCallbackIds.ApiCallCompleted;
+                    BinaryPrimitives.WriteUInt64LittleEndian(payload, result.Handle);
+                    BinaryPrimitives.WriteInt32LittleEndian(payload.AsSpan(8), result.CallbackId);
+                    BinaryPrimitives.WriteInt32LittleEndian(payload.AsSpan(12), result.Payload.Length);
+                }
+
+                currentCallbackBuffer = (nint)NativeMemory.Alloc((nuint)payload.Length);
+                payload.CopyTo(new Span<byte>((void*)currentCallbackBuffer, payload.Length));
+                *(NativeCallbackMessage*)message = new NativeCallbackMessage
+                {
+                    User = 1,
+                    CallbackId = id,
+                    Payload = currentCallbackBuffer,
+                    PayloadSize = payload.Length,
+                    Reserved = 0,
+                };
+                isCurrentCallbackLocal = true;
+                return 1;
+            }
+
+            isCurrentCallbackLocal = false;
+            if (steamClientHandle == 0)
+            {
+                return 0;
+            }
+
+            return (
+                (delegate* unmanaged[Cdecl]<int, nint, byte>)
+                    NativeLibrary.GetExport(steamClientHandle, "Steam_BGetCallback")
+            )(pipe, message);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(EntryPoint = "Steam_FreeLastCallback", CallConvs = [typeof(CallConvCdecl)])]
+    public static void FreeCallback(int pipe)
+    {
+        try
+        {
+            if (isCurrentCallbackLocal)
+            {
+                NativeMemory.Free((void*)currentCallbackBuffer);
+                currentCallbackBuffer = 0;
+                isCurrentCallbackLocal = false;
+                return;
+            }
+
+            if (steamClientHandle != 0)
+            {
+                (
+                    (delegate* unmanaged[Cdecl]<int, void>)
+                        NativeLibrary.GetExport(steamClientHandle, "Steam_FreeLastCallback")
+                )(pipe);
+            }
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+        }
+    }
+
+    [UnmanagedCallersOnly(EntryPoint = "Steam_GetAPICallResult", CallConvs = [typeof(CallConvCdecl)])]
+    public static byte GetCallResult(
+        int pipe,
+        ulong handle,
+        nint destination,
+        int capacity,
+        int expected,
+        nint failedPointer
+    )
+    {
+        try
+        {
+            if (CallbackDispatcher.IsLocal(handle))
+            {
+                if (Runtime == null || capacity < 0 || destination == 0 || failedPointer == 0)
+                {
+                    return 0;
+                }
+
+                var done = Runtime.Callbacks.TryGet(
+                    handle,
+                    expected,
+                    new Span<byte>((void*)destination, capacity),
+                    out var failed
+                );
+                if (done)
+                {
+                    *(byte*)failedPointer = ToNativeBool(failed);
+                }
+
+                return ToNativeBool(done);
+            }
+
+            if (steamClientHandle == 0)
+            {
+                return 0;
+            }
+
+            return (
+                (delegate* unmanaged[Cdecl]<int, ulong, nint, int, int, nint, byte>)
+                    NativeLibrary.GetExport(steamClientHandle, "Steam_GetAPICallResult")
+            )(pipe, handle, destination, capacity, expected, failedPointer);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+}

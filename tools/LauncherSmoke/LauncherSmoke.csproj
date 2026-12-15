@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net11.0</TargetFramework>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <RootNamespace>SteamShim.LauncherSmoke</RootNamespace>
+        <Description>Console smoke test for the Shell services: game folder scan, AppID import, SQLite library round trip, catalog lookups and the standalone INI contract.</Description>
+    </PropertyGroup>
+    <ItemGroup>
+        <ProjectReference Include="../../src/SteamShim.Shell/SteamShim.Shell.csproj" />
+    </ItemGroup>
+</Project>

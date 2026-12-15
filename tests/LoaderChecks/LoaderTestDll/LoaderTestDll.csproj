@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <OutputType>Library</OutputType>
+        <AssemblyName>LoaderTestDll</AssemblyName>
+        <IsAotCompatible>true</IsAotCompatible>
+        <PublishAot>true</PublishAot>
+        <NativeLib>Shared</NativeLib>
+        <RuntimeFrameworkVersion>$(NativeRuntimeVersion)</RuntimeFrameworkVersion>
+        <OptimizationPreference>Speed</OptimizationPreference>
+    </PropertyGroup>
+</Project>

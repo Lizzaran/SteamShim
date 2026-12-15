@@ -1,0 +1,98 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+
+// Hot-path benchmark for the shim's process-global hooks.
+//
+// mode "ref"  : clean process, no DLL loaded - the raw OS call cost.
+// mode "hook": loads SteamShim.dll ( self-bootstrap installs the hooks ),
+//               waits for the attach, then measures the SAME calls through
+//               the installed hook chain.
+//
+// The harness prints one line per round so an outer runner can INTERLEAVE
+// ref/hook processes ( machine load drifts over minutes - only interleaved
+// rounds give honest overhead numbers ).
+
+internal static unsafe class Program
+{
+    private const int RegIterations = 200_000;
+    private const int LoadIterations = 50_000;
+    private const int Rounds = 3;
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
+    private static extern int RegQueryValueExW(
+        nint key,
+        string name,
+        nint reserved,
+        nint type,
+        nint data,
+        nint size
+    );
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
+    private static extern int RegOpenKeyW(nint key, string subKey, out nint result);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern nint LoadLibraryW(string name);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Ansi, EntryPoint = "GetProcAddress")]
+    private static extern nint GetProcAddress(nint module, string name);
+
+    private static nint HkeyCurrentUser => unchecked((nint)(long)0x80000001);
+
+    private static void Main(string[] args)
+    {
+        var mode = args.Length > 0 ? args[0].ToLowerInvariant() : "ref";
+        if (mode == "hook")
+        {
+            var shim = LoadLibraryW("SteamShim.dll");
+            if (shim == 0)
+            {
+                Console.WriteLine("FATAL: SteamShim.dll not loadable next to the bench exe.");
+                Environment.Exit(1);
+            }
+
+            var attach = GetProcAddress(shim, "SteamShim_Attach");
+            if (attach != 0)
+            {
+                ((delegate* unmanaged[Cdecl]<nint, byte>)attach)(shim);
+            }
+        }
+
+        nint keyHandle;
+        var openStatus = RegOpenKeyW(HkeyCurrentUser, "Software", out keyHandle);
+        if (openStatus != 0)
+        {
+            Console.WriteLine($"FATAL: RegOpenKeyW {openStatus}");
+            Environment.Exit(1);
+        }
+
+        // Warmup ( also completes the attach round trip in hook mode ).
+        for (var i = 0; i < 20_000; i++)
+        {
+            RegQueryValueExW(keyHandle, "SteamShimBenchName", 0, 0, 0, 0);
+            _ = LoadLibraryW("kernel32.dll");
+        }
+
+        for (var round = 1; round <= Rounds; round++)
+        {
+            var sw = Stopwatch.StartNew();
+            for (var i = 0; i < RegIterations; i++)
+            {
+                RegQueryValueExW(keyHandle, "SteamShimBenchName", 0, 0, 0, 0);
+            }
+
+            sw.Stop();
+            var regNs = sw.Elapsed.TotalNanoseconds / RegIterations;
+
+            sw.Restart();
+            for (var i = 0; i < LoadIterations; i++)
+            {
+                _ = LoadLibraryW("kernel32.dll");
+            }
+
+            sw.Stop();
+            var loadNs = sw.Elapsed.TotalNanoseconds / LoadIterations;
+            Console.WriteLine($"ROUND {round} {mode} reg={regNs:F0} load={loadNs:F0}");
+        }
+    }
+}

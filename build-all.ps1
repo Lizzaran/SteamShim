@@ -1,0 +1,338 @@
+# Build-All: publishes all mandatory components (SteamShim.Native, SteamOverlay,
+# SteamShim.Loader) plus the loader test targets (best effort) and then assembles
+# the distribution bundles artifacts\steamshim-dist and artifacts\loader-dist.
+# Mandatory failures abort (exit 1); best-effort failures are only reported.
+
+param(
+    [string]$Configuration = "Release",
+    [switch]$SkipX86
+)
+
+$ErrorActionPreference = "Stop"
+$repo = $PSScriptRoot
+$binMan = Join-Path $repo "artifacts\managed\bin"
+$distFix = Join-Path $repo "artifacts\steamshim-dist"
+$distFix86 = Join-Path $distFix "x86"
+$distLoader = Join-Path $repo "artifacts\loader-dist"
+$distTests64 = Join-Path $distLoader "tests\x64"
+$distTests86 = Join-Path $distLoader "tests\x86"
+$distTestsIni = Join-Path $distLoader "tests\ini"
+$distLauncherApp = Join-Path $repo "artifacts\launcher-dist"
+$distLauncherBundle = Join-Path $distLauncherApp "bundle"
+
+# NativeAOT link environment (like tests\LoaderChecks\run-loader-checks.ps1): if
+# vswhere reports the classic VC.Tools component, publish plainly; otherwise MSVC
+# and the Windows SDK are wired up manually via PATH/LIB/INCLUDE.
+$vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+$script:MsvcRoot = $null
+$script:SdkRoot = $null
+$script:SdkVer = $null
+$hasClassicVc = & $vswhere -latest -prerelease -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath 2>$null
+if (-not $hasClassicVc) {
+    $msvcLink = & $vswhere -latest -prerelease -products * -find 'VC\Tools\MSVC\*\bin\Hostx64\x64\link.exe' |
+        Sort-Object -Descending | Select-Object -First 1
+    if (-not $msvcLink) { throw 'No MSVC (link.exe) found - please install the C++ workload.' }
+    $script:MsvcRoot = Split-Path (Split-Path (Split-Path (Split-Path $msvcLink)))  # bin\Hostx64\x64 -> MSVC root
+    $script:SdkRoot = Join-Path (${env:ProgramFiles(x86)}, 'Windows Kits\10')
+    $script:SdkVer = (Get-ChildItem (Join-Path $script:SdkRoot 'Lib') | Sort-Object Name -Descending | Select-Object -First 1).Name
+    Write-Host "MSVC: $($script:MsvcRoot), SDK: $($script:SdkVer) (environment mode)"
+}
+else {
+    Write-Host "Classic VC.Tools component found - plain publish."
+}
+
+function Invoke-Dotnet([string[]]$ArgList) {
+    # Capture dotnet stdout so it does not corrupt the return value of Publish-Aot
+    # (otherwise an assignment would become a truthy array instead of $false); the
+    # lines go to the console via Write-Host, and on failure the last lines are
+    # included in the exception as the cause.
+    $output = & dotnet @ArgList
+    foreach ($line in $output) { Write-Host $line }
+    if ($LASTEXITCODE -ne 0) {
+        $tail = (@($output) | Select-Object -Last 15) -join [Environment]::NewLine
+        throw "dotnet failed: $($ArgList -join ' ')$([Environment]::NewLine)$tail"
+    }
+}
+
+# Single publish step: -BestEffort only reports failures and returns $false.
+function Publish-Aot {
+    param(
+        [string]$Project,
+        [string]$Rid,
+        [switch]$BestEffort
+    )
+    $label = "$Project [$Rid]"
+    try {
+        if ($script:MsvcRoot) {
+            $arch = if ($Rid -eq 'win-x86') { 'x86' } else { 'x64' }
+            $env:PATH = "$($script:MsvcRoot)\bin\Hostx64\x64;$env:PATH"
+            $env:LIB = "$($script:MsvcRoot)\lib\$arch;$($script:SdkRoot)\Lib\$($script:SdkVer)\ucrt\$arch;$($script:SdkRoot)\Lib\$($script:SdkVer)\um\$arch"
+            $env:INCLUDE = "$($script:MsvcRoot)\include;$($script:SdkRoot)\Include\$($script:SdkVer)\ucrt;$($script:SdkRoot)\Include\$($script:SdkVer)\um;$($script:SdkRoot)\Include\$($script:SdkVer)\shared;$($script:SdkRoot)\Include\$($script:SdkVer)\winrt;$($script:SdkRoot)\Include\$($script:SdkVer)\cppwinrt"
+            Invoke-Dotnet @('publish', (Join-Path $repo $Project), '-c', $Configuration, '-r', $Rid, '-p:IlcUseEnvironmentalTools=true')
+        }
+        else {
+            Invoke-Dotnet @('publish', (Join-Path $repo $Project), '-c', $Configuration, '-r', $Rid)
+        }
+        Write-Host "Publish OK: $label" -ForegroundColor Green
+        return $true
+    }
+    catch {
+        if ($BestEffort) {
+            Write-Host "Publish SKIPPED: $label - $($_.Exception.Message)" -ForegroundColor Yellow
+            return $false
+        }
+        throw
+    }
+}
+
+# Single copy step: creates the destination directory, -NoClobber protects
+# existing files, -BestEffort only reports failures.
+function Copy-Artifact {
+    param(
+        [string]$Source,
+        [string]$DestinationDir,
+        [string]$DestinationName = (Split-Path -Leaf $Source),
+        [switch]$NoClobber,
+        [switch]$BestEffort
+    )
+    try {
+        if (-not (Test-Path -LiteralPath $Source)) { throw "Source missing: $Source" }
+        New-Item -ItemType Directory -Force -Path $DestinationDir | Out-Null
+        $destination = Join-Path $DestinationDir $DestinationName
+        if ($NoClobber -and (Test-Path -LiteralPath $destination)) {
+            Write-Host "Untouched (already present): $destination"
+            return $true
+        }
+        # Parallel test runs can briefly lock the destination file - the copy only
+        # counts as failed after several attempts with a pause.
+        $attempts = 0
+        while ($true) {
+            try {
+                Copy-Item -LiteralPath $Source -Destination $destination -Force
+                break
+            }
+            catch {
+                $attempts++
+                if ($attempts -ge 10) { throw }
+                Write-Host "Copy attempt failed ($($_.Exception.Message)) - retrying in 10 seconds..."
+                Start-Sleep -Seconds 10
+            }
+        }
+        return $true
+    }
+    catch {
+        if ($BestEffort) {
+            Write-Host "Copy SKIPPED: $($_.Exception.Message)" -ForegroundColor Yellow
+            return $false
+        }
+        throw
+    }
+}
+
+function Get-PubDir([string]$ProjectName, [string]$Tfm, [string]$Rid) {
+    Join-Path $binMan "$ProjectName\$Configuration\$Tfm\$Rid\publish"
+}
+
+function Show-DistSummary([string]$Root, [string]$Title) {
+    Write-Host ""
+    Write-Host "== $Title ==" -ForegroundColor Cyan
+    if (-not (Test-Path -LiteralPath $Root)) {
+        Write-Host "  (not present)"
+        return
+    }
+    $total = 0
+    Get-ChildItem $Root -Recurse -File | Sort-Object FullName | ForEach-Object {
+        $total += $_.Length
+        Write-Host ("  {0,10:N0} bytes  {1}" -f $_.Length, $_.FullName.Substring($Root.Length + 1))
+    }
+    Write-Host ("  {0,10:N0} bytes  TOTAL" -f $total)
+}
+
+try {
+    # --- Mandatory builds (failure aborts) ---
+    Publish-Aot 'src\SteamShim.Native' 'win-x64'
+    Publish-Aot 'src\SteamOverlay' 'win-x64'
+    Publish-Aot 'src\SteamShim.Loader' 'win-x64'
+    Publish-Aot 'src\SteamShim.Loader' 'win-x86'
+    # GUI configurator as best effort: its failure must not break the core build.
+    Publish-Aot 'src\SteamShim.Configurator' 'win-x64' -BestEffort | Out-Null
+    # GUI launcher ( SelfContained single file ) as best effort as well.
+    Publish-Aot 'src\SteamShim.Launcher' 'win-x64' -BestEffort | Out-Null
+
+    # --- Test targets (best effort, failures only reported) ---
+    Publish-Aot 'tests\LoaderChecks\LoaderTestTarget' 'win-x64' -BestEffort | Out-Null
+    Publish-Aot 'tests\LoaderChecks\LoaderTestTarget' 'win-x86' -BestEffort | Out-Null
+    Publish-Aot 'tests\LoaderChecks\LoaderTestLauncher' 'win-x64' -BestEffort | Out-Null
+    Publish-Aot 'tests\LoaderChecks\LoaderTestDll' 'win-x64' -BestEffort | Out-Null
+    Publish-Aot 'tests\LoaderChecks\LoaderTestDll' 'win-x86' -BestEffort | Out-Null
+    Publish-Aot 'tests\LoaderChecks\LoaderTestGui' 'win-x64' -BestEffort | Out-Null
+    Publish-Aot 'tests\LoaderChecks\AttributeRepro' 'win-x64' -BestEffort | Out-Null
+
+    # --- Publish folders (TFMs: SteamOverlay = net11.0-windows, rest = net11.0) ---
+    $pubNative64 = Get-PubDir 'SteamShim.Native' 'net11.0' 'win-x64'
+    $pubOverlay64 = Get-PubDir 'SteamOverlay' 'net11.0-windows' 'win-x64'
+    $pubLoader64 = Get-PubDir 'SteamShim.Loader' 'net11.0' 'win-x64'
+    $pubLoader86 = Get-PubDir 'SteamShim.Loader' 'net11.0' 'win-x86'
+    $pubTarget64 = Get-PubDir 'LoaderTestTarget' 'net11.0' 'win-x64'
+    $pubTarget86 = Get-PubDir 'LoaderTestTarget' 'net11.0' 'win-x86'
+    $pubLauncher = Get-PubDir 'LoaderTestLauncher' 'net11.0' 'win-x64'
+    $pubDll64 = Get-PubDir 'LoaderTestDll' 'net11.0' 'win-x64'
+    $pubDll86 = Get-PubDir 'LoaderTestDll' 'net11.0' 'win-x86'
+    $pubRepro = Get-PubDir 'AttributeRepro' 'net11.0' 'win-x64'
+    # LoaderTestGui is best effort; the project is created on the fly and its TFM
+    # is therefore unknown - the publish folder is located dynamically, not hard-coded.
+    $pubGui = $null
+    $guiConfigRoot = Join-Path $binMan "LoaderTestGui\$Configuration"
+    if (Test-Path -LiteralPath $guiConfigRoot) {
+        $pubGui = Get-ChildItem $guiConfigRoot -Directory |
+            ForEach-Object { Join-Path $_.FullName 'win-x64\publish' } |
+            Where-Object { Test-Path -LiteralPath $_ } |
+            Select-Object -First 1
+    }
+
+    # --- Bundle artifacts\steamshim-dist ---
+    Copy-Artifact (Join-Path $pubNative64 'SteamShim.dll') $distFix
+    Copy-Artifact (Join-Path $pubOverlay64 'SteamOverlay.dll') $distFix
+    # Never overwrite SteamShim.ini - only add one if the publish provides it.
+    $publishedIni = Join-Path $pubNative64 'SteamShim.ini'
+    if (Test-Path -LiteralPath $publishedIni) {
+        Copy-Artifact $publishedIni $distFix -NoClobber
+    }
+    else {
+        Write-Host "Note: no SteamShim.ini in the publish folder; the existing SteamShim.ini in $distFix stays untouched."
+    }
+
+    # --- Bundle artifacts\loader-dist ---
+    Copy-Artifact (Join-Path $pubLoader64 'SteamShimLoader.exe') $distLoader
+    Copy-Artifact (Join-Path $pubLoader86 'SteamShimLoader.exe') $distLoader -DestinationName 'SteamShimLoader.x86.exe'
+    # The GUI configurator accompanies the loader in the same bundle.
+    $pubConfigurator = Get-PubDir 'SteamShim.Configurator' 'net11.0' 'win-x64'
+    $configuratorExe = Join-Path $pubConfigurator 'SteamShimConfigurator.exe'
+    if (Test-Path -LiteralPath $configuratorExe) {
+        Copy-Artifact $configuratorExe $distLoader -BestEffort
+    }
+    else {
+        Write-Host "Copy SKIPPED: no configurator publish (GUI build failed or -BestEffort skipped)." -ForegroundColor Yellow
+    }
+    Copy-Artifact (Join-Path $pubTarget64 'LoaderTestTarget.exe') $distTests64 -BestEffort
+    Copy-Artifact (Join-Path $pubLauncher 'LoaderTestLauncher.exe') $distTests64 -BestEffort
+    Copy-Artifact (Join-Path $pubDll64 'LoaderTestDll.dll') $distTests64 -BestEffort
+    if ($pubGui) {
+        Copy-Artifact (Join-Path $pubGui 'LoaderTestGui.exe') $distTests64 -BestEffort
+    }
+    else {
+        Write-Host "Copy SKIPPED: no LoaderTestGui publish folder found (project missing or publish failed)." -ForegroundColor Yellow
+    }
+    Copy-Artifact (Join-Path $pubRepro 'AttributeRepro.exe') $distTests64 -BestEffort
+    Copy-Artifact (Join-Path $pubTarget86 'LoaderTestTarget.exe') $distTests86 -BestEffort
+    Copy-Artifact (Join-Path $pubDll86 'LoaderTestDll.dll') $distTests86 -BestEffort
+
+    # --- INI scenario folder: loader + target + DLL + SteamShim.ini ---
+    Copy-Artifact (Join-Path $pubTarget64 'LoaderTestTarget.exe') $distTestsIni -BestEffort
+    Copy-Artifact (Join-Path $pubDll64 'LoaderTestDll.dll') $distTestsIni -BestEffort
+    Copy-Artifact (Join-Path $pubLoader64 'SteamShimLoader.exe') $distTestsIni
+    $iniPath = Join-Path $distTestsIni 'SteamShim.ini'
+    if (Test-Path -LiteralPath $iniPath) {
+        Write-Host "Untouched (already present): $iniPath"
+    }
+    else {
+        New-Item -ItemType Directory -Force -Path $distTestsIni | Out-Null
+        @"
+[SteamShim]
+Exe=LoaderTestTarget.exe
+Dll=LoaderTestDll.dll
+Verify=true
+Linger=1
+"@ | Set-Content $iniPath -Encoding UTF8
+        Write-Host "Created: $iniPath"
+    }
+
+    # --- x86 best-effort steps (failures only reported, keep going) ---
+    if (-not $SkipX86) {
+        $okNative86 = Publish-Aot 'src\SteamShim.Native' 'win-x86' -BestEffort
+        $okOverlay86 = Publish-Aot 'src\SteamOverlay' 'win-x86' -BestEffort
+        if ($okNative86) {
+            $pubNative86 = Get-PubDir 'SteamShim.Native' 'net11.0' 'win-x86'
+            Copy-Artifact (Join-Path $pubNative86 'SteamShim.dll') $distFix86 -DestinationName 'SteamShim_x86.dll' -BestEffort
+        }
+        else {
+            Write-Host "x86 skipped: SteamShim.Native win-x86 failed." -ForegroundColor Yellow
+        }
+        if ($okOverlay86) {
+            $pubOverlay86 = Get-PubDir 'SteamOverlay' 'net11.0-windows' 'win-x86'
+            Copy-Artifact (Join-Path $pubOverlay86 'SteamOverlay.dll') $distFix86 -DestinationName 'SteamOverlay_x86.dll' -BestEffort
+        }
+        else {
+            Write-Host "x86 skipped: SteamOverlay win-x86 failed." -ForegroundColor Yellow
+        }
+    }
+    else {
+        Write-Host "x86 best-effort steps disabled via -SkipX86."
+    }
+
+    # --- Summary ---
+    # --- Launcher app + its runtime bundle ( best effort; x86 pubs may be absent ) ---
+    $pubLauncherApp = Get-PubDir 'SteamShim.Launcher' 'net11.0' 'win-x64'
+    $launcherExe = Join-Path $pubLauncherApp 'SteamShimLauncher.exe'
+    if (Test-Path -LiteralPath $launcherExe) {
+        Copy-Artifact $launcherExe $distLauncherApp
+        Copy-Artifact (Join-Path $pubLoader64 'SteamShimLoader.exe') $distLauncherBundle
+        Copy-Artifact (Join-Path $pubLoader86 'SteamShimLoader.exe') $distLauncherBundle -DestinationName 'SteamShimLoader.x86.exe'
+        Copy-Artifact (Join-Path $pubNative64 'SteamShim.dll') $distLauncherBundle
+        Copy-Artifact (Join-Path $pubOverlay64 'SteamOverlay.dll') $distLauncherBundle
+        if (Test-Path -LiteralPath $configuratorExe) {
+            Copy-Artifact $configuratorExe $distLauncherBundle -BestEffort
+        }
+        $pubNative86b = Get-PubDir 'SteamShim.Native' 'net11.0' 'win-x86'
+        $pubOverlay86b = Get-PubDir 'SteamOverlay' 'net11.0-windows' 'win-x86'
+        if (Test-Path -LiteralPath (Join-Path $pubNative86b 'SteamShim.dll')) {
+            Copy-Artifact (Join-Path $pubNative86b 'SteamShim.dll') (Join-Path $distLauncherBundle 'x86') -BestEffort
+        }
+        if (Test-Path -LiteralPath (Join-Path $pubOverlay86b 'SteamOverlay.dll')) {
+            Copy-Artifact (Join-Path $pubOverlay86b 'SteamOverlay.dll') (Join-Path $distLauncherBundle 'x86') -BestEffort
+        }
+        # A neutral default INI ships only when the bundle has none.
+        $bundleIni = Join-Path $distLauncherBundle 'SteamShim.ini'
+        if (-not (Test-Path -LiteralPath $bundleIni)) {
+            New-Item -ItemType Directory -Force -Path $distLauncherBundle | Out-Null
+            @"
+[Main]
+RealAppId=480
+FakeAppId=480
+
+[Misc]
+Overlay=true
+HideModule=true
+
+[Interfaces]
+Apps=true
+User=true
+Utils=true
+Storage=true
+UserStats=true
+Friends=true
+
+[SteamShim]
+Method=auto
+Verify=true
+"@ | Set-Content $bundleIni -Encoding UTF8
+            Write-Host "Created: $bundleIni"
+        }
+    }
+    else {
+        Write-Host "Launcher bundle SKIPPED: no SteamShimLauncher publish (GUI build failed)." -ForegroundColor Yellow
+    }
+
+    Show-DistSummary $distFix "artifacts\steamshim-dist"
+    Show-DistSummary $distLoader "artifacts\loader-dist"
+    Show-DistSummary $distLauncherApp "artifacts\launcher-dist"
+}
+catch {
+    Write-Host ""
+    Write-Host "ERROR (mandatory step): $($_.Exception.Message)" -ForegroundColor Red
+    exit 1
+}
+
+Write-Host ""
+Write-Host "BUILD-ALL COMPLETED successfully." -ForegroundColor Green
+exit 0

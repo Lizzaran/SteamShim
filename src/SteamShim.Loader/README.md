@@ -1,0 +1,289 @@
+# SteamShim.Loader
+
+Universal startup loader with DLL injection (C# / NativeAOT / .NET 11).
+It launches a game executable and injects `SteamShim.dll` (or any other DLL)
+via `LoadLibraryW` into the target process — as a replacement for proxy
+solutions such as the modified `winmm.dll`.
+
+Included in the repo as project `src\SteamShim.Loader` in `SteamShim.sln`
+(solution folder `src`) and in `tests\Quality.slnx`.
+
+## Configuration: SteamShim.ini (section [Loader])
+
+> 💡 Comfortable alternative to hand editing: **`SteamShim.Configurator.exe`**
+> (Avalonia GUI, shipped in the same bundle) edits this file with validation,
+> file dialogs and a CLI preview — details in the project README at
+> `src\SteamShim.Configurator\README.md`.
+
+Like the `SteamShim.dll` itself, the loader is also configured via the
+`SteamShim.ini` — in its own `[Loader]` section, which the DLL ignores.
+File lookup (first hit wins): `--ini <path>`, `SteamShim.ini` next to the
+loader, `SteamShim.ini` in the current directory, `<loadername>.ini` next to
+the loader. CLI arguments take precedence over INI values.
+
+```ini
+[Main]
+RealAppId=5472080
+...
+
+[Loader]
+; What gets launched. Without 'Inject', EXACTLY THIS exe receives the DLL
+; (before its first instruction, without tracking other processes).
+Exe=MyGame.exe
+
+; Launcher case only: the launched exe is a launcher; instead, the DLL is
+; injected into every new process with a matching name ('*' and '?' allowed,
+; multiple entries separated by ';').
+;Inject=MyGame.exe
+
+Dll=SteamShim.dll
+Method=auto            ; auto | loadlib | nt | apc | hijack
+Bootstrap=SteamShim_Attach    ; export called in the target after loading
+;SpoofParent=explorer.exe ; disguise the parent process (GUI targets only, 'off' disables)
+;Verify=true           ; after injection, check that the DLL is really loaded
+;Debug=false           ; intercept child processes before their first instruction
+;Args=-novid
+;Skip=crashpad*.exe
+;Linger=5              ; seconds of follow-up after process exit
+;Log=loader.log
+```
+
+**Important for SteamShim.dll itself:** bootstrap is now built into the DLL
+and is THE STANDARD. A module initializer (the managed equivalent of
+`DllMain`) runs on the loading thread — under the loader lock it must never
+block, so it only spawns a bootstrap worker thread and returns immediately.
+The worker is a **deferred fallback**: after a 2 s grace period it performs
+the full attach itself (configuration, hooks, overlay) — but whoever
+initializes first wins. The loader's explicit `SteamShim_Attach` call
+(`--bootstrap SteamShim_Attach` is the default; `--bootstrap off` disables
+it) always wins that race, as does any host that drives
+`SteamShim_Initialize` with its own paths ( e.g. the test suite ). Any
+injector that simply `LoadLibrary`s the DLL still gets a fully initialized
+shim — just two seconds later, well before a game reaches its Steam init.
+Setting `STEAMSHIM_DISABLE_SELF_BOOTSTRAP=1` turns the self-bootstrap off
+for diagnostics. The explicit call remains as an idempotent synchronization
+barrier: it waits until the attach has completed and is a no-op returning
+success afterwards. To trace the emulation inside the game process:
+set `SHIM_DEBUG_LOG=<file>` as an environment variable - the DLL writes its
+bootstrap/registry/CreateInterface trace into it (the loader passes the
+variable on to the game). Multiple DLLs are allowed: `--dll "a.dll;b.dll"`
+or INI `Dll=` with semicolons.
+
+**Steam overlay ([Misc] Overlay=true, enabled in the shipped SteamShim.ini):**
+after the first successful interface wrap the emulation loads
+`SteamOverlay.dll` from its own directory and starts the overlay session as
+soon as the game's steam_api is ready - the same effect the winmm proxy used
+to provide, but without any files in the game folder.
+
+**Additional emulation robustness (SteamShim.Native):**
+- `RegQueryValueExW/A` **and** `RegGetValueW/A` are redirected (newer SDKs)
+- `LoadLibraryW/A/ExW/ExA`: games that load `steamclient.dll`/
+  `steamclient64.dll` by bare name get the emulation module
+- **Additive slot fallback**: if a game requests an interface version for
+  which no dedicated table exists, the next HIGHER implemented version of
+  the same family is served (the Steam ABI is append-only). Can be disabled
+  via `[Misc] StrictInterfaces=true` - then the request passes through as
+  before
+- **Legacy vtables fail-safe**: an incomplete RVA map never yields a null
+  slot; the version is passed through and logged instead
+- The Steam installation is found more broadly: HKCU/HKLM in both registry
+  views, `SteamClientDll64`/`SteamPath`/`InstallPath`, plus standard paths
+- **x86/WOW64 complete**: SteamShim.dll and SteamOverlay.dll live in
+  `artifacts\steamshim-dist\x86\`; the loader injects 32-bit targets
+  automatically via the x86 sibling
+- **Dynamic interface wrapping is the STANDARD ("thin filter")**: for every
+  interface version without a static catalog table,
+  `Bootstrap/DynamicTables.cs` builds the vtable slot by slot from the REAL
+  vtable of the original client ( pass-through thunks in x64 AND x86 -
+  thiscall with the original this in ECX ) and lays the verified intercept
+  overlay on top. NO more per-version maintenance: new Steam versions work
+  from day one ( the live slot registry reads the ABI from the GAME's
+  steam_api ). Three verification sources, strongest available wins:
+  (1) slot registry ( live, else checked-in ) - name-level truth for
+  flat-exposed methods; (2) REMOUNT for layout-divergent versions -
+  position-independent emulations ( constants and locals never call the
+  original ) mount at the registry-verified slot of the REQUESTED version,
+  which is what the legacy RVA tables used to provide
+  ( SteamUtils010 GetAppID vs catalog 011 position ); (3) POINTER ANCHORING
+  for registry gaps - auth/session methods the flat API never exports
+  ( GetSteamID, GetAuthSessionTicket ) mount when the requested version's
+  slot points to the exact same function as the real catalog version's slot
+  ( anchor instance obtained live from the original client ). Measured on
+  Half-Life/SteamUser021: six verified intercepts, four pointer-anchored -
+  zero legacy tables in active duty
+- **Flat slot registry ( automatic )**: `tools/generate_flat_registry.py`
+  extracts (interface, method) -> vtable slot fully automatically from the
+  flat export thunks of real steam_api64.dll versions ( dispens8/disp32 JMP
+  patterns ). The overlay takes over an emulated slot N only when the
+  registry confirms against the family pin that N means the same method
+  there - layout shifts between versions can therefore no longer produce
+  mis-wiring
+- **Live slot registry ( `Bootstrap/RuntimeSlotRegistry.cs` )**: the same
+  thunk analysis runs AT RUNTIME in the game process against the GAME's
+  loaded steam_api64.dll ( export table + byte-pattern scan + family pins
+  including client string scan ). BRAND-NEW interface versions are
+  therefore served correctly at once - the authoritative source of the ABI
+  ships along inside the game process. The checked-in registry remains
+  only as a fallback ( e.g. 32-bit targets where the x64 patterns do not
+  apply )
+- **`Steam_IsKnownInterface` is truthful**: for versions unknown to us, our
+  flat API asks the REAL client ( its own export ), not the CreateInterface
+  factory - the factory does not know sub-interfaces such as SteamInput006
+- **Sub-interface factory fallback**: when the real client's factory returns
+  NULL ( SteamFriends017 & co. live per pipe/user ), our CreateInterface
+  resolves the request via the connected user and serves the wrapped result
+- **PersonaName emulation**: the real client delivers the name only in a
+  signed-in context - it is read at wrap time ( fallback: real Steam
+  account name from loginusers.vdf/registry )
+- **RequestAppProofOfPurchaseKey / MarkContentCorrupt are emulated**: the
+  raw pass-through would have sent steam_api into endless wait loops in a
+  fake session or into failed integrity checks
+- **steam_appid.txt is a trap** - with a double bottom: for games not owned,
+  the file triggers SteamAPI_RestartAppIfNecessary ( Steam relaunch without
+  our DLL -> "Error" box ), and for OWNED games ( e.g. Half-Life ) Steam
+  authentically restarts the game - the emulation is bypassed without any
+  outward sign. The loader's defense:
+  `[Loader] RemoveSteamAppId=true` ( `--remove-steam-appid` )
+  moves an EXISTING file aside for the duration of the run and restores it
+  afterwards - GoldSrc games are thereby guaranteed to start through the
+  emulation. If the game creates a new file itself, that one wins.
+  ( The historical write option SteamAppIdFile was removed - a no-op under
+  injection: the AppID arrives through the emulation, and shipped files
+  exist anyway. )
+- **Automatic intercept registry**: `tools/generate_flat_registry.py`
+  extracts (interface, method) -> vtable slot fully automatically from a
+  REAL steam_api64.dll ( the flat export thunks contain the slots in
+  machine code ). 100 % ABI-conformant by definition - replaces
+  hand-maintained RVA tables. `artifacts/flat-registry-pyramids.json`
+  contains 35 interfaces / 364 verified slots
+- The overlay starts IMMEDIATELY after hook installation
+  (GameOverlayRenderer64.dll is loaded before the game creates its
+  D3D/Vulkan device - only then does the Present hook attach reliably)
+- The steam_api locator also finds renamed API modules (steam_api*.dll)
+- `SteamAPI_ISteamUtils_IsOverlayEnabled` etc. are served via the flat API
+  export of SteamShim.dll in case the game does not load its own steam_api
+- `SteamSetAppID` is applied to the environment; the legacy flat API core
+  (pipe/user lifecycle, `BLoggedOn`) is emulated via the internal wrapped
+  client, the rest is passed through to the original Steam client
+- The INI is strict: invalid values abort with a precise error message
+
+With an `Exe` entry, a double-click on `SteamShimLoader.exe` in the game
+folder is enough — entirely without arguments.
+
+## Injection methods (`Method`, `--method`)
+
+Modeled after the [GuidedHacking-Injector](https://github.com/guidedhacking/GuidedHacking-Injector),
+reduced to the methods that work cleanly from an external loader without PDB
+downloads and without on-disk shellcode files:
+
+| Value     | Technique                                           | Notes |
+|-----------|-----------------------------------------------------|-------|
+| `auto`    | `loadlib`, on failure `nt`, `apc`, `hijack`         | Default |
+| `loadlib` | `CreateRemoteThread` + `LoadLibraryW`               | The classic; returns the HMODULE |
+| `nt`      | `NtCreateThreadEx` + `LoadLibraryW`                 | Also works when CreateRemoteThread is blocked |
+| `apc`     | `QueueUserAPC2` (special user APC) / `QueueUserAPC` | With the suspended startup thread the DLL runs before the first instruction |
+| `hijack`  | Thread-context hijack with a register-saving stub    | No new thread; the stub restores all registers/flags and jumps back |
+
+Not ported (deliberately): manual mapping, LdrLoadDll/LdrpLoadDll shellcode,
+SetWindowsHookEx, KernelCallback, FakeVEH — those require PDB symbol
+downloads or a larger shellcode infrastructure; for the SteamShim use case,
+LoadLibrary-based injection is the right order of magnitude.
+
+## Building
+
+```powershell
+# from the repo root (global.json pins the local .NET 11 SDK)
+dotnet publish src\SteamShim.Loader -c Release -r win-x64
+dotnet publish src\SteamShim.Loader -c Release -r win-x86
+```
+
+Output: `artifacts\managed\bin\SteamShim.Loader\Release\net11.0\win-<rid>\publish\SteamShimLoader.exe`.
+Place the x86 variant next to it as `SteamShimLoader.x86.exe`
+(`tests\LoaderChecks\run-loader-checks.ps1` does that automatically into
+`artifacts\loader-dist`). Both are needed together: the x64 loader
+automatically delegates x86 targets to the x86 loader.
+
+Prerequisite: Visual Studio with the "Desktop development with C++" workload
+(NativeAOT linker). If the classic `VC.Tools.x86.x64` component is not
+registered via vswhere (e.g. MSVC from a VS Insiders instance), the checks
+script assembles the link environment manually (PATH/LIB/INCLUDE from the
+found MSVC instance + Windows SDK and
+`-p:IlcUseEnvironmentalTools=true`).
+
+## Command line (selection)
+
+```
+SteamShimLoader.exe <game.exe> [--inject <pattern>] [options]
+
+--exe <path>        Executable to launch (INI: Exe)
+--dll <path(s)>     DLL(s) to inject: can be given multiple times and/or
+                    separated by ';' (INI: Dll; default: SteamShim.dll in
+                    the game folder)
+--inject <pattern>  Target exe(s) for the launcher case (INI: Inject)
+--method <name>     auto = loadlib, on failure nt, apc, hijack - or a fixed
+                    loadlib|nt|apc|hijack (INI: Method)
+--args <text>       Rest of the line goes 1:1 to the game (INI: Args)
+--debug             Intercept child processes before their first
+                    instruction (INI: Debug)
+--verify            Verify the DLL load after injection (INI: Verify)
+--skip <pattern>    Never inject (INI: Skip; default: UnityCrashHandler*, crashpad*, ...)
+--linger <sec>      Follow-up after process exit (INI: Linger; default 5)
+--no-wait           Exit immediately after launch + injection (INI: NoWait)
+--hidden            Hide the console window (INI: Hidden)
+--log <file>        Additional logging (INI: Log)
+--verbose/--quiet   Detailed output / errors only
+```
+
+Exit codes: 0 OK (or the exit code of the launched process) · 2 usage ·
+3 launch failed · 4 injection failed · 99 unexpected error.
+
+## Tests
+
+```powershell
+pwsh -File tests\LoaderChecks\run-loader-checks.ps1
+```
+
+Builds everything (x64/x86), creates `artifacts\loader-dist` and checks
+twelve scenarios: direct launch, launcher with `--inject`, the same case in
+`--debug` mode, x86 delegation, the x86 loader directly, the methods
+`nt`/`apc`/`hijack`, plus the zero-argument launch via `SteamShim.ini` and
+the complete lifecycle of the `steam_appid.txt` (created before launch, read
+in the target, removed after exit).
+
+## Stealth / robustness
+
+- **Parent spoofing** (`--spoof-parent <name|pid|off>`, default
+  `explorer.exe`): the game sees `explorer.exe` as its parent process instead
+  of the loader (PROC_THREAD_ATTRIBUTE_PARENT_PROCESS). GUI targets only;
+  console targets start normally, and any disturbance in this chain
+  automatically falls back to a normal launch - never to an error.
+- **Module cloaking of SteamShim.dll** ([Misc] `HideModule=true`, set in
+  `artifacts\steamshim-dist\SteamShim.ini`): PEB unlink from all three loader
+  lists, wiping of the name/path buffers and removal of the PE headers -
+  GetModuleHandle, EnumProcessModules and module scans no longer see the
+  DLL afterwards. Lazy, AFTER the first successful interface wrap (the
+  registry redirection still needs the list), failure-tolerant: if the
+  cloaking fails, the emulation simply continues uncloaked.
+- **Debug trace**: `SHIM_DEBUG_LOG=<file>` is passed on to the game so that
+  the injected DLL writes its complete trace (bootstrap, hooks, cloaking,
+  overlay) into it - without the variable the environment stays untouched.
+- The loader itself leaves nothing behind in the game folder and can vanish
+  right after launch + bootstrap via `--no-wait`; the injected module stays
+  active, cloaked.
+
+## Troubleshooting
+
+- **LoadLibraryW returned NULL** → bitness of the DLL (x86/x64) or missing
+  dependencies (VC++ runtime) of the injected DLL.
+- **OpenProcess failed** → run the loader as administrator; on
+  anticheat-protected processes the protection blocks the injection (no
+  miracle cure).
+- **`--debug` and anti-debug** → debug mode is the earliest injection, but
+  visible to anti-debug checks (the PEB flags are hidden, though). When in
+  doubt, use the default mode.
+- **Steam chain** (launcher starts the game via the Steam client):
+  `Inject=<game.exe>` points the loader at the name, no matter who starts
+  the game.
+- **MinHook**: the loader does not need it — MinHook hooks APIs *inside*
+  the target process and is loaded by the `SteamShim.dll` itself; the
+  loader injects from outside (CreateRemoteThread/Toolhelp/DEBUG_PROCESS).
