@@ -18,7 +18,7 @@ The library round trip and `--seed` in LauncherSmoke now use disposable librarie
 
 ## Desktop applications
 
-Run `pwsh -File tests/Check-Desktop.ps1` from the repository root on Windows x64. This runs the data tests and checks both published [desktop applications](../tools/DesktopUI/README.md) in isolated directories. The GUI checks inspect the title bar and window limits. They use a temporary library and a blank editor. They do not exercise live store lookups.
+Run `pwsh -File tests/Check-Desktop.ps1` from the repository root on Windows x64. This runs the data tests and checks both published [desktop applications](../tools/DesktopUI/README.md) in isolated directories. The GUI checks inspect the title bar and window limits. They use a temporary library and a blank editor. The launcher check searches an unselected standalone game, edits its temporary INI externally, changes and clears the query, and verifies that the library bytes stay unchanged. These checks do not exercise live store lookups.
 
 The script compares the executable's embedded build ID against the current sources, package declarations, SDK version and selected application. A second launcher process uses an isolated instance name and signals the first. The check fails if a second window opens or the first process misses the activation request.
 

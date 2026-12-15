@@ -26,7 +26,7 @@ namespace SteamShim.Launcher.ViewModels
         public string Initial => System.Globalization.StringInfo.GetNextTextElement(Title).ToUpperInvariant();
         public int ArtworkVariant => (int)((record.Id - 1) % Colors.Length);
         public IBrush TileBrush => Colors[ArtworkVariant];
-        private bool readingDetails;
+        private int detailVersion;
         private string? standaloneId;
         private string? standaloneExe;
 
@@ -71,17 +71,12 @@ namespace SteamShim.Launcher.ViewModels
         public string ExeName => Path.GetFileName(Executable);
         public string Subtitle => string.IsNullOrEmpty(ExeName) ? record.Folder : ExeName;
 
-        // Avoid opening every game folder at startup. Bind results only to the card that requested them.
-        internal async Task LoadDetailsAsync(GameLibrary library)
+        internal (string? Id, string? Exe) ReadDetails(GameLibrary library)
         {
-            if (!IsStandalone || readingDetails)
-                return;
-            readingDetails = true;
             try
             {
-                var saved = await Task.Run(() => Profile.ForGame(record, library).Saved);
-                standaloneId = saved.AppId;
-                standaloneExe = saved.Executable;
+                var saved = Profile.ForGame(record, library).Saved;
+                return (saved.AppId, saved.Executable);
             }
             catch (Exception e)
                 when (e
@@ -95,12 +90,26 @@ namespace SteamShim.Launcher.ViewModels
                 )
             {
                 // Settings displays the file-specific error. Do not substitute stale library fields.
-                standaloneId = standaloneExe = null;
+                return default;
             }
-            finally
-            {
-                readingDetails = false;
-            }
+        }
+
+        internal async Task LoadDetailsAsync(GameLibrary library)
+        {
+            if (!IsStandalone)
+                return;
+            var version = ++detailVersion;
+            var details = await Task.Run(() => ReadDetails(library));
+            if (version == detailVersion)
+                ApplyDetails(details);
+        }
+
+        internal void ApplyDetails((string? Id, string? Exe) details)
+        {
+            detailVersion++;
+            if ((standaloneId, standaloneExe) == details)
+                return;
+            (standaloneId, standaloneExe) = details;
             Raise(nameof(AppIdText));
             Raise(nameof(Executable));
             Raise(nameof(ExeName));
@@ -114,6 +123,9 @@ namespace SteamShim.Launcher.ViewModels
         private readonly GameLibrary library;
         private readonly EditorDialogs dialogs;
         private string search = "";
+        private CancellationTokenSource? activeSearch;
+        private bool applyingSearchResults;
+        internal Task SearchCompletion { get; private set; } = Task.CompletedTask;
         private GameCardViewModel? selected;
         private string? loadError;
         private bool canRestore;
@@ -139,7 +151,7 @@ namespace SteamShim.Launcher.ViewModels
             set => Set(ref selected, value, () =>
                 {
                     Raise(nameof(HasSelection));
-                    if (value is not null)
+                    if (value is not null && !applyingSearchResults)
                         _ = value.LoadDetailsAsync(library);
                 });
         }
@@ -151,6 +163,8 @@ namespace SteamShim.Launcher.ViewModels
         public bool HasGames => Games.Count > 0;
         public bool HasSearch => search.Length > 0;
         public bool NoMatches => HasGames && VisibleGames.Count == 0;
+        public string EmptySearchText =>
+            activeSearch == null ? "No matching games" : "Searching standalone profiles…";
         public bool HasSelection => Selected != null;
         public bool LoadFailed => loadError != null;
         public bool CanRestore => canRestore;
@@ -176,6 +190,7 @@ namespace SteamShim.Launcher.ViewModels
         {
             owner = window;
             this.library = library;
+            owner.Closed += (_, _) => CancelSearch();
             dialogs = new EditorDialogs(owner);
             ClearSearchCommand = new RelayCommand(() => SearchText = "");
             RetryCommand = new RelayCommand(async () => await ReloadAsync());
@@ -244,10 +259,11 @@ namespace SteamShim.Launcher.ViewModels
             }
         }
 
-        private async Task<GameCardViewModel?> ReloadAsync(long? preferredId = null)
+        internal async Task<GameCardViewModel?> ReloadAsync(long? preferredId = null)
         {
             if (IsLoading)
                 return null;
+            CancelSearch();
             canRestore = false;
             try
             {
@@ -396,8 +412,73 @@ namespace SteamShim.Launcher.ViewModels
 
         private void Filter(GameCardViewModel? preferred)
         {
+            CancelSearch();
             var term = search.Trim();
-            VisibleGames =
+            if (term.Length > 0 && Games.Any(g => g.IsStandalone))
+            {
+                activeSearch = new CancellationTokenSource();
+                SearchCompletion = SearchProfilesAsync(Games, term, activeSearch);
+            }
+            Raise(nameof(EmptySearchText));
+            ShowMatches(preferred, term);
+        }
+
+        private void CancelSearch()
+        {
+            activeSearch?.Cancel();
+            activeSearch = null;
+            SearchCompletion = Task.CompletedTask;
+        }
+
+        // Show title and folder matches immediately. Read INIs only after the user pauses typing.
+        private async Task SearchProfilesAsync(
+            IReadOnlyList<GameCardViewModel> cards,
+            string term,
+            CancellationTokenSource request
+        )
+        {
+            var token = request.Token;
+            try
+            {
+                await Task.Delay(180, token);
+                var results = await Task.Run(
+                    () =>
+                    {
+                        var rows = new List<(GameCardViewModel Card, (string? Id, string? Exe) Details)>();
+                        foreach (var card in cards)
+                        {
+                            token.ThrowIfCancellationRequested();
+                            if (card.IsStandalone)
+                                rows.Add((card, card.ReadDetails(library)));
+                        }
+                        return rows;
+                    },
+                    token
+                );
+                if (token.IsCancellationRequested)
+                    return;
+                foreach (var row in results)
+                    row.Card.ApplyDetails(row.Details);
+                // Automatic selection already has fresh details from this pass.
+                applyingSearchResults = true;
+                ShowMatches(Selected, term);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            finally
+            {
+                applyingSearchResults = false;
+                if (activeSearch == request)
+                {
+                    activeSearch = null;
+                    Raise(nameof(EmptySearchText));
+                }
+                request.Dispose();
+            }
+        }
+
+        private void ShowMatches(GameCardViewModel? preferred, string term)
+        {
+            var matches =
                 term.Length == 0
                     ? Games
                     : Games
@@ -408,7 +489,11 @@ namespace SteamShim.Launcher.ViewModels
                             || g.AppIdText.Contains(term, StringComparison.OrdinalIgnoreCase)
                         )
                         .ToArray();
-            Raise(nameof(VisibleGames));
+            if (!VisibleGames.SequenceEqual(matches))
+            {
+                VisibleGames = matches;
+                Raise(nameof(VisibleGames));
+            }
             Raise(nameof(HasSearch));
             Raise(nameof(NoMatches));
             Selected =

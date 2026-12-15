@@ -4,6 +4,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using SteamShim.Shell.Library;
 using SteamShim.Shell.ViewModels;
 
 namespace SteamShim.DesktopUI;
@@ -48,6 +49,61 @@ public sealed partial class GuiApplication : Application
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
+#if !CONFIGURATOR
+    // Called only for a hidden --ui-check window with its own disposable library.
+    private static async Task<bool> CheckSearchAsync(
+        SteamShim.Launcher.ViewModels.LauncherViewModel model,
+        GameLibrary temporary
+    )
+    {
+        var root = Path.GetDirectoryName(temporary.LibraryPath)!;
+        var folder = Directory.CreateDirectory(Path.Combine(root, "Second")).FullName;
+        var ini = Path.Combine(folder, "SteamShim.ini");
+        temporary.Insert(
+            new GameRecord
+            {
+                Title = "First",
+                Folder = root,
+                Exe = "first.exe",
+            }
+        );
+        temporary.Insert(
+            new GameRecord
+            {
+                Title = "Second",
+                Folder = folder,
+                ProfileMode = "Standalone",
+                Exe = "outdated.exe",
+            }
+        );
+        File.WriteAllText(ini, "[Profile.Game]\nAppId=82115371\nExecutable=second-game.exe\n");
+        await model.ReloadAsync();
+        if (model.Selected?.Title != "First")
+            return false;
+        var before = File.ReadAllBytes(temporary.LibraryPath);
+        model.SearchText = "82115371";
+        await model.SearchCompletion;
+        if (model.Selected?.ExeName != "second-game.exe" || model.VisibleGames.Count != 1)
+            return false;
+        File.WriteAllText(ini, "[Profile.Game]\nAppId=64995267\nExecutable=changed.exe\n");
+        model.SearchText = "first.exe";
+        model.SearchText = "changed.exe";
+        await model.SearchCompletion;
+        if (model.Selected?.AppIdText != "64995267" || model.VisibleGames.Count != 1)
+            return false;
+        model.SearchText = "outdated.exe";
+        await model.SearchCompletion;
+        if (!model.NoMatches)
+            return false;
+        model.SearchText = "first.exe";
+        var pending = model.SearchCompletion;
+        model.SearchText = "";
+        await pending;
+        return model.VisibleGames.Count == 2
+            && before.AsSpan().SequenceEqual(File.ReadAllBytes(temporary.LibraryPath));
+    }
+#endif
+
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime life)
@@ -56,11 +112,11 @@ public sealed partial class GuiApplication : Application
             var model = new ConfigEditorViewModel();
             var main = new SteamShim.Configurator.Views.MainWindow(model);
 #else
-            var main = check
-                ? new SteamShim.Launcher.Views.MainWindow(
-                    SteamShim.Shell.Library.GameLibrary.CreateTemporary()
-                )
-                : new SteamShim.Launcher.Views.MainWindow();
+            var temporary = check ? GameLibrary.CreateTemporary() : null;
+            var main =
+                temporary != null
+                    ? new SteamShim.Launcher.Views.MainWindow(temporary)
+                    : new SteamShim.Launcher.Views.MainWindow();
             main.Opened += (_, _) =>
                 instance?.OnActivation(() =>
                     Dispatcher.UIThread.Post(() =>
@@ -111,6 +167,8 @@ public sealed partial class GuiApplication : Application
                             var model = (SteamShim.Launcher.ViewModels.LauncherViewModel)main.DataContext!;
                             await model.InitialLoad;
                             ok &= !model.HasGames && !model.LoadFailed && model.Selected is null;
+                            if (ok && !instanceCheck && temporary != null)
+                                ok = await CheckSearchAsync(model, temporary);
 #endif
                             if (OperatingSystem.IsWindows())
                             {

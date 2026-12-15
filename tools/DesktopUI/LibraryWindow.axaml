@@ -154,7 +154,7 @@
                             Text="{Binding SearchText, Mode=TwoWay}"
                             PlaceholderText="Search games"
                             AutomationProperties.Name="Search library"
-                            ToolTip.Tip="Search games (Ctrl+F)"
+                            ToolTip.Tip="Search by game, folder, executable or App ID (Ctrl+F)"
                             Padding="36,9,30,9"
                         />
                         <PathIcon
@@ -247,7 +247,7 @@
                     Foreground="{DynamicResource AccentText}"
                     Data="{DynamicResource SearchIcon}"
                 />
-                <TextBlock Classes="heading" Text="No matching games" />
+                <TextBlock Classes="heading" Text="{Binding EmptySearchText}" />
                 <Button
                     Content="Clear search"
                     Command="{Binding ClearSearchCommand}"

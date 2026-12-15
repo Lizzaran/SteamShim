@@ -13,6 +13,8 @@ The launcher allows one window per Windows user and session. A second launch sig
 
 The launcher loads the library in the background. It reuses the parsed document while the file remains byte-identical and hands out separate copies for editing. On a storage error, refresh the library before trying another change.
 
+Use **Ctrl+F** to search by title, folder, executable or App ID. After a short pause, the launcher checks standalone profiles in the background, including games you have never selected. It reads the executable and App ID from the game folder’s INI. Clearing or changing the query cancels the previous search.
+
 ## Profiles
 
 - **Managed** saves the profile in the game's entry in `%LOCALAPPDATA%\SteamShim\library.json`.
