@@ -211,7 +211,7 @@ internal sealed partial class Profile
         return doc;
     }
 
-    public void Save(string path, Preferences values)
+    public void Save(string path, Preferences values, bool requireNew = false)
     {
         values.Validate();
         path = System.IO.Path.GetFullPath(path);
@@ -226,26 +226,23 @@ internal sealed partial class Profile
             Saved = values;
             return;
         }
-        var firstSave = same && ini == null && json == null;
-        using var creation = firstSave ? AtomicFile.AcquireDocumentWriter(path) : null;
+        var createOnly = same ? ini == null && json == null : requireNew;
+        using var creation = createOnly ? AtomicFile.AcquireDocumentWriter(path) : null;
+        if (createOnly && requireNew && File.Exists(path))
+            throw new IOException(
+                $"“{System.IO.Path.GetFileName(path)}” already exists. Select the existing file in Save as to replace it, or choose another name."
+            );
         if (IsIni(path))
         {
             var doc = ComposeIni(values);
-
-            if (firstSave)
-            {
-                AtomicFile.Create(path, Encoding.UTF8.GetBytes(doc.ToString()));
-                doc = IniFile.Load(path);
-            }
-            else
-                doc.Save(path);
+            doc.Save(path, createOnly);
             ini = new(doc, values);
             json = null;
         }
         else
         {
             var bytes = JsonSerializer.SerializeToUtf8Bytes(values, ProfileJsonContext.Default.Preferences);
-            if (firstSave)
+            if (createOnly)
                 AtomicFile.Create(path, bytes);
             else
                 AtomicFile.SaveDocument(path, bytes, same ? json : null);

@@ -43,6 +43,7 @@ public sealed partial class DataChecks : IDisposable
         suite.CheckLegacyRelocation();
         suite.CheckManagedCardSources();
         suite.CheckPartialStandalone();
+        await suite.CheckImplicitIniDestination();
         suite.CheckUnrecognizedStandalone();
         await suite.CheckBusyArtworkCache();
         await suite.CheckArtworkCache();

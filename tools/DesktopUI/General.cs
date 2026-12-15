@@ -419,7 +419,9 @@ public sealed partial class ConfigEditorViewModel : ObservableObject
                     : profile.Path;
             if (path == null)
                 return false;
-            if (Path.GetExtension(path) == "")
+            // A picker cannot confirm overwriting a different filename we construct afterwards.
+            var appendExtension = Path.GetExtension(path) == "";
+            if (appendExtension)
                 path += ".ini";
             profile.Save(
                 path,
@@ -427,7 +429,8 @@ public sealed partial class ConfigEditorViewModel : ObservableObject
                 {
                     Interfaces = SelectedInterfaces.ToArray(),
                     Dlc = Dlcs.Select(x => x.Value).ToArray(),
-                }
+                },
+                requireNew: appendExtension
             );
             draft = profile.Saved;
             foreach (var item in Interfaces)

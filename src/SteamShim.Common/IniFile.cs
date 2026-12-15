@@ -486,7 +486,9 @@ public sealed class IniFile
         return copy;
     }
 
-    public void Save(string path)
+    public void Save(string path) => Save(path, createOnly: false);
+
+    internal void Save(string path, bool createOnly)
     {
         var payload = encoding.GetBytes(ToString());
         byte[] bytes = encoding.Preamble.IsEmpty ? payload : [.. encoding.Preamble, .. payload];
@@ -494,7 +496,14 @@ public sealed class IniFile
         var comparison = OperatingSystem.IsWindows()
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
-        AtomicFile.SaveDocument(fullPath, bytes, fullPath.Equals(Path, comparison) ? originalBytes : null);
+        if (createOnly)
+            AtomicFile.Create(fullPath, bytes);
+        else
+            AtomicFile.SaveDocument(
+                fullPath,
+                bytes,
+                fullPath.Equals(Path, comparison) ? originalBytes : null
+            );
         originalBytes = bytes;
         Path = fullPath;
     }

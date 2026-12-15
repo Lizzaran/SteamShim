@@ -32,11 +32,13 @@ Use **Ctrl+F** and type a setting name. Press **Enter** to move to a result or *
 
 ## Profiles
 
-- **Managed** saves the profile in the game's entry in `%LOCALAPPDATA%\SteamShim\library.json`.
+- **Managed** saves the profile in the game's entry in `%LOCALAPPDATA%\SteamShim\library.json`. The library and editor read the saved GUI settings first. For older entries without those settings, they check `Profiles\<id>.ini` before using the embedded INI and library metadata. Search and artwork use the same App ID and executable shown by the editor.
 - **Standalone** reads and saves `SteamShim.ini` in the selected folder. The library retains the entry and storage mode. When selecting a game, the launcher reads the profile details in the background.
 - Switching modes requires confirmation. Before a file is replaced or removed, the editor saves a copy in `%LOCALAPPDATA%\SteamShim\ProfileBackups`. Only fields supported by this editor move into the managed profile. Original comments and other INI fields remain available in the backup.
 - **Restore backup** is available when the library is missing or damaged and a previous snapshot exists. Review the game count before confirming. See [library recovery](../../README.md#library-recovery).
 - When two windows edit the same INI or `.gui.json` profile, saving an outdated copy shows a conflict. Use **Save as** to keep your edits in a separate file before reopening the original.
+- When you omit the extension, the Configurator appends `.ini`. If that creates a different destination that already exists, select the full filename explicitly to replace it.
+- If an INI section header is incomplete, fix the square brackets before editing or changing modes. The warning protects settings that would otherwise be read under the wrong section.
 - A mode switch records a temporary `library.json.profile-move` journal. After an interruption the launcher compares the saved mode and the file fingerprints. It finishes a committed move or rolls back an unfinished move. If the files have changed independently, it stops and keeps the journal for a retry. Existing backup retention is unchanged.
 
 ## Catalog and editing
