@@ -54,7 +54,10 @@ internal sealed class ProfileIndex
             CardDetails details;
             try
             {
-                var saved = Profile.ForGame(game, library).Saved;
+                var profile = Profile.ForGame(game, library);
+                if (!profile.HasIniValues)
+                    throw new InvalidDataException("Empty INI");
+                var saved = profile.Saved;
                 details = new(saved.AppId, saved.Executable, null);
             }
             catch (Exception e)

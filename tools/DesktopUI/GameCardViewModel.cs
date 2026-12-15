@@ -62,6 +62,7 @@ public sealed class GameCardViewModel(GameRecord record) : ObservableObject
     public string Executable =>
         IsStandalone ? standaloneExe ?? "" : ManagedValue(nameof(Preferences.Executable), record.Exe);
     public string ExeName => Path.GetFileName(Executable);
+    public string DisplayExe => string.IsNullOrEmpty(ExeName) ? "—" : ExeName;
     public string Subtitle => string.IsNullOrEmpty(ExeName) ? record.Folder : ExeName;
 
     public string? Warning { get; private set; }
@@ -94,6 +95,7 @@ public sealed class GameCardViewModel(GameRecord record) : ObservableObject
         Raise(nameof(AppIdText));
         Raise(nameof(Executable));
         Raise(nameof(ExeName));
+        Raise(nameof(DisplayExe));
         Raise(nameof(Subtitle));
     }
 }

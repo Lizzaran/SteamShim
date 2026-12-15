@@ -26,6 +26,7 @@ internal sealed class DesktopWindow
     private readonly double minimumWidth;
     private readonly double minimumHeight;
     private DesktopPlacement? last;
+    private Size initialSize;
     internal long? SelectedId => last?.SelectedId;
 
     internal DesktopWindow(Window window, string name, Func<long?>? selection = null)
@@ -65,7 +66,8 @@ internal sealed class DesktopWindow
             window.WindowStartupLocation = WindowStartupLocation.Manual;
             window.Position = Clamp(area, screen.Scaling, prior.Left, prior.Top, window.Width, window.Height);
         }
-        window.Opened += Capture;
+        initialSize = new Size(window.Width, window.Height);
+        window.Opened += Opened;
         window.PositionChanged += Capture;
         window.SizeChanged += Capture;
         window.ScalingChanged += Scale;
@@ -106,6 +108,37 @@ internal sealed class DesktopWindow
 
     private void Scale(object? sender, EventArgs e) => Fit(window.Screens.ScreenFromWindow(window), false);
 
+    private void Opened(object? sender, EventArgs e)
+    {
+        // Windows extends the client area into the caption during the first layout.
+        // Restore logical dimensions after that transition, without assuming a fixed caption height.
+        Dispatcher.UIThread.Post(
+            () =>
+            {
+                if (!window.IsVisible)
+                    return;
+                window.Width = initialSize.Width;
+                window.Height = initialSize.Height;
+                var screen = window.Screens.ScreenFromWindow(window);
+                Fit(screen, false);
+                if (screen != null)
+                {
+                    var position = window.Position;
+                    window.Position = Clamp(
+                        screen.WorkingArea,
+                        screen.Scaling,
+                        position.X,
+                        position.Y,
+                        window.Width,
+                        window.Height
+                    );
+                }
+                Capture(window, EventArgs.Empty);
+            },
+            DispatcherPriority.Loaded
+        );
+    }
+
     private void Capture(object? sender, EventArgs e)
     {
         if (
@@ -126,7 +159,7 @@ internal sealed class DesktopWindow
 
     private void Closed(object? sender, EventArgs args)
     {
-        window.Opened -= Capture;
+        window.Opened -= Opened;
         window.PositionChanged -= Capture;
         window.SizeChanged -= Capture;
         window.ScalingChanged -= Scale;

@@ -17,7 +17,8 @@
         <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
         <Product>SteamShim Desktop GUI</Product>
         <Version>1.1.0</Version>
-        <IlcGenerateStackTraceData>false</IlcGenerateStackTraceData>
+        <IlcFoldIdenticalMethodBodies>true</IlcFoldIdenticalMethodBodies>
+        <StackTraceSupport Condition="'$(Configuration)' == 'Release'">false</StackTraceSupport>
         <DebuggerSupport>false</DebuggerSupport>
         <DefineConstants>$(DefineConstants);DESKTOP_BUILDINFO</DefineConstants>
     </PropertyGroup>

@@ -99,7 +99,16 @@ public sealed partial class GuiApplication : Application
         var pending = model.SearchCompletion;
         model.SearchText = "";
         await pending;
-        return model.VisibleGames.Count == 2
+        model.ModeFilter = 1;
+        if (model.VisibleGames.Count != 1 || model.Selected?.Title != "First")
+            return false;
+        model.ModeFilter = 2;
+        if (model.VisibleGames.Count != 1 || model.Selected?.Title != "Second")
+            return false;
+        model.ModeFilter = 0;
+        var point = DesktopWindow.Clamp(new PixelRect(-1920, 0, 1920, 1040), 1.5, 50, -300, 900, 620);
+        return point == new PixelPoint(-1350, 0)
+            && model.VisibleGames.Count == 2
             && before.AsSpan().SequenceEqual(File.ReadAllBytes(temporary.LibraryPath));
     }
 #endif
@@ -163,6 +172,23 @@ public sealed partial class GuiApplication : Application
                             model.Language = "german";
                             ok &= model.IsDirty;
                             model.Language = "english";
+                            model.BuildId = "bad";
+                            model.AppId = "-2";
+                            ok &=
+                                model.BuildError != null
+                                && model.AppError != null
+                                && model.GeneralDirty
+                                && model.StoreDirty;
+                            model.ResetCommand.Execute("BuildId");
+                            model.ResetCommand.Execute("AppId");
+                            ok &= !model.IsDirty && model.BuildError == null && model.AppError == null;
+                            model.AddDlcCommand.Execute(null);
+                            model.Dlcs[0].Id = "7";
+                            model.AddDlcCommand.Execute(null);
+                            model.Dlcs[1].Id = "007";
+                            ok &= model.DlcDirty && model.Dlcs.All(row => row.Error != null);
+                            model.ClearDlc();
+                            ok &= !model.IsDirty;
 #else
                             var model = (SteamShim.Launcher.ViewModels.LauncherViewModel)main.DataContext!;
                             await model.InitialLoad;

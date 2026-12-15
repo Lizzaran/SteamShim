@@ -17,7 +17,7 @@
     CanMaximize="False"
     WindowStartupLocation="CenterScreen"
 >
-    <Grid RowDefinitions="Auto,*,Auto">
+    <Grid Background="{DynamicResource CanvasBrush}" RowDefinitions="Auto,*,Auto">
         <shell:WindowHeader>
             <Grid ColumnDefinitions="Auto,*,Auto,Auto" IsEnabled="{Binding !IsLoading}">
                 <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
@@ -180,7 +180,9 @@
                         SelectedIndex="{Binding ModeFilter,Mode=TwoWay}"
                         AutomationProperties.Name="Filter library by mode"
                     >
-                        <ComboBoxItem Content="All games" /><ComboBoxItem Content="Managed" /><ComboBoxItem Content="Standalone" />
+                        <ComboBoxItem Content="All games" />
+                        <ComboBoxItem Content="Managed" />
+                        <ComboBoxItem Content="Standalone" />
                     </ComboBox>
                     <ListBox
                         Name="GameList"
@@ -197,7 +199,8 @@
                             <ItemsPanelTemplate>
                                 <VirtualizingStackPanel />
                             </ItemsPanelTemplate>
-                        </ListBox.ItemsPanel><ListBox.ItemTemplate>
+                        </ListBox.ItemsPanel>
+                        <ListBox.ItemTemplate>
                             <DataTemplate x:DataType="vm:GameCardViewModel">
                                 <Grid
                                     ColumnDefinitions="40,*"
@@ -223,7 +226,8 @@
                                                 Foreground="White"
                                                 VerticalAlignment="Center"
                                                 IsVisible="{Binding !#TileArt.HasArt}"
-                                            /><desktop:GameImage
+                                            />
+                                            <desktop:GameImage
                                                 Name="TileArt"
                                                 Width="40"
                                                 Height="40"
@@ -245,7 +249,8 @@
                                             FontSize="12"
                                             TextTrimming="CharacterEllipsis"
                                             IsVisible="{Binding HasWarning}"
-                                        /><TextBlock
+                                        />
+                                        <TextBlock
                                             IsVisible="{Binding !HasWarning}"
                                             Text="{Binding Subtitle}"
                                             Classes="subtle"
@@ -300,10 +305,9 @@
                             <Border IsHitTestVisible="False">
                                 <Border.Background>
                                     <LinearGradientBrush StartPoint="0%,50%" EndPoint="100%,50%">
-                                        <GradientStop Color="#F018162A" Offset="0" /><GradientStop
-                                            Color="#C1121125"
-                                            Offset="0.42"
-                                        /><GradientStop Color="#3A181728" Offset="1" />
+                                        <GradientStop Color="#F018162A" Offset="0" />
+                                        <GradientStop Color="#C1121125" Offset="0.42" />
+                                        <GradientStop Color="#3A181728" Offset="1" />
                                     </LinearGradientBrush>
                                 </Border.Background>
                             </Border>
@@ -334,7 +338,8 @@
                                                 <PathIcon
                                                     Classes="small"
                                                     Data="{DynamicResource SettingsIcon}"
-                                                /><TextBlock Text="Settings" />
+                                                />
+                                                <TextBlock Text="Settings" />
                                             </StackPanel>
                                         </Button>
                                         <Button
@@ -369,16 +374,15 @@
                         <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="12">
                             <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="8">
                                 <StackPanel Spacing="4" VerticalAlignment="Center">
-                                    <TextBlock Classes="subtle" Text="App ID" /><SelectableTextBlock
+                                    <TextBlock Classes="subtle" Text="App ID" />
+                                    <SelectableTextBlock
                                         Text="{Binding Selected.AppIdText}"
                                         FontWeight="SemiBold"
                                     />
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
-                                    <TextBlock Classes="subtle" Text="Architecture" /><TextBlock
-                                        Text="{Binding Selected.Arch}"
-                                        FontWeight="SemiBold"
-                                    />
+                                    <TextBlock Classes="subtle" Text="Architecture" />
+                                    <TextBlock Text="{Binding Selected.Arch}" FontWeight="SemiBold" />
                                 </StackPanel>
                                 <Border
                                     Grid.Column="2"
@@ -446,7 +450,7 @@
                                 <TextBlock Classes="subtle" Text="Executable" />
                                 <SelectableTextBlock
                                     Grid.Column="1"
-                                    Text="{Binding Selected.ExeName}"
+                                    Text="{Binding Selected.DisplayExe}"
                                     ToolTip.Tip="{Binding Selected.Executable}"
                                     TextTrimming="CharacterEllipsis"
                                 />
@@ -463,7 +467,8 @@
                                         Text="{Binding Selected.Warning}"
                                         TextWrapping="Wrap"
                                         Foreground="#FFD18D"
-                                    /><Button
+                                    />
+                                    <Button
                                         Grid.Column="1"
                                         Content="Change folder…"
                                         Classes="flat"
@@ -504,7 +509,8 @@
                     <BrushTransition Property="Background" Duration="0:0:0.14" />
                 </Transitions>
             </Setter>
-        </Style><Style Selector="RadioButton.mode">
+        </Style>
+        <Style Selector="RadioButton.mode">
             <Setter Property="Width" Value="108" />
             <Setter Property="MinHeight" Value="33" />
             <Setter Property="FontWeight" Value="SemiBold" />
