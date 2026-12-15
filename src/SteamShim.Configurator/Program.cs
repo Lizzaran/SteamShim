@@ -1,6 +1,4 @@
 using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Controls.ApplicationLifetimes;
 
 namespace SteamShim.Configurator;
 
@@ -14,9 +12,9 @@ internal static class Program
     {
         foreach (string arg in args)
         {
-            if (arg.EndsWith(".ini", StringComparison.OrdinalIgnoreCase) && File.Exists(arg))
+            if (arg.EndsWith(".ini", StringComparison.OrdinalIgnoreCase))
             {
-                StartupIniPath = Path.GetFullPath(arg);
+                StartupIniPath = arg;
             }
         }
 

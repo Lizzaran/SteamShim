@@ -9,9 +9,86 @@
         <vm:ConfigEditorViewModel />
     </Design.DataContext>
 
-    <Grid RowDefinitions="*,Auto,Auto">
+    <Grid RowDefinitions="*,Auto,Auto,Auto">
         <!-- Sections -->
-        <TabControl Grid.Row="0">
+        <TabControl Grid.Row="0" Classes="sections" TabStripPlacement="Left" Margin="18,22,18,14">
+            <TabItem Header="General">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="18" Margin="22,0,10,12" MaxWidth="900">
+                        <TextBlock Text="General" FontSize="26" FontWeight="SemiBold" Margin="0,1,0,1" />
+                        <Border Classes="panel" Padding="22,20,22,23">
+                            <StackPanel Spacing="18">
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <PathIcon
+                                        Classes="small"
+                                        Data="{DynamicResource SettingsIcon}"
+                                        Foreground="{DynamicResource AccentText}"
+                                    />
+                                    <TextBlock Text="Game preferences" Classes="heading" FontSize="16" />
+                                </StackPanel>
+                                <Grid ColumnDefinitions="3*,2*" ColumnSpacing="16">
+                                    <StackPanel Spacing="8">
+                                        <TextBlock Text="Language" Classes="fieldLabel" />
+                                        <TextBox
+                                            Text="{Binding Language}"
+                                            AutomationProperties.Name="Language"
+                                        />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="8">
+                                        <TextBlock Text="Build ID" Classes="fieldLabel" />
+                                        <TextBox
+                                            Text="{Binding BuildId}"
+                                            AutomationProperties.Name="Build ID"
+                                        />
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                        <Border Classes="panel" Padding="22,20,22,23">
+                            <StackPanel Spacing="17">
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <PathIcon
+                                        Classes="small"
+                                        Data="{DynamicResource FolderIcon}"
+                                        Foreground="{DynamicResource AccentText}"
+                                    />
+                                    <TextBlock Text="Local folders" Classes="heading" FontSize="16" />
+                                </StackPanel>
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="Installation directory" Classes="fieldLabel" />
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="9">
+                                        <TextBox
+                                            Text="{Binding InstallDir}"
+                                            PlaceholderText="Defaults to the configuration folder"
+                                            AutomationProperties.Name="Installation directory"
+                                        />
+                                        <Button
+                                            Grid.Column="1"
+                                            Content="Browse…"
+                                            Command="{Binding BrowseInstallDirCommand}"
+                                        />
+                                    </Grid>
+                                </StackPanel>
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="Data directory" Classes="fieldLabel" />
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="9">
+                                        <TextBox
+                                            Text="{Binding DataDirectory}"
+                                            PlaceholderText="Defaults to Public Documents"
+                                            AutomationProperties.Name="Data directory"
+                                        />
+                                        <Button
+                                            Grid.Column="1"
+                                            Content="Browse…"
+                                            Command="{Binding BrowseDataDirCommand}"
+                                        />
+                                    </Grid>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
             <TabItem Header="Game &amp; Loader">
                 <ScrollViewer>
                     <StackPanel Spacing="10" Margin="0,12,8,12">
@@ -158,7 +235,7 @@
             <TabItem Header="Steam Fix">
                 <ScrollViewer>
                     <StackPanel Spacing="10" Margin="0,12,8,12">
-                        <Grid ColumnDefinitions="*,*,Auto" Margin="0,0,0,4">
+                        <Grid ColumnDefinitions="*,*" Margin="0,0,0,4">
                             <StackPanel Grid.Column="0" Spacing="6" Margin="0,0,12,0">
                                 <TextBlock Text="RealAppId (required)" Classes="sectionLabel" />
                                 <TextBox Text="{Binding RealAppId}" PlaceholderText="5472080" />
@@ -167,20 +244,7 @@
                                 <TextBlock Text="FakeAppId" Classes="sectionLabel" />
                                 <TextBox Text="{Binding FakeAppId}" />
                             </StackPanel>
-                            <StackPanel Grid.Column="2" Spacing="6">
-                                <TextBlock Text="BuildId" Classes="sectionLabel" />
-                                <TextBox Text="{Binding BuildId}" />
-                            </StackPanel>
                         </Grid>
-
-                        <TextBlock Text="Language (INI: Language)" Classes="sectionLabel" />
-                        <TextBox Text="{Binding Language}" />
-
-                        <TextBlock
-                            Text="Installation directory (empty = the INI folder)"
-                            Classes="sectionLabel"
-                        />
-                        <TextBox Text="{Binding InstallDir}" />
 
                         <TextBlock Text="Behavior" Classes="sectionLabel" />
                         <UniformGrid Columns="2">
@@ -205,12 +269,6 @@
                                 IsChecked="{Binding StrictInterfaces}"
                             />
                         </UniformGrid>
-
-                        <TextBlock
-                            Text="Data directory override, empty = default Public Documents (Reconstruction: DataDirectory)"
-                            Classes="sectionLabel"
-                        />
-                        <TextBox Text="{Binding DataDirectory}" PlaceholderText="C:\my-game-data" />
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
@@ -278,28 +336,109 @@
             Classes="warningBar"
             IsVisible="{Binding Warnings, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
         >
-            <TextBlock Text="{Binding Warnings}" TextWrapping="Wrap" />
+            <ScrollViewer MaxHeight="86">
+                <TextBlock Text="{Binding Warnings}" TextWrapping="Wrap" />
+            </ScrollViewer>
         </Border>
 
-        <!-- CLI preview + status -->
-        <StackPanel Grid.Row="2" Spacing="6" Margin="0,12,0,0">
-            <Grid ColumnDefinitions="*,Auto,Auto">
-                <TextBlock Grid.Column="0" Text="CLI preview (for shortcuts)" Classes="sectionLabel" />
-                <Button Grid.Column="1" Content="Copy" Command="{Binding CopyCliCommand}" Margin="0,0,8,0" />
-            </Grid>
+        <Grid
+            Grid.Row="2"
+            Margin="22,8,22,12"
+            ColumnDefinitions="*,Auto"
+            ColumnSpacing="10"
+            IsVisible="{Binding #PreviewToggle.IsChecked}"
+        >
             <TextBox
                 Text="{Binding CliPreview}"
                 IsReadOnly="True"
                 TextWrapping="Wrap"
                 FontFamily="Consolas,Menlo,monospace"
-                MinHeight="52"
+                MaxHeight="82"
             />
-            <TextBlock Text="{Binding Status}" Opacity="0.65" FontSize="12" />
-        </StackPanel>
+            <Button
+                Grid.Column="1"
+                Content="Copy"
+                Command="{Binding CopyCliCommand}"
+                VerticalAlignment="Center"
+            />
+        </Grid>
+        <Border
+            Grid.Row="3"
+            Padding="22,11"
+            Background="{DynamicResource PaneBrush}"
+            BorderThickness="0,1,0,0"
+            BorderBrush="{DynamicResource EdgeBrush}"
+        >
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                <StackPanel
+                    Orientation="Horizontal"
+                    Spacing="9"
+                    IsVisible="{Binding IsDirty}"
+                    VerticalAlignment="Center"
+                >
+                    <Ellipse Fill="#FFD194" Width="8" Height="8" />
+                    <TextBlock
+                        Text="Unsaved changes"
+                        Foreground="#FFD194"
+                        FontWeight="SemiBold"
+                        FontSize="13"
+                    />
+                </StackPanel>
+                <TextBlock
+                    Grid.Column="1"
+                    Classes="subtle"
+                    Text="{Binding Status}"
+                    ToolTip.Tip="{Binding Status}"
+                    TextTrimming="CharacterEllipsis"
+                />
+                <ToggleButton
+                    Grid.Column="2"
+                    x:Name="PreviewToggle"
+                    Content="CLI preview"
+                    Classes="disclosure"
+                    FontSize="13"
+                    Padding="13,7"
+                    CornerRadius="7"
+                    IsChecked="False"
+                />
+            </Grid>
+        </Border>
     </Grid>
 
     <UserControl.Styles>
+        <Style Selector="TabControl.sections TabItem">
+            <Setter Property="Width" Value="182" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,0,0,6" />
+            <Setter Property="Foreground" Value="{DynamicResource SubText}" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Name="Section" CornerRadius="8" Background="Transparent" Padding="15,13">
+                        <ContentPresenter
+                            Content="{TemplateBinding Header}"
+                            ContentTemplate="{TemplateBinding HeaderTemplate}"
+                            VerticalContentAlignment="Center"
+                        />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="TabControl.sections TabItem:pointerover /template/ Border#Section">
+            <Setter Property="Background" Value="{DynamicResource CardBrush}" />
+        </Style>
+        <Style Selector="TabControl.sections TabItem:selected /template/ Border#Section">
+            <Setter Property="Background" Value="{DynamicResource SelectedBrush}" />
+        </Style>
+        <Style Selector="TabControl.sections TabItem:selected">
+            <Setter Property="Foreground" Value="#D5D1FF" />
+        </Style>
+        <Style Selector="TextBlock.fieldLabel">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Foreground" Value="#D2D4E5" />
+        </Style>
         <Style Selector="TextBlock.sectionLabel">
+            <Setter Property="TextWrapping" Value="Wrap" />
             <Setter Property="Opacity" Value="0.8" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Margin" Value="0,6,0,0" />
@@ -310,7 +449,7 @@
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="4" />
             <Setter Property="Padding" Value="8,6" />
-            <Setter Property="Margin" Value="0,8,0,0" />
+            <Setter Property="Margin" Value="22,4,22,10" />
         </Style>
     </UserControl.Styles>
 </UserControl>

@@ -6,40 +6,67 @@
     x:Class="SteamShim.Configurator.Views.MainWindow"
     x:DataType="vm:ConfigEditorViewModel"
     Title="{Binding WindowTitle}"
-    Width="900"
-    Height="700"
-    MinWidth="760"
-    MinHeight="560"
+    Width="1040"
+    Height="744"
+    MinWidth="800"
+    MinHeight="580"
+    MaxWidth="1280"
+    MaxHeight="960"
+    CanMaximize="False"
     WindowStartupLocation="CenterScreen"
 >
+    <Window.KeyBindings>
+        <KeyBinding Gesture="Ctrl+O" Command="{Binding OpenCommand}" />
+        <KeyBinding Gesture="Ctrl+S" Command="{Binding SaveCommand}" />
+        <KeyBinding Gesture="Ctrl+Shift+S" Command="{Binding SaveAsCommand}" />
+    </Window.KeyBindings>
     <Design.DataContext>
         <vm:ConfigEditorViewModel />
     </Design.DataContext>
-
-    <Grid RowDefinitions="Auto,*" Margin="16">
-        <!-- Header -->
-        <Grid ColumnDefinitions="*,Auto,Auto,Auto" Grid.Row="0" Margin="0,0,0,12">
-            <StackPanel Grid.Column="0">
-                <TextBlock Text="SteamShim Configurator" FontSize="22" FontWeight="SemiBold" />
-                <TextBlock
-                    Text="{Binding FilePath}"
-                    Opacity="0.55"
-                    FontSize="12"
-                    IsVisible="{Binding FilePath, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                />
-            </StackPanel>
-            <Button Grid.Column="1" Content="Open…" Command="{Binding OpenCommand}" Margin="0,0,8,0" />
-            <Button
-                Grid.Column="2"
-                Content="Save"
-                Command="{Binding SaveCommand}"
-                Margin="0,0,8,0"
-                Classes="accent"
-            />
-            <Button Grid.Column="3" Content="Save As…" Command="{Binding SaveAsCommand}" />
-        </Grid>
-
-        <!-- Shared editor ( also embedded by the launcher's game detail page ) -->
+    <Grid RowDefinitions="Auto,*">
+        <views:WindowHeader>
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <PathIcon Classes="mark" />
+                <StackPanel Grid.Column="1" Margin="14,0" Spacing="4" VerticalAlignment="Center">
+                    <TextBlock Text="Configurator" Classes="heading" />
+                    <TextBlock
+                        Text="Untitled configuration"
+                        Classes="subtle"
+                        IsVisible="{Binding FilePath, Converter={x:Static StringConverters.IsNullOrEmpty}}"
+                    />
+                    <TextBlock
+                        Text="{Binding FilePath}"
+                        Classes="subtle"
+                        TextTrimming="CharacterEllipsis"
+                        ToolTip.Tip="{Binding FilePath}"
+                        IsVisible="{Binding FilePath, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                    />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Spacing="9" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Command="{Binding OpenCommand}" ToolTip.Tip="Open a file (Ctrl+O)">
+                        <StackPanel Orientation="Horizontal" Spacing="9">
+                            <PathIcon Classes="small" Data="{DynamicResource FolderIcon}" />
+                            <TextBlock Text="Open" />
+                        </StackPanel>
+                    </Button>
+                    <Button
+                        Content="Save as…"
+                        Command="{Binding SaveAsCommand}"
+                        ToolTip.Tip="Save a copy (Ctrl+Shift+S)"
+                    />
+                    <Button
+                        Classes="primary"
+                        Command="{Binding SaveCommand}"
+                        ToolTip.Tip="Save changes (Ctrl+S)"
+                    >
+                        <StackPanel Orientation="Horizontal" Spacing="9">
+                            <PathIcon Classes="small" Data="{DynamicResource SaveIcon}" />
+                            <TextBlock Text="Save" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </views:WindowHeader>
         <views:ConfigEditorView Grid.Row="1" />
     </Grid>
 </Window>

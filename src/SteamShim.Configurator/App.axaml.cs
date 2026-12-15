@@ -38,18 +38,11 @@ public class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var viewModel = new ConfigEditorViewModel();
-            var window = new MainWindow { DataContext = viewModel };
-            viewModel.AttachDialogs(new MainWindowDialogs(window));
+            var window = new MainWindow(viewModel);
             if (Program.StartupIniPath is string path)
             {
-                try
-                {
-                    viewModel.LoadFrom(path);
-                }
-                catch
-                {
-                    // The start argument is a convenience, not a requirement.
-                }
+                // The window must be visible before it can own a load error dialog.
+                window.Opened += async (_, _) => await viewModel.OpenAsync(path);
             }
 
             desktop.MainWindow = window;
