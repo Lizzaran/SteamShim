@@ -9,11 +9,26 @@ The Windows x64 desktop applications manage local profiles and the game library.
 
 Dimensions are in logical units. Windows display scaling affects the actual pixel size. Resize with the window edges. The maximize button stays visible and disabled.
 
-The launcher allows one window per Windows user and session. A second launch signals the existing window, which restores itself if minimized and requests focus. The separate configurator can run in multiple windows. Both title bars show the version and the first eight characters of the build ID. Hover over the label for the full ID.
+The launcher allows one window per Windows user and session. A second launch signals the existing window, which restores itself if minimized and requests focus. The separate configurator can run in multiple windows. Select the information icon or press **F1** for the version and full build ID. The two applications use the same version from `DesktopUI.csproj`.
 
 The launcher loads the library in the background. It reuses the parsed document while the file remains byte-identical and hands out separate copies for editing. On a storage error, refresh the library before trying another change.
 
 Use **Ctrl+F** to search by title, folder, executable or App ID. After a short pause, the launcher checks standalone profiles in the background, including games you have never selected. It reads the executable and App ID from the game folder’s INI. Clearing or changing the query cancels the previous search.
+
+Position and size are saved separately in `%LOCALAPPDATA%\SteamShim\desktop-launcher.json` and `desktop-configurator.json`. The launcher also remembers the selected entry ID. Window sizes use logical units and positions use screen pixels. If a monitor disappears, the window returns to an available display.
+
+## Library actions and artwork
+
+- Drag one or more local folders into the launcher or press **Ctrl+O**. A folder already in the library is selected without creating a duplicate.
+- Filter by storage mode or use **Ctrl+F**. Press **Enter** for settings, **F2** to rename and **Delete** in the list to request removal. Removing an entry requires confirmation.
+- Right-click an entry or use the three-dot menu to rename, relink a moved folder, copy a path, open Explorer or refresh artwork. Relinking leaves files in place. In a saved managed profile, absolute paths below the previous game folder follow the new folder. External paths keep their values. Standalone profiles are read from the new location.
+- Every five seconds the active library checks file sizes and modification times. Missing folders and missing or unreadable standalone settings are marked. Press **F5** for a fresh read, including changes that preserve both file size and timestamp. The editor checks for conflicting writes before saving.
+- Visible entries use the executable's local Windows icon when available. The selected game uses a cover and banner. When artwork is missing the launcher requests JPEGs from `shared.fastly.steamstatic.com` by numeric App ID. No local paths, account credentials or Steam client cache are used. Missing artwork falls back to the built-in illustration and initials.
+- The launcher caches compressed images in memory (96 entries, 24 MiB) and stores JPEGs in `%LOCALAPPDATA%\SteamShim\Artwork` (192 MiB). **Refresh artwork** manually updates existing images. F5 does not refresh them. A failed download keeps the last usable image. The oldest downloaded files are evicted first when the disk budget is exceeded. Evicted or missing images are downloaded again on demand.
+
+## Configurator
+
+Use **Ctrl+F** and type a setting name. Press **Enter** to move to a result or **Esc** to dismiss the search. The language list keeps existing custom language values. Amber markers identify edited fields and sections. Invalid IDs and duplicate DLC rows show an inline message. The curved arrow restores an individual default. Copy and folder buttons act on the displayed path. **Ctrl+O** opens a profile, **Ctrl+S** saves and **Ctrl+Shift+S** saves a copy.
 
 ## Profiles
 
@@ -37,6 +52,8 @@ Identical requests share an in-flight lookup. Canceling the last waiting request
 ## Local checks
 
 Use the SDK selected by [global.json](../../global.json). A system SDK can be used without the optional local `.dotnet` directory. The directory can be a junction pointing outside the checkout.
+
+Run `pwsh -File tools/DesktopUI/Publish.ps1` from the repository root to publish both self-contained applications. Use `-Application Launcher` or `-Application Configurator` to build one. The script stages each executable next to its release path, checks the build ID and a hidden test window, and replaces the previous executable after the checks pass. Exit the running application before publishing. The temporary staging file and empty directory are removed after the run. SDK compilation intermediates remain reusable. Release builds fold identical methods and omit managed stack trace data to reduce executable size. Use Debug builds for stack traces.
 
 Run the [desktop checks](../../tests/QUALITY.md#desktop-applications) after publishing. The checks use temporary data and compare the build IDs to the current source files.
 
