@@ -1,6 +1,28 @@
 # Tests for Windows x64
 
-The small solution in this directory contains the standalone overlay component, the two developer tools and their test projects. It needs neither the game nor a running Steam session for the offline tests. The normal verification run starts no background process.
+The quality solution includes DataChecks, the overlay tests, loader fixtures and ContractVerifier.
+
+## Library and editor checks
+
+Run `dotnet test tests/DataChecks/DataChecks.csproj -c Release` from the repository root for individual test cases. The console entry point `dotnet run --project tests/DataChecks/DataChecks.csproj -c Release` counts assertions in the same cases. Count the suite once. The project is included in both solutions and the managed checks in `build/Build.ps1`.
+
+The suite uses temporary directories, synthetic documents and a simulated dialog service. It covers concurrent edits, recovery of missing or damaged JSON, backup changes during confirmation, unknown fields, folder aliases, metadata, ownership checks, INI encoding, validation, change notifications and decisions before closing or switching documents. Store tests use local responses for product types, duplicate IDs and errors. The suite does not open real windows, launch a game or access the normal user library.
+
+The catalog regression test replaces and clears 2,500 entries, reopens the file and checks the order, unrelated sections, comments, line endings and encoding. The concurrent save tests open the same INI or `.gui.json` twice, start both saves together and verify that exactly one edit reaches disk.
+
+Local persistence tests use temporary folders for parallel file operations, partial reads, failed writes and retries. They also compare normalized UTF-8 output byte for byte and verify that conditional saves leave unchanged documents intact.
+
+The offline catalog tests cover UTF-8, UTF-16 and UTF-32 caches, size limits, incomplete loads and duplicate names. A simulated HTTP service checks search limits, malformed records, interrupted name lookups and cancellation. These tests run without a network connection.
+
+The library round trip and `--seed` in LauncherSmoke now use disposable libraries. Other LauncherSmoke operations can still access real game folders. A game may remain open after a live test. The console checks in CoreChecks and SteamShim.Tests share source files and their totals overlap.
+
+## Desktop applications
+
+Run `pwsh -File tests/Check-Desktop.ps1` from the repository root on Windows x64. This runs the data tests and checks both published [desktop applications](../tools/DesktopUI/README.md) in isolated directories. The GUI checks inspect the title bar and window limits. They use a temporary library and a blank editor. They do not exercise live store lookups.
+
+The script compares the executable's embedded build ID against the current sources, package declarations, SDK version and selected application. A second launcher process uses an isolated instance name and signals the first. The check fails if a second window opens or the first process misses the activation request.
+
+Run `dotnet run -c Release --project tests/DataChecks -- --benchmark` for the performance checks alone. Each case warms up before collecting eleven samples. Median allocation limits catch regressions in refresh, cached lookups, UTF-8 output and filtering. A lookup of the first folder must stay below a quarter of the full refresh time on the same machine. Use `-SkipBenchmarks` for a quick desktop check or `-CheckPackages` to query configured package sources for updates.
 
 ## Offline verification
 
@@ -10,7 +32,7 @@ Run from the project root with the .NET SDK pinned in global.json. The tests use
 dotnet test tests/Quality.slnx -c Release
 ~~~
 
-The test explorer shows 104 overlay scenarios and 16 tool tests individually. The connection, standby and offline cases use test doubles. The file tests create isolated temporary working directories.
+The overlay console runner and MSTest wrapper share the same 105 scenarios (35 direct cases and 70 combinations). Count the collection once. The connection, standby and offline cases use test doubles. The separate tool test project mentioned in earlier documentation is absent from Quality.slnx.
 
 The path checks cover invalid Windows characters and overly long registry paths. Faulty entries must not trigger file accesses and must not mask a valid installation in the other registry view. Normal long paths, Unicode and normalized paths remain covered.
 

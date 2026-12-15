@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <IsTestProject>true</IsTestProject>
+        <IsPackable>false</IsPackable>
+        <GenerateProgramFile>false</GenerateProgramFile>
+    </PropertyGroup>
+    <ItemGroup>
+        <!-- Exercise only the data model and editor. No clients, game folders or platform runtime. -->
+        <PackageReference Include="Avalonia" Version="$(AvaloniaVersion)" />
+        <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" PrivateAssets="all" />
+        <PackageReference Include="MSTest.TestAdapter" Version="4.5.3" PrivateAssets="all" />
+        <PackageReference Include="MSTest.TestFramework" Version="4.5.3" PrivateAssets="all" />
+        <Compile Include="../../src/SteamShim.Common/*.cs" Link="Common/%(Filename)%(Extension)" />
+        <Compile
+            Include="../../src/SteamShim.Core/Steam/SchemaCatalog.Data.cs"
+            Link="Catalog/SchemaCatalog.Data.cs"
+        />
+        <Compile Include="../../src/SteamShim.Shell/Library/SteamCatalog.cs" Link="Catalog/SteamCatalog.cs" />
+        <Compile
+            Include="../../src/SteamShim.Core/Persistence/LocalStats.cs"
+            Link="Persistence/LocalStats.cs"
+        />
+        <Compile
+            Include="../../src/SteamShim.Core/Persistence/LocalStorage.cs"
+            Link="Persistence/LocalStorage.cs"
+        />
+        <Compile Include="../../src/SteamShim.Shell/Library/GameLibrary.cs" Link="GameLibrary.cs" />
+        <Compile
+            Include="../../src/SteamShim.Shell/Library/PublicStoreClient.cs"
+            Link="PublicStoreClient.cs"
+        />
+        <Compile Include="../../src/SteamShim.Shell/Library/LibraryImport.cs" Link="LibraryImport.cs" />
+        <Compile Include="../../src/SteamShim.Shell/Library/FileOwnership.cs" Link="FileOwnership.cs" />
+        <Compile Include="../../src/SteamShim.Shell/Library/GameRecord.cs" Link="GameRecord.cs" />
+        <Compile Include="../../src/SteamShim.Shell/ViewModels/*.cs" Link="Editor/%(Filename)%(Extension)" />
+        <Compile Include="../../src/SteamShim.Shell/Views/WindowHeader.cs" Link="Editor/WindowHeader.cs" />
+        <Compile Include="../../tools/DesktopUI/Profile.cs" Link="Editor/DesktopProfile.cs" />
+        <Compile Include="../../tools/DesktopUI/GameProfiles.cs" Link="Editor/GameProfiles.cs" />
+        <Compile Include="../../tools/DesktopUI/ProfileMove.cs" Link="Editor/ProfileMove.cs" />
+        <Compile Include="../../tools/DesktopUI/StoreSearch.cs" Link="Editor/StoreSearch.cs" />
+        <Compile
+            Include="../../src/SteamShim.Shell/Views/UnsavedChanges.cs"
+            Link="Editor/UnsavedChanges.cs"
+        />
+    </ItemGroup>
+</Project>
