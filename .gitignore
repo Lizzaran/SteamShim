@@ -3,6 +3,8 @@
 **/bin/
 **/obj/
 **/__pycache__/
+**/TestResults/
+*.log
 
 # Local toolchain and IDE state
 /.dotnet/

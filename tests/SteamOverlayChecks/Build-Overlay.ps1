@@ -95,7 +95,7 @@ try {
                 }
                 $proc.WaitForExit()
                 $nativeLog=Get-Content -LiteralPath "$reports\native.log"
-                if ($proc.ExitCode -ne 0 -or !($nativeLog -match '^PASS: native Windows x64 API and ordinals')) {
+                if ($proc.ExitCode -ne 0 -or $nativeLog -cnotcontains 'PASS: native Windows x64 API (host-driven, name resolution)') {
                     throw "Native check failed ($($proc.ExitCode)) $nativeLog"
                 }
             } finally { $proc.Dispose() }

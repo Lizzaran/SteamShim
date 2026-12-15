@@ -51,6 +51,7 @@ try {
         Invoke-Checked $DotNetExecutable (@('build',$solution,'-c',$Configuration,'--no-restore','--nologo','-m') + $buildProperties)
         Invoke-Checked $DotNetExecutable @((Join-Path $managedRoot "bin\SteamShim.Tests\$Configuration\$framework\SteamShim.Tests.dll"),(Join-Path $workRoot 'tests'))
         Invoke-Checked $DotNetExecutable @((Join-Path $managedRoot "bin\CoreChecks\$Configuration\$framework\CoreChecks.dll"))
+        Invoke-Checked $DotNetExecutable @((Join-Path $managedRoot "bin\DataChecks\$Configuration\$framework\DataChecks.dll"))
         Invoke-Checked $DotNetExecutable @((Join-Path $managedRoot "bin\SteamOverlayChecks\$Configuration\$framework-windows\win-x64\SteamOverlayChecks.dll"))
         Invoke-Checked $DotNetExecutable @((Join-Path $managedRoot "bin\ContractVerifier\$Configuration\$framework\ContractVerifier.dll"),
             (Join-Path $managedRoot "bin\SteamShim.Core\$Configuration\$framework\SteamShim.Core.dll"),

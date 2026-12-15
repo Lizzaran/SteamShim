@@ -4,6 +4,7 @@
         <Project Path="../src/SteamShim.Loader/SteamShim.Loader.csproj" />
     </Folder>
     <Folder Name="/tests/">
+        <Project Path="DataChecks/DataChecks.csproj" />
         <Project Path="SteamOverlayChecks/SteamOverlayChecks.csproj" />
     </Folder>
     <Folder Name="/tests/LoaderChecks/">
