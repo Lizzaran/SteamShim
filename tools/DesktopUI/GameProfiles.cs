@@ -1,0 +1,301 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using SteamShim.Shell.Library;
+using FilePath = System.IO.Path;
+
+namespace SteamShim.Shell.ViewModels;
+
+// Only move the settings that this editor owns. The installation record is separate.
+internal sealed partial class Profile
+{
+    private Action<Preferences>? saveManaged;
+    public bool IsManaged => saveManaged != null;
+
+    internal static bool UsesGameIni(GameRecord game) =>
+        game.ProfileMode switch
+        {
+            "Standalone" => true,
+            "Managed" => false,
+            null => game.Standalone,
+            _ => throw new InvalidDataException("This library uses an unknown settings mode."),
+        };
+
+    private static string GameIni(GameRecord game)
+    {
+        if (!FilePath.IsPathFullyQualified(game.Folder))
+            throw new InvalidDataException("The game needs an absolute folder path.");
+        return FilePath.Combine(FilePath.GetFullPath(game.Folder), "SteamShim.ini");
+    }
+
+    private static string LibraryFolder(GameLibrary library) =>
+        FilePath.GetDirectoryName(library.LibraryPath)!;
+
+    internal static Profile ForGame(GameRecord game, GameLibrary library)
+    {
+        if (UsesGameIni(game))
+        {
+            var path = GameIni(game);
+            try
+            {
+                var profile = Open(path);
+                profile.IsStandaloneIni = true;
+                return profile;
+            }
+            catch (IOException e) when (e is FileNotFoundException or DirectoryNotFoundException)
+            {
+                throw new FileNotFoundException(
+                    $"The standalone settings file is missing. Check the game folder.\n\n{path}",
+                    path,
+                    e
+                );
+            }
+        }
+
+        var values = ReadManaged(game, library);
+        values.Validate();
+        var current = game.Copy();
+        return new Profile(library.LibraryPath, values)
+        {
+            saveManaged = edited =>
+            {
+                var next = WithSettings(current, edited);
+                library.UpdateDesktopProfile(next);
+                current = next;
+            },
+        };
+    }
+
+    private static Preferences ReadManaged(GameRecord game, GameLibrary library)
+    {
+        if (game.GuiSettings is { } stored)
+            return stored.Deserialize(ProfileJsonContext.Default.Preferences)
+                ?? throw new InvalidDataException("Invalid library profile.");
+
+        // Before library storage, the GUI saved a separate INI per entry.
+        var oldPath = FilePath.Combine(LibraryFolder(library), "Profiles", $"{game.Id}.ini");
+        if (File.Exists(oldPath))
+            return Open(oldPath).Saved;
+
+        var doc = IniFile.Parse(game.IniText);
+        doc.ValidateForEditing();
+        var settings = ReadIni(doc);
+        return settings with
+        {
+            InstallDir = doc.Get("Main", "InstallDir") ?? game.Folder,
+            Executable = doc.Get(Game, "Executable") ?? game.Exe,
+            AppId = doc.Get(Game, "AppId")
+                ?? (game.AppId > 0 ? game.AppId.ToString(CultureInfo.InvariantCulture) : ""),
+        };
+    }
+
+    private static GameRecord WithSettings(GameRecord game, Preferences? settings)
+    {
+        var next = game.Copy();
+        next.PreferredMode = null;
+        next.ProfileMode = settings == null ? "Standalone" : "Managed";
+        next.GuiSettings =
+            settings == null
+                ? null
+                : JsonSerializer.SerializeToElement(settings, ProfileJsonContext.Default.Preferences);
+        return next;
+    }
+
+    private static bool EqualSettings(Preferences a, Preferences b) =>
+        (a with { Interfaces = b.Interfaces, Dlc = b.Dlc }) == b
+        && a.Interfaces.ToHashSet().SetEquals(b.Interfaces)
+        && a.Dlc.SequenceEqual(b.Dlc);
+
+    private static byte[] Export(Preferences values)
+    {
+        values.Validate();
+        var text = new Profile().ComposeIni(values).ToString();
+        var check = IniFile.Parse(text);
+        check.ValidateForEditing();
+        if (!EqualSettings(values, ReadIni(check)))
+            throw new InvalidDataException("Some profile values cannot be saved in an INI without changes.");
+        return new UTF8Encoding(false, true).GetBytes(text);
+    }
+
+    // Use the same ownership boundary for importing and for cleaning up an old embedded INI.
+    private static readonly Dictionary<string, string[]> ProfileFields = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Main"] = ["Language", "BuildId", "InstallDir"],
+        ["Reconstruction"] = ["DataDirectory"],
+        [Game] = ["Executable", "Arguments", "WorkingFolder", "AppId", "Overlay"],
+    };
+
+    private static bool IsProfileKey(string section, string key)
+    {
+        if (section.Equals(Options, StringComparison.OrdinalIgnoreCase))
+            return InterfaceNames.Contains(key, StringComparer.OrdinalIgnoreCase);
+        if (section.Equals(Catalog, StringComparison.OrdinalIgnoreCase))
+            return uint.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0;
+        return ProfileFields.TryGetValue(section, out var fields)
+            && fields.Contains(key, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static string WithoutExportedValues(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+            return text;
+        var original = IniFile.Parse(text);
+        original.ValidateForEditing();
+        original.RemoveKeys(IsProfileKey);
+        var remaining = original.ToString();
+        return remaining
+            .Split('\n')
+            .All(line =>
+                string.IsNullOrWhiteSpace(line)
+                || line.Trim()
+                    is "[Main]"
+                        or "[Reconstruction]"
+                        or "[Profile.Game]"
+                        or "[Profile.Interfaces]"
+                        or "[Profile.DLC]"
+            )
+            ? ""
+            : remaining;
+    }
+
+    private static byte[]? ReadExisting(string path)
+    {
+        try
+        {
+            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("Cannot move settings through a file link.");
+            return File.ReadAllBytes(path);
+        }
+        catch (FileNotFoundException)
+        {
+            return null;
+        }
+    }
+
+    private static void VerifyFile(string path, byte[] expected)
+    {
+        if (!File.ReadAllBytes(path).AsSpan().SequenceEqual(expected))
+            throw new IOException("The settings file changed during the move. Check the file and try again.");
+    }
+
+    private static void VerifyLibrary(GameLibrary library, GameRecord next, Preferences? settings)
+    {
+        using var check = new GameLibrary(LibraryFolder(library));
+        var entry = check.LoadGames().Single(g => g.Id == next.Id);
+        if (
+            entry.ProfileMode != next.ProfileMode
+            || (
+                settings == null
+                    ? entry.GuiSettings != null
+                    : entry.GuiSettings == null || !EqualSettings(settings, ReadManaged(entry, check))
+            )
+        )
+            throw new IOException("Could not verify the saved library settings.");
+    }
+
+    public static void MoveSettings(GameLibrary library, GameRecord game, bool toStandalone)
+    {
+        if (UsesGameIni(game) == toStandalone)
+            return;
+        var current = library.LoadGames().FirstOrDefault(entry => entry.Id == game.Id);
+        if (game.EditStamp == null || !ReferenceEquals(game.EditStamp, current?.EditStamp))
+            throw new IOException("The library changed. Review the current settings before switching modes.");
+        var path = GameIni(game);
+        if (!Directory.Exists(game.Folder))
+            throw new DirectoryNotFoundException($"The game folder is missing.\n\n{game.Folder}");
+
+        var old = ReadExisting(path);
+        if (!toStandalone && old == null)
+            throw new FileNotFoundException($"No settings file to import.\n\n{path}", path);
+        var source = ForGame(game, library);
+        if (!toStandalone)
+        {
+            VerifyFile(path, old!);
+            var doc = source.ini!.Document;
+            if (!doc.AnyKey(IsProfileKey))
+                throw new InvalidDataException(
+                    "This INI contains no supported profile settings. The file was left unchanged."
+                );
+        }
+        var values = source.Saved;
+        var exported = toStandalone ? Export(values) : null;
+        var next = WithSettings(game, toStandalone ? null : values);
+        if (exported != null)
+            next.IniText = WithoutExportedValues(game.IniText);
+
+        // A byte-for-byte recovery copy also keeps comments and non-profile fields.
+        if (old != null)
+        {
+            var backup = FilePath.Combine(
+                LibraryFolder(library),
+                "ProfileBackups",
+                $"{game.Id}-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.ini"
+            );
+            AtomicFile.Create(backup, old);
+            VerifyFile(backup, old);
+        }
+
+        using var journal = BeginMove(library, game, values, old, exported, out var heldPath);
+        bool held = false;
+        bool created = false;
+        bool committed = false;
+        void HoldOriginal()
+        {
+            File.Move(path, heldPath);
+            held = true;
+            VerifyFile(heldPath, old!);
+        }
+        try
+        {
+            if (exported != null)
+            {
+                if (old != null)
+                    HoldOriginal();
+                AtomicFile.Create(path, exported);
+                created = true;
+                VerifyFile(path, exported);
+            }
+            library.UpdateDesktopProfile(next);
+            committed = true;
+            VerifyLibrary(library, next, toStandalone ? null : values);
+            if (!toStandalone)
+                HoldOriginal();
+            if (created)
+                VerifyFile(path, exported!);
+            if (held)
+            {
+                VerifyFile(heldPath, old!);
+                File.Delete(heldPath);
+            }
+        }
+        catch (Exception error)
+        {
+            try
+            {
+                if (committed)
+                {
+                    var previous = game.Copy();
+                    previous.EditStamp = next.EditStamp;
+                    library.UpdateDesktopProfile(previous);
+                }
+                if (created)
+                {
+                    VerifyFile(path, exported!);
+                    File.Delete(path);
+                }
+                if (held)
+                    File.Move(heldPath, path);
+                File.Delete(journal.Name);
+            }
+            catch (Exception rollback)
+            {
+                throw new IOException(
+                    $"Could not fully restore the previous settings. Check the library and game folder.\n\n{error.Message}\n{rollback.Message}",
+                    rollback
+                );
+            }
+            throw;
+        }
+        File.Delete(journal.Name);
+    }
+}

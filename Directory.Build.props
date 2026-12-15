@@ -5,6 +5,7 @@
         <BaseOutputPath>$(ArtifactsRoot)/bin/$(MSBuildProjectName)/</BaseOutputPath>
         <BaseIntermediateOutputPath>$(ArtifactsRoot)/obj/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
         <TargetFramework>net11.0</TargetFramework>
+        <AvaloniaVersion>12.2.1</AvaloniaVersion>
         <NativeRuntimeVersion>11.0.1</NativeRuntimeVersion>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>

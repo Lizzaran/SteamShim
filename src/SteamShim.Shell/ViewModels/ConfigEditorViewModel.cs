@@ -1,6 +1,6 @@
 using System.Collections.ObjectModel;
+using System.Runtime.CompilerServices;
 using System.Windows.Input;
-using SteamShim.Shell.ViewModels;
 
 namespace SteamShim.Shell.ViewModels;
 
@@ -41,26 +41,6 @@ public sealed class InterfaceToggle : ObservableObject
     }
 }
 
-/// <summary>
-/// Abstraction for file dialogs: platform-independent (Avalonia's
-/// StorageProvider) so the view model knows nothing about windows.
-/// </summary>
-public interface IDialogs
-{
-    Task<string?> PickOpenFile(string title, string patternName, params string[] patterns);
-
-    Task<string?> PickSaveFile(
-        string title,
-        string suggestedName,
-        string patternName,
-        params string[] patterns
-    );
-
-    Task<string?> PickDirectory(string title);
-
-    Task ShowError(string title, string message);
-}
-
 public sealed partial class ConfigEditorViewModel : ObservableObject
 {
     // The loader's own options live in [Loader] ( named after the CONSUMER ).
@@ -89,7 +69,7 @@ public sealed partial class ConfigEditorViewModel : ObservableObject
         Dlcs.CollectionChanged += (_, _) => IsDirty = true;
 
         OpenCommand = new RelayCommand(() => _ = OpenAsync());
-        SaveCommand = new RelayCommand(() => _ = SaveAsync(), () => IsDirty && _model is not null);
+        SaveCommand = new RelayCommand(() => _ = SaveAsync(), () => IsDirty);
         SaveAsCommand = new RelayCommand(() => _ = SaveAsAsync());
         BrowseExeCommand = new RelayCommand(() =>
             _ = BrowseAsync(path => ExePath = path, "Choose the game executable", "Programs", "*.exe")
@@ -106,6 +86,12 @@ public sealed partial class ConfigEditorViewModel : ObservableObject
 
         BrowseWorkDirCommand = new RelayCommand(() =>
             _ = BrowseDirAsync(path => WorkDir = path, "Choose a working directory")
+        );
+        BrowseInstallDirCommand = new RelayCommand(() =>
+            _ = BrowseDirAsync(path => InstallDir = path, "Choose the installation directory")
+        );
+        BrowseDataDirCommand = new RelayCommand(() =>
+            _ = BrowseDirAsync(path => DataDirectory = path, "Choose the data directory")
         );
         AddDlcCommand = new RelayCommand(() => Dlcs.Add(TrackDlc(new DlcEntry())));
         RemoveDlcCommand = new RelayCommand(
@@ -135,6 +121,10 @@ public sealed partial class ConfigEditorViewModel : ObservableObject
     public ICommand BrowseDllCommand { get; }
 
     public ICommand BrowseWorkDirCommand { get; }
+
+    public ICommand BrowseInstallDirCommand { get; }
+
+    public ICommand BrowseDataDirCommand { get; }
 
     public ICommand AddDlcCommand { get; }
 
@@ -318,19 +308,19 @@ public sealed partial class ConfigEditorViewModel : ObservableObject
     public bool RemoveSteamAppId
     {
         get => _removeSteamAppId;
-        set => SetDirty(ref _removeSteamAppId, value);
+        set => SetLoader(ref _removeSteamAppId, value);
     }
 
     public bool Verbose
     {
         get => _verbose;
-        set => SetDirty(ref _verbose, value);
+        set => SetLoader(ref _verbose, value);
     }
 
     public bool Quiet
     {
         get => _quiet;
-        set => SetDirty(ref _quiet, value);
+        set => SetLoader(ref _quiet, value);
     }
 
     // Strict switches ( fix ): conservative modes for compatibility testing.
@@ -352,7 +342,7 @@ public sealed partial class ConfigEditorViewModel : ObservableObject
     private DlcEntry? _selectedDlc;
     private bool _isDirty;
     private string _filePath = "";
-    private string _status = "New configuration - open an SteamShim.ini or set values directly.";
+    private string _status = "New configuration";
     private string _warnings = "";
     private string _cliPreview = "";
     private string _windowTitle = WindowTitlePrefix + "untitled";
@@ -422,21 +412,20 @@ public sealed partial class ConfigEditorViewModel : ObservableObject
 
     // ---- Logic ----
 
-    private bool SetLoader<T>(ref T field, T value)
+    private bool SetLoader<T>(ref T field, T value, [CallerMemberName] string? name = null)
     {
-        bool changed = Set(ref field, value);
+        bool changed = SetDirty(ref field, value, name);
         if (changed)
         {
-            IsDirty = true;
             UpdateCliPreview();
         }
 
         return changed;
     }
 
-    private bool SetDirty<T>(ref T field, T value)
+    private bool SetDirty<T>(ref T field, T value, [CallerMemberName] string? name = null)
     {
-        bool changed = Set(ref field, value);
+        bool changed = Set(ref field, value, name);
         if (changed)
         {
             IsDirty = true;
@@ -491,32 +480,80 @@ public sealed partial class ConfigEditorViewModel : ObservableObject
         UpdateCliPreview();
     }
 
-    public async Task OpenAsync()
+    public async Task<bool> CanLeaveAsync(Func<Task<bool>>? save = null)
     {
-        string? path = await (
-            _dialogs?.PickOpenFile("Open SteamShim.ini", "SteamShim configuration", "*.ini")
-            ?? Task.FromResult<string?>(null)
-        );
-        if (path is null)
+        if (!IsDirty)
         {
-            return;
+            return true;
         }
+        if (_dialogs is null)
+        {
+            return false;
+        }
+        var choice = await _dialogs.AskUnsavedAsync();
+        return choice switch
+        {
+            UnsavedChoice.Save => await (save ?? SaveAsync)(),
+            UnsavedChoice.Discard => true,
+            _ => false,
+        };
+    }
 
+    public async Task OpenAsync(string? path = null)
+    {
         try
         {
+            if (path is null && _dialogs is not null)
+            {
+                path = await _dialogs.PickOpenFile("Open SteamShim.ini", "SteamShim configuration", "*.ini");
+            }
+            if (path is null || !await CanLeaveAsync())
+            {
+                return;
+            }
+
             LoadFrom(path);
-            Status = $"Loaded: {path}";
         }
         catch (Exception error)
         {
-            await (_dialogs?.ShowError("Open failed", error.Message) ?? Task.CompletedTask);
+            await ReportFailureAsync("Open failed", error.Message);
         }
     }
 
-    public void LoadFrom(string path)
+    public void LoadFrom(string path) => LoadModel(IniFile.Load(path));
+
+    public void LoadText(string text) => LoadModel(IniFile.Parse(text));
+
+    private static void ValidateBooleans(IniFile ini)
     {
-        IniFile ini = IniFile.Load(path);
+        void Check(string section, params string[] keys)
+        {
+            foreach (var key in keys)
+            {
+                if (ini.Get(section, key) is { } raw && !IniSchema.IsValidBool(raw))
+                {
+                    throw new InvalidDataException(
+                        $"Invalid [{section}] {key}. Use true/false, yes/no, on/off or 1/0."
+                    );
+                }
+            }
+        }
+        foreach (var section in new[] { LoaderSection, LegacyLoaderSection })
+        {
+            Check(section, "Verify", "Debug", "Hidden", "NoWait", "RemoveSteamAppId", "Verbose", "Quiet");
+        }
+        Check(MainSection, "UnlockAllDLC");
+        Check(MiscSection, "HideModule", "Overlay", "PhotonIntegration", "StrictInterfaces");
+        Check(InterfacesSection, IniSchema.InterfaceKeys);
+    }
+
+    private void LoadModel(IniFile ini)
+    {
+        ini.ValidateForEditing();
+        ValidateBooleans(ini);
+        var path = ini.Path;
         _model = ini;
+        Status = path.Length == 0 ? "Game settings" : $"Opened {Path.GetFileName(path)}";
         FilePath = path;
         WindowTitle = WindowTitlePrefix + Path.GetFileName(path);
 
@@ -544,8 +581,8 @@ public sealed partial class ConfigEditorViewModel : ObservableObject
             ini.Get(LoaderSection, "Debug") ?? ini.Get(LegacyLoaderSection, "Debug")
         );
         SkipPatterns = LoaderKey("Skip");
-        PollMs = int.TryParse(LoaderKey("PollMs"), out int pollMs) ? pollMs.ToString() : "25";
-        Linger = int.TryParse(LoaderKey("Linger"), out int linger) ? linger.ToString() : "5";
+        PollMs = ini.Get(LoaderSection, "PollMs") ?? ini.Get(LegacyLoaderSection, "PollMs") ?? "25";
+        Linger = ini.Get(LoaderSection, "Linger") ?? ini.Get(LegacyLoaderSection, "Linger") ?? "5";
         Hidden = IniSchema.FromIni(
             ini.Get(LoaderSection, "Hidden") ?? ini.Get(LegacyLoaderSection, "Hidden")
         );
@@ -579,6 +616,7 @@ public sealed partial class ConfigEditorViewModel : ObservableObject
             toggle.Enabled = raw is null || IniSchema.FromIni(raw);
         }
 
+        SelectedDlc = null;
         Dlcs.Clear();
         foreach (KeyValuePair<string, string> entry in ini.Section(DlcSection))
         {
@@ -590,55 +628,97 @@ public sealed partial class ConfigEditorViewModel : ObservableObject
         UpdateCliPreview();
     }
 
-    public async Task SaveAsync()
+    public Task<bool> SaveAsync() =>
+        string.IsNullOrEmpty(_model?.Path) ? SaveAsAsync() : SaveToAsync(_model.Path);
+
+    public async Task<bool> SaveAsAsync()
     {
-        if (_model is null)
+        if (_dialogs is null)
         {
-            await SaveAsAsync();
-            return;
+            return false;
         }
-
-        await SaveToAsync(_model.Path);
-    }
-
-    public async Task SaveAsAsync()
-    {
-        string? path = await (
-            _dialogs?.PickSaveFile(
+        try
+        {
+            var path = await _dialogs.PickSaveFile(
                 "Save SteamShim.ini",
-                _model is null ? "SteamShim.ini" : Path.GetFileName(_model.Path),
+                string.IsNullOrEmpty(_model?.Path) ? "SteamShim.ini" : Path.GetFileName(_model.Path),
                 "SteamShim configuration",
                 "*.ini"
-            )
-            ?? Task.FromResult<string?>(null)
-        );
-        if (path is null)
-        {
-            return;
+            );
+            return path is not null && await SaveToAsync(path);
         }
-
-        _model ??= new IniFile();
-        await SaveToAsync(path);
+        catch (Exception error)
+        {
+            await ReportFailureAsync("Save failed", error.Message);
+            return false;
+        }
     }
 
-    public async Task SaveToAsync(string path)
+    private async Task<IniFile?> PrepareSaveAsync()
     {
-        List<string> errors = Validate();
+        var errors = Validate();
         if (errors.Count > 0)
         {
-            await (_dialogs?.ShowError("Invalid values", string.Join("\n", errors)) ?? Task.CompletedTask);
-            return;
+            await ReportFailureAsync("Invalid values", string.Join("\n", errors));
+            return null;
         }
 
-        IniFile ini = _model ?? new IniFile();
-        ApplyToModel(ini);
-        ini.Save(path);
+        try
+        {
+            var ini = _model?.Copy() ?? new IniFile();
+            ApplyToModel(ini);
+            return ini;
+        }
+        catch (ArgumentException error)
+        {
+            await ReportFailureAsync("Invalid values", error.Message);
+            return null;
+        }
+    }
+
+    private Task ReportFailureAsync(string title, string message)
+    {
+        Status = message;
+        return _dialogs?.ShowError(title, message) ?? Task.CompletedTask;
+    }
+
+    public async Task<string?> GetValidatedTextAsync()
+    {
+        var ini = await PrepareSaveAsync();
+        return ini?.ToString();
+    }
+
+    public async Task<bool> SaveToAsync(string path)
+    {
+        var ini = await PrepareSaveAsync();
+        if (ini is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            ini.Save(path);
+        }
+        catch (Exception error)
+            when (error
+                    is IOException
+                        or UnauthorizedAccessException
+                        or ArgumentException
+                        or NotSupportedException
+            )
+        {
+            await ReportFailureAsync("Save failed", error.Message);
+            return false;
+        }
+
         _model = ini;
-        FilePath = path;
-        WindowTitle = WindowTitlePrefix + Path.GetFileName(path);
+        FilePath = ini.Path;
+        WindowTitle = WindowTitlePrefix + Path.GetFileName(ini.Path);
         IsDirty = false;
         Warnings = BuildWarnings();
-        Status = $"Saved: {path}" + (Warnings.Length > 0 ? "  (with notes)" : "");
+        Status = $"Saved {Path.GetFileName(path)}" + (Warnings.Length > 0 ? "  (with notes)" : "");
+        return true;
     }
 
     /// <summary>Strict errors - these block saving.</summary>
@@ -678,11 +758,20 @@ public sealed partial class ConfigEditorViewModel : ObservableObject
             errors.Add("[Loader] Linger: must be a number.");
         }
 
+        var seenIds = new HashSet<uint>();
         foreach (DlcEntry dlc in Dlcs)
         {
-            if (!uint.TryParse(dlc.Id, out _) && dlc.Id.Trim().Length > 0)
+            if (string.IsNullOrWhiteSpace(dlc.Id) && string.IsNullOrWhiteSpace(dlc.Name))
             {
-                errors.Add($"[DLC] '{dlc.Id}': DLC IDs are numbers (e.g. 5473560).");
+                continue;
+            }
+            if (!uint.TryParse(dlc.Id, out var id))
+            {
+                errors.Add($"[DLC] '{dlc.Id}': enter a numeric ID or remove the row.");
+            }
+            else if (!seenIds.Add(id))
+            {
+                errors.Add($"[DLC] Duplicate entry '{dlc.Id}'.");
             }
         }
 
@@ -811,15 +900,16 @@ public sealed partial class ConfigEditorViewModel : ObservableObject
             ini.Set(InterfacesSection, toggle.Name, IniSchema.ToIni(toggle.Enabled));
         }
 
-        // Rebuild the DLC section from scratch.
-        foreach (KeyValuePair<string, string> entry in ini.Section(DlcSection).ToList())
+        // Keep original positions, comments and explicit empty names.
+        var keys = Dlcs.Select(d => d.Id.Trim()).ToHashSet(StringComparer.Ordinal);
+        foreach (var entry in ini.Section(DlcSection).Where(e => !keys.Contains(e.Key)).ToList())
         {
             ini.Remove(DlcSection, entry.Key);
         }
 
         foreach (DlcEntry dlc in Dlcs.Where(d => d.Id.Trim().Length > 0))
         {
-            ini.Set(DlcSection, dlc.Id.Trim(), dlc.Name);
+            ini.SetValue(DlcSection, dlc.Id.Trim(), dlc.Name);
         }
     }
 

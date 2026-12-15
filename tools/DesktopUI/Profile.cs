@@ -1,0 +1,248 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace SteamShim.Shell.ViewModels;
+
+public sealed record AddOn(string Id, string Name);
+
+public sealed record Preferences
+{
+    public string Language { get; init; } = "english";
+    public string BuildId { get; init; } = "0";
+    public string InstallDir { get; init; } = "";
+    public string DataDirectory { get; init; } = "";
+    public string Executable { get; init; } = "";
+    public string WorkingFolder { get; init; } = "";
+    public string Arguments { get; init; } = "";
+    public string AppId { get; init; } = "";
+    public bool Overlay { get; init; }
+    public string[] Interfaces { get; init; } = [];
+    public AddOn[] Dlc { get; init; } = [];
+
+    public void Validate()
+    {
+        if (
+            Language == null
+            || InstallDir == null
+            || DataDirectory == null
+            || Executable == null
+            || WorkingFolder == null
+            || Arguments == null
+            || AppId == null
+            || Interfaces == null
+            || Dlc == null
+            || Dlc.Any(x => x == null || x.Name == null || x.Id == null)
+        )
+            throw new InvalidDataException("This profile is missing values.");
+        if (!Number(BuildId, out _))
+            throw new InvalidDataException("Build ID must be a non-negative number.");
+        if (AppId.Length > 0 && (!Number(AppId, out uint app) || app == 0))
+            throw new InvalidDataException("Enter a positive App ID or leave it blank.");
+        var ids = new HashSet<uint>();
+        foreach (var item in Dlc)
+        {
+            if (!Number(item.Id, out var id) || id == 0 || !ids.Add(id))
+                throw new InvalidDataException("Each DLC entry needs a unique positive numeric ID.");
+        }
+        if (
+            Interfaces.Except(Profile.InterfaceNames).Any()
+            || Interfaces.Distinct().Count() != Interfaces.Length
+        )
+            throw new InvalidDataException("This profile contains an unknown or duplicate interface.");
+    }
+
+    private static bool Number(string? text, out uint value) =>
+        uint.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out value);
+}
+
+[JsonSourceGenerationOptions(
+    UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+    AllowDuplicateProperties = false,
+    WriteIndented = true
+)]
+[JsonSerializable(typeof(Preferences))]
+internal sealed partial class ProfileJsonContext : JsonSerializerContext;
+
+// Keep catalog notes and UI preferences separate from runtime configuration.
+internal sealed partial class Profile
+{
+    public static readonly string[] InterfaceNames =
+    [
+        "Apps",
+        "User",
+        "Utils",
+        "Storage",
+        "UserStats",
+        "Friends",
+        "UGC",
+        "Inventory",
+        "AppTicket",
+    ];
+    private const string Game = "Profile.Game";
+    private const string Options = "Profile.Interfaces";
+    private const string Catalog = "Profile.DLC";
+
+    // The editor can reuse and edit the arrays on Saved. Keep an independent baseline
+    // for deciding which parts of an existing document need to be written.
+    private sealed class IniSnapshot(IniFile document, Preferences values)
+    {
+        public IniFile Document { get; } = document;
+        public AddOn[] Dlc { get; } = [.. values.Dlc];
+        public string[] Interfaces { get; } = [.. values.Interfaces];
+    }
+
+    private IniSnapshot? ini;
+    private byte[]? json;
+    public string? Path { get; private set; }
+    public Preferences Saved { get; private set; }
+    public bool IsStandaloneIni { get; private set; }
+
+    public Profile(string? path = null, Preferences? initial = null)
+    {
+        Path = path == null ? null : System.IO.Path.GetFullPath(path);
+        Saved = initial ?? new();
+    }
+
+    public static Profile Open(string path)
+    {
+        var profile = new Profile(path);
+        if (IsIni(path))
+        {
+            var doc = IniFile.Load(path);
+            doc.ValidateForEditing();
+            profile.Saved = ReadIni(doc);
+            profile.ini = new(doc, profile.Saved);
+        }
+        else
+        {
+            profile.json = File.ReadAllBytes(path);
+            using var reader = new StreamReader(new MemoryStream(profile.json), Encoding.UTF8);
+            profile.Saved = JsonSerializer.Deserialize(
+                reader.ReadToEnd(),
+                ProfileJsonContext.Default.Preferences
+            ) ?? throw new InvalidDataException("Invalid preferences file.");
+        }
+        profile.Saved.Validate();
+        return profile;
+    }
+
+    private static Preferences ReadIni(IniFile doc) =>
+        new Preferences
+        {
+            Language = doc.Get("Main", "Language") ?? "english",
+            BuildId = doc.Get("Main", "BuildId") ?? "0",
+            InstallDir = doc.Get("Main", "InstallDir") ?? "",
+            DataDirectory = doc.Get("Reconstruction", "DataDirectory") ?? "",
+            Executable = doc.Get(Game, "Executable") ?? "",
+            Arguments = doc.Get(Game, "Arguments") ?? "",
+            WorkingFolder = doc.Get(Game, "WorkingFolder") ?? "",
+            AppId = doc.Get(Game, "AppId") ?? "",
+            Overlay = Flag(doc, Game, "Overlay"),
+            Interfaces = InterfaceNames.Where(name => Flag(doc, Options, name)).ToArray(),
+            Dlc = doc.Section(Catalog).Select(kv => new AddOn(kv.Key, kv.Value)).ToArray(),
+        };
+
+    private static bool Flag(IniFile doc, string section, string key) =>
+        doc.Get(section, key)?.ToLowerInvariant() switch
+        {
+            null or "false" or "0" or "no" => false,
+            "true" or "1" or "yes" => true,
+            _ => throw new InvalidDataException($"Invalid value for {key} in [{section}]."),
+        };
+
+    private static bool IsIni(string path)
+    {
+        if (path.EndsWith(".ini", StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (path.EndsWith(".gui.json", StringComparison.OrdinalIgnoreCase))
+            return false;
+        throw new InvalidDataException("Choose an .ini or .gui.json file.");
+    }
+
+    private IniFile ComposeIni(Preferences values)
+    {
+        var doc = ini?.Document.Copy() ?? IniFile.Parse("");
+        void Put(string section, string key, string value, string old)
+        {
+            if (ini == null || old != value)
+                doc.Set(section, key, value);
+        }
+        if (values.Language.Length == 0)
+            doc.SetValue("Main", "Language", "");
+        else
+            Put("Main", "Language", values.Language, Saved.Language);
+        Put("Main", "BuildId", values.BuildId, Saved.BuildId);
+        Put("Main", "InstallDir", values.InstallDir, Saved.InstallDir);
+        Put("Reconstruction", "DataDirectory", values.DataDirectory, Saved.DataDirectory);
+        Put(Game, "Executable", values.Executable, Saved.Executable);
+        Put(Game, "Arguments", values.Arguments, Saved.Arguments);
+        Put(Game, "WorkingFolder", values.WorkingFolder, Saved.WorkingFolder);
+        Put(Game, "AppId", values.AppId, Saved.AppId);
+        if (ini == null || Saved.Overlay != values.Overlay)
+            doc.Set(Game, "Overlay", values.Overlay ? "true" : null);
+        foreach (var name in InterfaceNames)
+        {
+            var enabled = values.Interfaces.Contains(name);
+            if (ini == null || enabled != ini.Interfaces.Contains(name))
+                doc.Set(Options, name, enabled ? "true" : null);
+        }
+        if (ini == null || !values.Dlc.SequenceEqual(ini.Dlc))
+            doc.ReplaceSectionValues(
+                Catalog,
+                values.Dlc.Select(item => KeyValuePair.Create(item.Id, item.Name))
+            );
+
+        return doc;
+    }
+
+    public void Save(string path, Preferences values)
+    {
+        values.Validate();
+        path = System.IO.Path.GetFullPath(path);
+        var same = string.Equals(
+            Path,
+            path,
+            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal
+        );
+        if (same && saveManaged != null)
+        {
+            saveManaged(values);
+            Saved = values;
+            return;
+        }
+        var firstSave = same && ini == null && json == null;
+        if (IsIni(path))
+        {
+            var doc = ComposeIni(values);
+
+            if (firstSave)
+            {
+                AtomicFile.Create(path, Encoding.UTF8.GetBytes(doc.ToString()));
+                doc = IniFile.Load(path);
+            }
+            else
+                doc.Save(path);
+            ini = new(doc, values);
+            json = null;
+        }
+        else
+        {
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(values, ProfileJsonContext.Default.Preferences);
+            if (firstSave)
+                AtomicFile.Create(path, bytes);
+            else
+                AtomicFile.SaveDocument(path, bytes, same ? json : null);
+            json = bytes;
+            ini = null;
+        }
+        if (!same)
+        {
+            IsStandaloneIni = false;
+            saveManaged = null;
+        }
+        Saved = values;
+        Path = path;
+    }
+}
