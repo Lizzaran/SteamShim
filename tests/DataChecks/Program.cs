@@ -42,6 +42,7 @@ public sealed partial class DataChecks : IDisposable
         suite.CheckRelocationAndIndex();
         suite.CheckLegacyRelocation();
         suite.CheckManagedCardSources();
+        suite.CheckSameStampChanges();
         suite.CheckPartialStandalone();
         await suite.CheckImplicitIniDestination();
         suite.CheckUnrecognizedStandalone();

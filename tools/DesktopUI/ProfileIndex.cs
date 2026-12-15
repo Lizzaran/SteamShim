@@ -1,3 +1,6 @@
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using Microsoft.Win32.SafeHandles;
 using SteamShim.Shell.Library;
 using SteamShim.Shell.ViewModels;
 
@@ -5,12 +8,60 @@ namespace SteamShim.DesktopUI;
 
 internal readonly record struct CardDetails(string? Id, string? Exe, string? Warning);
 
-internal readonly record struct FileStamp(long Size, long Changed)
+internal readonly record struct FileStamp(long Size, long Written, long Changed, string? Digest = null)
 {
+    // On NTFS, setting LastWriteTime back to its previous value still changes ChangeTime.
+    // A metadata query avoids reading every INI's contents on every polling cycle.
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BasicInfo
+    {
+        internal long CreationTime;
+        internal long LastAccessTime;
+        internal long LastWriteTime;
+        internal long ChangeTime;
+        internal uint Attributes;
+    }
+
+    [DllImport("kernel32.dll", ExactSpelling = true)]
+    private static extern int GetFileInformationByHandleEx(
+        SafeFileHandle handle,
+        int informationClass,
+        out BasicInfo info,
+        uint size
+    );
+
     internal static FileStamp Read(string path)
     {
-        var file = new FileInfo(path);
-        return file.Exists ? new(file.Length, file.LastWriteTimeUtc.Ticks) : new(-1, 0);
+        if (!File.Exists(path))
+            return new(-1, 0, 0);
+        try
+        {
+            using var stream = new FileStream(
+                path,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete
+            );
+            const int fileBasicInfo = 0;
+            if (
+                OperatingSystem.IsWindows()
+                && GetFileInformationByHandleEx(
+                    stream.SafeFileHandle,
+                    fileBasicInfo,
+                    out var info,
+                    (uint)Marshal.SizeOf<BasicInfo>()
+                ) != 0
+                && info.ChangeTime > 0
+            )
+                return new(stream.Length, info.LastWriteTime, info.ChangeTime);
+
+            // Some filesystems do not expose a distinct change timestamp.
+            return new(stream.Length, 0, 0, Convert.ToHexString(SHA256.HashData(stream)));
+        }
+        catch (IOException e) when (e is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return new(-1, 0, 0);
+        }
     }
 }
 

@@ -7,6 +7,53 @@ using SteamShim.Shell.ViewModels;
 public sealed partial class DataChecks
 {
     [TestMethod]
+    public void CheckSameStampChanges()
+    {
+        using var library = GameLibrary.CreateTemporary();
+        var index = new ProfileIndex();
+        var folder = root.CreateSubdirectory("same-time").FullName;
+        var game = new GameRecord
+        {
+            Title = "Alpha",
+            Folder = folder,
+            ProfileMode = "Standalone",
+        };
+        library.Insert(game);
+        var ini = Path.Combine(folder, "SteamShim.ini");
+        var fixedTime = DateTime.UtcNow.AddDays(-1);
+        void Write(string path, string value)
+        {
+            File.WriteAllText(path, value);
+            File.SetLastWriteTimeUtc(path, fixedTime);
+        }
+        Write(ini, "[Profile.Game]\nAppId=620\n");
+        Check(index.Read(library, game).Id == "620", "read initial profile");
+        Write(ini, "[Profile.Game]\nAppId=621\n");
+        Check(index.Read(library, game).Id == "621", "same-length INI rewrite with preserved timestamp");
+        Check(
+            index.Read(library, game).Id == "621" && index.Reads == 2,
+            "unchanged profile not decoded again"
+        );
+        var json = File.ReadAllText(library.LibraryPath);
+        Write(library.LibraryPath, json);
+        var original = FileStamp.Read(library.LibraryPath);
+        Write(library.LibraryPath, json.Replace("Alpha", "Bravo"));
+        var changed = FileStamp.Read(library.LibraryPath);
+        Check(
+            original != changed && changed == FileStamp.Read(library.LibraryPath),
+            "same-length library rewrite is detected once"
+        );
+        Check(library.LoadGames().Single().Title == "Bravo", "new library value visible");
+        game.ProfileMode = "Managed";
+        var legacy = Path.Combine(Path.GetDirectoryName(library.LibraryPath)!, "Profiles", $"{game.Id}.ini");
+        Directory.CreateDirectory(Path.GetDirectoryName(legacy)!);
+        Write(legacy, "[Profile.Game]\nAppId=622\n");
+        Check(index.Read(library, game).Id == "622", "legacy indexed");
+        Write(legacy, "[Profile.Game]\nAppId=623\n");
+        Check(index.Read(library, game).Id == "623", "legacy rewrite with preserved timestamp");
+    }
+
+    [TestMethod]
     public async Task CheckImplicitIniDestination()
     {
         var source = Path.Combine(root.FullName, "copy-source.ini");
