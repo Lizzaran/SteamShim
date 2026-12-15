@@ -30,6 +30,8 @@ The script compares the executable's embedded build ID against the current sourc
 
 The data tests cover external edits to the library, a standalone INI and a legacy profile that preserve both file length and last write time. The launcher window check exercises such an INI edit and a damaged section header. The editor window check covers per-interface resets and restoring one edited DLC row.
 
+Additional cases cover rapid writes, conflicting first saves of legacy profiles, occupied legacy IDs after a restore, unknown profile modes, resetting the last supported Standalone value, relative Explorer targets and implicit save extensions. Cache trimming tests preserve unmarked and externally replaced images. The isolated window checks verify **Clear all** after switching documents, selection after an empty search and clearing a query with **Managed** selected.
+
 Run `dotnet run -c Release --project tests/DataChecks -- --benchmark` for the performance checks alone. Each case warms up before collecting eleven samples. Median allocation limits catch regressions in refresh, cached lookups, UTF-8 output and filtering. A lookup of the first folder must stay below a quarter of the full refresh time on the same machine. Use `-SkipBenchmarks` for a quick desktop check or `-CheckPackages` to query configured package sources for updates.
 
 ## Offline verification

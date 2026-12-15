@@ -15,7 +15,9 @@ The launcher loads the library in the background. It reuses the parsed document 
 
 Closing the launcher cancels queued work and discards late results from reads already in progress. A running library write or recovery operation finishes before the window closes. Changing the selected game cancels the previous details request.
 
-Use **Ctrl+F** to search by title, folder, executable or App ID. After a short pause, the launcher checks standalone profiles in the background, including games you have never selected. It reads the executable and App ID from the game folder’s INI. Clearing or changing the query cancels the previous search.
+Use **Ctrl+F** to search by title, folder, executable or App ID. After a short pause, the launcher checks standalone profiles in the background, including games you have never selected. The **Managed** filter skips this search of standalone INIs. Clearing or changing the query cancels the previous search.
+
+The **×** button and **Esc** in the search box keep the mode filter. **Clear filters** resets both the text and mode. An empty result preserves the last selected game for when you clear the search or restart the launcher.
 
 Position and size are saved separately in `%LOCALAPPDATA%\SteamShim\desktop-launcher.json` and `desktop-configurator.json`. The launcher also remembers the selected entry ID. Window sizes use logical units and positions use screen pixels. If a monitor disappears, the window returns to an available display.
 
@@ -24,10 +26,11 @@ Position and size are saved separately in `%LOCALAPPDATA%\SteamShim\desktop-laun
 - Drag one or more local folders into the launcher or press **Ctrl+O**. A folder already in the library is selected without creating a duplicate.
 - Filter by storage mode or use **Ctrl+F**. Press **Enter** for settings, **F2** to rename and **Delete** in the list to request removal. Removing an entry requires confirmation.
 - Right-click an entry or use the three-dot menu to rename, relink a moved folder, copy a path, open Explorer or refresh artwork. Relinking leaves files in place. In a saved managed profile, absolute paths below the previous game folder follow the new folder. External paths keep their values. Standalone profiles are read from the new location.
-- Every five seconds the active launcher checks the library and profile files. On NTFS, the file change time also reveals edits that preserve the size and last write time. If Windows supplies no change time, the launcher compares content hashes. Unchanged INIs reuse their parsed details. Press **F5** to clear that cache and refresh the library. The editor checks for conflicting writes before saving.
+- Every five seconds the active launcher checks the library and profile files. It detects external library repairs even while displaying a load error. It checks the library and recently changed profiles by content because rapid writes can share both timestamps. For settled INIs on NTFS, the launcher checks metadata between periodic content checks. Unchanged INIs reuse their parsed details. Press **F5** to clear that cache and refresh the library.
 - A yellow warning triangle and a message in the list and details identify missing game folders and missing, unreadable or damaged standalone profiles. Repair the file or relink the folder to clear the warning on refresh.
 - Visible entries use the executable's local Windows icon when available. The selected game uses a cover and banner. When artwork is missing the launcher requests JPEGs from `shared.fastly.steamstatic.com` by numeric App ID. No local paths, account credentials or Steam client cache are used. Missing artwork falls back to the built-in illustration and initials.
-- The launcher caches compressed images in memory (96 entries, 24 MiB) and stores JPEGs in `%LOCALAPPDATA%\SteamShim\Artwork` (192 MiB). **Refresh artwork** manually updates existing images. F5 does not refresh them. A failed download keeps the last usable image. The oldest downloaded files are evicted first when the disk budget is exceeded. Evicted or missing images are downloaded again on demand.
+- The launcher caches compressed images in memory (96 entries, 24 MiB) and stores JPEGs in `%LOCALAPPDATA%\SteamShim\Artwork`. **Refresh artwork** updates existing images manually. F5 leaves them alone. A failed download keeps the last usable image.
+- When trimming the disk cache to 192 MiB, the launcher removes the oldest downloads first. Each candidate must have a matching SHA-256 record under `Artwork\.steamshim-artwork-v1`. Older images without a record remain usable until refreshed. Untracked or manually replaced files may leave the folder above the target size.
 
 ## Configurator
 
@@ -39,8 +42,11 @@ Hover over an interface switch for a description. Its reset button turns just th
 
 - **Managed** saves the profile in the game's entry in `%LOCALAPPDATA%\SteamShim\library.json`. The library and editor read the saved GUI settings first. For older entries without those settings, they check `Profiles\<id>.ini` before using the embedded INI and library metadata. Search and artwork use the same App ID and executable shown by the editor.
 - **Standalone** reads and saves `SteamShim.ini` in the selected folder. The library retains the entry and storage mode. When selecting a game, the launcher reads the profile details in the background.
+- When saving a legacy Managed profile for the first time, the editor checks whether its `Profiles\<id>.ini` appeared, changed or disappeared while editing. Reopen the profile to see external changes. New games skip IDs already associated with a legacy INI.
+- Resetting the last supported Standalone value leaves a default language setting so the launcher can still read the profile. For a game opened from the library, **Open in Explorer** resolves relative paths against the game folder when there is no absolute installation directory. Copy keeps the displayed value.
 - Switching modes requires confirmation. Before a file is replaced or removed, the editor saves a copy in `%LOCALAPPDATA%\SteamShim\ProfileBackups`. Only fields supported by this editor move into the managed profile. Original comments and other INI fields remain available in the backup.
 - **Restore backup** is available when the library is missing or damaged and a previous snapshot exists. Review the game count before confirming. See [library recovery](../../README.md#library-recovery).
+- The library and recovery preview both reject unknown profile modes. Correct an unsupported mode before editing. Older records with no mode retain their previous behavior.
 - When two windows edit the same INI or `.gui.json` profile, saving an outdated copy shows a conflict. Use **Save as** to keep your edits in a separate file before reopening the original.
 - When you omit the extension, the Configurator appends `.ini`. If that creates a different destination that already exists, select the full filename explicitly to replace it.
 - If an INI section header is incomplete, fix the square brackets before editing or changing modes. The warning protects settings that would otherwise be read under the wrong section.
