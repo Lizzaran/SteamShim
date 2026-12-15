@@ -560,6 +560,56 @@ public sealed partial class DataChecks
     }
 
     [TestMethod]
+    public async Task CheckArtworkArrivalDuringFetch()
+    {
+        var dir = root.CreateSubdirectory("arriving-artwork").FullName;
+        var path = Path.Combine(dir, "23.hero.jpg");
+        byte[] manual = [255, 216, 255, 79, 255, 217];
+        var handler = new CoverHandler { OnRequest = () => File.WriteAllBytes(path, manual) };
+        using var http = new HttpClient(handler);
+        var store = new CoverStore(http, directory: dir);
+        var shown = await store.LoadAsync("23", true, default);
+        Check(
+            File.ReadAllBytes(path).SequenceEqual(manual) && shown?.SequenceEqual(manual) == true,
+            "artwork placed during a download must win on disk and in memory"
+        );
+        handler.OnRequest = null;
+        Check(
+            (await store.LoadAsync("23", true, default))?[3] == 79 && handler.Calls == 1,
+            "the inserted image stays cached"
+        );
+        Check(
+            (await store.LoadAsync("23", true, default, refresh: true))?[3] == 1
+                && File.ReadAllBytes(path)[3] == 1,
+            "explicit refresh can replace the image"
+        );
+    }
+
+    [TestMethod]
+    public async Task CheckArtworkReceiptFailure()
+    {
+        var dir = root.CreateSubdirectory("artwork-receipts-busy").FullName;
+        var handler = new CoverHandler();
+        using var http = new HttpClient(handler);
+        var store = new CoverStore(http, directory: dir);
+        var file = Path.Combine(dir, "42.hero.jpg");
+        File.WriteAllBytes(file, [255, 216, 255, 73, 255, 217]);
+        await store.LoadAsync("42", true, default);
+        File.WriteAllText(Path.Combine(dir, ".steamshim-artwork-v1"), "unrelated file");
+        var updated = await store.LoadAsync("42", true, default, refresh: true);
+        Check(
+            updated?[3] == 1
+                && File.ReadAllBytes(file)[3] == 1
+                && (await store.LoadAsync("42", true, default))?[3] == 1,
+            "a receipt failure after a successful refresh cannot leave stale data in memory"
+        );
+        Check(
+            File.ReadAllText(Path.Combine(dir, ".steamshim-artwork-v1")) == "unrelated file",
+            "conflicting metadata path is preserved"
+        );
+    }
+
+    [TestMethod]
     public async Task CheckArtworkOwnership()
     {
         var dir = root.CreateSubdirectory("mixed-artwork").FullName;
@@ -749,6 +799,7 @@ public sealed partial class DataChecks
     private sealed class CoverHandler : HttpMessageHandler
     {
         internal int Calls;
+        internal Action? OnRequest;
         internal byte Marker = 1;
         internal bool Fail;
 
@@ -758,6 +809,7 @@ public sealed partial class DataChecks
         )
         {
             Interlocked.Increment(ref Calls);
+            OnRequest?.Invoke();
             var result = new HttpResponseMessage(Fail ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.OK)
             {
                 Content = new ByteArrayContent([255, 216, 255, Marker, 255, 217]),

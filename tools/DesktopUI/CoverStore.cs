@@ -65,60 +65,93 @@ internal sealed class CoverStore(
         && id > 0
         && first == id.ToString(CultureInfo.InvariantCulture);
 
-    private void KeepOnDisk(string path, byte[] bytes)
+    private void KeepOnDisk(string path, byte[] bytes, bool refresh)
     {
         if (directory == null)
             return;
         lock (diskGate)
         {
-            // Existing and user-supplied artwork remains readable. Only evict a file
-            // whose name and content still match a download we actually wrote.
-            var owners = Path.Combine(directory, ".steamshim-artwork-v1");
-            string Receipt(string name) => Path.Combine(owners, name + ".sha256");
-            AtomicFile.Write(path, bytes);
-            if ((Directory.CreateDirectory(owners).Attributes & FileAttributes.ReparsePoint) != 0)
-                return;
-            AtomicFile.Write(Receipt(Path.GetFileName(path)), SHA256.HashData(bytes));
-            var newest = Path.GetFullPath(path);
-            var files = new DirectoryInfo(directory)
-                .EnumerateFiles("*.jpg")
-                .Where(file => CacheName(file) && File.Exists(Receipt(file.Name)))
-                .OrderBy(file => file.LastWriteTimeUtc)
-                .ToArray();
-            long total = files.Sum(file => file.Length);
-            foreach (var file in files)
+            if (refresh)
+                AtomicFile.Write(path, bytes);
+            else
+                AtomicFile.Create(path, bytes);
+            try
             {
-                if (total <= diskBudget)
-                    break;
-                if (file.FullName.Equals(newest, StringComparison.OrdinalIgnoreCase))
-                    continue;
-                try
-                {
-                    var length = file.Length;
-                    var receipt = Receipt(file.Name);
-                    var marker = new FileInfo(receipt);
-                    if (
-                        length > 5 * 1024 * 1024
-                        || (marker.Attributes & FileAttributes.ReparsePoint) != 0
-                        || marker.Length != SHA256.HashSizeInBytes
-                    )
-                        continue;
-                    using (var stream = file.OpenRead())
-                    {
-                        if (!SHA256.HashData(stream).AsSpan().SequenceEqual(File.ReadAllBytes(receipt)))
-                            continue;
-                    }
-                    file.Delete();
-                    total -= length;
-                    File.Delete(receipt);
-                }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-                {
-                    // A viewer may hold an old image open. Continue with the next oldest file.
-                    diagnose?.Invoke("artwork-evict", e);
-                }
+                RecordAndTrim(directory, path, bytes);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                // The JPEG is committed. A bookkeeping failure must not keep the old image in memory.
+                diagnose?.Invoke("artwork-cache", error);
             }
         }
+    }
+
+    private void RecordAndTrim(string folder, string path, byte[] bytes)
+    {
+        // Existing and user-supplied artwork remains readable. Only evict a file
+        // whose name and content still match a download we actually wrote.
+        var owners = Path.Combine(folder, ".steamshim-artwork-v1");
+        string Receipt(string name) => Path.Combine(owners, name + ".sha256");
+        if ((Directory.CreateDirectory(owners).Attributes & FileAttributes.ReparsePoint) != 0)
+            return;
+        AtomicFile.Write(Receipt(Path.GetFileName(path)), SHA256.HashData(bytes));
+        var newest = Path.GetFullPath(path);
+        var files = new DirectoryInfo(folder)
+            .EnumerateFiles("*.jpg")
+            .Where(file => CacheName(file) && File.Exists(Receipt(file.Name)))
+            .OrderBy(file => file.LastWriteTimeUtc)
+            .ToArray();
+        long total = files.Sum(file => file.Length);
+        foreach (var file in files)
+        {
+            if (total <= diskBudget)
+                break;
+            if (file.FullName.Equals(newest, StringComparison.OrdinalIgnoreCase))
+                continue;
+            try
+            {
+                var length = file.Length;
+                var receipt = Receipt(file.Name);
+                var marker = new FileInfo(receipt);
+                if (
+                    length > 5 * 1024 * 1024
+                    || (marker.Attributes & FileAttributes.ReparsePoint) != 0
+                    || marker.Length != SHA256.HashSizeInBytes
+                )
+                    continue;
+                using (var stream = file.OpenRead())
+                {
+                    if (!SHA256.HashData(stream).AsSpan().SequenceEqual(File.ReadAllBytes(receipt)))
+                        continue;
+                }
+                file.Delete();
+                total -= length;
+                File.Delete(receipt);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // A viewer may hold an old image open. Continue with the next oldest file.
+                diagnose?.Invoke("artwork-evict", e);
+            }
+        }
+    }
+
+    private async Task<byte[]?> ReadArtworkAsync(string path, CancellationToken cancel)
+    {
+        await using var stream = new FileStream(
+            path,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.Read | FileShare.Delete,
+            4096,
+            FileOptions.Asynchronous | FileOptions.SequentialScan
+        );
+        if (stream.Length > 5 * 1024 * 1024)
+            return null;
+        var data = new byte[(int)stream.Length];
+        await stream.ReadExactlyAsync(data, cancel).ConfigureAwait(false);
+        return Valid(data) ? data : null;
     }
 
     private bool Valid(byte[] bytes) =>
@@ -162,10 +195,8 @@ internal sealed class CoverStore(
                     : Path.Combine(directory, number + (hero ? ".hero.jpg" : ".cover.jpg"));
             if (!refresh && path != null && File.Exists(path))
             {
-                if (new FileInfo(path).Length > 5 * 1024 * 1024)
-                    return null;
-                bytes = await File.ReadAllBytesAsync(path, cancel).ConfigureAwait(false);
-                if (!Valid(bytes))
+                bytes = await ReadArtworkAsync(path, cancel).ConfigureAwait(false);
+                if (bytes == null)
                     return null;
             }
             else
@@ -179,7 +210,14 @@ internal sealed class CoverStore(
                     {
                         try
                         {
-                            KeepOnDisk(path, bytes);
+                            KeepOnDisk(path, bytes, refresh);
+                        }
+                        catch (IOException) when (!refresh && File.Exists(path))
+                        {
+                            // Another writer completed first. Only an explicit refresh may replace it.
+                            bytes = await ReadArtworkAsync(path, cancel).ConfigureAwait(false);
+                            if (bytes == null)
+                                return null;
                         }
                         catch (Exception failure)
                             when (!refresh && failure is IOException or UnauthorizedAccessException)
