@@ -1,7 +1,5 @@
-using System.Text.Json;
 using Avalonia.Controls;
 using Avalonia.Input;
-using Avalonia.Media;
 using SteamShim.DesktopUI;
 using SteamShim.Launcher.Views;
 using SteamShim.Shell.Library;
@@ -10,114 +8,7 @@ using SteamShim.Shell.Views;
 
 namespace SteamShim.Launcher.ViewModels
 {
-    public sealed class GameCardViewModel(GameRecord record) : ObservableObject
-    {
-        private static readonly IBrush[] Colors =
-        [
-            Brush.Parse("#51418D"),
-            Brush.Parse("#23586B"),
-            Brush.Parse("#814664"),
-            Brush.Parse("#484C80"),
-            Brush.Parse("#2D665C"),
-            Brush.Parse("#804830"),
-        ];
-        public GameRecord Record => record;
-        public string Title => string.IsNullOrWhiteSpace(record.Title) ? record.Folder : record.Title;
-        public string Initial => System.Globalization.StringInfo.GetNextTextElement(Title).ToUpperInvariant();
-        public int ArtworkVariant => (int)((record.Id - 1) % Colors.Length);
-        public IBrush TileBrush => Colors[ArtworkVariant];
-        private int detailVersion;
-        private string? standaloneId;
-        private string? standaloneExe;
-
-        private string ManagedValue(string key, string fallback)
-        {
-            if (
-                record.GuiSettings is not { ValueKind: JsonValueKind.Object } json
-                || !json.TryGetProperty(key, out var field)
-            )
-                return fallback;
-            return field.ValueKind == JsonValueKind.String ? field.GetString() ?? "" : "";
-        }
-
-        public string AppIdText
-        {
-            get
-            {
-                var id = IsStandalone
-                    ? standaloneId
-                    : ManagedValue(
-                        nameof(Preferences.AppId),
-                        record.AppId > 0 ? record.AppId.ToString() : ""
-                    );
-                return string.IsNullOrEmpty(id) ? "—" : id;
-            }
-        }
-        public string Arch => string.IsNullOrWhiteSpace(record.Arch) ? "—" : record.Arch;
-        public bool IsStandalone { get; } = Profile.UsesGameIni(record);
-        public bool IsManaged => !IsStandalone;
-        public string ModeName => IsStandalone ? "Standalone" : "Managed";
-        public string ModeHint =>
-            IsStandalone
-                ? "Settings are stored in the game folder’s SteamShim.ini."
-                : "Settings are managed in library.json.";
-
-        public string LastPlayedText =>
-            record.LastPlayed is { } whenPlayed
-                ? $"Last played   {whenPlayed.ToLocalTime():d MMM yyyy, HH:mm}"
-                : "No play history";
-        public string Executable =>
-            IsStandalone ? standaloneExe ?? "" : ManagedValue(nameof(Preferences.Executable), record.Exe);
-        public string ExeName => Path.GetFileName(Executable);
-        public string Subtitle => string.IsNullOrEmpty(ExeName) ? record.Folder : ExeName;
-
-        internal (string? Id, string? Exe) ReadDetails(GameLibrary library)
-        {
-            try
-            {
-                var saved = Profile.ForGame(record, library).Saved;
-                return (saved.AppId, saved.Executable);
-            }
-            catch (Exception e)
-                when (e
-                        is IOException
-                            or InvalidDataException
-                            or UnauthorizedAccessException
-                            or ArgumentException
-                            or FormatException
-                            or NotSupportedException
-                            or OverflowException
-                )
-            {
-                // Settings displays the file-specific error. Do not substitute stale library fields.
-                return default;
-            }
-        }
-
-        internal async Task LoadDetailsAsync(GameLibrary library)
-        {
-            if (!IsStandalone)
-                return;
-            var version = ++detailVersion;
-            var details = await Task.Run(() => ReadDetails(library));
-            if (version == detailVersion)
-                ApplyDetails(details);
-        }
-
-        internal void ApplyDetails((string? Id, string? Exe) details)
-        {
-            detailVersion++;
-            if ((standaloneId, standaloneExe) == details)
-                return;
-            (standaloneId, standaloneExe) = details;
-            Raise(nameof(AppIdText));
-            Raise(nameof(Executable));
-            Raise(nameof(ExeName));
-            Raise(nameof(Subtitle));
-        }
-    }
-
-    public sealed class LauncherViewModel : ObservableObject
+    public sealed partial class LauncherViewModel : ObservableObject
     {
         private readonly Window owner;
         private readonly GameLibrary library;
@@ -152,7 +43,7 @@ namespace SteamShim.Launcher.ViewModels
                 {
                     Raise(nameof(HasSelection));
                     if (value is not null && !applyingSearchResults)
-                        _ = value.LoadDetailsAsync(library);
+                        _ = value.LoadDetailsAsync(library, index);
                 });
         }
         public string SearchText
@@ -190,9 +81,9 @@ namespace SteamShim.Launcher.ViewModels
         {
             owner = window;
             this.library = library;
-            owner.Closed += (_, _) => CancelSearch();
+            owner.Closed += StopMonitoring;
             dialogs = new EditorDialogs(owner);
-            ClearSearchCommand = new RelayCommand(() => SearchText = "");
+            ClearSearchCommand = new RelayCommand(ClearFilters);
             RetryCommand = new RelayCommand(async () => await ReloadAsync());
             RestoreCommand = new RelayCommand(async () => await RestoreAsync());
             OpenEditorCommand = new RelayCommand(async () => await ShowEditor(null));
@@ -214,6 +105,7 @@ namespace SteamShim.Launcher.ViewModels
             });
             var placement = new DesktopWindow(window, "launcher", () => Selected?.Record.Id);
             InitialLoad = ReloadAsync(placement.SelectedId);
+            _ = MonitorAsync(lifetime.Token);
         }
 
         private async Task ConfirmModeChangeAsync(GameCardViewModel card, string mode)
@@ -246,7 +138,9 @@ namespace SteamShim.Launcher.ViewModels
                     Profile.MoveSettings(library, card.Record, toStandalone);
                     return true;
                 });
+                ModeFilter = 0;
                 await ReloadAsync(card.Record.Id);
+                Success("Settings moved to " + mode);
             }
             catch (Exception e)
             {
@@ -271,7 +165,10 @@ namespace SteamShim.Launcher.ViewModels
                 Games = await Background(() =>
                 {
                     Profile.RecoverInterruptedMove(library);
-                    return library.LoadGames().Select(g => new GameCardViewModel(g)).ToArray();
+                    var snapshot = FileStamp.Read(library.LibraryPath);
+                    var cards = library.LoadGames().Select(g => new GameCardViewModel(g)).ToArray();
+                    observed = snapshot;
+                    return cards;
                 });
                 loadError = null;
             }
@@ -370,8 +267,9 @@ namespace SteamShim.Launcher.ViewModels
                     }
                 )
             );
-            SearchText = "";
+            ClearFilters();
             await ReloadAsync(id);
+            Success("Game selected");
         }
 
         internal async Task RemoveAsync(GameCardViewModel card)
@@ -397,7 +295,8 @@ namespace SteamShim.Launcher.ViewModels
                 });
                 await ReloadAsync();
                 if (!HasGames)
-                    SearchText = "";
+                    ClearFilters();
+                Success("Removed from library");
             }
             catch (Exception e)
             {
@@ -445,12 +344,12 @@ namespace SteamShim.Launcher.ViewModels
                 var results = await Task.Run(
                     () =>
                     {
-                        var rows = new List<(GameCardViewModel Card, (string? Id, string? Exe) Details)>();
+                        var rows = new List<(GameCardViewModel Card, CardDetails Details)>();
                         foreach (var card in cards)
                         {
                             token.ThrowIfCancellationRequested();
                             if (card.IsStandalone)
-                                rows.Add((card, card.ReadDetails(library)));
+                                rows.Add((card, index.Read(library, card.Record)));
                         }
                         return rows;
                     },
@@ -480,14 +379,17 @@ namespace SteamShim.Launcher.ViewModels
         private void ShowMatches(GameCardViewModel? preferred, string term)
         {
             var matches =
-                term.Length == 0
+                term.Length == 0 && ModeFilter == 0
                     ? Games
                     : Games
                         .Where(g =>
-                            g.Title.Contains(term, StringComparison.OrdinalIgnoreCase)
-                            || g.Record.Folder.Contains(term, StringComparison.OrdinalIgnoreCase)
-                            || g.ExeName.Contains(term, StringComparison.OrdinalIgnoreCase)
-                            || g.AppIdText.Contains(term, StringComparison.OrdinalIgnoreCase)
+                            (ModeFilter == 0 || g.IsStandalone == (ModeFilter == 2))
+                            && (
+                                g.Title.Contains(term, StringComparison.OrdinalIgnoreCase)
+                                || g.Record.Folder.Contains(term, StringComparison.OrdinalIgnoreCase)
+                                || g.ExeName.Contains(term, StringComparison.OrdinalIgnoreCase)
+                                || g.AppIdText.Contains(term, StringComparison.OrdinalIgnoreCase)
+                            )
                         )
                         .ToArray();
             if (!VisibleGames.SequenceEqual(matches))
@@ -495,6 +397,7 @@ namespace SteamShim.Launcher.ViewModels
                 VisibleGames = matches;
                 Raise(nameof(VisibleGames));
             }
+            Raise(nameof(ResultCount));
             Raise(nameof(HasSearch));
             Raise(nameof(NoMatches));
             Selected =
@@ -523,6 +426,8 @@ namespace SteamShim.Launcher.ViewModels
                             await Background(() => Profile.ForGame(card.Record, library))
                         );
                 await new SteamShim.Configurator.Views.MainWindow(editor).ShowDialog(owner);
+                if (card != null)
+                    index.Clear();
                 if (card != null)
                     await ReloadAsync(card.Record.Id);
             }
@@ -559,6 +464,7 @@ namespace SteamShim.Launcher.Views
             InitializeComponent();
             DataContext = model = new LauncherViewModel(this, library);
             Closed += (_, _) => library.Dispose();
+            SetupActions();
             KeyDown += (_, key) =>
             {
                 if (key.Key == Key.F && key.KeyModifiers == KeyModifiers.Control && model.HasGames)
