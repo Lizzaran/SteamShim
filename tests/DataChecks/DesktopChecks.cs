@@ -424,6 +424,31 @@ public sealed partial class DataChecks
     }
 
     [TestMethod]
+    public async Task CheckArtworkOwnership()
+    {
+        var dir = root.CreateSubdirectory("mixed-artwork").FullName;
+        using var http = new HttpClient(new CoverHandler());
+        var store = new CoverStore(http, directory: dir, diskBudget: 12);
+        foreach (
+            var name in new[] { "0.cover.jpg", "00042.hero.jpg", "+7.cover.jpg", "91.cover.jpg", "notes.jpg" }
+        )
+            File.WriteAllText(Path.Combine(dir, name), "keep");
+        await store.LoadAsync("1", false, default);
+        var edited = Path.Combine(dir, "1.cover.jpg");
+        File.WriteAllBytes(edited, [255, 216, 255, 42, 255, 217]);
+        File.SetLastWriteTimeUtc(edited, DateTime.UtcNow.AddDays(-3));
+        await store.LoadAsync("2", false, default);
+        var restart = new CoverStore(http, directory: dir, diskBudget: 12);
+        await restart.LoadAsync("3", false, default);
+        Check(File.ReadAllBytes(edited)[3] == 42, "externally replaced image is preserved");
+        Check(!File.Exists(Path.Combine(dir, "2.cover.jpg")), "old owned image can be evicted after restart");
+        foreach (
+            var name in new[] { "0.cover.jpg", "00042.hero.jpg", "+7.cover.jpg", "91.cover.jpg", "notes.jpg" }
+        )
+            Check(File.ReadAllText(Path.Combine(dir, name)) == "keep", "preserve foreign artwork " + name);
+    }
+
+    [TestMethod]
     public async Task CheckBusyArtworkCache()
     {
         if (!OperatingSystem.IsWindows())

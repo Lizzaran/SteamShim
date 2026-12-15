@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Security.Cryptography;
 
 namespace SteamShim.DesktopUI;
 
@@ -57,19 +58,31 @@ internal sealed class CoverStore(
     }
     private readonly object diskGate = new();
 
+    private static bool CacheName(FileInfo file) =>
+        (file.Attributes & FileAttributes.ReparsePoint) == 0
+        && file.Name.Split('.') is [var first, "cover" or "hero", "jpg"]
+        && uint.TryParse(first, NumberStyles.None, CultureInfo.InvariantCulture, out var id)
+        && id > 0
+        && first == id.ToString(CultureInfo.InvariantCulture);
+
     private void KeepOnDisk(string path, byte[] bytes)
     {
         if (directory == null)
             return;
         lock (diskGate)
         {
+            // Existing and user-supplied artwork remains readable. Only evict a file
+            // whose name and content still match a download we actually wrote.
+            var owners = Path.Combine(directory, ".steamshim-artwork-v1");
+            string Receipt(string name) => Path.Combine(owners, name + ".sha256");
             AtomicFile.Write(path, bytes);
+            if ((Directory.CreateDirectory(owners).Attributes & FileAttributes.ReparsePoint) != 0)
+                return;
+            AtomicFile.Write(Receipt(Path.GetFileName(path)), SHA256.HashData(bytes));
+            var newest = Path.GetFullPath(path);
             var files = new DirectoryInfo(directory)
                 .EnumerateFiles("*.jpg")
-                .Where(file =>
-                    file.Name.Split('.') is [var first, "cover" or "hero", "jpg"]
-                    && uint.TryParse(first, out _)
-                )
+                .Where(file => CacheName(file) && File.Exists(Receipt(file.Name)))
                 .OrderBy(file => file.LastWriteTimeUtc)
                 .ToArray();
             long total = files.Sum(file => file.Length);
@@ -77,13 +90,27 @@ internal sealed class CoverStore(
             {
                 if (total <= diskBudget)
                     break;
-                if (file.FullName == path)
+                if (file.FullName.Equals(newest, StringComparison.OrdinalIgnoreCase))
                     continue;
                 try
                 {
                     var length = file.Length;
+                    var receipt = Receipt(file.Name);
+                    var marker = new FileInfo(receipt);
+                    if (
+                        length > 5 * 1024 * 1024
+                        || (marker.Attributes & FileAttributes.ReparsePoint) != 0
+                        || marker.Length != SHA256.HashSizeInBytes
+                    )
+                        continue;
+                    using (var stream = file.OpenRead())
+                    {
+                        if (!SHA256.HashData(stream).AsSpan().SequenceEqual(File.ReadAllBytes(receipt)))
+                            continue;
+                    }
                     file.Delete();
                     total -= length;
+                    File.Delete(receipt);
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {

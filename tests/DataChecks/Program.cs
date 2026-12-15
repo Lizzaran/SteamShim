@@ -51,6 +51,7 @@ public sealed partial class DataChecks : IDisposable
         await suite.CheckImplicitIniDestination();
         suite.CheckUnrecognizedStandalone();
         await suite.CheckBusyArtworkCache();
+        await suite.CheckArtworkOwnership();
         await suite.CheckArtworkCache();
         await suite.CheckCompetingRenames();
         suite.CheckInterruptedReplacement();
