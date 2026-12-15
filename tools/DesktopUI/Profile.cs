@@ -120,7 +120,7 @@ internal sealed partial class Profile
         if (IsIni(path))
         {
             var doc = IniFile.Load(path);
-            doc.ValidateForEditing();
+            doc.ValidateForEditing(checkSectionHeaders: true);
             profile.Saved = ReadIni(doc);
             profile.ini = new(doc, profile.Saved);
         }

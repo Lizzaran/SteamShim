@@ -170,11 +170,22 @@ public sealed class IniFile
     }
 
     /// <summary>Do not silently edit just one occurrence of an ambiguous key.</summary>
-    public void ValidateForEditing()
+    public void ValidateForEditing() => ValidateForEditing(checkSectionHeaders: false);
+
+    internal void ValidateForEditing(bool checkSectionHeaders)
     {
         var sections = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
         foreach (var line in _lines)
         {
+            // A broken header would silently attach all following keys to the previous section.
+            if (
+                checkSectionHeaders
+                && line.Kind == LineKind.Raw
+                && line.Text.AsSpan().TrimStart().StartsWith("[")
+            )
+                throw new InvalidDataException(
+                    "Malformed INI section header. Check the square brackets before editing."
+                );
             if (line.Kind != LineKind.KeyValue)
             {
                 continue;
