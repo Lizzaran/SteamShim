@@ -107,6 +107,7 @@ public sealed partial class LauncherViewModel
             return;
         index.Clear();
         await ReloadAsync(Selected?.Record.Id);
+        await SearchCompletion;
         if (!LoadFailed && !lifetime.IsCancellationRequested)
         {
             try

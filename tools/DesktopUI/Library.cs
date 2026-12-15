@@ -316,12 +316,11 @@ namespace SteamShim.Launcher.ViewModels
             CancelSearch();
             var term = search.Trim();
             if (term.Length > 0 && Games.Any(g => g.IsStandalone))
-            {
                 activeSearch = new CancellationTokenSource();
-                SearchCompletion = SearchProfilesAsync(Games, term, activeSearch);
-            }
             Raise(nameof(EmptySearchText));
             ShowMatches(preferred, term);
+            if (activeSearch is { } request)
+                SearchCompletion = SearchProfilesAsync(Games, term, request, preferred);
         }
 
         private void CancelSearch()
@@ -335,10 +334,12 @@ namespace SteamShim.Launcher.ViewModels
         private async Task SearchProfilesAsync(
             IReadOnlyList<GameCardViewModel> cards,
             string term,
-            CancellationTokenSource request
+            CancellationTokenSource request,
+            GameCardViewModel? preferred
         )
         {
             var token = request.Token;
+            var initial = Selected;
             try
             {
                 await Task.Delay(180, token);
@@ -362,7 +363,9 @@ namespace SteamShim.Launcher.ViewModels
                     row.Card.ApplyDetails(row.Details);
                 // Automatic selection already has fresh details from this pass.
                 applyingSearchResults = true;
-                ShowMatches(Selected, term);
+                // A reload cannot match a standalone executable until its INI has been read.
+                // Keep a newer user selection if they picked a different item in the meantime.
+                ShowMatches(Selected == initial ? preferred ?? Selected : Selected, term);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             finally
