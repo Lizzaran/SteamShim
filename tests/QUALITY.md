@@ -32,6 +32,8 @@ The data tests cover external edits to the library, a standalone INI and a legac
 
 Additional cases cover rapid writes, conflicting first saves of legacy profiles, occupied legacy IDs after a restore, unknown profile modes, resetting the last supported Standalone value, relative Explorer targets and implicit save extensions. Cache trimming tests preserve unmarked and externally replaced images. The isolated window checks verify **Clear all** after switching documents, selection after an empty search and clearing a query with **Managed** selected.
 
+The desktop tests also simulate a busy legacy profile during relocation and export, ambiguous section headers, an invalid folder alongside healthy entries, a library replacement while loading, an image arriving during a download and an unavailable artwork metadata directory. The hidden launcher window re-adds externally removed folders via both entry points and verifies that monitoring resumes after a pending move is resolved.
+
 Run `dotnet run -c Release --project tests/DataChecks -- --benchmark` for the performance checks alone. Each case warms up before collecting eleven samples. Median allocation limits catch regressions in refresh, cached lookups, UTF-8 output and filtering. A lookup of the first folder must stay below a quarter of the full refresh time on the same machine. Use `-SkipBenchmarks` for a quick desktop check or `-CheckPackages` to query configured package sources for updates.
 
 ## Offline verification
