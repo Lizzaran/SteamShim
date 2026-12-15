@@ -13,6 +13,8 @@ The launcher allows one window per Windows user and session. A second launch sig
 
 The launcher loads the library in the background. It reuses the parsed document while the file remains byte-identical and hands out separate copies for editing. On a storage error, refresh the library before trying another change.
 
+Closing the launcher cancels queued work and discards late results from reads already in progress. A running library write or recovery operation finishes before the window closes. Changing the selected game cancels the previous details request.
+
 Use **Ctrl+F** to search by title, folder, executable or App ID. After a short pause, the launcher checks standalone profiles in the background, including games you have never selected. It reads the executable and App ID from the game folder’s INI. Clearing or changing the query cancels the previous search.
 
 Position and size are saved separately in `%LOCALAPPDATA%\SteamShim\desktop-launcher.json` and `desktop-configurator.json`. The launcher also remembers the selected entry ID. Window sizes use logical units and positions use screen pixels. If a monitor disappears, the window returns to an available display.
@@ -22,13 +24,16 @@ Position and size are saved separately in `%LOCALAPPDATA%\SteamShim\desktop-laun
 - Drag one or more local folders into the launcher or press **Ctrl+O**. A folder already in the library is selected without creating a duplicate.
 - Filter by storage mode or use **Ctrl+F**. Press **Enter** for settings, **F2** to rename and **Delete** in the list to request removal. Removing an entry requires confirmation.
 - Right-click an entry or use the three-dot menu to rename, relink a moved folder, copy a path, open Explorer or refresh artwork. Relinking leaves files in place. In a saved managed profile, absolute paths below the previous game folder follow the new folder. External paths keep their values. Standalone profiles are read from the new location.
-- Every five seconds the active library checks file sizes and modification times. Missing folders and missing or unreadable standalone settings are marked. Press **F5** for a fresh read, including changes that preserve both file size and timestamp. The editor checks for conflicting writes before saving.
+- Every five seconds the active launcher checks the library and profile files. On NTFS, the file change time also reveals edits that preserve the size and last write time. If Windows supplies no change time, the launcher compares content hashes. Unchanged INIs reuse their parsed details. Press **F5** to clear that cache and refresh the library. The editor checks for conflicting writes before saving.
+- A yellow warning triangle and a message in the list and details identify missing game folders and missing, unreadable or damaged standalone profiles. Repair the file or relink the folder to clear the warning on refresh.
 - Visible entries use the executable's local Windows icon when available. The selected game uses a cover and banner. When artwork is missing the launcher requests JPEGs from `shared.fastly.steamstatic.com` by numeric App ID. No local paths, account credentials or Steam client cache are used. Missing artwork falls back to the built-in illustration and initials.
 - The launcher caches compressed images in memory (96 entries, 24 MiB) and stores JPEGs in `%LOCALAPPDATA%\SteamShim\Artwork` (192 MiB). **Refresh artwork** manually updates existing images. F5 does not refresh them. A failed download keeps the last usable image. The oldest downloaded files are evicted first when the disk budget is exceeded. Evicted or missing images are downloaded again on demand.
 
 ## Configurator
 
 Use **Ctrl+F** and type a setting name. Press **Enter** to move to a result or **Esc** to dismiss the search. The language list keeps existing custom language values. Amber markers identify edited fields and sections. Invalid IDs and duplicate DLC rows show an inline message. The curved arrow restores an individual default. Copy and folder buttons act on the displayed path. **Ctrl+O** opens a profile, **Ctrl+S** saves and **Ctrl+Shift+S** saves a copy.
+
+Hover over an interface switch for a description. Its reset button turns just that switch off. The arrow on a DLC row restores its ID and name to the last saved values. A new row uses the values it had when added. Resetting a row leaves the other entries in place.
 
 ## Profiles
 
@@ -55,8 +60,10 @@ Identical requests share an in-flight lookup. Canceling the last waiting request
 
 Use the SDK selected by [global.json](../../global.json). A system SDK can be used without the optional local `.dotnet` directory. The directory can be a junction pointing outside the checkout.
 
-Run `pwsh -File tools/DesktopUI/Publish.ps1` from the repository root to publish both self-contained applications. Use `-Application Launcher` or `-Application Configurator` to build one. The script stages each executable next to its release path, checks the build ID and a hidden test window, and replaces the previous executable after the checks pass. Exit the running application before publishing. The temporary staging file and empty directory are removed after the run. SDK compilation intermediates remain reusable. Release builds fold identical methods and omit managed stack trace data to reduce executable size. Use Debug builds for stack traces.
+Run `pwsh -File tools/DesktopUI/Publish.ps1` from the repository root to publish both self-contained applications. Use `-Application Launcher` or `-Application Configurator` to build one. The script stages each executable next to its release path, checks the build ID and a hidden test window, and replaces the previous executable after the checks pass. Exit the running application before publishing.
+
+The publisher holds an exclusive `.desktop-<id>.owner` file while it uses the matching folder. It cleans its temporary output on success or failure. After an abrupt termination, the next publish for that application retries cleanup. Active, unmarked and linked directories are left alone. SDK compilation intermediates remain reusable. Release builds fold identical methods and omit managed stack trace data to reduce executable size. Use Debug builds for stack traces.
 
 Run the [desktop checks](../../tests/QUALITY.md#desktop-applications) after publishing. The checks use temporary data and compare the build IDs to the current source files.
 
-Normal desktop sessions record diagnostic codes in `%LOCALAPPDATA%\SteamShim\desktop.log`. Entries contain a UTC timestamp, build label, operation, exception type and error code. Paths, search terms and profile contents stay out of the log. The file restarts when it exceeds 256 KiB.
+Normal desktop sessions record diagnostic codes in `%LOCALAPPDATA%\SteamShim\desktop.log`. Library, folder and artwork failures share the same format. Entries contain a UTC timestamp, build label, operation, exception type and error code. Paths, search terms, profile contents and normal cancellations stay out of the log. The file restarts when it exceeds 256 KiB.

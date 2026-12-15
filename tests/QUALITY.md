@@ -18,6 +18,8 @@ The library round trip and `--seed` in LauncherSmoke now use disposable librarie
 
 ## Desktop applications
 
+The desktop check includes `pwsh -File tests/Check-DesktopStages.ps1`. Run this command alone to test publish cleanup without building either application. It creates isolated folders, keeps an active build open, simulates a terminated publisher and checks that cleanup preserves unmarked folders and invalid markers.
+
 Publish both independent desktop executables with `pwsh -File tools/DesktopUI/Publish.ps1`. Each staged file must pass the isolated window check and match its source fingerprint before it replaces an earlier release. The launcher check exercises mode filters and window placement on a simulated secondary display. The configurator checks validation, restoring defaults, duplicate IDs and section markers.
 
 The data suite uses a local HTTP test double for the artwork cache. It verifies offline reuse across restarts, explicit refresh, failed replacements, eviction limits and preservation of unrelated files. Local profile tests cover relinking, a replacement interrupted before the new file exists, damaged journals and concurrent rename attempts.
@@ -25,6 +27,8 @@ The data suite uses a local HTTP test double for the artwork cache. It verifies 
 Run `pwsh -File tests/Check-Desktop.ps1` from the repository root on Windows x64. This runs the data tests and checks both published [desktop applications](../tools/DesktopUI/README.md) in isolated directories. The GUI checks inspect the title bar and window limits. They use a temporary library and a blank editor. The launcher check searches an unselected standalone game, edits its temporary INI externally, changes and clears the query, and verifies that the library bytes stay unchanged. These checks do not exercise live store lookups.
 
 The script compares the executable's embedded build ID against the current sources, package declarations, SDK version and selected application. A second launcher process uses an isolated instance name and signals the first. The check fails if a second window opens or the first process misses the activation request.
+
+The data tests cover external edits to the library, a standalone INI and a legacy profile that preserve both file length and last write time. The launcher window check exercises such an INI edit and a damaged section header. The editor window check covers per-interface resets and restoring one edited DLC row.
 
 Run `dotnet run -c Release --project tests/DataChecks -- --benchmark` for the performance checks alone. Each case warms up before collecting eleven samples. Median allocation limits catch regressions in refresh, cached lookups, UTF-8 output and filtering. A lookup of the first folder must stay below a quarter of the full refresh time on the same machine. Use `-SkipBenchmarks` for a quick desktop check or `-CheckPackages` to query configured package sources for updates.
 
