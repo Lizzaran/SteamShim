@@ -3,11 +3,12 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:vm="clr-namespace:SteamShim.Launcher.ViewModels"
     xmlns:lib="clr-namespace:SteamShim.Shell.Library;assembly=SteamShim.Shell"
+    xmlns:shell="clr-namespace:SteamShim.Shell.Views;assembly=SteamShim.Shell"
     x:Class="SteamShim.Launcher.Views.AddGameWindow"
     x:DataType="vm:AddGameViewModel"
     Title="Add game"
-    Width="720"
-    Height="640"
+    Width="786"
+    Height="736"
     MinWidth="640"
     MinHeight="560"
     WindowStartupLocation="CenterOwner"
@@ -17,185 +18,223 @@
         <vm:AddGameViewModel />
     </Design.DataContext>
 
-    <Grid RowDefinitions="*,Auto" Margin="16">
-        <ScrollViewer Grid.Row="0">
-            <StackPanel Spacing="10">
-                <TextBlock Text="Game folder" Classes="sectionLabel" />
-                <Grid ColumnDefinitions="*,Auto">
-                    <TextBox Grid.Column="0" Text="{Binding Folder}" PlaceholderText="C:\games\MyGame" />
-                    <Button Grid.Column="1" Content="Browse…" Click="OnBrowseFolder" Margin="8,0,0,0" />
-                </Grid>
-                <Button Content="Scan folder" Command="{Binding ScanCommand}" IsEnabled="{Binding !Busy}" />
-
-                <ToggleSwitch
-                    Content="Auto-configure ( engine detection, AppID import, relaunch keys )"
-                    IsChecked="{Binding AutoConfigure}"
-                    Margin="0,6,0,0"
-                />
-                <ItemsControl ItemsSource="{Binding AutoNotes}" IsVisible="{Binding AutoConfigure}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <TextBlock
-                                Text="{Binding}"
-                                Opacity="0.6"
-                                FontSize="11"
-                                Margin="4,1,0,1"
-                                TextWrapping="Wrap"
+    <Grid RowDefinitions="Auto,*,Auto">
+        <shell:WindowHeader>
+            <StackPanel Orientation="Horizontal" Spacing="14">
+                <PathIcon Classes="mark" />
+                <TextBlock Text="Add a game" Classes="heading" />
+            </StackPanel>
+        </shell:WindowHeader>
+        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="24,22" Spacing="16" IsEnabled="{Binding !Busy}">
+                <Border Classes="panel">
+                    <StackPanel Spacing="12">
+                        <TextBlock Text="Game folder" Classes="heading" FontSize="16" />
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                            <TextBox
+                                Grid.Column="0"
+                                Text="{Binding Folder}"
+                                AutomationProperties.Name="Game folder"
+                                PlaceholderText="C:\Games\My Game"
                             />
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                            <Button Grid.Column="1" Content="Browse…" Click="OnBrowseFolder" />
+                            <Button Grid.Column="2" Content="Scan folder" Command="{Binding ScanCommand}" />
+                        </Grid>
+                        <CheckBox Content="Auto-configure" IsChecked="{Binding AutoConfigure}" />
+                        <ItemsControl ItemsSource="{Binding AutoNotes}" IsVisible="{Binding AutoConfigure}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock
+                                        Text="{Binding}"
+                                        Opacity="0.6"
+                                        FontSize="11"
+                                        Margin="4,1,0,1"
+                                        TextWrapping="Wrap"
+                                    />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
 
-                <TextBlock Text="Executable ( best match preselected )" Classes="sectionLabel" />
-                <ListBox
-                    ItemsSource="{Binding Executables}"
-                    SelectedItem="{Binding SelectedExe}"
-                    MinHeight="110"
-                    MaxHeight="160"
-                >
-                    <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="lib:ExeCandidate">
-                            <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,2">
-                                <TextBlock
-                                    Grid.Column="0"
-                                    Text="{Binding Path}"
-                                    TextTrimming="CharacterEllipsis"
-                                />
-                                <TextBlock
-                                    Grid.Column="1"
-                                    Text="{Binding Arch}"
-                                    Opacity="0.6"
-                                    Margin="12,0,0,0"
-                                />
-                                <TextBlock
-                                    Grid.Column="2"
-                                    Text="{Binding SizeBytes, StringFormat='{}{0:N0} bytes'}"
-                                    Opacity="0.45"
-                                    Margin="12,0,0,0"
-                                />
-                            </Grid>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
-
-                <TextBlock Text="Title" Classes="sectionLabel" />
-                <TextBox Text="{Binding Title}" PlaceholderText="My Game" />
-
-                <Grid ColumnDefinitions="*,Auto" Margin="0,6,0,0">
-                    <StackPanel Grid.Column="0" Spacing="6" Margin="0,0,12,0">
-                        <TextBlock Text="Steam AppID ( RealAppId )" Classes="sectionLabel" />
-                        <TextBox Text="{Binding AppIdText}" PlaceholderText="1445790" />
+                        <TextBlock
+                            Text="The search is limited to the first 200 EXE files."
+                            Classes="subtle"
+                        />
+                        <TextBlock
+                            Text="Executable"
+                            Classes="sectionLabel"
+                            IsVisible="{Binding HasExecutables}"
+                        />
+                        <ListBox
+                            ItemsSource="{Binding Executables}"
+                            SelectedItem="{Binding SelectedExe}"
+                            IsVisible="{Binding HasExecutables}"
+                            MaxHeight="160"
+                        >
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="lib:ExeCandidate">
+                                    <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,2">
+                                        <TextBlock
+                                            Grid.Column="0"
+                                            Text="{Binding Path}"
+                                            TextTrimming="CharacterEllipsis"
+                                        />
+                                        <TextBlock
+                                            Grid.Column="1"
+                                            Text="{Binding Arch}"
+                                            Opacity="0.6"
+                                            Margin="12,0,0,0"
+                                        />
+                                        <TextBlock
+                                            Grid.Column="2"
+                                            Text="{Binding SizeBytes, StringFormat='{}{0:N0} bytes'}"
+                                            Opacity="0.45"
+                                            Margin="12,0,0,0"
+                                        />
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
                     </StackPanel>
-                    <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Bottom">
-                        <Button
-                            Content="Fetch DLC"
-                            Command="{Binding FetchDlcCommand}"
-                            IsEnabled="{Binding !Busy}"
+                </Border>
+
+                <Border Classes="panel">
+                    <StackPanel Spacing="12">
+                        <TextBlock Classes="heading" FontSize="16" Text="Library entry" />
+                        <Grid ColumnDefinitions="3*,2*,Auto" ColumnSpacing="9">
+                            <StackPanel Grid.Column="0" Spacing="6">
+                                <TextBlock Text="Title" Classes="sectionLabel" />
+                                <TextBox Text="{Binding Title}" PlaceholderText="My Game" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Spacing="6">
+                                <TextBlock Text="Steam App ID" Classes="sectionLabel" />
+                                <TextBox Text="{Binding AppIdText}" PlaceholderText="1445790" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" VerticalAlignment="Bottom">
+                                <Button
+                                    Content="Fetch DLC"
+                                    Command="{Binding FetchDlcCommand}"
+                                    IsEnabled="{Binding !Busy}"
+                                />
+                            </StackPanel>
+                        </Grid>
+
+                        <TextBlock Text="Steam store search (optional)" Classes="sectionLabel" />
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBox
+                                Grid.Column="0"
+                                Text="{Binding SearchTerm}"
+                                PlaceholderText="Search by game name…"
+                            />
+                            <Button
+                                Grid.Column="1"
+                                Content="Search"
+                                Command="{Binding SearchAppIdCommand}"
+                                IsEnabled="{Binding !Busy}"
+                                Margin="8,0,0,0"
+                            />
+                        </Grid>
+                        <ListBox
+                            ItemsSource="{Binding Suggestions}"
+                            IsVisible="{Binding HasSuggestions}"
+                            SelectedItem="{Binding SelectedSuggestion}"
+                            MinHeight="0"
+                            MaxHeight="120"
+                        >
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="lib:AppIdSuggestion">
+                                    <Grid ColumnDefinitions="Auto,*" Margin="0,2">
+                                        <TextBlock Grid.Column="0" Text="{Binding AppId}" Opacity="0.7" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Name}" Margin="12,0,0,0" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+
+                        <TextBlock Text="DLC" Classes="sectionLabel" IsVisible="{Binding HasDlc}" />
+                        <ListBox ItemsSource="{Binding Dlc}" IsVisible="{Binding HasDlc}" MaxHeight="110">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="lib:DlcEntry">
+                                    <Grid ColumnDefinitions="Auto,*" Margin="0,2">
+                                        <TextBlock Grid.Column="0" Text="{Binding AppId}" Opacity="0.7" />
+                                        <TextBlock
+                                            Grid.Column="1"
+                                            Text="{Binding Name}"
+                                            Margin="12,0,0,0"
+                                            TextTrimming="CharacterEllipsis"
+                                        />
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+
+                        <CheckBox
+                            Content="Import the game's existing SteamShim.ini when present"
+                            IsChecked="{Binding ImportExistingIni}"
+                            Margin="0,4,0,0"
                         />
                     </StackPanel>
-                </Grid>
-
-                <TextBlock
-                    Text="AppID search ( keyless Steam store query, optional )"
-                    Classes="sectionLabel"
-                />
-                <Grid ColumnDefinitions="*,Auto">
-                    <TextBox
-                        Grid.Column="0"
-                        Text="{Binding SearchTerm}"
-                        PlaceholderText="Search by game name…"
-                    />
-                    <Button
-                        Grid.Column="1"
-                        Content="Search"
-                        Command="{Binding SearchAppIdCommand}"
-                        IsEnabled="{Binding !Busy}"
-                        Margin="8,0,0,0"
-                    />
-                </Grid>
-                <ListBox
-                    ItemsSource="{Binding Suggestions}"
-                    SelectedItem="{Binding SelectedSuggestion}"
-                    MinHeight="0"
-                    MaxHeight="120"
-                >
-                    <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="lib:AppIdSuggestion">
-                            <Grid ColumnDefinitions="Auto,*" Margin="0,2">
-                                <TextBlock Grid.Column="0" Text="{Binding AppId}" Opacity="0.7" />
-                                <TextBlock Grid.Column="1" Text="{Binding Name}" Margin="12,0,0,0" />
-                            </Grid>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
-
-                <TextBlock Text="DLC ( written into the INI [DLC] section )" Classes="sectionLabel" />
-                <ListBox ItemsSource="{Binding Dlc}" MinHeight="0" MaxHeight="110">
-                    <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="lib:DlcEntry">
-                            <Grid ColumnDefinitions="Auto,*" Margin="0,2">
-                                <TextBlock Grid.Column="0" Text="{Binding AppId}" Opacity="0.7" />
-                                <TextBlock
-                                    Grid.Column="1"
-                                    Text="{Binding Name}"
-                                    Margin="12,0,0,0"
-                                    TextTrimming="CharacterEllipsis"
-                                />
-                            </Grid>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
-
-                <ToggleSwitch
-                    Content="Import the game's existing SteamShim.ini when present"
-                    IsChecked="{Binding ImportExistingIni}"
-                    Margin="0,4,0,0"
-                />
-
-                <TextBlock
-                    Text="Configuration test ( launches the game via the loader, evaluates the shim trace, stops it again )"
-                    Classes="sectionLabel"
-                />
-                <Button
-                    Content="Test launch ( 25 s )"
-                    Command="{Binding TestLaunchCommand}"
-                    IsEnabled="{Binding !Busy}"
-                />
-                <ItemsControl ItemsSource="{Binding ProbeEvidence}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <TextBlock Text="{Binding}" FontSize="11" Margin="4,1,0,1" TextWrapping="Wrap" />
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                </Border>
+                <Border Classes="panel" IsVisible="{Binding HasExecutables}">
+                    <StackPanel Spacing="10">
+                        <TextBlock
+                            Text="Test uses the original analysis. Edited settings may differ. The game may stay open."
+                            TextWrapping="Wrap"
+                            Classes="subtle"
+                        />
+                        <Button
+                            Content="Test launch (25 s)"
+                            Command="{Binding TestLaunchCommand}"
+                            IsEnabled="{Binding !Busy}"
+                        />
+                        <ItemsControl ItemsSource="{Binding ProbeEvidence}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock
+                                        Text="{Binding}"
+                                        FontSize="11"
+                                        Margin="4,1,0,1"
+                                        TextWrapping="Wrap"
+                                    />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
             </StackPanel>
         </ScrollViewer>
 
-        <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" Margin="0,12,0,0">
-            <TextBlock
-                Grid.Column="0"
-                Text="{Binding Status}"
-                Opacity="0.7"
-                FontSize="12"
-                VerticalAlignment="Center"
-                TextWrapping="Wrap"
-            />
-            <Button Grid.Column="1" Content="Cancel" Click="OnCancel" Margin="0,0,8,0" />
-            <Button
-                Grid.Column="2"
-                Content="Add game"
-                Classes="accent"
-                Click="OnAdd"
-                IsEnabled="{Binding !Busy}"
-            />
-        </Grid>
+        <Border
+            Grid.Row="2"
+            Padding="24,14"
+            BorderBrush="{DynamicResource EdgeBrush}"
+            BorderThickness="0,1,0,0"
+            Background="{DynamicResource PaneBrush}"
+        >
+            <Grid ColumnDefinitions="*,Auto,Auto">
+                <TextBlock
+                    Grid.Column="0"
+                    Text="{Binding Status}"
+                    Classes="subtle"
+                    Margin="0,0,16,0"
+                    VerticalAlignment="Center"
+                    TextWrapping="Wrap"
+                />
+                <Button Grid.Column="1" Content="Cancel" Click="OnCancel" Margin="0,0,8,0" />
+                <Button
+                    Grid.Column="2"
+                    Content="Add game"
+                    Classes="primary"
+                    Click="OnAdd"
+                    IsEnabled="{Binding CanAdd}"
+                />
+            </Grid>
+        </Border>
     </Grid>
 
     <Window.Styles>
         <Style Selector="TextBlock.sectionLabel">
-            <Setter Property="Opacity" Value="0.8" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Margin" Value="0,8,0,0" />
+            <Setter Property="Foreground" Value="#D2D4E5" />
+            <Setter Property="FontSize" Value="13" />
         </Style>
     </Window.Styles>
 </Window>

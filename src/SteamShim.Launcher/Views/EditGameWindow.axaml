@@ -6,22 +6,48 @@
     x:Class="SteamShim.Launcher.Views.EditGameWindow"
     x:DataType="lib:GameRecord"
     Title="Game settings"
-    Width="900"
-    Height="720"
+    Width="1040"
+    Height="744"
     MinWidth="760"
     MinHeight="560"
     WindowStartupLocation="CenterOwner"
     CanResize="True"
 >
-    <Grid RowDefinitions="Auto,Auto,Auto" Margin="16">
-        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,12">
-            <StackPanel Grid.Column="0">
-                <TextBlock Text="{Binding Title}" FontSize="20" FontWeight="SemiBold" />
-                <TextBlock Text="{Binding Folder}" Opacity="0.55" FontSize="12" />
-            </StackPanel>
-            <Button Grid.Column="1" Content="Save &amp; close" Classes="accent" Click="OnSave" />
-        </Grid>
+    <Grid RowDefinitions="Auto,*,Auto">
+        <shell:WindowHeader>
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <PathIcon Classes="mark" />
+                <StackPanel Grid.Column="1" Spacing="4" Margin="14,0">
+                    <TextBlock
+                        Text="{Binding Title}"
+                        Classes="heading"
+                        TextTrimming="CharacterEllipsis"
+                        ToolTip.Tip="{Binding Title}"
+                    />
+                    <TextBlock
+                        Text="{Binding Folder}"
+                        Classes="subtle"
+                        TextTrimming="CharacterEllipsis"
+                        ToolTip.Tip="{Binding Folder}"
+                    />
+                </StackPanel>
+                <Button Grid.Column="2" Classes="primary" Click="OnSave" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <PathIcon Classes="small" Data="{DynamicResource SaveIcon}" />
+                        <TextBlock Text="Save and close" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+        </shell:WindowHeader>
         <shell:ConfigEditorView Grid.Row="1" x:Name="Editor" />
-        <TextBlock Grid.Row="2" x:Name="Status" Opacity="0.65" FontSize="12" Margin="0,10,0,0" />
+        <TextBlock
+            Grid.Row="2"
+            x:Name="Status"
+            Foreground="#FFA1B3"
+            FontSize="13"
+            TextWrapping="Wrap"
+            Margin="22,8"
+            IsVisible="{Binding Text, RelativeSource={RelativeSource Self}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+        />
     </Grid>
 </Window>

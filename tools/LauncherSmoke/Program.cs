@@ -96,23 +96,14 @@ Check(
     "default INI carries AppID, section and Exe"
 );
 
-// SQLite round trip against the real launcher database file.
-using (var library = new GameLibrary())
+// The round trip must never open the user's library, even when --seed is requested.
+using (var library = GameLibrary.CreateTemporary())
 {
-    // The seeded library may already contain this folder - the round trip
-    // must be repeatable, so any stale record goes first.
-    var stale = library.FindByFolder(gameFolder);
-    if (stale is not null)
-    {
-        library.Delete(stale.Id);
-    }
-
     var before = library.LoadGames().Count;
     game.Id = library.Insert(game);
     Check(game.Id > 0, "library insert", $"id={game.Id}");
 
-    // Duplicate insert must fail with the friendly message, not a raw
-    // SQLite constraint error.
+    // Repeated inserts should report the existing folder.
     try
     {
         library.Insert(
@@ -319,10 +310,10 @@ else
     }
 }
 
-// --- Seed mode: populate the real library from the analyzed game folders ---
+// Exercise seeding in a separate, disposable library.
 if (flags.Contains("--seed"))
 {
-    using var seedLibrary = new GameLibrary();
+    using var seedLibrary = GameLibrary.CreateTemporary();
     foreach (var folder in folders)
     {
         if (!Directory.Exists(folder))
@@ -345,7 +336,7 @@ if (flags.Contains("--seed"))
         }
     }
 
-    Console.WriteLine("INFO  seed mode complete - the launcher library now contains the analyzed games.");
+    Console.WriteLine("INFO  seed test complete - temporary library only.");
 }
 
 // --- Auto-configuration: static analysis over the GIVEN game folders ---

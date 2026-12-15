@@ -24,12 +24,18 @@ public sealed class AddGameViewModel : ObservableObject
     private bool importExistingIni = true;
     private bool autoConfigure = true;
     private bool busy;
+    private long folderVersion;
 
     public ObservableCollection<ExeCandidate> Executables { get; } = [];
 
     public ObservableCollection<AppIdSuggestion> Suggestions { get; } = [];
 
     public ObservableCollection<DlcEntry> Dlc { get; } = [];
+
+    public bool HasExecutables => Executables.Count > 0;
+    public bool HasSuggestions => Suggestions.Count > 0;
+    public bool HasDlc => Dlc.Count > 0;
+    public bool CanAdd => !Busy && SelectedExe is not null;
 
     /// <summary>Analysis evidence lines ( engine, imports, applied keys ).</summary>
     public ObservableCollection<string> AutoNotes { get; } = [];
@@ -40,7 +46,32 @@ public sealed class AddGameViewModel : ObservableObject
     public string Folder
     {
         get => folder;
-        set { Set(ref folder, value, () => Status = $"Scanning '{value}' …"); }
+        set
+        {
+            if (Set(ref folder, value))
+            {
+                ResetSelection();
+                Title = "";
+                AppIdText = "";
+                SearchTerm = "";
+                Status = "Scan the new folder before adding a game.";
+            }
+        }
+    }
+
+    private void ResetSelection()
+    {
+        folderVersion++;
+        Plan = null;
+        EngineName = "";
+        Raise(nameof(EngineName));
+        SelectedExe = null;
+        SelectedSuggestion = null;
+        Executables.Clear();
+        Suggestions.Clear();
+        Dlc.Clear();
+        ProbeEvidence.Clear();
+        AutoNotes.Clear();
     }
 
     public string Title
@@ -52,7 +83,14 @@ public sealed class AddGameViewModel : ObservableObject
     public string AppIdText
     {
         get => appIdText;
-        set => Set(ref appIdText, value);
+        set
+        {
+            if (Set(ref appIdText, value))
+            {
+                Dlc.Clear();
+                ProbeEvidence.Clear();
+            }
+        }
     }
 
     public string SearchTerm
@@ -72,6 +110,7 @@ public sealed class AddGameViewModel : ObservableObject
         get => selectedExe;
         set { Set(ref selectedExe, value, () =>
             {
+                Raise(nameof(CanAdd));
                 if (value is null)
                 {
                     return;
@@ -126,7 +165,7 @@ public sealed class AddGameViewModel : ObservableObject
     public bool Busy
     {
         get => busy;
-        private set => Set(ref busy, value);
+        private set => Set(ref busy, value, () => Raise(nameof(CanAdd)));
     }
 
     public RelayCommand ScanCommand { get; }
@@ -137,52 +176,77 @@ public sealed class AddGameViewModel : ObservableObject
     /// <summary>The auto-analysis plan of the last scan ( null until then ).</summary>
     public AutoConfigPlan? Plan { get; private set; }
 
-    public AddGameViewModel() =>
+    public AddGameViewModel()
+    {
+        Executables.CollectionChanged += (_, _) => Raise(nameof(HasExecutables));
+        Suggestions.CollectionChanged += (_, _) => Raise(nameof(HasSuggestions));
+        Dlc.CollectionChanged += (_, _) => Raise(nameof(HasDlc));
         (ScanCommand, SearchAppIdCommand, FetchDlcCommand, TestLaunchCommand) = (
             new RelayCommand(async _ => await ScanAsync()),
             new RelayCommand(async _ => await SearchAppIdAsync()),
             new RelayCommand(async _ => await FetchDlcAsync()),
             new RelayCommand(() => _ = TestLaunchAsync())
         );
+    }
 
     public async Task ScanAsync(string? folderOverride = null)
     {
+        if (Busy)
+        {
+            return;
+        }
+
         if (folderOverride is not null)
         {
             Folder = folderOverride;
         }
 
+        ResetSelection();
         if (string.IsNullOrWhiteSpace(Folder) || !Directory.Exists(Folder))
         {
             Status = "The folder does not exist.";
             return;
         }
 
+        var folderToScan = Folder;
+        var version = folderVersion;
         Busy = true;
-        Status = "Scanning executables …";
-        // A new folder invalidates everything derived from the previous one.
-        Suggestions.Clear();
-        Dlc.Clear();
-        ProbeEvidence.Clear();
-        Plan = null;
-        await Task.Run(() =>
+        try
         {
-            Executables.Clear();
-            foreach (var candidate in GameScanner.ScanExecutables(Folder))
+            Status = "Scanning executables …";
+            var candidates = await Task.Run(() => GameScanner.ScanExecutables(folderToScan));
+            if (version != folderVersion)
+            {
+                return;
+            }
+
+            // Only the filesystem scan runs on a worker. Bindings belong to the UI thread.
+            foreach (var candidate in candidates)
             {
                 Executables.Add(candidate);
             }
-        });
-        SelectedExe = Executables.FirstOrDefault();
-        Busy = false;
-        Status =
-            Executables.Count == 0
-                ? "No x64/x86 executables found in the folder."
-                : $"{Executables.Count} executables found - the best match is preselected.";
 
-        if (AutoConfigure)
+            SelectedExe = Executables.FirstOrDefault();
+            Status =
+                Executables.Count == 0
+                    ? "No x64/x86 executables found in the folder."
+                    : $"{Executables.Count} candidates in the scanned files.";
+            if (AutoConfigure && SelectedExe is not null)
+            {
+                await RunAutoConfigAsync();
+            }
+        }
+        catch (Exception error)
         {
-            await RunAutoConfigAsync();
+            if (version == folderVersion)
+            {
+                ResetSelection();
+                Status = $"Scan failed: {error.Message}";
+            }
+        }
+        finally
+        {
+            Busy = false;
         }
     }
 
@@ -192,11 +256,18 @@ public sealed class AddGameViewModel : ObservableObject
     /// </summary>
     public async Task RunAutoConfigAsync()
     {
+        var version = folderVersion;
+        var sourceFolder = Folder;
         try
         {
-            var plan = await Task.Run(() => GameAutoConfig.Analyze(Folder));
+            var plan = await Task.Run(() => GameAutoConfig.Analyze(sourceFolder));
+            if (version != folderVersion)
+            {
+                return;
+            }
             Plan = plan;
             EngineName = plan.Engine;
+            Raise(nameof(EngineName));
             AutoNotes.Clear();
             foreach (var note in plan.Notes)
             {
@@ -213,19 +284,22 @@ public sealed class AddGameViewModel : ObservableObject
                 Title = plan.Record.Title;
             }
 
-            Status = $"Auto-configured for {plan.Engine} - use 'Test launch' to prove the configuration.";
+            Status =
+                $"Analysis completed for {plan.Engine}. Changes to the form are separate from the analysis.";
         }
         catch (Exception error)
         {
-            Status = $"Auto-configuration failed: {error.Message}";
+            if (version == folderVersion)
+            {
+                Status = $"Auto-configuration failed: {error.Message}";
+            }
         }
     }
 
     /// <summary>
     /// Live probe: launches the game through the loader with the derived
     /// configuration and evaluates the shim trace ( attach, CreateInterface,
-    /// errors, process liveness ). Non-destructive: steam_appid.txt files are
-    /// restored and the game is stopped afterwards.
+    /// errors, process liveness ). A game may remain open afterwards.
     /// </summary>
     public async Task TestLaunchAsync()
     {
@@ -242,7 +316,7 @@ public sealed class AddGameViewModel : ObservableObject
 
         Busy = true;
         ProbeEvidence.Clear();
-        Status = "Test launch running - the game will start and stop again …";
+        Status = "Test in progress. You may need to close the game afterwards.";
         try
         {
             // The wizard state ( possibly edited AppID/DLC ) wins over the plan.
@@ -274,7 +348,7 @@ public sealed class AddGameViewModel : ObservableObject
             }
 
             Status = result.Passed
-                ? "TEST PASSED - the configuration works."
+                ? "The test reported success for the analysis. It did not verify the saved entry."
                 : "TEST FAILED - check the evidence below and adjust the settings.";
         }
         catch (Exception error)
@@ -287,6 +361,7 @@ public sealed class AddGameViewModel : ObservableObject
 
     private async Task SearchAppIdAsync()
     {
+        var version = folderVersion;
         var term = string.IsNullOrWhiteSpace(SearchTerm) ? Title : SearchTerm;
         if (string.IsNullOrWhiteSpace(term))
         {
@@ -299,6 +374,10 @@ public sealed class AddGameViewModel : ObservableObject
         try
         {
             var suggestions = await catalog.SearchAppIdAsync(term, CancellationToken.None);
+            if (version != folderVersion)
+            {
+                return;
+            }
             Suggestions.Clear();
             foreach (var suggestion in suggestions)
             {
@@ -313,14 +392,20 @@ public sealed class AddGameViewModel : ObservableObject
         }
         catch (Exception error)
         {
-            Status = $"Store search failed: {error.Message}";
+            if (version == folderVersion)
+            {
+                Status = $"Store search failed: {error.Message}";
+            }
         }
-
-        Busy = false;
+        finally
+        {
+            Busy = false;
+        }
     }
 
     private async Task FetchDlcAsync()
     {
+        var version = folderVersion;
         if (!long.TryParse(AppIdText.Trim(), out var appId) || appId <= 0)
         {
             Status = "Set a valid AppID before fetching DLC.";
@@ -332,6 +417,10 @@ public sealed class AddGameViewModel : ObservableObject
         try
         {
             var entries = await catalog.FetchDlcAsync(appId, CancellationToken.None);
+            if (version != folderVersion || !long.TryParse(AppIdText, out var current) || current != appId)
+            {
+                return;
+            }
             Dlc.Clear();
             foreach (var entry in entries)
             {
@@ -345,27 +434,39 @@ public sealed class AddGameViewModel : ObservableObject
         }
         catch (Exception error)
         {
-            Status = $"DLC fetch failed: {error.Message}";
+            if (version == folderVersion)
+            {
+                Status = $"DLC fetch failed: {error.Message}";
+            }
         }
-
-        Busy = false;
+        finally
+        {
+            Busy = false;
+        }
     }
 
     /// <summary>Validates the dialog state into a library candidate.</summary>
     public LauncherViewModel.GameCandidate? ToCandidate()
     {
-        if (SelectedExe is null || string.IsNullOrWhiteSpace(Folder))
+        if (
+            Busy
+            || SelectedExe is null
+            || !Executables.Contains(SelectedExe)
+            || !Directory.Exists(Folder)
+            || !File.Exists(SelectedExe.Path)
+        )
         {
             Status = "Pick a game folder and an executable first.";
             return null;
         }
 
-        long.TryParse(AppIdText.Trim(), out var appId);
-        var iniText = ImportExistingIni ? GameScanner.ImportExistingIni(Folder) : null;
-        if (iniText is not null && appId <= 0)
+        uint appId = 0;
+        if (!string.IsNullOrWhiteSpace(AppIdText) && (!uint.TryParse(AppIdText, out appId) || appId == 0))
         {
-            // The imported INI already carries the emulated identity.
+            Status = "Enter a positive numeric AppID or leave the field blank.";
+            return null;
         }
+        var iniText = ImportExistingIni ? GameScanner.ImportExistingIni(Folder) : null;
 
         return new LauncherViewModel.GameCandidate(
             string.IsNullOrWhiteSpace(Title)

@@ -2,210 +2,463 @@
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:vm="clr-namespace:SteamShim.Launcher.ViewModels"
+    xmlns:views="clr-namespace:SteamShim.Launcher.Views"
+    xmlns:shell="clr-namespace:SteamShim.Shell.Views;assembly=SteamShim.Shell"
     x:Class="SteamShim.Launcher.Views.MainWindow"
     x:DataType="vm:LauncherViewModel"
     Title="SteamShim Launcher"
-    Width="1020"
-    Height="680"
-    MinWidth="860"
-    MinHeight="560"
+    Width="1120"
+    Height="754"
+    MinWidth="880"
+    MinHeight="580"
+    MaxWidth="1440"
+    MaxHeight="960"
+    CanMaximize="False"
     WindowStartupLocation="CenterScreen"
 >
-    <Design.DataContext>
-        <vm:LauncherViewModel />
-    </Design.DataContext>
-
-    <Grid ColumnDefinitions="220,*">
-        <!-- Sidebar -->
-        <Border Grid.Column="0" Classes="sidebar">
-            <StackPanel Margin="12">
-                <TextBlock Text="SteamShim" FontSize="20" FontWeight="Bold" Margin="4,0,0,6" />
-                <TextBlock Text="Launcher" Opacity="0.55" Margin="4,0,0,18" />
+    <Grid RowDefinitions="Auto,*,Auto">
+        <shell:WindowHeader>
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                    <PathIcon Classes="mark" />
+                    <TextBlock Text="SteamShim" Classes="heading" FontWeight="Bold" />
+                    <Border Background="#404154" Width="1" Height="21" Margin="4,0" />
+                    <TextBlock Text="Launcher" Classes="subtle" FontSize="15" />
+                </StackPanel>
+                <Button Grid.Column="2" Classes="flat" Command="{Binding BrowseBundleCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="9">
+                        <PathIcon Classes="small" Data="{DynamicResource FolderIcon}" />
+                        <TextBlock Text="Bundle folder" />
+                    </StackPanel>
+                </Button>
                 <Button
-                    Content="Add game…"
+                    Grid.Column="3"
+                    Margin="12,0,0,0"
+                    Classes="primary"
+                    IsVisible="{Binding HasGames}"
                     Command="{Binding AddCommand}"
-                    Classes="accent"
-                    Margin="0,0,0,10"
-                />
-                <TextBlock Text="Library" FontWeight="SemiBold" Opacity="0.7" Margin="4,2,0,6" />
-                <ScrollViewer>
-                    <ItemsControl ItemsSource="{Binding Games}">
-                        <ItemsControl.ItemTemplate>
+                >
+                    <StackPanel Orientation="Horizontal" Spacing="9">
+                        <PathIcon Classes="small" Data="{DynamicResource PlusIcon}" />
+                        <TextBlock Text="Add game" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+        </shell:WindowHeader>
+        <Grid Grid.Row="1" IsVisible="{Binding !HasGames}">
+            <views:LibraryArtwork IsHitTestVisible="False" />
+            <Grid ColumnDefinitions="56*,44*" Margin="64,0">
+                <StackPanel VerticalAlignment="Center" Spacing="16" IsVisible="{Binding !LoadFailed}">
+                    <TextBlock
+                        Classes="eyebrow"
+                        Text="GAME LIBRARY"
+                        Foreground="{DynamicResource AccentText}"
+                    />
+                    <TextBlock
+                        Text="Add your first game"
+                        FontSize="40"
+                        LineHeight="49"
+                        FontWeight="Bold"
+                        TextWrapping="Wrap"
+                    />
+                    <TextBlock
+                        Text="Choose a game folder to start your library. Each game keeps its own settings and play history."
+                        MaxWidth="382"
+                        HorizontalAlignment="Left"
+                        Foreground="#C5C6D9"
+                        FontSize="16"
+                        LineHeight="25"
+                        TextWrapping="Wrap"
+                    />
+                    <Button
+                        Command="{Binding AddCommand}"
+                        Margin="0,10,0,0"
+                        Classes="primary"
+                        Padding="21,13"
+                    >
+                        <StackPanel Orientation="Horizontal" Spacing="11">
+                            <PathIcon Classes="small" Data="{DynamicResource PlusIcon}" />
+                            <TextBlock Text="Add game" FontSize="15" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+                <StackPanel VerticalAlignment="Center" Spacing="16" IsVisible="{Binding LoadFailed}">
+                    <TextBlock
+                        Classes="eyebrow"
+                        Text="GAME LIBRARY"
+                        Foreground="{DynamicResource AccentText}"
+                    />
+                    <TextBlock
+                        Text="Library unavailable"
+                        FontSize="34"
+                        FontWeight="Bold"
+                        TextWrapping="Wrap"
+                    />
+                    <TextBlock
+                        Text="Your files have been left in place. Retry loading the library to check for a backup."
+                        MaxWidth="382"
+                        HorizontalAlignment="Left"
+                        Foreground="#C5C6D9"
+                        FontSize="16"
+                        LineHeight="25"
+                        TextWrapping="Wrap"
+                    />
+                    <Button
+                        Command="{Binding RetryCommand}"
+                        Content="Retry loading"
+                        Classes="primary"
+                        Padding="21,13"
+                    />
+                </StackPanel>
+            </Grid>
+        </Grid>
+        <Grid Grid.Row="1" ColumnDefinitions="270,*" IsVisible="{Binding HasGames}">
+            <Border
+                Background="{DynamicResource PaneBrush}"
+                BorderBrush="{DynamicResource EdgeBrush}"
+                BorderThickness="0,0,1,0"
+            >
+                <Grid RowDefinitions="Auto,Auto,*" Margin="16,25,16,12">
+                    <Grid ColumnDefinitions="*,Auto" Margin="5,0,5,17">
+                        <TextBlock Text="Library" Classes="heading" />
+                        <Border Grid.Column="1" Background="#2A2B3C" CornerRadius="12" Padding="9,3">
+                            <TextBlock
+                                Text="{Binding Games.Count}"
+                                Foreground="#CCCEE2"
+                                FontSize="12"
+                                FontWeight="SemiBold"
+                            />
+                        </Border>
+                    </Grid>
+                    <Grid Grid.Row="1" Margin="0,0,0,17">
+                        <TextBox
+                            x:Name="LibrarySearch"
+                            Text="{Binding SearchText, Mode=TwoWay}"
+                            PlaceholderText="Search games"
+                            AutomationProperties.Name="Search library"
+                            ToolTip.Tip="Search games (Ctrl+F)"
+                            Padding="36,9,30,9"
+                        />
+                        <PathIcon
+                            Classes="small"
+                            HorizontalAlignment="Left"
+                            Margin="12,0"
+                            Foreground="{DynamicResource SubText}"
+                            Data="{DynamicResource SearchIcon}"
+                            IsHitTestVisible="False"
+                        />
+                        <Button
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Center"
+                            Margin="0,0,4,0"
+                            MinHeight="28"
+                            Width="28"
+                            Padding="7"
+                            Classes="flat"
+                            IsVisible="{Binding HasSearch}"
+                            AutomationProperties.Name="Clear search"
+                            Command="{Binding ClearSearchCommand}"
+                        >
+                            <PathIcon Width="11" Height="11" Data="{DynamicResource CloseIcon}" />
+                        </Button>
+                    </Grid>
+                    <ListBox
+                        Grid.Row="2"
+                        Classes="library"
+                        Background="Transparent"
+                        Padding="0"
+                        ItemsSource="{Binding VisibleGames}"
+                        SelectedItem="{Binding Selected, Mode=TwoWay}"
+                        ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                        AutoScrollToSelectedItem="True"
+                    >
+                        <ListBox.ItemTemplate>
                             <DataTemplate x:DataType="vm:GameCardViewModel">
-                                <Button
-                                    Classes="cardButton"
-                                    Click="OnSelectCard"
+                                <Grid
+                                    ColumnDefinitions="40,*,Auto"
+                                    ColumnSpacing="12"
                                     DoubleTapped="OnPlayCard"
+                                    Background="Transparent"
+                                    ToolTip.Tip="{Binding Title}"
                                     AutomationProperties.Name="{Binding Title}"
-                                    Tag="{Binding}"
                                 >
-                                    <StackPanel Margin="10,8" IsHitTestVisible="False">
+                                    <Border
+                                        Background="{Binding TileBrush}"
+                                        Width="40"
+                                        Height="40"
+                                        CornerRadius="10"
+                                    >
+                                        <TextBlock
+                                            Text="{Binding Initial}"
+                                            FontSize="18"
+                                            FontWeight="Bold"
+                                            Foreground="White"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center"
+                                        />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
                                         <TextBlock
                                             Text="{Binding Title}"
                                             FontWeight="SemiBold"
                                             TextTrimming="CharacterEllipsis"
                                         />
-                                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,0">
-                                            <Border Classes="badge">
-                                                <TextBlock Text="{Binding Arch}" FontSize="11" />
-                                            </Border>
-                                            <Border Classes="badge">
-                                                <TextBlock
-                                                    Text="{Binding AppId, StringFormat='AppID {0}'}"
-                                                    FontSize="11"
-                                                />
-                                            </Border>
-                                        </StackPanel>
                                         <TextBlock
                                             Text="{Binding ExeName}"
-                                            Opacity="0.5"
-                                            FontSize="11"
-                                            Margin="0,4,0,0"
+                                            Classes="subtle"
+                                            FontSize="12"
                                             TextTrimming="CharacterEllipsis"
                                         />
                                     </StackPanel>
-                                </Button>
+                                    <Ellipse
+                                        Grid.Column="2"
+                                        Width="8"
+                                        Height="8"
+                                        Fill="#6EEAC4"
+                                        IsVisible="{Binding IsRunning}"
+                                        ToolTip.Tip="Running"
+                                    />
+                                </Grid>
                             </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </ScrollViewer>
-                <Button Content="Bundle folder…" Command="{Binding BrowseBundleCommand}" Margin="0,10,0,0" />
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </Border>
+            <StackPanel
+                Grid.Column="1"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Spacing="14"
+                IsVisible="{Binding NoMatches}"
+            >
+                <PathIcon
+                    Width="32"
+                    Height="32"
+                    Foreground="{DynamicResource AccentText}"
+                    Data="{DynamicResource SearchIcon}"
+                />
+                <TextBlock Classes="heading" Text="No matching games" />
+                <Button
+                    Content="Clear search"
+                    Command="{Binding ClearSearchCommand}"
+                    HorizontalAlignment="Center"
+                />
             </StackPanel>
+            <ScrollViewer
+                Grid.Column="1"
+                IsVisible="{Binding HasSelection}"
+                HorizontalScrollBarVisibility="Disabled"
+            >
+                <StackPanel Margin="28,26,28,24" MaxWidth="1120" Spacing="20">
+                    <Border CornerRadius="17" ClipToBounds="True">
+                        <Grid>
+                            <views:LibraryArtwork
+                                Variant="{Binding Selected.ArtworkVariant}"
+                                IsHitTestVisible="False"
+                            />
+                            <Grid MinHeight="214" ColumnDefinitions="65*,35*" Margin="30,25">
+                                <StackPanel VerticalAlignment="Center" Spacing="9">
+                                    <TextBlock
+                                        Classes="eyebrow"
+                                        Text="IN LIBRARY"
+                                        Foreground="#CBC4FF"
+                                        IsVisible="{Binding !Selected.IsRunning}"
+                                    />
+                                    <TextBlock
+                                        Classes="eyebrow"
+                                        Text="RUNNING"
+                                        Foreground="#70F3C4"
+                                        IsVisible="{Binding Selected.IsRunning}"
+                                    />
+                                    <TextBlock
+                                        Text="{Binding Selected.Title}"
+                                        ToolTip.Tip="{Binding Selected.Title}"
+                                        FontSize="34"
+                                        LineHeight="42"
+                                        FontWeight="Bold"
+                                        TextTrimming="CharacterEllipsis"
+                                        TextWrapping="Wrap"
+                                        MaxLines="2"
+                                        Foreground="White"
+                                    />
+                                    <TextBlock
+                                        Text="{Binding Selected.LastPlayedText}"
+                                        Foreground="#D1D1E5"
+                                        FontSize="13"
+                                    />
+                                    <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,15,0,0">
+                                        <Button
+                                            Classes="primary"
+                                            Command="{Binding PlayCommand}"
+                                            CommandParameter="{Binding Selected}"
+                                            MinWidth="108"
+                                            Padding="19,11"
+                                            IsEnabled="{Binding !Selected.IsRunning}"
+                                        >
+                                            <StackPanel Orientation="Horizontal" Spacing="9">
+                                                <PathIcon Data="M3,2 L19,12 3,22 Z" Width="12" Height="14" />
+                                                <TextBlock
+                                                    Text="Play"
+                                                    IsVisible="{Binding !Selected.IsRunning}"
+                                                />
+                                                <TextBlock
+                                                    Text="Running"
+                                                    IsVisible="{Binding Selected.IsRunning}"
+                                                />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button
+                                            Padding="15,11"
+                                            Command="{Binding EditCommand}"
+                                            CommandParameter="{Binding Selected}"
+                                        >
+                                            <StackPanel Orientation="Horizontal" Spacing="9">
+                                                <PathIcon
+                                                    Classes="small"
+                                                    Data="{DynamicResource SettingsIcon}"
+                                                />
+                                                <TextBlock Text="Settings" />
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Grid>
+                        </Grid>
+                    </Border>
+                    <TextBlock Text="Game details" Classes="heading" Margin="0,4,0,-5" />
+                    <Border Classes="panel" Padding="22,20">
+                        <Grid RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="17">
+                            <Grid ColumnDefinitions="*,*,*">
+                                <StackPanel Spacing="6">
+                                    <TextBlock Classes="subtle" Text="App ID" />
+                                    <TextBlock Text="{Binding Selected.AppIdText}" FontWeight="SemiBold" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Spacing="6">
+                                    <TextBlock Classes="subtle" Text="Architecture" />
+                                    <TextBlock Text="{Binding Selected.Arch}" FontWeight="SemiBold" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" Spacing="6">
+                                    <TextBlock Classes="subtle" Text="Mode" />
+                                    <TextBlock Text="{Binding Selected.ModeName}" FontWeight="SemiBold" />
+                                </StackPanel>
+                            </Grid>
+                            <Border Grid.Row="1" Classes="divider" />
+                            <Grid Grid.Row="2" ColumnDefinitions="116,*">
+                                <TextBlock Classes="subtle" Text="Game folder" />
+                                <SelectableTextBlock
+                                    Grid.Column="1"
+                                    Text="{Binding Selected.Record.Folder}"
+                                    TextWrapping="Wrap"
+                                    ToolTip.Tip="{Binding Selected.Record.Folder}"
+                                />
+                            </Grid>
+                            <Grid Grid.Row="3" ColumnDefinitions="116,*">
+                                <TextBlock Classes="subtle" Text="Executable" />
+                                <SelectableTextBlock
+                                    Grid.Column="1"
+                                    Text="{Binding Selected.ExeName}"
+                                    TextWrapping="Wrap"
+                                    ToolTip.Tip="{Binding Selected.Record.Exe}"
+                                />
+                            </Grid>
+                        </Grid>
+                    </Border>
+                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="12">
+                        <ToggleButton
+                            x:Name="Options"
+                            Classes="disclosure"
+                            IsChecked="False"
+                            HorizontalAlignment="Left"
+                        >
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <TextBlock Text="Installation options" />
+                                <PathIcon Width="11" Height="7" Data="M0,0 L6,5 12,0 12,3 6,8 0,3 Z" />
+                            </StackPanel>
+                        </ToggleButton>
+                        <Border
+                            Grid.Row="1"
+                            Grid.ColumnSpan="2"
+                            Classes="panel"
+                            IsVisible="{Binding #Options.IsChecked}"
+                        >
+                            <StackPanel Spacing="10">
+                                <TextBlock
+                                    Text="Changing the mode can add or remove files in the game folder."
+                                    TextWrapping="Wrap"
+                                />
+                                <WrapPanel>
+                                    <Button
+                                        Content="Make standalone"
+                                        Command="{Binding StandaloneCommand}"
+                                        CommandParameter="{Binding Selected}"
+                                        Margin="0,0,8,6"
+                                    />
+                                    <Button
+                                        Content="Back to managed"
+                                        Command="{Binding RevertCommand}"
+                                        CommandParameter="{Binding Selected}"
+                                        Margin="0,0,0,6"
+                                    />
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                        <Button
+                            Grid.Column="1"
+                            VerticalAlignment="Top"
+                            Content="Remove from library"
+                            Classes="danger"
+                            Command="{Binding RemoveCommand}"
+                            CommandParameter="{Binding Selected}"
+                        />
+                    </Grid>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+        <Border
+            Grid.Row="2"
+            Background="{DynamicResource PaneBrush}"
+            BorderBrush="{DynamicResource EdgeBrush}"
+            BorderThickness="0,1,0,0"
+            Padding="22,11"
+            IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+        >
+            <ScrollViewer MaxHeight="86">
+                <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Foreground="#D7D5ED" FontSize="13" />
+            </ScrollViewer>
         </Border>
-
-        <!-- Welcome pane when no game is selected -->
-        <StackPanel Grid.Column="1" Margin="24" Spacing="10" IsVisible="{Binding !HasSelection}">
-            <TextBlock Text="Welcome to SteamShim" FontSize="26" FontWeight="SemiBold" />
-            <TextBlock
-                Text="Add a game folder to begin. The launcher detects the executable, engine and Steam AppID automatically, configures the SteamShim.ini per game and can verify the whole setup with a real test launch."
-                Opacity="0.6"
-                TextWrapping="Wrap"
-                Margin="0,4,24,0"
-            />
-            <Button
-                Content="Add your first game…"
-                Classes="accent big"
-                Command="{Binding AddCommand}"
-                HorizontalAlignment="Left"
-                Margin="0,8,0,0"
-            />
-            <TextBlock Text="{Binding Status}" Opacity="0.65" FontSize="12" />
-        </StackPanel>
-
-        <!-- Detail pane of the selected game -->
-        <ScrollViewer Grid.Column="1" IsVisible="{Binding HasSelection}">
-            <StackPanel Margin="16" Spacing="10">
-                <StackPanel Orientation="Horizontal" Spacing="12">
-                    <TextBlock
-                        Text="{Binding Selected.Title}"
-                        FontSize="26"
-                        FontWeight="SemiBold"
-                        VerticalAlignment="Center"
-                    />
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Border Classes="badge" IsVisible="{Binding Selected.Standalone}">
-                        <TextBlock Text="standalone" FontSize="11" />
-                    </Border>
-                    <Border Classes="badge">
-                        <TextBlock Text="{Binding Selected.Arch}" FontSize="11" />
-                    </Border>
-                    <Border Classes="badge">
-                        <TextBlock Text="{Binding Selected.AppId, StringFormat='AppID {0}'}" FontSize="11" />
-                    </Border>
-                    <TextBlock
-                        Text="{Binding Selected.LastPlayedText, StringFormat='Last played: {0}'}"
-                        Opacity="0.55"
-                        FontSize="12"
-                        VerticalAlignment="Center"
-                    />
-                </StackPanel>
-                <TextBlock
-                    Text="{Binding Selected.Record.Folder}"
-                    Opacity="0.6"
-                    FontSize="12"
-                    TextWrapping="Wrap"
-                />
-                <WrapPanel Orientation="Horizontal">
-                    <Button
-                        Content="{Binding Selected.PlayLabel}"
-                        Classes="accent big"
-                        Command="{Binding PlayCommand}"
-                        CommandParameter="{Binding Selected}"
-                        Margin="0,0,8,8"
-                    />
-                    <Button
-                        Content="Settings…"
-                        Classes="big"
-                        Command="{Binding EditCommand}"
-                        CommandParameter="{Binding Selected}"
-                        Margin="0,0,8,8"
-                    />
-                    <Button
-                        Content="Make standalone"
-                        Classes="big"
-                        Command="{Binding StandaloneCommand}"
-                        CommandParameter="{Binding Selected}"
-                        Margin="0,0,8,8"
-                    />
-                    <Button
-                        Content="Back to managed"
-                        Classes="big"
-                        Command="{Binding RevertCommand}"
-                        CommandParameter="{Binding Selected}"
-                        Margin="0,0,8,8"
-                    />
-                    <Button
-                        Content="Remove"
-                        Classes="big"
-                        Command="{Binding RemoveCommand}"
-                        CommandParameter="{Binding Selected}"
-                        Margin="0,0,8,8"
-                    />
-                </WrapPanel>
-                <TextBlock
-                    Text="Standalone deploys loader, shim, overlay, MinHook and the per-game INI into the game folder - the game then launches without this app. Managed keeps everything here: the launcher copies the per-game INI into its bundle and starts the loader."
-                    Opacity="0.55"
-                    FontSize="12"
-                    TextWrapping="Wrap"
-                    Margin="0,10,0,0"
-                />
-                <TextBlock Text="{Binding Status}" Opacity="0.65" FontSize="12" Margin="0,8,0,0" />
-            </StackPanel>
-        </ScrollViewer>
     </Grid>
-
     <Window.Styles>
-        <Style Selector="Border.sidebar">
-            <Setter Property="Background" Value="#F2F2F2" />
-            <Setter Property="BorderBrush" Value="#DDD" />
-            <Setter Property="BorderThickness" Value="0,0,1,0" />
-        </Style>
-        <Style Selector="Button.cardButton">
-            <Setter Property="Background" Value="White" />
-            <Setter Property="BorderBrush" Value="#DDD" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="6" />
-            <Setter Property="Margin" Value="0,0,0,8" />
+        <Style Selector="ListBox.library ListBoxItem">
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="VerticalContentAlignment" Value="Stretch" />
-            <Setter Property="Padding" Value="0" />
+            <Setter Property="Padding" Value="10,10" />
+            <Setter Property="Margin" Value="0,0,0,4" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border
+                        Name="Tile"
+                        CornerRadius="10"
+                        Background="Transparent"
+                        BorderBrush="Transparent"
+                        BorderThickness="1"
+                        Padding="{TemplateBinding Padding}"
+                    >
+                        <ContentPresenter
+                            Name="EntryContent"
+                            Content="{TemplateBinding Content}"
+                            ContentTemplate="{TemplateBinding ContentTemplate}"
+                            HorizontalContentAlignment="Stretch"
+                            VerticalContentAlignment="Center"
+                        />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
         </Style>
-        <Style Selector="Button.cardButton:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="#F7F7F7" />
-            <Setter Property="TextElement.Foreground" Value="#1B1B1B" />
+        <Style Selector="ListBox.library ListBoxItem:pointerover /template/ Border#Tile">
+            <Setter Property="Background" Value="#252636" />
         </Style>
-        <Style Selector="Button.cardButton.selected">
-            <Setter Property="BorderBrush" Value="#0078D4" />
-            <Setter Property="Background" Value="#F0F7FD" />
-        </Style>
-        <Style Selector="Border.badge">
-            <Setter Property="Background" Value="#EEEEEE" />
-            <Setter Property="CornerRadius" Value="4" />
-            <Setter Property="Padding" Value="6,2" />
-        </Style>
-        <Style Selector="Button.big">
-            <Setter Property="Padding" Value="16,10" />
+        <Style Selector="ListBox.library ListBoxItem:selected /template/ Border#Tile">
+            <Setter Property="Background" Value="{DynamicResource SelectedBrush}" />
+            <Setter Property="BorderBrush" Value="#5D5187" />
         </Style>
     </Window.Styles>
 </Window>
