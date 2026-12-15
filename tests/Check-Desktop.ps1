@@ -18,7 +18,10 @@ try {
     if ($CheckPackages) {
         foreach ($project in 'tools/DesktopUI/DesktopUI.csproj','tests/DataChecks/DataChecks.csproj','src/SteamShim.Common/SteamShim.Common.csproj') {
             # The pinned static graphics packages are published as prerelease versions.
-            $channel = if ($project -like 'tools/DesktopUI/*') { @('--include-prerelease') } else { @() }
+            $channel = @()
+            if ($project -like 'tools/DesktopUI/*') {
+                $channel += '--include-prerelease'
+            }
             dotnet package list --project $project --outdated @channel @options
             if ($LASTEXITCODE -ne 0) { throw "Package check failed for $project" }
         }
