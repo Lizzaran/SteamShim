@@ -41,6 +41,8 @@ public sealed partial class DataChecks : IDisposable
         suite.CheckCachedLibrary();
         suite.CheckRelocationAndIndex();
         await suite.CheckArtworkCache();
+        await suite.CheckCompetingRenames();
+        suite.CheckInterruptedReplacement();
         suite.CheckInterruptedMoves();
         suite.CheckIncompleteMove();
         await suite.CheckMoveDuringSave();

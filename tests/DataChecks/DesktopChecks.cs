@@ -7,6 +7,78 @@ using SteamShim.Shell.ViewModels;
 public sealed partial class DataChecks
 {
     [TestMethod]
+    public async Task CheckCompetingRenames()
+    {
+        using var first = GameLibrary.CreateTemporary();
+        var folder = root.CreateSubdirectory("stable").FullName;
+        first.Insert(new() { Title = "Before", Folder = folder });
+        using var second = new GameLibrary(Path.GetDirectoryName(first.LibraryPath)!);
+        var a = first.LoadGames().Single();
+        var b = second.LoadGames().Single();
+        using var start = new ManualResetEventSlim();
+        bool Rename(GameLibrary database, GameRecord game, string name)
+        {
+            start.Wait();
+            try
+            {
+                Profile.EditEntry(database, game, name, folder);
+                return true;
+            }
+            catch (IOException)
+            {
+                return false;
+            }
+        }
+        var taskA = Task.Run(() => Rename(first, a, "One"));
+        var taskB = Task.Run(() => Rename(second, b, "Two"));
+        start.Set();
+        var result = await Task.WhenAll(taskA, taskB);
+        Check(result[0] != result[1], "only one competing title edit wins");
+        var expected = result[0] ? "One" : "Two";
+        Check(
+            first.LoadGames().Single().Title == expected && second.LoadGames().Single().Title == expected,
+            "both library snapshots refresh to the winner"
+        );
+    }
+
+    [TestMethod]
+    public void CheckInterruptedReplacement()
+    {
+        using var library = GameLibrary.CreateTemporary();
+        var folder = root.CreateSubdirectory("holding").FullName;
+        var ini = Path.Combine(folder, "SteamShim.ini");
+        library.Insert(new() { Title = "Old", Folder = folder });
+        var game = library.LoadGames().Single();
+        var original = "[Main]\nLanguage=italian\n"u8.ToArray();
+        var replacement = "[Main]\nLanguage=english\n"u8.ToArray();
+        var saved = Profile.ForGame(game, library).Saved;
+        File.WriteAllBytes(ini, original);
+        Profile.BeginMove(library, game, saved, original, replacement, out var held).Dispose();
+        File.Move(ini, held);
+        // Simulate an interruption after moving the existing INI and before writing the new file.
+        var journal = library.LibraryPath + ".profile-move";
+        var bytes = File.ReadAllBytes(journal);
+        File.WriteAllBytes(journal, bytes[..(bytes.Length / 2)]);
+        Throws<IOException>(() => Profile.RecoverInterruptedMove(library), "truncated journal blocks a move");
+        Check(
+            File.ReadAllBytes(held).SequenceEqual(original) && !File.Exists(ini),
+            "interrupted file retained"
+        );
+        File.WriteAllBytes(journal, bytes);
+        Profile.RecoverInterruptedMove(library);
+        Check(
+            File.ReadAllBytes(ini).SequenceEqual(original) && !File.Exists(held) && !File.Exists(journal),
+            "original restored after journal repair"
+        );
+        var index = new ProfileIndex();
+        game.ProfileMode = "Standalone";
+        File.WriteAllText(ini, "[Main");
+        Check(index.Read(library, game).Warning != null, "truncated INI flagged");
+        File.WriteAllText(ini, "[Main]\nLanguage=en\nLANGUAGE=de");
+        Check(index.Read(library, game).Warning != null, "duplicate keys flagged");
+    }
+
+    [TestMethod]
     public void CheckRelocationAndIndex()
     {
         using var library = GameLibrary.CreateTemporary();
