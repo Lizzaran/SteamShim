@@ -606,6 +606,7 @@
                                         Margin="0,-10,0,0"
                                         VerticalAlignment="Center"
                                         AutomationProperties.Name="All interfaces"
+                                        ToolTip.Tip="Include or clear all interface entries in the saved profile."
                                         OffContent="{Binding InterfaceOffLabel}"
                                         IsChecked="{Binding AllInterfaces, Mode=TwoWay}"
                                     />
@@ -619,21 +620,38 @@
                                     </ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="vm:InterfaceChoice">
-                                            <Grid ColumnDefinitions="*,Auto" Margin="0,8,24,8">
+                                            <Grid
+                                                ColumnDefinitions="*,Auto,Auto"
+                                                ColumnSpacing="4"
+                                                Margin="0,3,12,3"
+                                            >
                                                 <TextBlock
                                                     Text="{Binding Name}"
+                                                    ToolTip.Tip="{Binding Help}"
                                                     Classes="fieldLabel"
+                                                    VerticalAlignment="Center"
                                                     Classes.modified="{Binding Modified}"
                                                     TextTrimming="CharacterEllipsis"
                                                 />
                                                 <ToggleSwitch
                                                     Grid.Column="1"
-                                                    Margin="0,-12,0,0"
                                                     IsChecked="{Binding Enabled}"
                                                     VerticalAlignment="Center"
                                                     AutomationProperties.Name="{Binding Name}"
-                                                    ToolTip.Tip="{Binding Name}"
+                                                    ToolTip.Tip="{Binding Help}"
                                                 />
+                                                <Button
+                                                    Grid.Column="2"
+                                                    Classes="flat mini revert"
+                                                    Command="{Binding ResetCommand}"
+                                                    ToolTip.Tip="Restore default (Off)"
+                                                    AutomationProperties.Name="{Binding Name, StringFormat='Reset {0}'}"
+                                                >
+                                                    <PathIcon
+                                                        Classes="small"
+                                                        Data="{DynamicResource ResetIcon}"
+                                                    />
+                                                </Button>
                                             </Grid>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
@@ -672,26 +690,26 @@
                                     <TextBlock
                                         Classes="heading"
                                         FontSize="16"
-                                        Text="{Binding ImportSource}"
+                                        Text="{Binding AddOns.ImportSource}"
                                     />
                                     <TextBlock
                                         Classes="subtle"
                                         TextWrapping="Wrap"
-                                        Text="{Binding ImportHint}"
+                                        Text="{Binding AddOns.ImportHint}"
                                     />
                                 </StackPanel>
                                 <Button
                                     Grid.Column="1"
                                     Content="Undo"
-                                    IsVisible="{Binding CanUndoDlcChange}"
+                                    IsVisible="{Binding AddOns.CanUndoDlcChange}"
                                     Name="UndoDlc"
                                     Command="{Binding UndoDlcCommand}"
                                 />
                                 <Button
                                     Grid.Column="2"
                                     Name="AddAllDlc"
-                                    Content="{Binding ImportButton}"
-                                    IsEnabled="{Binding CanImportDlc}"
+                                    Content="{Binding AddOns.ImportButton}"
+                                    IsEnabled="{Binding AddOns.CanImportDlc}"
                                     Classes="primary"
                                     Click="OnAddAllDlc"
                                     MinWidth="118"
@@ -705,7 +723,11 @@
                                 ColumnSpacing="8"
                                 Margin="0,0,4,0"
                             >
-                                <TextBlock Classes="heading" FontSize="16" Text="{Binding DlcHeading}" />
+                                <TextBlock
+                                    Classes="heading"
+                                    FontSize="16"
+                                    Text="{Binding AddOns.DlcHeading}"
+                                />
                                 <Button
                                     Grid.Column="1"
                                     Content="Add manually"
@@ -726,7 +748,7 @@
                                     Content="Clear all"
                                     Padding="9,8"
                                     Classes="danger"
-                                    IsEnabled="{Binding CanClearDlc}"
+                                    IsEnabled="{Binding AddOns.CanClearDlc}"
                                     AutomationProperties.Name="Clear all DLC"
                                     Click="OnClearDlc"
                                 />
@@ -735,14 +757,14 @@
                                 Grid.Row="3"
                                 Classes="subtle"
                                 Text="No add-ons in this profile."
-                                IsVisible="{Binding !HasDlc}"
+                                IsVisible="{Binding !AddOns.HasDlc}"
                                 HorizontalAlignment="Center"
                             />
                             <ItemsControl
                                 Grid.Row="3"
                                 Name="DlcRows"
-                                ItemsSource="{Binding Dlcs}"
-                                IsVisible="{Binding HasDlc}"
+                                ItemsSource="{Binding AddOns.Dlcs}"
+                                IsVisible="{Binding AddOns.HasDlc}"
                             >
                                 <ItemsControl.Template>
                                     <ControlTemplate>
@@ -762,7 +784,7 @@
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:AddOnRow">
                                         <Grid
-                                            ColumnDefinitions="110,*,Auto"
+                                            ColumnDefinitions="110,*,Auto,Auto"
                                             ColumnSpacing="10"
                                             Margin="0,0,0,10"
                                         >
@@ -770,6 +792,7 @@
                                                 <TextBox
                                                     Text="{Binding Id}"
                                                     PlaceholderText="DLC ID"
+                                                    ToolTip.Tip="Enter a unique positive add-on ID."
                                                     AutomationProperties.Name="DLC ID"
                                                     Classes.modified="{Binding Modified}"
                                                     Classes.invalid="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
@@ -783,13 +806,29 @@
                                             <TextBox
                                                 Grid.Column="1"
                                                 Text="{Binding Name}"
-                                                ToolTip.Tip="{Binding Name}"
+                                                VerticalAlignment="Top"
+                                                ToolTip.Tip="Name shown for this add-on in the profile."
                                                 PlaceholderText="Display name"
                                                 Classes.modified="{Binding Modified}"
                                                 AutomationProperties.Name="Display name"
                                             />
                                             <Button
                                                 Grid.Column="2"
+                                                Classes="flat mini revert"
+                                                VerticalAlignment="Top"
+                                                Margin="0,2,0,0"
+                                                Command="{Binding RevertCommand}"
+                                                ToolTip.Tip="Restore the saved ID and name, or the initial values of a new row."
+                                                AutomationProperties.Name="Revert add-on row"
+                                            >
+                                                <PathIcon
+                                                    Classes="small"
+                                                    Data="{DynamicResource ResetIcon}"
+                                                />
+                                            </Button>
+                                            <Button
+                                                Grid.Column="3"
+                                                VerticalAlignment="Top"
                                                 Content="Remove"
                                                 Classes="danger"
                                                 Command="{Binding RemoveCommand}"
@@ -889,6 +928,9 @@
         </Style>
         <Style Selector="TabControl.sections TabItem:selected">
             <Setter Property="Foreground" Value="#D5D1FF" />
+        </Style>
+        <Style Selector="Button.revert:disabled /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
         </Style>
         <Style Selector="TextBlock.fieldLabel">
             <Setter Property="FontSize" Value="13" />

@@ -8,10 +8,7 @@ public sealed partial class ConfigEditorViewModel : ObservableObject
     private IDialogs? dialogs;
     private Profile profile;
     private Preferences draft = new();
-    private CancellationTokenSource? dlcRequest;
     private bool updatingInterfaces;
-    private AddOn[]? previousDlc;
-    private string? importResult;
 
     public ConfigEditorViewModel()
         : this(new Profile()) { }
@@ -34,17 +31,7 @@ public sealed partial class ConfigEditorViewModel : ObservableObject
         OpenCommand = new RelayCommand(async () => await OpenAsync());
         SaveCommand = new RelayCommand(async () => await SaveAsync(false), () => IsDirty);
         SaveAsCommand = new RelayCommand(async () => await SaveAsync(true));
-        AddDlcCommand = new RelayCommand(() =>
-        {
-            Dlcs.Add(Row(new AddOn("", "")));
-            DlcEdited();
-        });
-        UndoDlcCommand = new RelayCommand(() =>
-        {
-            if (previousDlc is { } rows)
-                ReplaceRows(rows);
-            DlcEdited();
-        });
+        AddOns = new AddOnEditor(() => AppId, Changed);
         Load(source);
     }
 
@@ -64,8 +51,6 @@ public sealed partial class ConfigEditorViewModel : ObservableObject
     public RelayCommand BrowseDataDirCommand { get; }
     public RelayCommand BrowseGameCommand { get; }
     public RelayCommand BrowseFolderCommand { get; }
-    public RelayCommand AddDlcCommand { get; }
-    public RelayCommand UndoDlcCommand { get; }
     public IReadOnlyList<InterfaceChoice> Interfaces { get; private set; } = [];
     public bool AllInterfaces
     {
@@ -102,151 +87,13 @@ public sealed partial class ConfigEditorViewModel : ObservableObject
         Changed();
     }
 
-    public ObservableCollection<AddOnRow> Dlcs { get; private set; } = [];
-    public bool HasDlc => Dlcs.Count > 0;
-    public bool CanClearDlc => HasDlc && dlcRequest == null;
-    public string DlcHeading => $"Add-ons ({Dlcs.Count})";
-    public bool CanImportDlc => StoreSearch.IsId(AppId, out _) && AppId == AppId.Trim();
-    public bool CanUndoDlcChange => previousDlc != null && dlcRequest == null;
-    public string ImportButton => dlcRequest == null ? "Add all DLC" : "Cancel";
-    public string ImportSource => CanImportDlc ? $"Steam App ID {AppId}" : "Steam App ID required";
-    public string ImportHint =>
-        dlcRequest != null
-            ? "Looking up DLC in the Steam Store…"
-            : importResult
-                ?? (
-                    CanImportDlc
-                        ? "Replace the entire list with public Steam Store results."
-                        : "Enter the game's App ID under Steam Fix."
-                );
+    public AddOnEditor AddOns { get; }
+    public bool HasDlc => AddOns.HasDlc;
+    public ObservableCollection<AddOnRow> Dlcs => AddOns.Dlcs;
+    public RelayCommand AddDlcCommand => AddOns.AddDlcCommand;
+    public RelayCommand UndoDlcCommand => AddOns.UndoDlcCommand;
 
-    private void RefreshImport()
-    {
-        Raise(nameof(CanImportDlc));
-        Raise(nameof(CanClearDlc));
-        Raise(nameof(CanUndoDlcChange));
-        Raise(nameof(ImportButton));
-        Raise(nameof(ImportSource));
-        Raise(nameof(ImportHint));
-    }
-
-    internal void CancelDlcImport()
-    {
-        var pending = dlcRequest;
-        dlcRequest = null;
-        pending?.Cancel();
-        importResult = null;
-        RefreshImport();
-    }
-
-    private void DlcEdited()
-    {
-        previousDlc = null;
-        CancelDlcImport();
-        NotifyDlcCount();
-        Changed();
-    }
-
-    private void NotifyDlcCount()
-    {
-        ValidateRows();
-        Raise(nameof(HasDlc));
-        Raise(nameof(DlcHeading));
-    }
-
-    private void ReplaceRows(IEnumerable<AddOn> rows)
-    {
-        Dlcs = new(rows.Select(Row));
-        Raise(nameof(Dlcs));
-        NotifyDlcCount();
-    }
-
-    internal void ClearDlc()
-    {
-        if (!CanClearDlc)
-            return;
-        previousDlc = Dlcs.Select(row => row.Value).ToArray();
-        ReplaceRows([]);
-        importResult = "List cleared. Save to keep the change.";
-        RefreshImport();
-        Changed();
-    }
-
-    internal async Task ImportAllDlcAsync(StoreSearch store)
-    {
-        if (dlcRequest != null)
-        {
-            CancelDlcImport();
-            return;
-        }
-        if (!CanImportDlc || !StoreSearch.IsId(AppId, out var id))
-            return;
-        using var request = new CancellationTokenSource();
-        dlcRequest = request;
-        RefreshImport();
-        try
-        {
-            var list = await store.AddOnsAsync(id, request.Token, allowDirectDlc: false);
-            if (request.IsCancellationRequested)
-                return;
-            if (list.Items.Count == 0)
-            {
-                importResult = "No public DLC found. Check the game ID. List unchanged.";
-                return;
-            }
-            var rows = list.Items.Select(item => new AddOn(item.IdText, item.Name)).ToArray();
-            var current = Dlcs.Select(row => row.Value).ToArray();
-            if (current.SequenceEqual(rows))
-            {
-                importResult = "The list already matches the Steam Store.";
-                return;
-            }
-            previousDlc = current;
-            ReplaceRows(rows);
-            importResult =
-                current.Length == 0
-                    ? $"Loaded {rows.Length} from the Steam Store."
-                    : $"Replaced {current.Length} with {rows.Length} Steam Store entries.";
-            Changed();
-        }
-        catch (Exception e) when (StoreSearch.IsLookupError(e))
-        {
-            DesktopInfo.Record("catalog", e);
-            if (!request.IsCancellationRequested)
-                importResult = "Steam Store unavailable. List unchanged. Try again.";
-        }
-        finally
-        {
-            if (dlcRequest == request)
-            {
-                dlcRequest = null;
-                RefreshImport();
-            }
-        }
-    }
-
-    internal HashSet<uint> ExistingIds() =>
-        Dlcs.Select(row => StoreSearch.IsId(row.Id, out var id) ? id : 0u).Where(id => id != 0).ToHashSet();
-
-    internal void AddFromCatalog(IEnumerable<StoreItem> items)
-    {
-        var existing = ExistingIds();
-        var additions = items
-            .Where(item => item.Id > 0 && existing.Add(item.Id))
-            .Select(item => Row(new AddOn(item.IdText, item.Name)))
-            .ToArray();
-        if (additions.Length == 0)
-            return;
-        if (additions.Length == 1)
-            Dlcs.Add(additions[0]);
-        else
-        {
-            // Keep existing edits and notify the list once for a multi-selection.
-            Dlcs = new(Dlcs.Concat(additions));
-            Raise(nameof(Dlcs));
-        }
-        DlcEdited();
-    }
+    internal void ClearDlc() => AddOns.ClearDlc();
 
     public string Language
     {
@@ -291,7 +138,7 @@ public sealed partial class ConfigEditorViewModel : ObservableObject
             if (AppId == value)
                 return;
             Update(draft with { AppId = value ?? "" });
-            CancelDlcImport();
+            AddOns.CancelDlcImport();
         }
     }
     public bool Overlay
@@ -310,12 +157,6 @@ public sealed partial class ConfigEditorViewModel : ObservableObject
         : "Local profile   ·   Saving does not launch a game or change Steam.";
     public string WindowTitle => "SteamShim Configurator" + (IsDirty ? " *" : "");
 
-    private AddOnRow Row(AddOn item) => new(item, DlcEdited, row =>
-        {
-            Dlcs.Remove(row);
-            DlcEdited();
-        });
-
     private void Update(
         Preferences next,
         [System.Runtime.CompilerServices.CallerMemberName] string? property = null
@@ -331,7 +172,7 @@ public sealed partial class ConfigEditorViewModel : ObservableObject
     private void Changed()
     {
         // One comparison per edit, independent of how often the UI reads the property.
-        UpdateFields(false);
+        UpdateFields();
         var changed = GeneralDirty || GameDirty || StoreDirty || InterfacesDirty || DlcDirty;
         if (changed == IsDirty)
             return;
@@ -357,8 +198,6 @@ public sealed partial class ConfigEditorViewModel : ObservableObject
 
     internal void Load(Profile source)
     {
-        previousDlc = null;
-        CancelDlcImport();
         // Keep the bound collection stable. Replacing it lets the two-way ComboBox
         // write the old selection into a profile that has just been opened.
         if (!LanguageOptions.Contains(source.Saved.Language))
@@ -372,7 +211,7 @@ public sealed partial class ConfigEditorViewModel : ObservableObject
                 InterfacesChanged
             ))
             .ToList();
-        Dlcs = new(draft.Dlc.Select(Row));
+        AddOns.Load(draft.Dlc);
         IsDirty = false;
         UpdateFields();
         RaiseAll();
@@ -435,11 +274,9 @@ public sealed partial class ConfigEditorViewModel : ObservableObject
             draft = profile.Saved;
             foreach (var item in Interfaces)
                 item.Original = item.Enabled;
+            AddOns.AcceptChanges(draft.Dlc);
             IsDirty = false;
             UpdateFields();
-
-            previousDlc = null;
-            CancelDlcImport();
             RaiseAll();
             SaveCommand.RaiseCanExecuteChanged();
             SavedSuccessfully?.Invoke();

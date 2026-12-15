@@ -6,6 +6,22 @@ public sealed class InterfaceChoice(string name, bool enabled, Action changed) :
 {
     private bool selected = enabled;
     public string Name => name;
+    public string Help =>
+        name switch
+        {
+            "Apps" => "List the interface for game and add-on information in this profile.",
+            "User" => "List the interface for player information in this profile.",
+            "Utils" => "List the interface for general utilities such as language and time.",
+            "Storage" => "List the interface for stored game files.",
+            "UserStats" => "List the interface for player statistics and achievements.",
+            "Friends" => "List the interface for friends and social features.",
+            "UGC" => "List the interface for community content such as Workshop items.",
+            "Inventory" => "List the interface for in-game inventory items.",
+            "AppTicket" => "Include the AppTicket entry in the saved list. This only records the selection.",
+            _ => $"Include {name} in the saved list.",
+        };
+    private RelayCommand? reset;
+    public RelayCommand ResetCommand => reset ??= new(() => Enabled = false, () => Enabled);
     private bool original = enabled;
     internal bool Original
     {
@@ -23,40 +39,10 @@ public sealed class InterfaceChoice(string name, bool enabled, Action changed) :
         set => Set(ref selected, value, () =>
             {
                 Raise(nameof(Modified));
+                reset?.RaiseCanExecuteChanged();
                 changed();
             });
     }
-}
-
-public sealed class AddOnRow(AddOn initial, Action changed, Action<AddOnRow> remove) : ObservableObject
-{
-    private string id = initial.Id;
-    private string name = initial.Name;
-    public string Id
-    {
-        get => id;
-        set => Set(ref id, value ?? "", changed);
-    }
-    public string Name
-    {
-        get => name;
-        set => Set(ref name, value ?? "", changed);
-    }
-    private string? error;
-    private bool modified;
-    public string? Error
-    {
-        get => error;
-        internal set => Set(ref error, value);
-    }
-    public bool Modified
-    {
-        get => modified;
-        internal set => Set(ref modified, value);
-    }
-    private RelayCommand? removeCommand;
-    public RelayCommand RemoveCommand => removeCommand ??= new(() => remove(this));
-    public AddOn Value => new(Id, Name);
 }
 
 public sealed partial class ConfigEditorViewModel
@@ -139,7 +125,7 @@ public sealed partial class ConfigEditorViewModel
     public bool GameDirty => ExecutableChanged || ArgumentsChanged || WorkingChanged;
     public bool StoreDirty => AppChanged || OverlayChanged;
     public bool InterfacesDirty => Interfaces.Any(i => i.Modified);
-    public bool DlcDirty => Dlcs.Count != profile.Saved.Dlc.Length || Dlcs.Any(d => d.Modified);
+    public bool DlcDirty => AddOns.IsDirty;
 
     private void Reset(string? key)
     {
@@ -200,34 +186,8 @@ public sealed partial class ConfigEditorViewModel
         nameof(DlcDirty),
     ];
 
-    private void ValidateRows()
+    private void UpdateFields()
     {
-        var known = new Dictionary<uint, AddOnRow>();
-        for (int i = 0; i < Dlcs.Count; i++)
-        {
-            var row = Dlcs[i];
-            row.Modified =
-                i >= profile.Saved.Dlc.Length
-                || row.Id != profile.Saved.Dlc[i].Id
-                || row.Name != profile.Saved.Dlc[i].Name;
-            if (!Preferences.Number(row.Id, out var id) || id == 0)
-                row.Error = "Positive ID required";
-            else if (known.TryGetValue(id, out var first))
-            {
-                first.Error = row.Error = "Duplicate ID";
-            }
-            else
-            {
-                known.Add(id, row);
-                row.Error = null;
-            }
-        }
-    }
-
-    private void UpdateFields(bool rows = true)
-    {
-        if (rows)
-            ValidateRows();
         foreach (var name in FieldNames)
             Raise(name);
     }

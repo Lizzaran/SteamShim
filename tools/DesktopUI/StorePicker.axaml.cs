@@ -44,13 +44,13 @@ namespace SteamShim.Shell.Views
         private async void OnAddAllDlc(object? sender, RoutedEventArgs args)
         {
             if (DataContext is ConfigEditorViewModel editor)
-                await editor.ImportAllDlcAsync(StoreSearch.Default);
+                await editor.AddOns.ImportAllDlcAsync(StoreSearch.Default);
         }
 
         private async void OnClearDlc(object? sender, RoutedEventArgs args)
         {
             if (
-                DataContext is not ConfigEditorViewModel { CanClearDlc: true } editor
+                DataContext is not ConfigEditorViewModel { AddOns.CanClearDlc: true } editor
                 || TopLevel.GetTopLevel(this) is not Window owner
             )
                 return;
@@ -73,7 +73,7 @@ namespace SteamShim.Shell.Views
         protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
         {
             if (DataContext is ConfigEditorViewModel editor)
-                editor.CancelDlcImport();
+                editor.AddOns.CancelDlcImport();
             DetachEditor();
             base.OnDetachedFromVisualTree(e);
         }
@@ -85,12 +85,12 @@ namespace SteamShim.Shell.Views
                 || TopLevel.GetTopLevel(this) is not Window owner
             )
                 return;
-            var picker = new StorePicker(dlc, editor.AppId, editor.ExistingIds(), StoreSearch.Default);
+            var picker = new StorePicker(dlc, editor.AppId, editor.AddOns.ExistingIds(), StoreSearch.Default);
             var results = await picker.ShowDialog<StoreItem[]?>(owner);
             if (results is not { Length: > 0 } || DataContext != editor)
                 return;
             if (dlc)
-                editor.AddFromCatalog(results);
+                editor.AddOns.AddFromCatalog(results);
             else
                 editor.AppId = results[0].IdText;
         }

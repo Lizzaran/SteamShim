@@ -216,6 +216,15 @@ public sealed partial class GuiApplication : Application
                             ok &= model.DlcDirty && model.Dlcs.All(row => row.Error != null);
                             model.ClearDlc();
                             ok &= !model.IsDirty;
+                            model.UndoDlcCommand.Execute(null);
+                            ok &= model.Dlcs.Count == 2 && model.DlcDirty;
+                            model.Dlcs[1].RevertCommand.Execute(null);
+                            ok &= model.Dlcs[1].Id == "" && model.Dlcs[0].Error == null;
+                            model.ClearDlc();
+                            model.Interfaces[0].Enabled = true;
+                            model.Interfaces[0].ResetCommand.Execute(null);
+                            ok &=
+                                !model.IsDirty && model.Interfaces.All(option => option.Help != option.Name);
 #else
                             var model = (SteamShim.Launcher.ViewModels.LauncherViewModel)main.DataContext!;
                             await model.InitialLoad;
