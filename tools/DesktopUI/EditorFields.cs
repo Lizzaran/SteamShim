@@ -97,6 +97,23 @@ public sealed partial class ConfigEditorViewModel
         Languages.Contains(profile.Saved.Language) ? Languages : [profile.Saved.Language, .. Languages];
     public string? BuildError => Preferences.BuildError(BuildId);
     public string? AppError => Preferences.AppError(AppId);
+
+    private static string? CheckPath(string path)
+    {
+        if (path.Length == 0)
+            return null;
+        var span = path.AsSpan();
+        if (span.StartsWith(@"\\?\"))
+            span = span[4..];
+        if (span.IndexOfAny("<>\"|?*") >= 0 || path.Any(char.IsControl))
+            return "This path contains invalid Windows characters.";
+        return null;
+    }
+
+    public string? InstallError => CheckPath(InstallDir);
+    public string? DataError => CheckPath(DataDirectory);
+    public string? WorkingError => CheckPath(WorkingFolder);
+    public string? ExecutableError => CheckPath(Executable);
     public bool LanguageChanged => Language != profile.Saved.Language;
     public bool BuildChanged => BuildId != profile.Saved.BuildId;
     public bool InstallChanged => InstallDir != profile.Saved.InstallDir;
@@ -151,6 +168,10 @@ public sealed partial class ConfigEditorViewModel
     [
         nameof(BuildError),
         nameof(AppError),
+        nameof(InstallError),
+        nameof(DataError),
+        nameof(WorkingError),
+        nameof(ExecutableError),
         nameof(LanguageChanged),
         nameof(BuildChanged),
         nameof(InstallChanged),

@@ -138,6 +138,7 @@ namespace SteamShim.Launcher.ViewModels
                     Profile.MoveSettings(library, card.Record, toStandalone);
                     return true;
                 });
+                index.Forget(card.Record.Folder);
                 ModeFilter = 0;
                 await ReloadAsync(card.Record.Id);
                 Success("Settings moved to " + mode);
@@ -427,9 +428,11 @@ namespace SteamShim.Launcher.ViewModels
                         );
                 await new SteamShim.Configurator.Views.MainWindow(editor).ShowDialog(owner);
                 if (card != null)
-                    index.Clear();
-                if (card != null)
+                {
+                    if (card.IsStandalone)
+                        index.Forget(card.Record.Folder);
                     await ReloadAsync(card.Record.Id);
+                }
             }
             catch (Exception e)
             {

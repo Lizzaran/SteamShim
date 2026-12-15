@@ -155,6 +155,7 @@
                                         <TextBox
                                             Text="{Binding InstallDir,Mode=TwoWay}"
                                             Name="FieldInstallDir"
+                                            Classes.invalid="{Binding InstallError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                             PlaceholderText="Choose a folder"
                                             ToolTip.Tip="Folder containing the game."
                                             AutomationProperties.Name="Installation directory"
@@ -197,6 +198,11 @@
                                             <PathIcon Classes="small" Data="{DynamicResource ResetIcon}" />
                                         </Button>
                                     </Grid>
+                                    <TextBlock
+                                        Classes="error"
+                                        Text="{Binding InstallError}"
+                                        IsVisible="{Binding InstallError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                    />
                                 </StackPanel>
                                 <StackPanel Spacing="6">
                                     <TextBlock
@@ -209,6 +215,7 @@
                                         <TextBox
                                             Text="{Binding DataDirectory,Mode=TwoWay}"
                                             Name="FieldDataDirectory"
+                                            Classes.invalid="{Binding DataError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                             PlaceholderText="Choose a folder"
                                             ToolTip.Tip="Folder for local profile data."
                                             AutomationProperties.Name="Data directory"
@@ -251,6 +258,11 @@
                                             <PathIcon Classes="small" Data="{DynamicResource ResetIcon}" />
                                         </Button>
                                     </Grid>
+                                    <TextBlock
+                                        Classes="error"
+                                        Text="{Binding DataError}"
+                                        IsVisible="{Binding DataError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                    />
                                 </StackPanel>
                             </StackPanel>
                         </Border>
@@ -292,6 +304,7 @@
                                         <TextBox
                                             Text="{Binding Executable,Mode=TwoWay}"
                                             Name="FieldExecutable"
+                                            Classes.invalid="{Binding ExecutableError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                             PlaceholderText="Choose an executable"
                                             ToolTip.Tip="The executable path stored in this profile."
                                             AutomationProperties.Name="Game executable"
@@ -334,6 +347,11 @@
                                             <PathIcon Classes="small" Data="{DynamicResource ResetIcon}" />
                                         </Button>
                                     </Grid>
+                                    <TextBlock
+                                        Classes="error"
+                                        Text="{Binding ExecutableError}"
+                                        IsVisible="{Binding ExecutableError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                    />
                                 </StackPanel>
                                 <StackPanel Spacing="6">
                                     <TextBlock
@@ -374,6 +392,7 @@
                                         <TextBox
                                             Text="{Binding WorkingFolder,Mode=TwoWay}"
                                             Name="FieldWorkingFolder"
+                                            Classes.invalid="{Binding WorkingError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                             PlaceholderText="Choose a folder"
                                             ToolTip.Tip="Working folder recorded for this game."
                                             AutomationProperties.Name="Working directory"
@@ -416,6 +435,11 @@
                                             <PathIcon Classes="small" Data="{DynamicResource ResetIcon}" />
                                         </Button>
                                     </Grid>
+                                    <TextBlock
+                                        Classes="error"
+                                        Text="{Binding WorkingError}"
+                                        IsVisible="{Binding WorkingError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                    />
                                 </StackPanel>
                             </StackPanel>
                         </Border>

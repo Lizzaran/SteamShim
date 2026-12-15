@@ -28,6 +28,12 @@ internal sealed class ProfileIndex
             cache.Clear();
     }
 
+    internal void Forget(string folder)
+    {
+        lock (cache)
+            cache.Remove(Path.Combine(folder, "SteamShim.ini"));
+    }
+
     internal CardDetails Read(GameLibrary library, GameRecord game)
     {
         string? path = null;
