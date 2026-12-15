@@ -72,7 +72,6 @@ namespace SteamShim.Launcher.ViewModels
         public RelayCommand OpenEditorCommand { get; }
         public RelayCommand RetryCommand { get; }
         public RelayCommand RestoreCommand { get; }
-        public RelayCommand RemoveCommand { get; }
         public RelayCommand AddCommand { get; }
         public RelayCommand EditCommand { get; }
         public RelayCommand ChangeModeCommand { get; }
@@ -91,11 +90,6 @@ namespace SteamShim.Launcher.ViewModels
             {
                 if (Selected is { } card)
                     await ShowEditor(card);
-            });
-            RemoveCommand = new RelayCommand(async card =>
-            {
-                if (card is GameCardViewModel game)
-                    await RemoveAsync(game);
             });
             AddCommand = new RelayCommand(async () => await PickFolderAsync());
             ChangeModeCommand = new RelayCommand(async choice =>

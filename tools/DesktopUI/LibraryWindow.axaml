@@ -242,14 +242,28 @@
                                             FontWeight="SemiBold"
                                             TextTrimming="CharacterEllipsis"
                                         />
-                                        <TextBlock
-                                            Text="{Binding Warning}"
-                                            ToolTip.Tip="{Binding Warning}"
-                                            Foreground="#FFD18D"
-                                            FontSize="12"
-                                            TextTrimming="CharacterEllipsis"
+                                        <Grid
+                                            ColumnDefinitions="Auto,*"
+                                            ColumnSpacing="5"
                                             IsVisible="{Binding HasWarning}"
-                                        />
+                                            ToolTip.Tip="{Binding Warning}"
+                                        >
+                                            <PathIcon
+                                                Name="EntryWarning"
+                                                Data="{DynamicResource ProfileWarningIcon}"
+                                                Foreground="{DynamicResource ProfileWarningBrush}"
+                                                Width="13"
+                                                Height="13"
+                                                VerticalAlignment="Center"
+                                            />
+                                            <TextBlock
+                                                Grid.Column="1"
+                                                Text="{Binding Warning}"
+                                                Foreground="{DynamicResource ProfileWarningBrush}"
+                                                FontSize="12"
+                                                TextTrimming="CharacterEllipsis"
+                                            />
+                                        </Grid>
                                         <TextBlock
                                             IsVisible="{Binding !HasWarning}"
                                             Text="{Binding Subtitle}"
@@ -462,14 +476,24 @@
                                 Padding="12,8"
                                 CornerRadius="8"
                             >
-                                <Grid ColumnDefinitions="*,Auto">
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9">
+                                    <PathIcon
+                                        Name="DetailWarning"
+                                        Data="{DynamicResource ProfileWarningIcon}"
+                                        Foreground="{DynamicResource ProfileWarningBrush}"
+                                        Width="17"
+                                        Height="17"
+                                        VerticalAlignment="Center"
+                                    />
                                     <TextBlock
+                                        Grid.Column="1"
                                         Text="{Binding Selected.Warning}"
                                         TextWrapping="Wrap"
-                                        Foreground="#FFD18D"
+                                        VerticalAlignment="Center"
+                                        Foreground="{DynamicResource ProfileWarningBrush}"
                                     />
                                     <Button
-                                        Grid.Column="1"
+                                        Grid.Column="2"
                                         Content="Change folder…"
                                         Classes="flat"
                                         Click="LocateSelected"

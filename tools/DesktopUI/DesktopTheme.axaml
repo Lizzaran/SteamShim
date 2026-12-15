@@ -9,6 +9,10 @@
         <StreamGeometry x:Key="ResetIcon">
             M2 3 H4 V7 A10 10 0 1 1 2 14 H4.2 A8 8 0 1 0 5 9 H10 V11 H2 Z
         </StreamGeometry>
+        <StreamGeometry x:Key="ProfileWarningIcon">
+            M10.45 3 Q12 0.4 13.55 3 L23 19.5 Q24 22 21.4 22 H2.6 Q0 22 1 19.5 Z M10.8 8 H13.2 L13 15 H11 Z M10.8 17 H13.2 V19.4 H10.8 Z
+        </StreamGeometry>
+        <SolidColorBrush x:Key="ProfileWarningBrush">#FFD18D</SolidColorBrush>
         <SolidColorBrush x:Key="ChangedBrush">#FFCC87</SolidColorBrush>
         <SolidColorBrush x:Key="InvalidBrush">#FF929F</SolidColorBrush>
     </Styles.Resources>
