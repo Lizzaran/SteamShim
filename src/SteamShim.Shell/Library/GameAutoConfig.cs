@@ -184,9 +184,8 @@ public static class GameAutoConfig
 
     /// <summary>
     /// Live probe: launches the game through the loader with the plan's INI
-    /// and evaluates the shim trace. The probe is non-destructive: every
-    /// steam_appid.txt in the game folder is snapshotted and restored, and
-    /// the game is stopped afterwards.
+    /// and evaluates the trace. Processes identified only by name are never
+    /// stopped or minimized. A game can remain open after the probe.
     /// </summary>
     public static async Task<ProbeResult> TestLaunchAsync(
         GameRecord game,
@@ -196,9 +195,6 @@ public static class GameAutoConfig
     )
     {
         var evidence = new List<string>();
-        // Time anchor for the cleanup contract: game processes by name are only
-        // stopped when they started during THIS probe, never older instances.
-        var probeStart = DateTime.UtcNow;
         var loaderPath = Path.Combine(bundleFolder, "SteamShimLoader.exe");
         if (!File.Exists(loaderPath))
         {
@@ -215,13 +211,13 @@ public static class GameAutoConfig
         // The DLL reads the INI next to itself - mirror the per-game text.
         File.WriteAllText(Path.Combine(bundleFolder, "SteamShim.ini"), game.IniText);
 
-        // Snapshot every steam_appid.txt so the probe never leaves state behind.
-        var snapshots = new List<(string Path, string? Content)>();
+        // Only replace missing user files. Never overwrite an edit made during the test.
+        var snapshots = new List<(string Path, byte[] Content)>();
         foreach (
             var path in Directory.EnumerateFiles(game.Folder, "steam_appid.txt", SearchOption.AllDirectories)
         )
         {
-            snapshots.Add((path, File.Exists(path) ? File.ReadAllText(path) : null));
+            snapshots.Add((path, File.ReadAllBytes(path)));
         }
 
         var tracePath = Path.Combine(Path.GetTempPath(), $"steamshim-probe-{Guid.NewGuid():N}.log");
@@ -255,17 +251,6 @@ public static class GameAutoConfig
             while (DateTime.UtcNow < deadline)
             {
                 await Task.Delay(500, cancel);
-                // Quiet fallback: engines that override the startup hint
-                // ( Unity going fullscreen from saved player settings ) get
-                // their window re-minimized so the desktop stays usable.
-                if (GetProcess(gameProcessName) is { } candidate && candidate.MainWindowHandle != 0)
-                {
-                    if (!IsIconic(candidate.MainWindowHandle))
-                    {
-                        ShowWindow(candidate.MainWindowHandle, ShowWindowMinimize);
-                    }
-                }
-
                 if (loader.HasExited && GetProcess(gameProcessName) is null)
                 {
                     break;
@@ -327,11 +312,7 @@ public static class GameAutoConfig
         }
         finally
         {
-            // Cleanup contract: only processes THIS probe started are stopped.
-            // Killing by name could take down the user's other running game or
-            // loader instance - so the loader is killed by its own PID ( its
-            // process tree includes the game it started ), and a game process
-            // by name is only touched when it started within the probe window.
+            // A name and start time do not prove ownership of a user's process.
             try
             {
                 loader?.Kill(entireProcessTree: true);
@@ -341,34 +322,18 @@ public static class GameAutoConfig
                 // The loader may have exited on its own.
             }
 
-            foreach (var process in Process.GetProcessesByName(gameProcessName))
-            {
-                try
-                {
-                    if (process.StartTime >= probeStart)
-                    {
-                        process.Kill(entireProcessTree: true);
-                    }
-                }
-                catch
-                {
-                    // Exited between enumeration and kill - nothing to do.
-                }
-            }
-
             loader?.Dispose();
             foreach (var (path, content) in snapshots)
             {
-                if (content is null)
+                if (!File.Exists(path))
                 {
-                    if (File.Exists(path))
-                    {
-                        File.Delete(path);
-                    }
-                }
-                else
-                {
-                    File.WriteAllText(path, content);
+                    using var output = new FileStream(
+                        path,
+                        FileMode.CreateNew,
+                        FileAccess.Write,
+                        FileShare.None
+                    );
+                    output.Write(content);
                 }
             }
 
@@ -377,15 +342,6 @@ public static class GameAutoConfig
     }
 
     private static Process? GetProcess(string name) => Process.GetProcessesByName(name).FirstOrDefault();
-
-    // Win32 helpers for the quiet fallback ( see TestLaunchAsync ).
-    private const int ShowWindowMinimize = 6;
-
-    [System.Runtime.InteropServices.DllImport("user32.dll")]
-    private static extern bool IsIconic(nint window);
-
-    [System.Runtime.InteropServices.DllImport("user32.dll")]
-    private static extern bool ShowWindow(nint window, int command);
 
     /// <summary>
     /// Shared-access trace reader: the shim keeps its debug log open while

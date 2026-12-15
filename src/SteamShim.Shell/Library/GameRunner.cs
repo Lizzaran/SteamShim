@@ -52,8 +52,9 @@ public static class GameRunner
             );
         }
 
-        // The per-game INI is written from the library record below - it is
-        // the authoritative configuration, never a copied bundle default.
+        // A conflicting destination cancels the entire operation before any write.
+        var iniPath = Path.Combine(game.Folder, "SteamShim.ini");
+        FileOwnership.RequireAbsent(iniPath);
         foreach (var (source, target) in files)
         {
             if (!File.Exists(source))
@@ -61,11 +62,24 @@ public static class GameRunner
                 throw new FileNotFoundException($"Bundle file missing: '{source}'.", source);
             }
 
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.Copy(source, target, overwrite: true);
+            FileOwnership.RequireAbsent(target);
         }
 
-        WriteGameIni(game, Path.Combine(game.Folder, "SteamShim.ini"));
+        var hashes = new Dictionary<string, string>();
+        foreach (var (source, target) in files)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(source, target, overwrite: false);
+            hashes[Path.GetFullPath(target)] = FileOwnership.Fingerprint(target);
+        }
+
+        using (var stream = new FileStream(iniPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        using (var writer = new StreamWriter(stream))
+        {
+            writer.Write(string.IsNullOrWhiteSpace(game.IniText) ? DefaultIni(game) : game.IniText);
+        }
+        hashes[Path.GetFullPath(iniPath)] = FileOwnership.Fingerprint(iniPath);
+        game.FileHashes = hashes;
     }
 
     /// <summary>
@@ -137,7 +151,7 @@ public static class GameRunner
         )
         {
             var target = Path.Combine(game.Folder, name);
-            if (File.Exists(target))
+            if (FileOwnership.IsUnchanged(game, target))
             {
                 File.Delete(target);
             }
@@ -146,25 +160,19 @@ public static class GameRunner
         if (removeConfigurator)
         {
             var configurator = Path.Combine(game.Folder, "SteamShimConfigurator.exe");
-            if (File.Exists(configurator))
+            if (FileOwnership.IsUnchanged(game, configurator))
             {
                 File.Delete(configurator);
             }
         }
 
-        // The per-game INI is launcher-managed from now on; the game keeps
-        // its own original SteamShim.ini untouched because DeployStandalone
-        // never deletes - but our deployed copy is removed on revert.
         var deployedIni = Path.Combine(game.Folder, "SteamShim.ini");
-        if (File.Exists(deployedIni) && IsLauncherAuthored(game, deployedIni))
+        if (FileOwnership.IsUnchanged(game, deployedIni))
         {
             File.Delete(deployedIni);
         }
+        game.FileHashes = null;
     }
-
-    private static bool IsLauncherAuthored(GameRecord game, string iniPath) =>
-        File.ReadAllText(iniPath).Contains("[Loader]", StringComparison.OrdinalIgnoreCase)
-        || File.ReadAllText(iniPath).Contains("[SteamShim]", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Writes the per-game INI text to the given path ( the DLL/ loader read it there ).</summary>
     private static void WriteGameIni(GameRecord game, string path) =>
@@ -203,6 +211,14 @@ public static class GameRunner
             lines.Insert(section + 1, "Exe=" + exeName);
         }
 
+        if (!written && File.Exists(iniPath) && File.ReadLines(iniPath).SequenceEqual(lines))
+        {
+            return;
+        }
+        if (!FileOwnership.IsUnchanged(game, iniPath))
+        {
+            throw new IOException("Cannot change an untracked or modified settings file.");
+        }
         File.WriteAllLines(iniPath, lines);
     }
 
