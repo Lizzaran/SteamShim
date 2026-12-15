@@ -16,6 +16,9 @@
         <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
         <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
         <Product>SteamShim Desktop GUI</Product>
+        <Version>1.1.0</Version>
+        <IlcGenerateStackTraceData>false</IlcGenerateStackTraceData>
+        <DebuggerSupport>false</DebuggerSupport>
         <DefineConstants>$(DefineConstants);DESKTOP_BUILDINFO</DefineConstants>
     </PropertyGroup>
     <ItemGroup>

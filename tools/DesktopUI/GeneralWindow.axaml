@@ -31,13 +31,7 @@
                 <StackPanel Grid.Column="1" Margin="14,0" Spacing="4" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" Spacing="12">
                         <TextBlock Text="Configurator" Classes="heading" />
-                        <TextBlock
-                            Text="{x:Static desktop:DesktopInfo.Label}"
-                            ToolTip.Tip="{x:Static desktop:DesktopInfo.Details}"
-                            Classes="subtle"
-                            FontSize="11"
-                            VerticalAlignment="Center"
-                        />
+                        <desktop:AboutButton />
                     </StackPanel>
                     <TextBlock
                         Text="Untitled configuration"
@@ -78,5 +72,6 @@
             </Grid>
         </views:WindowHeader>
         <views:ConfigEditorView Grid.Row="1" />
+        <desktop:Notice Grid.RowSpan="2" />
     </Grid>
 </Window>

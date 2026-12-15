@@ -25,13 +25,7 @@
                     <TextBlock Text="SteamShim" Classes="heading" FontWeight="Bold" />
                     <Border Background="#404154" Width="1" Height="21" Margin="4,0" />
                     <TextBlock Text="Launcher" Classes="subtle" FontSize="15" />
-                    <TextBlock
-                        Text="{x:Static desktop:DesktopInfo.Label}"
-                        ToolTip.Tip="{x:Static desktop:DesktopInfo.Details}"
-                        Classes="subtle"
-                        FontSize="11"
-                        VerticalAlignment="Center"
-                    />
+                    <desktop:AboutButton />
                 </StackPanel>
                 <Button Grid.Column="2" Classes="flat" Command="{Binding OpenEditorCommand}">
                     <StackPanel Orientation="Horizontal" Spacing="9">
@@ -414,6 +408,7 @@
                 <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Foreground="#D7D5ED" FontSize="13" />
             </ScrollViewer>
         </Border>
+        <desktop:Notice Grid.RowSpan="3" />
     </Grid>
     <Window.Styles>
         <Style Selector="RadioButton.mode">

@@ -212,7 +212,8 @@ namespace SteamShim.Launcher.ViewModels
                 if (Selected is { } card && choice is string mode)
                     await ConfirmModeChangeAsync(card, mode);
             });
-            InitialLoad = ReloadAsync();
+            var placement = new DesktopWindow(window, "launcher", () => Selected?.Record.Id);
+            InitialLoad = ReloadAsync(placement.SelectedId);
         }
 
         private async Task ConfirmModeChangeAsync(GameCardViewModel card, string mode)

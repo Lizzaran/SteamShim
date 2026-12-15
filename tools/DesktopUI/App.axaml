@@ -7,5 +7,6 @@
     <Application.Styles>
         <FluentTheme />
         <StyleInclude Source="/DesktopStyles.axaml" />
+        <StyleInclude Source="/DesktopTheme.axaml" />
     </Application.Styles>
 </Application>

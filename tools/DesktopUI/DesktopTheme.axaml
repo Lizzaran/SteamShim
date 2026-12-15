@@ -1,0 +1,50 @@
+<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Styles.Resources>
+        <StreamGeometry x:Key="CopyIcon">
+            M8 3 H21 V16 H17 V21 H3 V8 H8 Z M10 5 V8 H17 V14 H19 V5 Z M5 10 V19 H15 V10 Z
+        </StreamGeometry>
+        <StreamGeometry x:Key="MoreIcon">
+            M2 10 H6 V14 H2 Z M10 10 H14 V14 H10 Z M18 10 H22 V14 H18 Z
+        </StreamGeometry>
+        <StreamGeometry x:Key="ResetIcon">
+            M2 3 H4 V7 A10 10 0 1 1 2 14 H4.2 A8 8 0 1 0 5 9 H10 V11 H2 Z
+        </StreamGeometry>
+        <SolidColorBrush x:Key="ChangedBrush">#FFCC87</SolidColorBrush>
+        <SolidColorBrush x:Key="InvalidBrush">#FF929F</SolidColorBrush>
+    </Styles.Resources>
+    <Style Selector="Window">
+        <Setter Property="Background" Value="#12121F" />
+        <Setter Property="UseLayoutRounding" Value="True" />
+    </Style>
+    <Style Selector="Border.panel">
+        <Setter Property="Background" Value="#1D1D30" />
+        <Setter Property="BorderBrush" Value="#34344B" />
+        <Setter Property="CornerRadius" Value="13" />
+    </Style>
+    <Style Selector="Button.mini">
+        <Setter Property="MinWidth" Value="32" />
+        <Setter Property="MinHeight" Value="34" />
+        <Setter Property="Padding" Value="8" />
+    </Style>
+    <Style Selector="Button:not(.caption) /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Transitions">
+            <Transitions>
+                <BrushTransition Property="Background" Duration="0:0:0.14" />
+            </Transitions>
+        </Setter>
+    </Style>
+    <Style Selector="Button:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="BorderBrush" Value="#BBB2FF" />
+    </Style>
+    <Style Selector="ComboBox">
+        <Setter Property="MinHeight" Value="38" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="Background" Value="{DynamicResource FieldBrush}" />
+    </Style>
+    <Style Selector="TextBlock.error">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="{DynamicResource InvalidBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+</Styles>
