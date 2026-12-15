@@ -16,6 +16,12 @@ internal sealed record PendingProfileMove(
     string? Exported
 );
 
+// A null Exported value means an import. An absent field has no such meaning.
+[JsonSourceGenerationOptions(
+    RespectRequiredConstructorParameters = true,
+    AllowDuplicateProperties = false,
+    UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
+)]
 [JsonSerializable(typeof(PendingProfileMove))]
 internal sealed partial class MoveJsonContext : JsonSerializerContext;
 
@@ -66,15 +72,37 @@ internal sealed partial class Profile
         using var writer = library.AcquireWriter();
         if (!File.Exists(journal))
             return;
-        var move = JsonSerializer.Deserialize(
-            File.ReadAllBytes(journal),
-            MoveJsonContext.Default.PendingProfileMove
-        );
+        PendingProfileMove? move;
+        try
+        {
+            move = JsonSerializer.Deserialize(
+                File.ReadAllBytes(journal),
+                MoveJsonContext.Default.PendingProfileMove
+            );
+        }
+        catch (JsonException error)
+        {
+            // A damaged journal is not a damaged library. Never offer library restore for it.
+            throw new IOException(
+                "The pending settings change is unreadable. Check library.json.profile-move before retrying. No files were moved.",
+                error
+            );
+        }
         static IOException Conflict() =>
             new(
                 "An interrupted settings change could not be resolved. Check the game folder and library before retrying."
             );
-        if (move == null || move.Ticket == Guid.Empty || (move.Original == null && move.Exported == null))
+        static bool ValidHash(string? value) => value is { Length: 64 } && value.All(char.IsAsciiHexDigit);
+        if (
+            move == null
+            || move.GameId <= 0
+            || move.Ticket == Guid.Empty
+            || !ValidHash(move.Folder)
+            || !ValidHash(move.Settings)
+            || (move.Original == null && move.Exported == null)
+            || (move.Original != null && !ValidHash(move.Original))
+            || (move.Exported != null && !ValidHash(move.Exported))
+        )
             throw Conflict();
         var game = library.LoadGames().FirstOrDefault(item => item.Id == move.GameId);
         if (game == null || FolderHash(game) != move.Folder || !Directory.Exists(game.Folder))

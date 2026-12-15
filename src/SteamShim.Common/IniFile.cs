@@ -58,12 +58,7 @@ public sealed class IniFile
     {
         path = System.IO.Path.GetFullPath(path);
         var bytes = File.ReadAllBytes(path);
-        var encoding = DetectEncoding(bytes);
-        var text = encoding.GetString(
-            bytes,
-            encoding.Preamble.Length,
-            bytes.Length - encoding.Preamble.Length
-        );
+        var text = DecodeText(bytes, out var encoding, allowLegacy: true);
         var ini = Parse(text);
         ini.Path = path;
         ini.encoding = encoding;
@@ -71,7 +66,14 @@ public sealed class IniFile
         return ini;
     }
 
-    private static Encoding DetectEncoding(byte[] bytes)
+    // Both editor formats support Unicode BOMs. Only INI accepts legacy Windows text.
+    internal static string DecodeText(byte[] bytes, out Encoding encoding, bool allowLegacy)
+    {
+        encoding = DetectEncoding(bytes, allowLegacy);
+        return encoding.GetString(bytes, encoding.Preamble.Length, bytes.Length - encoding.Preamble.Length);
+    }
+
+    private static Encoding DetectEncoding(byte[] bytes, bool allowLegacy)
     {
         // UTF-32 LE shares its first two bytes with the UTF-16 LE marker.
         foreach (
@@ -92,6 +94,8 @@ public sealed class IniFile
         }
 
         var utf8 = new UTF8Encoding(false, true);
+        if (!allowLegacy)
+            return utf8;
         try
         {
             utf8.GetCharCount(bytes);

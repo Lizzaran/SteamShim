@@ -40,6 +40,8 @@ public sealed partial class DataChecks : IDisposable
         suite.CheckConcurrentStats();
         suite.CheckCachedLibrary();
         suite.CheckInterruptedMoves();
+        suite.CheckIncompleteMove();
+        suite.CheckProfileEncoding();
         await suite.CheckStoreTransport();
         suite.CheckDesktopProfile();
         suite.CheckGameSettingsSource();

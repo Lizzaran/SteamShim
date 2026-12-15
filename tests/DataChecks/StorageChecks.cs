@@ -8,6 +8,42 @@ using SteamShim.Shell.ViewModels;
 public sealed partial class DataChecks
 {
     [TestMethod]
+    public void CheckProfileEncoding()
+    {
+        var file = Path.Combine(root.FullName, "encoding.gui.json");
+        const string text = """{"Language":"Grüße 世界"}""";
+        foreach (
+            var encoding in new Encoding[]
+            {
+                new UTF8Encoding(false),
+                Encoding.UTF8,
+                Encoding.Unicode,
+                Encoding.BigEndianUnicode,
+                Encoding.UTF32,
+                new UTF32Encoding(true, true),
+            }
+        )
+        {
+            File.WriteAllText(file, text, encoding);
+            Check(Profile.Open(file).Saved.Language == "Grüße 世界", "valid profile " + encoding.WebName);
+            var bytes = File.ReadAllBytes(file);
+            int offset = encoding.GetPreamble().Length + encoding.GetByteCount("{\"Language\":\"");
+            // Corrupt one character within the string while keeping the JSON delimiters intact.
+            byte[] invalid = encoding.CodePage switch
+            {
+                1200 => [0x00, 0xdc],
+                1201 => [0xdc, 0x00],
+                12000 or 12001 => [0xff, 0xff, 0xff, 0xff],
+                _ => [0xff],
+            };
+            invalid.CopyTo(bytes, offset);
+            File.WriteAllBytes(file, bytes);
+            Throws<InvalidDataException>(() => Profile.Open(file), "invalid profile " + encoding.WebName);
+            Check(File.ReadAllBytes(file).SequenceEqual(bytes), "preserve malformed text for repair");
+        }
+    }
+
+    [TestMethod]
     public void CheckOrderedCatalog()
     {
         var path = Path.Combine(root.FullName, "ordered.ini");

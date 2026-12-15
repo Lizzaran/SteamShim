@@ -175,6 +175,53 @@ public sealed partial class DataChecks
         );
     }
 
+    [TestMethod]
+    public void CheckIncompleteMove()
+    {
+        var directory = root.CreateSubdirectory("incomplete-move").FullName;
+        var folder = root.CreateSubdirectory("incomplete-folder").FullName;
+        var path = Path.Combine(folder, "SteamShim.ini");
+        using var library = new GameLibrary(directory);
+        library.Insert(new GameRecord { Folder = folder, Title = "Interrupted export" });
+        var game = library.LoadGames().Single();
+        var values = Profile.ForGame(game, library).Saved;
+        var original = Encoding.UTF8.GetBytes("[Main]\nLanguage=italian\n");
+        var exported = Encoding.UTF8.GetBytes("[Main]\nLanguage=english\n");
+        var journal = library.LibraryPath + ".profile-move";
+        File.WriteAllBytes(path, original);
+        var before = File.ReadAllBytes(library.LibraryPath);
+        Profile.BeginMove(library, game, values, original, exported, out var held).Dispose();
+        var complete = File.ReadAllText(journal);
+        var incomplete = System.Text.Json.Nodes.JsonNode.Parse(complete)!.AsObject();
+        Check(incomplete.Remove("Exported"), "simulate missing export field");
+        File.WriteAllText(journal, incomplete.ToJsonString());
+        Throws<IOException>(
+            () => Profile.RecoverInterruptedMove(library),
+            "a missing export field must never be treated as an import"
+        );
+        File.WriteAllText(journal, complete[..^1] + ",\"Exported\":null}");
+        Throws<IOException>(
+            () => Profile.RecoverInterruptedMove(library),
+            "duplicate journal fields cannot change transfer direction"
+        );
+        incomplete["Exported"] = "broken";
+        File.WriteAllText(journal, incomplete.ToJsonString());
+        Throws<IOException>(
+            () => Profile.RecoverInterruptedMove(library),
+            "invalid fingerprints block recovery"
+        );
+        Check(
+            File.ReadAllBytes(path).SequenceEqual(original)
+                && File.ReadAllBytes(library.LibraryPath).SequenceEqual(before)
+                && !File.Exists(held)
+                && File.Exists(journal),
+            "incomplete journal leaves the original files intact"
+        );
+        File.WriteAllText(journal, complete);
+        Profile.RecoverInterruptedMove(library);
+        Check(!File.Exists(journal) && File.ReadAllBytes(path).SequenceEqual(original), "retry is safe");
+    }
+
     private sealed class Clock : TimeProvider
     {
         public long Elapsed;

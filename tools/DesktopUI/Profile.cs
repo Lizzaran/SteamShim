@@ -118,11 +118,16 @@ internal sealed partial class Profile
         else
         {
             profile.json = File.ReadAllBytes(path);
-            using var reader = new StreamReader(new MemoryStream(profile.json), Encoding.UTF8);
-            profile.Saved = JsonSerializer.Deserialize(
-                reader.ReadToEnd(),
-                ProfileJsonContext.Default.Preferences
-            ) ?? throw new InvalidDataException("Invalid preferences file.");
+            try
+            {
+                var text = IniFile.DecodeText(profile.json, out _, allowLegacy: false);
+                profile.Saved = JsonSerializer.Deserialize(text, ProfileJsonContext.Default.Preferences)
+                    ?? throw new InvalidDataException("Invalid preferences file.");
+            }
+            catch (DecoderFallbackException error)
+            {
+                throw new InvalidDataException("The preferences file contains invalid Unicode text.", error);
+            }
         }
         profile.Saved.Validate();
         return profile;
