@@ -26,17 +26,15 @@
         <MetadataUpdaterSupport>false</MetadataUpdaterSupport>
         <UseSystemResourceKeys>true</UseSystemResourceKeys>
         <EventSourceSupport>false</EventSourceSupport>
-        <!-- PublishTrimmed: cuts the unused framework assemblies from the
-             self-contained bundle ( Xml, Linq.Expressions, Data, DiaSymReader,
-             ICU ... ) - Avalonia 11.3 is trim-annotated, launch-verified. -->
+        <!-- Both desktop projects use the Avalonia version in Directory.Build.props. -->
         <PublishTrimmed>true</PublishTrimmed>
         <NoWarn>$(NoWarn);NU1903</NoWarn>
     </PropertyGroup>
     <ItemGroup>
-        <PackageReference Include="Avalonia" Version="12.2.1" />
-        <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
-        <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
-        <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.1" />
+        <PackageReference Include="Avalonia" Version="$(AvaloniaVersion)" />
+        <PackageReference Include="Avalonia.Desktop" Version="$(AvaloniaVersion)" />
+        <PackageReference Include="Avalonia.Themes.Fluent" Version="$(AvaloniaVersion)" />
+        <PackageReference Include="Avalonia.Fonts.Inter" Version="$(AvaloniaVersion)" />
         <PackageReference Include="2ndLAB.SkiaSharp.Static" Version="3.119.0-10.0.26100.0-1.1c7d845" />
         <PackageReference Include="2ndLAB.ANGLE.Static" Version="7151.0.0-10.0.26100.0-1.79e529b" />
     </ItemGroup>

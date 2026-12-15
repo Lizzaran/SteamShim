@@ -1,8 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
-        <TargetFramework>net11.0</TargetFramework>
-        <Nullable>enable</Nullable>
-        <ImplicitUsings>enable</ImplicitUsings>
         <RootNamespace>SteamShim.Shell</RootNamespace>
         <!-- NativeAOT compatibility contract for the shared layer ( referenced
              by the AOT-published GUI apps ). -->
@@ -11,7 +8,7 @@
         <Description>Shared GUI layer between SteamShim.Configurator and SteamShim.Launcher: the configuration editor ( view model and view ), the JSON game library, Steam catalog lookups, game folder scanning, standalone deployment and loader interop. INI primitives live in SteamShim.Common.</Description>
     </PropertyGroup>
     <ItemGroup>
-        <PackageReference Include="Avalonia" Version="12.2.1" />
+        <PackageReference Include="Avalonia" Version="$(AvaloniaVersion)" />
     </ItemGroup>
     <ItemGroup>
         <ProjectReference Include="..\SteamShim.Common\SteamShim.Common.csproj" />
