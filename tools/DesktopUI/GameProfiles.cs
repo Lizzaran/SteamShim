@@ -66,6 +66,9 @@ internal sealed partial class Profile
         };
     }
 
+    private static string LegacyProfilePath(GameLibrary library, GameRecord game) =>
+        FilePath.Combine(LibraryFolder(library), "Profiles", $"{game.Id}.ini");
+
     private static Preferences ReadManaged(GameRecord game, GameLibrary library)
     {
         if (game.GuiSettings is { } stored)
@@ -73,7 +76,7 @@ internal sealed partial class Profile
                 ?? throw new InvalidDataException("Invalid library profile.");
 
         // Before library storage, the GUI saved a separate INI per entry.
-        var oldPath = FilePath.Combine(LibraryFolder(library), "Profiles", $"{game.Id}.ini");
+        var oldPath = LegacyProfilePath(library, game);
         if (File.Exists(oldPath))
             return Open(oldPath).Saved;
 
@@ -219,20 +222,28 @@ internal sealed partial class Profile
                     return value;
                 return FilePath.GetFullPath(relative, next);
             }
-            if (!UsesGameIni(game) && game.GuiSettings != null)
+            // Legacy profiles may still store absolute paths in embedded INI text or Profiles/<id>.ini.
+            // Save the relocated settings in the library without modifying either source.
+            if (
+                !UsesGameIni(game)
+                && (
+                    game.GuiSettings != null
+                    || game.IniText.Length > 0
+                    || File.Exists(LegacyProfilePath(library, game))
+                )
+            )
             {
                 var values = ReadManaged(game, library);
                 values.Validate();
-                edited = WithSettings(
-                    edited,
-                    values with
-                    {
-                        InstallDir = Relocate(values.InstallDir),
-                        Executable = Relocate(values.Executable),
-                        WorkingFolder = Relocate(values.WorkingFolder),
-                        DataDirectory = Relocate(values.DataDirectory),
-                    }
-                );
+                var relocated = values with
+                {
+                    InstallDir = Relocate(values.InstallDir),
+                    Executable = Relocate(values.Executable),
+                    WorkingFolder = Relocate(values.WorkingFolder),
+                    DataDirectory = Relocate(values.DataDirectory),
+                };
+                if (values != relocated)
+                    edited = WithSettings(edited, relocated);
             }
             edited.Exe = Relocate(game.Exe);
             edited.Folder = next;
@@ -259,8 +270,7 @@ internal sealed partial class Profile
         if (!toStandalone)
         {
             VerifyFile(path, old!);
-            var doc = source.ini!.Document;
-            if (!doc.AnyKey(IsProfileKey))
+            if (!source.HasProfileValues)
                 throw new InvalidDataException(
                     "This INI contains no supported profile settings. The file was left unchanged."
                 );

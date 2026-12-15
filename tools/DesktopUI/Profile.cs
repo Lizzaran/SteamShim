@@ -105,7 +105,7 @@ internal sealed partial class Profile
     private byte[]? json;
     public string? Path { get; private set; }
     public Preferences Saved { get; private set; }
-    internal bool HasIniValues => ini?.Document.AnyKey(static (_, _) => true) == true;
+    internal bool HasProfileValues => ini?.Document.AnyKey(IsProfileKey) == true;
     public bool IsStandaloneIni { get; private set; }
 
     public Profile(string? path = null, Preferences? initial = null)

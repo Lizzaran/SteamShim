@@ -61,8 +61,8 @@ internal sealed class ProfileIndex
             try
             {
                 var profile = Profile.ForGame(game, library);
-                if (!profile.HasIniValues)
-                    throw new InvalidDataException("Empty INI");
+                if (!profile.HasProfileValues)
+                    throw new InvalidDataException("No supported settings in the INI");
                 var saved = profile.Saved;
                 details = new(saved.AppId, saved.Executable, null);
             }
