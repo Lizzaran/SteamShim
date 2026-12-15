@@ -234,6 +234,18 @@ public sealed partial class GuiApplication : Application
                             model.Interfaces[0].ResetCommand.Execute(null);
                             ok &=
                                 !model.IsDirty && model.Interfaces.All(option => option.Help != option.Name);
+                            bool? clearEnabled = null;
+                            model.AddOns.PropertyChanged += (_, change) =>
+                            {
+                                if (change.PropertyName == nameof(model.AddOns.CanClearDlc))
+                                    clearEnabled = model.AddOns.CanClearDlc;
+                            };
+                            model.Load(
+                                new Profile(initial: new Preferences { Dlc = [new AddOn("7", "Test")] })
+                            );
+                            ok &= clearEnabled == true;
+                            model.Load(new Profile());
+                            ok &= clearEnabled == false;
 #else
                             var model = (SteamShim.Launcher.ViewModels.LauncherViewModel)main.DataContext!;
                             await model.InitialLoad;

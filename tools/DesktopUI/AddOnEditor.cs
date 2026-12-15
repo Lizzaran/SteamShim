@@ -99,8 +99,9 @@ public sealed class AddOnEditor : ObservableObject
     {
         previousDlc = null;
         saved = rows;
-        CancelDlcImport();
         ReplaceRows(rows);
+        // Refresh command availability against the newly loaded list.
+        CancelDlcImport();
     }
 
     internal void AcceptChanges(AddOn[] rows)
