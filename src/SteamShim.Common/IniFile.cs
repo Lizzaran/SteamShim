@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace SteamShim;
 
 /// <summary>
@@ -7,35 +9,129 @@ namespace SteamShim;
 /// </summary>
 public sealed class IniFile
 {
-    private readonly List<Line> _lines = [];
+    private List<Line> _lines = [];
+    private Encoding encoding = new UTF8Encoding(false, true);
+    private string newline = Environment.NewLine;
+    private bool finalNewline = true;
+    private byte[]? originalBytes;
 
     private enum LineKind
     {
         Raw,
+        Header,
         KeyValue,
     }
 
-    private sealed class Line
+    // Copies of an open document share unchanged lines. Only an edited line is replaced.
+    private sealed record Line
     {
-        public LineKind Kind = LineKind.Raw;
-        public string Text = "";
-        public string Section = "";
-        public string Key = "";
+        public LineKind Kind { get; init; }
+        public string Text { get; init; } = "";
+        public string? Ending { get; init; }
+        public string Section { get; init; } = "";
+        public string Key { get; init; } = "";
+
+        public static Line Header(string section, string? original = null, string? ending = null) =>
+            new()
+            {
+                Kind = LineKind.Header,
+                Section = section,
+                Text = original ?? "[" + section + "]",
+                Ending = ending,
+            };
+
+        public bool IsHeader(string name) =>
+            Kind == LineKind.Header && string.Equals(Section, name, StringComparison.OrdinalIgnoreCase);
+
+        public Line WithValue(string value)
+        {
+            int start = Text.IndexOf('=') + 1;
+            if (IniDocument.ReadValue(Text.AsSpan(start)) == value)
+                return this;
+            return this with { Text = string.Concat(Text.AsSpan(0, start), IniDocument.WriteValue(value)) };
+        }
     }
 
     public string Path { get; private set; } = "";
 
     public static IniFile Load(string path)
     {
-        var ini = new IniFile { Path = path };
-        string section = "";
-        foreach (string raw in File.ReadAllLines(path))
+        path = System.IO.Path.GetFullPath(path);
+        var bytes = File.ReadAllBytes(path);
+        var encoding = DetectEncoding(bytes);
+        var text = encoding.GetString(
+            bytes,
+            encoding.Preamble.Length,
+            bytes.Length - encoding.Preamble.Length
+        );
+        var ini = Parse(text);
+        ini.Path = path;
+        ini.encoding = encoding;
+        ini.originalBytes = bytes;
+        return ini;
+    }
+
+    private static Encoding DetectEncoding(byte[] bytes)
+    {
+        // UTF-32 LE shares its first two bytes with the UTF-16 LE marker.
+        foreach (
+            var encoding in new Encoding[]
+            {
+                new UTF32Encoding(false, true, true),
+                new UTF32Encoding(true, true, true),
+                new UnicodeEncoding(false, true, true),
+                new UnicodeEncoding(true, true, true),
+                new UTF8Encoding(true, true),
+            }
+        )
         {
-            string trimmed = raw.Trim();
-            if (trimmed.StartsWith("[") && trimmed.EndsWith("]") && trimmed.Length > 2)
+            if (bytes.AsSpan().StartsWith(encoding.Preamble))
+            {
+                return encoding;
+            }
+        }
+
+        var utf8 = new UTF8Encoding(false, true);
+        try
+        {
+            utf8.GetCharCount(bytes);
+            return utf8;
+        }
+        catch (DecoderFallbackException)
+        {
+            // Legacy Western Windows files. Never silently replace characters on write.
+            return CodePagesEncodingProvider.Instance.GetEncoding(
+                1252,
+                EncoderFallback.ExceptionFallback,
+                DecoderFallback.ExceptionFallback
+            ) ?? throw new InvalidDataException("Unsupported INI encoding.");
+        }
+    }
+
+    public static IniFile Parse(string text)
+    {
+        var ini = new IniFile { finalNewline = text.Length == 0 || text.EndsWith('\n') };
+        string section = "";
+        for (int start = 0; start < text.Length; )
+        {
+            int lf = text.IndexOf('\n', start);
+            int end = lf < 0 ? text.Length : lf;
+            if (lf > start && text[end - 1] == '\r')
+            {
+                end--;
+            }
+            var raw = text[start..end];
+            var ending = lf < 0 ? null : text[end..(lf + 1)];
+            if (start == 0 && ending is not null)
+            {
+                ini.newline = ending;
+            }
+            start = lf < 0 ? text.Length : lf + 1;
+            string trimmed = raw.Trim().TrimStart('\uFEFF').TrimStart();
+            if (IniDocument.IsSectionHeader(trimmed))
             {
                 section = trimmed[1..^1].Trim();
-                ini._lines.Add(new Line { Text = raw, Kind = LineKind.Raw });
+                ini._lines.Add(Line.Header(section, raw, ending));
                 continue;
             }
 
@@ -47,6 +143,7 @@ public sealed class IniFile
                     {
                         Kind = LineKind.KeyValue,
                         Text = raw,
+                        Ending = ending,
                         Section = section,
                         Key = trimmed[..eq].Trim(),
                     }
@@ -54,11 +151,43 @@ public sealed class IniFile
             }
             else
             {
-                ini._lines.Add(new Line { Text = raw, Kind = LineKind.Raw });
+                ini._lines.Add(
+                    new Line
+                    {
+                        Text = raw,
+                        Ending = ending,
+                        Kind = LineKind.Raw,
+                    }
+                );
             }
         }
 
         return ini;
+    }
+
+    /// <summary>Do not silently edit just one occurrence of an ambiguous key.</summary>
+    public void ValidateForEditing()
+    {
+        var sections = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var line in _lines)
+        {
+            if (line.Kind != LineKind.KeyValue)
+            {
+                continue;
+            }
+
+            if (!sections.TryGetValue(line.Section, out var keys))
+            {
+                keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                sections.Add(line.Section, keys);
+            }
+            if (!keys.Add(line.Key))
+            {
+                throw new InvalidDataException(
+                    $"Duplicate key '{line.Key}' in [{line.Section}]. Resolve the duplicate before editing."
+                );
+            }
+        }
     }
 
     public string? Get(string section, string key)
@@ -72,7 +201,7 @@ public sealed class IniFile
             )
             {
                 int eq = line.Text.IndexOf('=');
-                return eq < 0 ? "" : line.Text[(eq + 1)..].Trim().Trim('"');
+                return IniDocument.ReadValue(line.Text.AsSpan(eq + 1));
             }
         }
 
@@ -93,11 +222,26 @@ public sealed class IniFile
             return;
         }
 
+        SetValue(section, key, value);
+    }
+
+    /// <summary>Store a value, including an explicit empty value such as a missing display name.</summary>
+    public void SetValue(string section, string key, string value)
+    {
+        if (
+            section.AsSpan().ContainsAny('\r', '\n')
+            || key.AsSpan().ContainsAny('\r', '\n')
+            || value.AsSpan().ContainsAny('\r', '\n')
+        )
+        {
+            throw new ArgumentException("INI sections, keys and values must fit on a single line.");
+        }
+
         int lastIndexOfSection = -1;
         for (int i = 0; i < _lines.Count; i++)
         {
             Line line = _lines[i];
-            if (line.Kind == LineKind.Raw && IsSectionHeader(line.Text, section))
+            if (line.IsHeader(section))
             {
                 lastIndexOfSection = i;
             }
@@ -108,24 +252,26 @@ public sealed class IniFile
                 && string.Equals(line.Key, key, StringComparison.OrdinalIgnoreCase)
             )
             {
-                int eq = line.Text.IndexOf('=');
-                string prefix = eq < 0 ? line.Text : line.Text[..eq];
-                line.Text = prefix + "=" + value;
+                _lines[i] = line.WithValue(value);
                 return;
             }
         }
 
+        var formatted = IniDocument.WriteValue(value);
         if (lastIndexOfSection < 0)
         {
-            _lines.Add(new Line { Text = "", Kind = LineKind.Raw });
-            _lines.Add(new Line { Text = "[" + section + "]", Kind = LineKind.Raw });
+            if (_lines.Count > 0 && _lines[^1].Text.Length > 0)
+            {
+                _lines.Add(new Line { Text = "", Kind = LineKind.Raw });
+            }
+            _lines.Add(Line.Header(section));
             _lines.Add(
                 new Line
                 {
                     Kind = LineKind.KeyValue,
                     Section = section,
                     Key = key,
-                    Text = key + "=" + value,
+                    Text = key + "=" + formatted,
                 }
             );
             return;
@@ -137,7 +283,7 @@ public sealed class IniFile
         for (int i = lastIndexOfSection + 1; i < _lines.Count; i++)
         {
             Line line = _lines[i];
-            if (line.Kind == LineKind.Raw && IsAnySectionHeader(line.Text))
+            if (line.Kind == LineKind.Header)
             {
                 break;
             }
@@ -158,10 +304,91 @@ public sealed class IniFile
                 Kind = LineKind.KeyValue,
                 Section = section,
                 Key = key,
-                Text = key + "=" + value,
+                Text = key + "=" + formatted,
             }
         );
     }
+
+    /// <summary>Replace an ordered section in one pass over its slots, leaving comments and other sections intact.</summary>
+    internal void ReplaceSectionValues(string section, IEnumerable<KeyValuePair<string, string>> values)
+    {
+        if (string.IsNullOrWhiteSpace(section) || section.AsSpan().ContainsAny('\r', '\n'))
+            throw new ArgumentException("A section name must fit on one line.", nameof(section));
+
+        bool InSection(Line line) =>
+            line.Kind == LineKind.KeyValue
+            && string.Equals(line.Section, section, StringComparison.OrdinalIgnoreCase);
+        var old = _lines.Where(InSection).ToDictionary(line => line.Key, StringComparer.OrdinalIgnoreCase);
+        var entries = new List<Line>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, value) in values)
+        {
+            if (
+                string.IsNullOrWhiteSpace(key)
+                || key != key.Trim()
+                || key[0] is ';' or '#' or '['
+                || key.AsSpan().ContainsAny('\r', '\n', '=')
+                || value.AsSpan().ContainsAny('\r', '\n')
+                || !seen.Add(key)
+            )
+                throw new InvalidDataException($"Invalid or duplicate key in [{section}].");
+            entries.Add(
+                old.TryGetValue(key, out var original)
+                    ? original.WithValue(value)
+                    : new Line
+                    {
+                        Kind = LineKind.KeyValue,
+                        Section = section,
+                        Key = key,
+                        Text = key + "=" + IniDocument.WriteValue(value),
+                    }
+            );
+        }
+        if (entries.Count == 0)
+        {
+            if (old.Count > 0)
+                _lines.RemoveAll(InSection);
+            return;
+        }
+
+        var result = new List<Line>(_lines.Count - old.Count + entries.Count + 2);
+        int next = 0;
+        int insertAt = -1;
+        foreach (var line in _lines)
+        {
+            if (InSection(line))
+            {
+                if (next < entries.Count)
+                {
+                    var item = entries[next++];
+                    result.Add(item.Ending == line.Ending ? item : item with { Ending = line.Ending });
+                }
+                insertAt = result.Count;
+            }
+            else
+            {
+                result.Add(line);
+                if (line.IsHeader(section))
+                    insertAt = result.Count;
+            }
+        }
+        if (insertAt < 0)
+        {
+            if (result.Count > 0 && result[^1].Text.Length > 0)
+                result.Add(new Line());
+            result.Add(Line.Header(section));
+            insertAt = result.Count;
+        }
+        if (next < entries.Count)
+            result.InsertRange(insertAt, next == 0 ? entries : entries.GetRange(next, entries.Count - next));
+        _lines = result;
+    }
+
+    internal void RemoveKeys(Func<string, string, bool> matches) =>
+        _lines.RemoveAll(line => line.Kind == LineKind.KeyValue && matches(line.Section, line.Key));
+
+    internal bool AnyKey(Func<string, string, bool> matches) =>
+        _lines.Exists(line => line.Kind == LineKind.KeyValue && matches(line.Section, line.Key));
 
     public void Remove(string section, string key)
     {
@@ -179,8 +406,7 @@ public sealed class IniFile
         }
     }
 
-    public bool HasSection(string section) =>
-        _lines.Any(l => l.Kind == LineKind.Raw && IsSectionHeader(l.Text, section));
+    public bool HasSection(string section) => _lines.Any(line => line.IsHeader(section));
 
     /// <summary>
     /// Distinct section names in order of appearance; header-only sections
@@ -192,13 +418,9 @@ public sealed class IniFile
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (Line line in _lines)
         {
-            if (line.Kind == LineKind.Raw && IsAnySectionHeader(line.Text))
+            if (line.Kind == LineKind.Header && seen.Add(line.Section))
             {
-                var name = line.Text.Trim()[1..^1].Trim();
-                if (seen.Add(name))
-                {
-                    yield return name;
-                }
+                yield return line.Section;
             }
         }
 
@@ -221,26 +443,44 @@ public sealed class IniFile
             )
             {
                 int eq = line.Text.IndexOf('=');
-                yield return new(line.Key, eq < 0 ? "" : line.Text[(eq + 1)..].Trim());
+                yield return new(line.Key, IniDocument.ReadValue(line.Text.AsSpan(eq + 1)));
             }
         }
     }
 
+    public override string ToString()
+    {
+        var result = new StringBuilder();
+        for (int i = 0; i < _lines.Count; i++)
+        {
+            var line = _lines[i];
+            result.Append(line.Text);
+            if (i < _lines.Count - 1 || finalNewline)
+            {
+                result.Append(line.Ending ?? newline);
+            }
+        }
+        return result.ToString();
+    }
+
+    // Editing a copy keeps failed validation or I/O from mutating the open model.
+    public IniFile Copy()
+    {
+        var copy = (IniFile)MemberwiseClone();
+        copy._lines = new List<Line>(_lines);
+        return copy;
+    }
+
     public void Save(string path)
     {
-        File.WriteAllLines(path, _lines.Select(l => l.Text));
-        Path = path;
-    }
-
-    private static bool IsAnySectionHeader(string text)
-    {
-        string trimmed = text.Trim();
-        return trimmed.StartsWith("[") && trimmed.EndsWith("]") && trimmed.Length > 2;
-    }
-
-    private static bool IsSectionHeader(string text, string section)
-    {
-        return IsAnySectionHeader(text)
-            && string.Equals(text.Trim()[1..^1].Trim(), section, StringComparison.OrdinalIgnoreCase);
+        var payload = encoding.GetBytes(ToString());
+        byte[] bytes = encoding.Preamble.IsEmpty ? payload : [.. encoding.Preamble, .. payload];
+        var fullPath = System.IO.Path.GetFullPath(path);
+        var comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        AtomicFile.SaveDocument(fullPath, bytes, fullPath.Equals(Path, comparison) ? originalBytes : null);
+        originalBytes = bytes;
+        Path = fullPath;
     }
 }

@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Collections.ObjectModel;
 using System.Text;
 using IniSection = System.Collections.Generic.Dictionary<string, string>;
@@ -12,6 +13,7 @@ public sealed class IniDocument
         string
     >(new IniSection(StringComparer.OrdinalIgnoreCase));
     private readonly Dictionary<string, IniSection> sections = new(StringComparer.OrdinalIgnoreCase);
+    public bool IsEmpty => sections.Count == 0;
 
     public static IniDocument Parse(string text)
     {
@@ -22,19 +24,20 @@ public sealed class IniDocument
         }
 
         var currentSection = "";
+        IniSection? entries = null;
         var source = text.AsSpan();
         foreach (var range in source.Split('\n'))
         {
-            // Trim before removing the BOM. Whitespace after a BOM is significant here.
-            var line = source[range].Trim().TrimStart('\uFEFF');
+            var line = source[range].Trim().TrimStart('\uFEFF').TrimStart();
             if (line.IsEmpty || line[0] is ';' or '#')
             {
                 continue;
             }
 
-            if (line[0] == '[' && line[^1] == ']')
+            if (IsSectionHeader(line))
             {
                 currentSection = line[1..^1].Trim().ToString();
+                entries = null;
                 continue;
             }
 
@@ -45,12 +48,43 @@ public sealed class IniDocument
             }
 
             var key = line[..separatorIndex].Trim();
-            var value = line[(separatorIndex + 1)..].Trim();
-            document.Set(currentSection, key.ToString(), value.ToString());
+            entries ??= document.GetOrAddSection(currentSection);
+            entries[key.ToString()] = ReadValue(line[(separatorIndex + 1)..]);
         }
 
         return document;
     }
+
+    // Both INI readers treat [] as an explicit return to the default section.
+    internal static bool IsSectionHeader(ReadOnlySpan<char> trimmed) =>
+        trimmed.Length >= 2 && trimmed[0] == '[' && trimmed[^1] == ']';
+
+    // Only strip a single enclosing pair. Preserve embedded or unmatched quotes
+    // literally, including a sequence of separately quoted words.
+    internal static string ReadValue(ReadOnlySpan<char> raw)
+    {
+        var value = raw.Trim();
+        if (value.Length >= 2 && value[0] == '"' && value[^1] == '"')
+        {
+            var inner = value[1..^1];
+            for (var i = 0; i < inner.Length; i++)
+            {
+                if (inner[i] == '"' && (++i >= inner.Length || inner[i] != '"'))
+                {
+                    return value.ToString();
+                }
+            }
+            return inner.ToString().Replace("\"\"", "\"");
+        }
+        return value.ToString();
+    }
+
+    private static bool NeedsQuotes(string value) =>
+        value.Length != value.AsSpan().Trim().Length
+        || (value.Length >= 2 && value[0] == '"' && value[^1] == '"');
+
+    internal static string WriteValue(string value) =>
+        NeedsQuotes(value) ? "\"" + value.Replace("\"", "\"\"") + "\"" : value;
 
     public static IniDocument Load(string path) => File.Exists(path) ? Parse(File.ReadAllText(path)) : new();
 
@@ -62,7 +96,7 @@ public sealed class IniDocument
     public IReadOnlyDictionary<string, string> Section(string section) =>
         sections.TryGetValue(section, out var entries) ? entries : EmptySection;
 
-    public void Set(string section, string key, string value)
+    private IniSection GetOrAddSection(string section)
     {
         if (!sections.TryGetValue(section, out var entries))
         {
@@ -70,8 +104,10 @@ public sealed class IniDocument
             sections[section] = entries;
         }
 
-        entries[key] = value;
+        return entries;
     }
+
+    public void Set(string section, string key, string value) => GetOrAddSection(section)[key] = value;
 
     public void RemoveSection(string section) => sections.Remove(section);
 
@@ -83,18 +119,58 @@ public sealed class IniDocument
     /// </summary>
     public byte[] ToUtf8Bytes()
     {
-        var text = new StringBuilder();
-        foreach (var (section, entries) in sections)
-        {
-            text.Append('[').Append(section).AppendLine("]");
-            foreach (var (key, value) in entries)
-            {
-                text.Append(key).Append('=').AppendLine(value);
-            }
+        if (IsEmpty)
+            return [];
 
-            text.AppendLine();
+        var newline = Environment.NewLine;
+        int length = 0;
+        checked
+        {
+            foreach (var (section, entries) in sections)
+            {
+                length += section.Length + 2 + 2 * newline.Length;
+                foreach (var (key, value) in entries)
+                {
+                    length += key.Length + 1 + value.Length + newline.Length;
+                    if (NeedsQuotes(value))
+                        length += 2 + value.AsSpan().Count('"');
+                }
+            }
         }
 
-        return Encoding.UTF8.GetBytes(text.ToString());
+        // Reuse a single scratch buffer and encode the document in one pass.
+        var buffer = ArrayPool<char>.Shared.Rent(length);
+        int offset = 0;
+        void Append(string text)
+        {
+            text.CopyTo(buffer.AsSpan(offset));
+            offset += text.Length;
+        }
+
+        try
+        {
+            foreach (var (section, entries) in sections)
+            {
+                buffer[offset++] = '[';
+                Append(section);
+                buffer[offset++] = ']';
+                Append(newline);
+                foreach (var (key, value) in entries)
+                {
+                    Append(key);
+                    buffer[offset++] = '=';
+                    Append(WriteValue(value));
+                    Append(newline);
+                }
+                Append(newline);
+            }
+
+            return Encoding.UTF8.GetBytes(buffer, 0, offset);
+        }
+        finally
+        {
+            buffer.AsSpan(0, offset).Clear();
+            ArrayPool<char>.Shared.Return(buffer);
+        }
     }
 }

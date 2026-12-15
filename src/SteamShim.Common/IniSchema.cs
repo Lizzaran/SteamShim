@@ -25,13 +25,14 @@ public static class IniSchema
         Methods.Contains(value, StringComparer.OrdinalIgnoreCase);
 
     public static bool IsValidBool(string? value) =>
-        value is not null && value.ToLowerInvariant() is "true" or "false" or "1" or "0" or "yes" or "no";
+        value?.Trim().ToLowerInvariant() is "true" or "false" or "1" or "0" or "yes" or "no" or "on" or "off";
 
     /// <summary>Boolean INI representation (canonical: true/false).</summary>
     public static string ToIni(bool value) => value ? "true" : "false";
 
+    // The editor accepts legacy on/off and always writes the canonical true/false.
     public static bool FromIni(string? value) =>
-        value is not null && value.ToLowerInvariant() is "true" or "1" or "yes";
+        value?.Trim().ToLowerInvariant() is "true" or "1" or "yes" or "on";
 
     /// <summary>
     /// CLI preview: builds the command line matching the current loader

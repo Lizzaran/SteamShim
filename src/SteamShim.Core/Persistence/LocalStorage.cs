@@ -1,3 +1,5 @@
+using System.IO.Enumeration;
+
 namespace SteamShim;
 
 public sealed class LocalStorage
@@ -6,7 +8,7 @@ public sealed class LocalStorage
     public string Root { get; }
 
     private readonly string rootPrefix;
-    private readonly object gate = new();
+    private readonly ReaderWriterLockSlim gate = new();
     private readonly Dictionary<ulong, FileStream> streams = [];
     private Dictionary<string, int>? writerPaths;
     private ulong nextStream = 1;
@@ -25,13 +27,16 @@ public sealed class LocalStorage
             throw new ArgumentException("Invalid storage path");
         }
 
-        var segments = name.Replace('\\', '/').Split('/');
-        if (segments.Any(segment => segment is ".." or "." or ""))
+        var input = name.AsSpan();
+        foreach (var range in input.SplitAny("/\\"))
         {
-            throw new ArgumentException("Invalid path component");
+            if (input[range] is ".." or "." or "")
+                throw new ArgumentException("Invalid path component");
         }
 
-        var path = Path.GetFullPath(Path.Combine(Root, Path.Combine(segments)));
+        // Normalize the short relative name before joining it to the full root.
+        var relative = OperatingSystem.IsWindows() ? name.Replace('/', '\\') : name.Replace('\\', '/');
+        var path = Path.GetFullPath(Path.Combine(Root, relative));
         if (!path.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
         {
             throw new ArgumentException("Path outside the storage root");
@@ -62,16 +67,22 @@ public sealed class LocalStorage
 
     public bool Write(string name, ReadOnlySpan<byte> bytes)
     {
-        lock (gate)
+        gate.EnterWriteLock();
+        try
         {
             AtomicFile.Write(Resolve(name), bytes);
             return true;
+        }
+        finally
+        {
+            gate.ExitWriteLock();
         }
     }
 
     public int Read(string name, Span<byte> destination, uint offset = 0)
     {
-        lock (gate)
+        gate.EnterReadLock();
+        try
         {
             try
             {
@@ -110,13 +121,18 @@ public sealed class LocalStorage
                 return 0;
             }
         }
+        finally
+        {
+            gate.ExitReadLock();
+        }
     }
 
     public bool Exists(string name) => File.Exists(Resolve(name));
 
     public bool Delete(string name)
     {
-        lock (gate)
+        gate.EnterWriteLock();
+        try
         {
             var path = Resolve(name);
             if (!File.Exists(path))
@@ -126,6 +142,10 @@ public sealed class LocalStorage
 
             File.Delete(path);
             return true;
+        }
+        finally
+        {
+            gate.ExitWriteLock();
         }
     }
 
@@ -155,40 +175,58 @@ public sealed class LocalStorage
 
     public string[] Files()
     {
-        var relativePaths = new List<string>();
-        lock (gate)
+        string[] relativePaths;
+        gate.EnterReadLock();
+        try
         {
-            CollectFiles(Root, relativePaths);
-        }
-
-        relativePaths.Sort(StringComparer.Ordinal);
-        return relativePaths.ToArray();
-    }
-
-    private void CollectFiles(string directory, List<string> relativePaths)
-    {
-        // Enumeration already supplies attributes. Reuse those rather than
-        // issuing an additional GetAttributes request for each returned entry.
-        var options = new EnumerationOptions
-        {
-            AttributesToSkip = FileAttributes.ReparsePoint,
-            IgnoreInaccessible = false,
-        };
-        foreach (var entry in new DirectoryInfo(directory).EnumerateFileSystemInfos("*", options))
-        {
-            if (entry is DirectoryInfo child)
+            // Project the enumeration records directly. Each call still sees external changes.
+            var files = new FileSystemEnumerable<string>(
+                Root,
+                RelativeName,
+                new EnumerationOptions
+                {
+                    RecurseSubdirectories = true,
+                    AttributesToSkip = FileAttributes.ReparsePoint,
+                    IgnoreInaccessible = false,
+                }
+            )
             {
-                CollectFiles(child.FullName, relativePaths);
-                continue;
-            }
-
-            relativePaths.Add(Path.GetRelativePath(Root, entry.FullName).Replace('\\', '/'));
+                ShouldIncludePredicate = static (ref FileSystemEntry entry) => !entry.IsDirectory,
+            };
+            relativePaths = files.ToArray();
         }
+        finally
+        {
+            gate.ExitReadLock();
+        }
+
+        Array.Sort(relativePaths, StringComparer.Ordinal);
+        return relativePaths;
     }
+
+    private static string RelativeName(ref FileSystemEntry entry)
+    {
+        if (entry.Directory.Length <= entry.RootDirectory.Length)
+            return entry.FileName.ToString().Replace('\\', '/');
+
+        var folder = RelativeFolder(ref entry);
+        return string.Create(folder.Length + 1 + entry.FileName.Length, entry, static (target, item) =>
+        {
+            var prefix = RelativeFolder(ref item);
+            prefix.CopyTo(target);
+            target[prefix.Length] = '/';
+            item.FileName.CopyTo(target[(prefix.Length + 1)..]);
+            target.Replace('\\', '/');
+        });
+    }
+
+    private static ReadOnlySpan<char> RelativeFolder(ref FileSystemEntry entry) =>
+        entry.Directory[entry.RootDirectory.Length..].TrimStart(Path.DirectorySeparatorChar);
 
     public ulong OpenStream(string name)
     {
-        lock (gate)
+        gate.EnterWriteLock();
+        try
         {
             var path = Resolve(name);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -221,11 +259,16 @@ public sealed class LocalStorage
                 throw;
             }
         }
+        finally
+        {
+            gate.ExitWriteLock();
+        }
     }
 
     public bool WriteStream(ulong handle, ReadOnlySpan<byte> bytes)
     {
-        lock (gate)
+        gate.EnterWriteLock();
+        try
         {
             if (!streams.TryGetValue(handle, out var stream))
             {
@@ -236,12 +279,17 @@ public sealed class LocalStorage
             stream.Flush();
             return bytes.Length != 0;
         }
+        finally
+        {
+            gate.ExitWriteLock();
+        }
     }
 
     // Both close and cancel retain bytes already written to the stream.
     public bool CloseStream(ulong handle)
     {
-        lock (gate)
+        gate.EnterWriteLock();
+        try
         {
             if (!streams.Remove(handle, out var stream))
             {
@@ -261,6 +309,10 @@ public sealed class LocalStorage
             }
             stream.Dispose();
             return true;
+        }
+        finally
+        {
+            gate.ExitWriteLock();
         }
     }
 }

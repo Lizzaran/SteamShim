@@ -1,14 +1,74 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace SteamShim;
 
 public static class AtomicFile
 {
+    public sealed class DocumentChangedException()
+        : IOException("The file has changed since it was opened. Reload it or save a separate copy.");
+
     public static void Write(string path, ReadOnlySpan<byte> bytes) => Write(path, bytes, flushToDisk: false);
 
     // Flushes file content before replacing the destination. This does not make
     // multiple files a transaction or guarantee persistence of directory metadata.
-    public static void Write(string path, ReadOnlySpan<byte> bytes, bool flushToDisk)
+    public static void Write(string path, ReadOnlySpan<byte> bytes, bool flushToDisk) =>
+        WriteCore(path, bytes, flushToDisk, overwrite: true);
+
+    // Recovery must not overwrite a file that reappears after the last read.
+    public static void Create(string path, ReadOnlySpan<byte> bytes) =>
+        WriteCore(path, bytes, flushToDisk: true, overwrite: false);
+
+    // A missing baseline means the caller has never observed an existing file.
+    public static void WriteIfUnchanged(string path, ReadOnlySpan<byte> bytes, byte[]? original)
+    {
+        if (original is null)
+            Create(path, bytes);
+        else
+            SaveDocument(Path.GetFullPath(path), bytes, original);
+    }
+
+    // Hold one lock across both the comparison and the replacement by cooperating editors.
+    // Keep the original mutex name for compatibility with existing INI editors.
+    internal static void SaveDocument(string fullPath, ReadOnlySpan<byte> bytes, byte[]? originalBytes)
+    {
+        var key = OperatingSystem.IsWindows() ? fullPath.ToUpperInvariant() : fullPath;
+        var id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
+        using var writer = new Mutex(false, "SteamShim-Ini-" + id);
+        try
+        {
+            if (!writer.WaitOne(0))
+            {
+                throw new IOException(
+                    "Another editor is saving this file. Reload it or save a separate copy."
+                );
+            }
+        }
+        catch (AbandonedMutexException)
+        {
+            // We now own the lock. Check the actual file content before writing.
+        }
+
+        try
+        {
+            if (
+                originalBytes is not null
+                && !File.ReadAllBytes(fullPath).AsSpan().SequenceEqual(originalBytes)
+            )
+            {
+                throw new DocumentChangedException();
+            }
+
+            Write(fullPath, bytes, flushToDisk: true);
+        }
+        finally
+        {
+            writer.ReleaseMutex();
+        }
+    }
+
+    private static void WriteCore(string path, ReadOnlySpan<byte> bytes, bool flushToDisk, bool overwrite)
     {
         path = Path.GetFullPath(path);
         var directory = Path.GetDirectoryName(path)!;
@@ -31,7 +91,9 @@ public static class AtomicFile
                     stream.Flush(flushToDisk: true);
                 }
             }
-            File.Move(temporary, path, overwrite: true);
+            File.Move(temporary, path, overwrite);
+            // A successful rename consumed the temporary file. Only clean up failed writes.
+            temporaryCreated = false;
         }
         finally
         {

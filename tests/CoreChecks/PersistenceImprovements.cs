@@ -37,9 +37,11 @@ partial class Program
         File.WriteAllText(path, "[Stats]\nscore=999\n");
         stats.Store();
         Check(
-            new LocalStats(directory).GetInt("score") == 1,
-            "Store persists current state even after external edits"
+            new LocalStats(directory).GetInt("score") == 999
+                && stats.LastSaveError?.Contains("Stats.ini") == true,
+            "Store reports a conflict and preserves external edits"
         );
+        stats = new LocalStats(directory);
         using (var locked = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
         {
             stats.StoreIfChanged();

@@ -17,8 +17,12 @@ public sealed class LocalStats
     private IniDocument achievements;
     private long statsVersion;
     private long achievementsVersion;
-    private long savedStatsVersion = -1;
-    private long savedAchievementsVersion = -1;
+
+    // Loaded documents start clean. StoreCore checks missing files separately.
+    private long savedStatsVersion;
+    private long savedAchievementsVersion;
+    private byte[]? statsOriginal;
+    private byte[]? achievementsOriginal;
     private string? lastSaveError;
 
     public string? LastSaveError
@@ -37,8 +41,23 @@ public sealed class LocalStats
         var directory = Path.GetFullPath(Path.Combine(root, "."));
         statsPath = Path.Combine(directory, "Stats.ini");
         achievementsPath = Path.Combine(directory, "Achievements.ini");
-        stats = IniDocument.Load(statsPath);
-        achievements = IniDocument.Load(achievementsPath);
+        stats = Load(statsPath, out statsOriginal);
+        achievements = Load(achievementsPath, out achievementsOriginal);
+    }
+
+    private static IniDocument Load(string path, out byte[]? original)
+    {
+        if (!File.Exists(path))
+        {
+            original = null;
+            return new();
+        }
+        original = File.ReadAllBytes(path);
+        using var reader = new StreamReader(
+            new MemoryStream(original),
+            detectEncodingFromByteOrderMarks: true
+        );
+        return IniDocument.Parse(reader.ReadToEnd());
     }
 
     public void SetInt(string name, int value)
@@ -121,8 +140,11 @@ public sealed class LocalStats
         {
             if (!unlocked)
             {
-                achievements.RemoveSection(name);
-                achievementsVersion++;
+                if (achievements.Section(name).Count != 0)
+                {
+                    achievements.RemoveSection(name);
+                    achievementsVersion++;
+                }
                 return;
             }
 
@@ -141,9 +163,12 @@ public sealed class LocalStats
     {
         lock (gate)
         {
-            stats = new();
-            statsVersion++;
-            if (resetAchievements)
+            if (!stats.IsEmpty)
+            {
+                stats = new();
+                statsVersion++;
+            }
+            if (resetAchievements && !achievements.IsEmpty)
             {
                 achievements = new();
                 achievementsVersion++;
@@ -151,8 +176,8 @@ public sealed class LocalStats
         }
     }
 
-    // Store retains its original force-persist contract. Callers explicitly
-    // opting into change tracking can avoid unchanged document writes.
+    // Both paths protect externally modified documents. Store attempts both
+    // documents, while StoreIfChanged skips clean files that still exist.
     public void Store() => StoreCore(onlyChanges: false);
 
     // This opt-in path tracks in-memory edits and missing documents; it does
@@ -186,19 +211,27 @@ public sealed class LocalStats
             }
 
             // A failed write must not prevent the second document from being saved.
-            var statsFailure = statsBytes is null ? null : TrySave(statsBytes, statsPath);
+            var statsFailure = statsBytes is null
+                ? null
+                : TrySave(statsBytes, statsPath, missingStats ? null : statsOriginal);
             var achievementsFailure = achievementsBytes is null
                 ? null
-                : TrySave(achievementsBytes, achievementsPath);
+                : TrySave(
+                    achievementsBytes,
+                    achievementsPath,
+                    missingAchievements ? null : achievementsOriginal
+                );
             lock (gate)
             {
                 if (statsBytes is not null && statsFailure is null)
                 {
                     savedStatsVersion = statsSnapshotVersion;
+                    statsOriginal = statsBytes;
                 }
                 if (achievementsBytes is not null && achievementsFailure is null)
                 {
                     savedAchievementsVersion = achievementsSnapshotVersion;
+                    achievementsOriginal = achievementsBytes;
                 }
                 lastSaveError =
                     statsFailure is null ? achievementsFailure
@@ -208,12 +241,16 @@ public sealed class LocalStats
         }
     }
 
-    private static string? TrySave(byte[] content, string path)
+    private static string? TrySave(byte[] content, string path, byte[]? original)
     {
         try
         {
-            AtomicFile.Write(path, content);
+            AtomicFile.WriteIfUnchanged(path, content, original);
             return null;
+        }
+        catch (AtomicFile.DocumentChangedException)
+        {
+            return $"{Path.GetFileName(path)} changed. Reload before saving.";
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
