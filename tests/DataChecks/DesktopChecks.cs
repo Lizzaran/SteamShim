@@ -7,6 +7,103 @@ using SteamShim.Shell.ViewModels;
 public sealed partial class DataChecks
 {
     [TestMethod]
+    public void CheckLegacyRelocation()
+    {
+        foreach (bool separate in new[] { false, true })
+        {
+            using var library = GameLibrary.CreateTemporary();
+            var old = root.CreateSubdirectory("old-" + separate).FullName;
+            var target = root.CreateSubdirectory("new-" + separate).FullName;
+            var exe = Path.Combine(old, "bin", "sample.exe");
+            var text =
+                $"[Main]\nInstallDir={old}\nLanguage=italian\n[Profile.Game]\nExecutable={exe}\nWorkingFolder=bin\nAppId=620\n";
+            var game = new GameRecord
+            {
+                Title = "Legacy",
+                Folder = old,
+                IniText = separate ? "" : text,
+            };
+            library.Insert(game);
+            var local = Path.Combine(
+                Path.GetDirectoryName(library.LibraryPath)!,
+                "Profiles",
+                $"{game.Id}.ini"
+            );
+            if (separate)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(local)!);
+                File.WriteAllText(local, text);
+            }
+            Directory.Delete(old);
+            Profile.EditEntry(library, game, game.Title, target);
+            var updated = library.LoadGames().Single();
+            var settings = Profile.ForGame(updated, library).Saved;
+            Check(
+                settings.InstallDir == target
+                    && settings.Executable == Path.Combine(target, "bin", "sample.exe"),
+                "legacy absolute paths follow relocation"
+            );
+            Check(
+                settings.WorkingFolder == "bin" && settings.Language == "italian" && settings.AppId == "620",
+                "unrelated legacy values intact"
+            );
+            Check(
+                updated.IniText == game.IniText && (!separate || File.ReadAllText(local) == text),
+                "legacy sources untouched"
+            );
+            Check(!Directory.EnumerateFiles(target).Any(), "no files created at relocated folder");
+        }
+    }
+
+    [TestMethod]
+    public void CheckUnrecognizedStandalone()
+    {
+        using var library = GameLibrary.CreateTemporary();
+        var folder = root.CreateSubdirectory("no-profile-values").FullName;
+        var game = new GameRecord
+        {
+            Title = "Test",
+            Folder = folder,
+            ProfileMode = "Standalone",
+        };
+        library.Insert(game);
+        var index = new ProfileIndex();
+        string ini = Path.Combine(folder, "SteamShim.ini");
+        foreach (var text in new[] { "[Main\nLanguage=french\n", "[Other]\nkey=value\n" })
+        {
+            File.WriteAllText(ini, text);
+            Check(index.Read(library, game).Warning != null, "INI without recognized settings marked");
+            Throws<InvalidDataException>(
+                () => Profile.MoveSettings(library, game, false),
+                "unsupported settings cannot be imported"
+            );
+            Check(File.ReadAllText(ini) == text, "unsupported INI unmodified");
+        }
+    }
+
+    [TestMethod]
+    public async Task CheckBusyArtworkCache()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+        var dir = root.CreateSubdirectory("busy-art").FullName;
+        using var http = new HttpClient(new CoverHandler());
+        var store = new CoverStore(http, directory: dir, diskBudget: 12);
+        var oldest = Path.Combine(dir, "1.cover.jpg");
+        var other = Path.Combine(dir, "2.cover.jpg");
+        await store.LoadAsync("1", false, default);
+        await store.LoadAsync("2", false, default);
+        File.SetLastWriteTimeUtc(oldest, DateTime.UtcNow.AddDays(-1));
+        using var reading = File.OpenRead(oldest);
+        var added = await store.LoadAsync("3", false, default, refresh: true);
+        Check(
+            added != null && File.Exists(Path.Combine(dir, "3.cover.jpg")),
+            "locked neighbor does not break manual refresh"
+        );
+        Check(!File.Exists(other) && File.Exists(oldest), "locked oldest skipped to enforce budget");
+    }
+
+    [TestMethod]
     public async Task CheckCompetingRenames()
     {
         using var first = GameLibrary.CreateTemporary();

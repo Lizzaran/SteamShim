@@ -40,6 +40,9 @@ public sealed partial class DataChecks : IDisposable
         suite.CheckConcurrentStats();
         suite.CheckCachedLibrary();
         suite.CheckRelocationAndIndex();
+        suite.CheckLegacyRelocation();
+        suite.CheckUnrecognizedStandalone();
+        await suite.CheckBusyArtworkCache();
         await suite.CheckArtworkCache();
         await suite.CheckCompetingRenames();
         suite.CheckInterruptedReplacement();

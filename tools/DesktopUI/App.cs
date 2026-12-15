@@ -106,6 +106,17 @@ public sealed partial class GuiApplication : Application
         if (model.VisibleGames.Count != 1 || model.Selected?.Title != "Second")
             return false;
         model.ModeFilter = 0;
+        // A filtered reload must keep the selection, even if it matches only after reading an INI.
+        model.SearchText = ".exe";
+        await model.SearchCompletion;
+        model.Selected = model.VisibleGames.Single(game => game.Title == "Second");
+        var stamp = File.GetLastWriteTimeUtc(ini);
+        File.WriteAllText(ini, "[Profile.Game]\nAppId=64995267\nExecutable=updated.exe\n");
+        File.SetLastWriteTimeUtc(ini, stamp);
+        await model.RefreshAsync();
+        if (model.Selected?.ExeName != "updated.exe")
+            return false;
+        model.SearchText = "";
         var point = DesktopWindow.Clamp(new PixelRect(-1920, 0, 1920, 1040), 1.5, 50, -300, 900, 620);
         return point == new PixelPoint(-1350, 0)
             && model.VisibleGames.Count == 2
@@ -169,6 +180,22 @@ public sealed partial class GuiApplication : Application
                                     .OfType<TabControl>()
                                     .SingleOrDefault()
                                     ?.Items.Count == 6;
+                            var language = main.GetVisualDescendants()
+                                .OfType<ComboBox>()
+                                .Single(x => x.Name == "FieldLanguage");
+                            model.Load(
+                                new Profile(initial: new Preferences { Language = "custom-language" })
+                            );
+                            ok &=
+                                !model.IsDirty
+                                && model.Language == "custom-language"
+                                && language.SelectedItem is "custom-language";
+                            model.Load(new Profile());
+                            ok &= !model.IsDirty && language.SelectedItem is "english";
+                            model.Executable = @"C:\Games\invalid:name.exe";
+                            ok &= model.InvalidEditedPath != null;
+                            model.ResetCommand.Execute("Executable");
+                            ok &= !model.IsDirty && model.InvalidEditedPath == null;
                             model.Language = "german";
                             ok &= model.IsDirty;
                             model.Language = "english";
