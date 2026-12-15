@@ -7,6 +7,93 @@ using SteamShim.Shell.ViewModels;
 public sealed partial class DataChecks
 {
     [TestMethod]
+    public void CheckManagedCardSources()
+    {
+        using var library = GameLibrary.CreateTemporary();
+        var index = new ProfileIndex();
+        var game = new GameRecord
+        {
+            Folder = root.CreateSubdirectory("managed-details").FullName,
+            AppId = 111,
+            Exe = "old.exe",
+            IniText = "[Profile.Game]\nAppId=222\nExecutable=embedded.exe\n",
+        };
+        library.Insert(game);
+        var baseline = File.ReadAllBytes(library.LibraryPath);
+        void Match()
+        {
+            var profile = Profile.ForGame(game, library).Saved;
+            var card = index.Read(library, game);
+            Check(
+                card == new CardDetails(profile.AppId, profile.Executable, null),
+                "card and editor agree on managed source"
+            );
+        }
+        Match();
+        var legacy = Path.Combine(Path.GetDirectoryName(library.LibraryPath)!, "Profiles", $"{game.Id}.ini");
+        Directory.CreateDirectory(Path.GetDirectoryName(legacy)!);
+        File.WriteAllText(legacy, "[Profile.Game]\nAppId=333\nExecutable=separate.exe\n");
+        Match();
+        Match();
+        Check(index.Reads == 1, "unchanged legacy profile read once");
+        File.WriteAllText(legacy, "[Profile.Game]\nAppId=334\nExecutable=renamed.exe\n");
+        Match();
+        Check(index.Reads == 2, "edited legacy profile refreshed");
+        game.GuiSettings = System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>("{}");
+        Match();
+        game.GuiSettings = System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(
+            """{"AppId":"bad"}"""
+        );
+        Check(
+            index.Read(library, game) is { Warning: not null, Id: null },
+            "broken managed profile does not show old ID"
+        );
+        game.GuiSettings = null;
+        File.Delete(legacy);
+        Match();
+        Check(
+            File.ReadAllBytes(library.LibraryPath).SequenceEqual(baseline),
+            "metadata lookup never rewrites an old library"
+        );
+    }
+
+    [TestMethod]
+    public void CheckPartialStandalone()
+    {
+        using var library = GameLibrary.CreateTemporary();
+        var game = new GameRecord
+        {
+            Folder = root.CreateSubdirectory("partial-standalone").FullName,
+            ProfileMode = "Standalone",
+        };
+        library.Insert(game);
+        var before = File.ReadAllBytes(library.LibraryPath);
+        var ini = Path.Combine(game.Folder, "SteamShim.ini");
+        var text = "; comment\n[Main]\nLanguage=german\n[Profile.Game\nAppId=222\n";
+        File.WriteAllText(ini, text);
+        Check(
+            new ProfileIndex().Read(library, game).Warning != null,
+            "malformed section after valid keys flagged"
+        );
+        Throws<InvalidDataException>(
+            () => Profile.MoveSettings(library, game, false),
+            "partial INI is not imported"
+        );
+        Check(
+            File.ReadAllText(ini) == text && before.SequenceEqual(File.ReadAllBytes(library.LibraryPath)),
+            "failed import preserves both sources"
+        );
+        File.WriteAllText(
+            ini,
+            text.Replace("[Profile.Game\n", "[Profile.Game]\n") + "[Extra]\nText=[ok\n; [comment\n"
+        );
+        Check(
+            Profile.ForGame(game, library).Saved.AppId == "222",
+            "brackets in values and comments remain valid"
+        );
+    }
+
+    [TestMethod]
     public void CheckLegacyRelocation()
     {
         foreach (bool separate in new[] { false, true })

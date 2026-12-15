@@ -41,6 +41,8 @@ public sealed partial class DataChecks : IDisposable
         suite.CheckCachedLibrary();
         suite.CheckRelocationAndIndex();
         suite.CheckLegacyRelocation();
+        suite.CheckManagedCardSources();
+        suite.CheckPartialStandalone();
         suite.CheckUnrecognizedStandalone();
         await suite.CheckBusyArtworkCache();
         await suite.CheckArtworkCache();

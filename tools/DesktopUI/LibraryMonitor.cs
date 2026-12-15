@@ -77,10 +77,12 @@ public sealed partial class LauncherViewModel
             () =>
             {
                 var rows = new CardDetails[cards.Count];
+                var legacy = ProfileIndex.HasLegacyProfiles(library);
                 for (int i = 0; i < cards.Count; i++)
                 {
                     token.ThrowIfCancellationRequested();
-                    rows[i] = index.Read(library, cards[i].Record);
+                    var card = cards[i];
+                    rows[i] = index.Read(library, card.Record, card.LibraryDetails, legacy);
                 }
                 return rows;
             },

@@ -167,7 +167,19 @@ namespace SteamShim.Launcher.ViewModels
                 {
                     Profile.RecoverInterruptedMove(library);
                     var snapshot = FileStamp.Read(library.LibraryPath);
-                    var cards = library.LoadGames().Select(g => new GameCardViewModel(g)).ToArray();
+                    var records = library.LoadGames();
+                    var legacy = ProfileIndex.HasLegacyProfiles(library);
+                    var cards = records
+                        .Select(game =>
+                        {
+                            var card = new GameCardViewModel(game);
+                            if (legacy && card.IsManaged && game.GuiSettings == null)
+                                card.ApplyDetails(
+                                    index.Read(library, game, card.LibraryDetails, checkFolder: false)
+                                );
+                            return card;
+                        })
+                        .ToArray();
                     observed = snapshot;
                     return cards;
                 });

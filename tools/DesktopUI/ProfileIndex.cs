@@ -34,22 +34,63 @@ internal sealed class ProfileIndex
             cache.Remove(Path.Combine(folder, "SteamShim.ini"));
     }
 
-    internal CardDetails Read(GameLibrary library, GameRecord game)
+    internal static bool HasLegacyProfiles(GameLibrary library) =>
+        Directory.Exists(Path.Combine(Path.GetDirectoryName(library.LibraryPath)!, "Profiles"));
+
+    // Computed once per library snapshot. A separate legacy INI can take precedence
+    // until the user next saves the managed profile to library.json.
+    internal static CardDetails LibraryDetails(GameRecord game)
     {
-        string? path = null;
         try
         {
-            if (!Path.IsPathFullyQualified(game.Folder) || !Directory.Exists(game.Folder))
-                return new(null, null, "Game folder unavailable");
-            if (!Profile.UsesGameIni(game))
-                return default;
-            path = Path.Combine(game.Folder, "SteamShim.ini");
+            var values = Profile.ReadLibraryValues(game);
+            values.Validate();
+            return new(values.AppId, values.Executable, null);
+        }
+        catch (Exception e)
+            when (e
+                    is System.Text.Json.JsonException
+                        or InvalidDataException
+                        or FormatException
+                        or ArgumentException
+                        or OverflowException
+            )
+        {
+            return new(null, null, "Invalid managed profile");
+        }
+    }
+
+    internal CardDetails Read(
+        GameLibrary library,
+        GameRecord game,
+        CardDetails? stored = null,
+        bool hasLegacyProfiles = true,
+        bool checkFolder = true
+    )
+    {
+        var standalone = Profile.UsesGameIni(game);
+        var missingFolder =
+            checkFolder && (!Path.IsPathFullyQualified(game.Folder) || !Directory.Exists(game.Folder));
+        if (standalone)
+            return missingFolder
+                ? new(null, null, "Game folder unavailable")
+                : ReadIni(Path.Combine(game.Folder, "SteamShim.ini"), true, default);
+        var managed = stored ?? LibraryDetails(game);
+        if (game.GuiSettings == null && hasLegacyProfiles)
+            managed = ReadIni(Profile.LegacyProfilePath(library, game), false, managed);
+        return missingFolder ? managed with { Warning = "Game folder unavailable" } : managed;
+    }
+
+    private CardDetails ReadIni(string path, bool standalone, CardDetails fallback)
+    {
+        try
+        {
             var stamp = FileStamp.Read(path);
             if (stamp.Size < 0)
             {
                 lock (cache)
                     cache.Remove(path);
-                return new(null, null, "SteamShim.ini is missing");
+                return standalone ? new(null, null, "SteamShim.ini is missing") : fallback;
             }
             lock (cache)
             {
@@ -60,8 +101,8 @@ internal sealed class ProfileIndex
             CardDetails details;
             try
             {
-                var profile = Profile.ForGame(game, library);
-                if (!profile.HasProfileValues)
+                var profile = Profile.Open(path);
+                if (standalone && !profile.HasProfileValues)
                     throw new InvalidDataException("No supported settings in the INI");
                 var saved = profile.Saved;
                 details = new(saved.AppId, saved.Executable, null);
@@ -69,7 +110,7 @@ internal sealed class ProfileIndex
             catch (Exception e)
                 when (e is InvalidDataException or FormatException or ArgumentException or OverflowException)
             {
-                details = new(null, null, "Invalid SteamShim.ini");
+                details = new(null, null, standalone ? "Invalid SteamShim.ini" : "Invalid managed profile");
             }
             lock (cache)
             {
@@ -88,9 +129,8 @@ internal sealed class ProfileIndex
                         or InvalidDataException
             )
         {
-            if (path != null)
-                lock (cache)
-                    cache.Remove(path);
+            lock (cache)
+                cache.Remove(path);
             return new(null, null, "Profile unavailable");
         }
     }

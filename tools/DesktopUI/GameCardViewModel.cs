@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Avalonia.Media;
 using SteamShim.DesktopUI;
 using SteamShim.Shell.Library;
@@ -6,7 +5,7 @@ using SteamShim.Shell.ViewModels;
 
 namespace SteamShim.Launcher.ViewModels;
 
-public sealed class GameCardViewModel(GameRecord record) : ObservableObject
+public sealed class GameCardViewModel : ObservableObject
 {
     private static readonly IBrush[] Colors =
     [
@@ -17,37 +16,26 @@ public sealed class GameCardViewModel(GameRecord record) : ObservableObject
         Brush.Parse("#2D665C"),
         Brush.Parse("#804830"),
     ];
-    public GameRecord Record => record;
-    public string Title => string.IsNullOrWhiteSpace(record.Title) ? record.Folder : record.Title;
+    public GameRecord Record { get; }
+    internal CardDetails LibraryDetails { get; }
+    private CardDetails details;
+
+    public GameCardViewModel(GameRecord record)
+    {
+        Record = record;
+        IsStandalone = Profile.UsesGameIni(record);
+        if (!IsStandalone)
+            details = LibraryDetails = ProfileIndex.LibraryDetails(record);
+    }
+
+    public string Title => string.IsNullOrWhiteSpace(Record.Title) ? Record.Folder : Record.Title;
     public string Initial => System.Globalization.StringInfo.GetNextTextElement(Title).ToUpperInvariant();
-    public int ArtworkVariant => (int)((record.Id - 1) % Colors.Length);
+    public int ArtworkVariant => (int)((Record.Id - 1) % Colors.Length);
     public IBrush TileBrush => Colors[ArtworkVariant];
     private int detailVersion;
-    private string? standaloneId;
-    private string? standaloneExe;
-
-    private string ManagedValue(string key, string fallback)
-    {
-        if (
-            record.GuiSettings is not { ValueKind: JsonValueKind.Object } json
-            || !json.TryGetProperty(key, out var field)
-        )
-            return fallback;
-        return field.ValueKind == JsonValueKind.String ? field.GetString() ?? "" : "";
-    }
-
-    public string AppIdText
-    {
-        get
-        {
-            var id = IsStandalone
-                ? standaloneId
-                : ManagedValue(nameof(Preferences.AppId), record.AppId > 0 ? record.AppId.ToString() : "");
-            return string.IsNullOrEmpty(id) ? "—" : id;
-        }
-    }
-    public string Arch => string.IsNullOrWhiteSpace(record.Arch) ? "—" : record.Arch;
-    public bool IsStandalone { get; } = Profile.UsesGameIni(record);
+    public string AppIdText => string.IsNullOrEmpty(details.Id) ? "—" : details.Id;
+    public string Arch => string.IsNullOrWhiteSpace(Record.Arch) ? "—" : Record.Arch;
+    public bool IsStandalone { get; }
     public bool IsManaged => !IsStandalone;
     public string ModeName => IsStandalone ? "Standalone" : "Managed";
     public string ModeHint =>
@@ -56,16 +44,15 @@ public sealed class GameCardViewModel(GameRecord record) : ObservableObject
             : "Settings are managed in library.json.";
 
     public string LastPlayedText =>
-        record.LastPlayed is { } whenPlayed
+        Record.LastPlayed is { } whenPlayed
             ? $"Last played   {whenPlayed.ToLocalTime():d MMM yyyy, HH:mm}"
             : "No play history";
-    public string Executable =>
-        IsStandalone ? standaloneExe ?? "" : ManagedValue(nameof(Preferences.Executable), record.Exe);
+    public string Executable => details.Exe ?? "";
     public string ExeName => Path.GetFileName(Executable);
     public string DisplayExe => string.IsNullOrEmpty(ExeName) ? "—" : ExeName;
-    public string Subtitle => string.IsNullOrEmpty(ExeName) ? record.Folder : ExeName;
+    public string Subtitle => string.IsNullOrEmpty(ExeName) ? Record.Folder : ExeName;
 
-    public string? Warning { get; private set; }
+    public string? Warning => details.Warning;
     public bool HasWarning => Warning != null;
 
     internal void RefreshArtwork() => RaiseAll();
@@ -75,7 +62,7 @@ public sealed class GameCardViewModel(GameRecord record) : ObservableObject
         if (!IsStandalone)
             return;
         var version = ++detailVersion;
-        var details = await Task.Run(() => index.Read(library, record));
+        var details = await Task.Run(() => index.Read(library, Record));
         if (version == detailVersion)
             ApplyDetails(details);
     }
@@ -83,15 +70,15 @@ public sealed class GameCardViewModel(GameRecord record) : ObservableObject
     internal void ApplyDetails(CardDetails details)
     {
         detailVersion++;
-        if (details.Warning != Warning)
+        var previous = this.details;
+        this.details = details;
+        if (details.Warning != previous.Warning)
         {
-            Warning = details.Warning;
             Raise(nameof(Warning));
             Raise(nameof(HasWarning));
         }
-        if ((standaloneId, standaloneExe) == (details.Id, details.Exe))
+        if ((previous.Id, previous.Exe) == (details.Id, details.Exe))
             return;
-        (standaloneId, standaloneExe) = (details.Id, details.Exe);
         Raise(nameof(AppIdText));
         Raise(nameof(Executable));
         Raise(nameof(ExeName));

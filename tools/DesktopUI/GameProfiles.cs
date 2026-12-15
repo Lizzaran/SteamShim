@@ -66,29 +66,43 @@ internal sealed partial class Profile
         };
     }
 
-    private static string LegacyProfilePath(GameLibrary library, GameRecord game) =>
+    internal static string LegacyProfilePath(GameLibrary library, GameRecord game) =>
         FilePath.Combine(LibraryFolder(library), "Profiles", $"{game.Id}.ini");
 
     private static Preferences ReadManaged(GameRecord game, GameLibrary library)
+    {
+        // Before library storage, the GUI saved a separate INI per entry.
+        if (game.GuiSettings == null)
+        {
+            var oldPath = LegacyProfilePath(library, game);
+            if (File.Exists(oldPath))
+                return Open(oldPath).Saved;
+        }
+        return ReadLibraryValues(game);
+    }
+
+    internal static Preferences ReadLibraryValues(GameRecord game)
     {
         if (game.GuiSettings is { } stored)
             return stored.Deserialize(ProfileJsonContext.Default.Preferences)
                 ?? throw new InvalidDataException("Invalid library profile.");
 
-        // Before library storage, the GUI saved a separate INI per entry.
-        var oldPath = LegacyProfilePath(library, game);
-        if (File.Exists(oldPath))
-            return Open(oldPath).Saved;
-
+        var fallbackId = game.AppId > 0 ? game.AppId.ToString(CultureInfo.InvariantCulture) : "";
+        if (game.IniText.Length == 0)
+            return new Preferences
+            {
+                InstallDir = game.Folder,
+                Executable = game.Exe,
+                AppId = fallbackId,
+            };
         var doc = IniFile.Parse(game.IniText);
-        doc.ValidateForEditing();
+        doc.ValidateForEditing(checkSectionHeaders: true);
         var settings = ReadIni(doc);
         return settings with
         {
             InstallDir = doc.Get("Main", "InstallDir") ?? game.Folder,
             Executable = doc.Get(Game, "Executable") ?? game.Exe,
-            AppId = doc.Get(Game, "AppId")
-                ?? (game.AppId > 0 ? game.AppId.ToString(CultureInfo.InvariantCulture) : ""),
+            AppId = doc.Get(Game, "AppId") ?? fallbackId,
         };
     }
 
@@ -143,7 +157,7 @@ internal sealed partial class Profile
         if (string.IsNullOrEmpty(text))
             return text;
         var original = IniFile.Parse(text);
-        original.ValidateForEditing();
+        original.ValidateForEditing(checkSectionHeaders: true);
         original.RemoveKeys(IsProfileKey);
         var remaining = original.ToString();
         return remaining
