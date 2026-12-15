@@ -7,6 +7,62 @@ using SteamShim.Shell.ViewModels;
 public sealed partial class DataChecks
 {
     [TestMethod]
+    public void CheckRestoredProfileIds()
+    {
+        using var library = GameLibrary.CreateTemporary();
+        var dir = Path.GetDirectoryName(library.LibraryPath)!;
+        var profiles = Directory.CreateDirectory(Path.Combine(dir, "Profiles"));
+        library.Insert(new() { Title = "First", Folder = Path.Combine(dir, "first") });
+        library.Insert(new() { Title = "Old", Folder = Path.Combine(dir, "old") });
+        foreach (var id in new[] { 2, 3 })
+            File.WriteAllText(
+                Path.Combine(profiles.FullName, $"{id}.ini"),
+                "[Profile.Game]\nExecutable=Old.exe\n"
+            );
+        File.WriteAllText(library.LibraryPath, "{");
+        library.RestorePrevious();
+        var game = new GameRecord { Title = "New", Folder = Path.Combine(dir, "new") };
+        library.Insert(game);
+        Check(
+            game.Id == 4 && Profile.ForGame(game, library).Saved.Executable == "",
+            "restored IDs avoid existing old profiles"
+        );
+        Check(profiles.GetFiles().Length == 2, "unassigned profiles preserved");
+    }
+
+    [TestMethod]
+    public void CheckUnsupportedLibraryMode()
+    {
+        using var library = GameLibrary.CreateTemporary();
+        var path = library.LibraryPath;
+        var backup = path + ".previous";
+        const string unsupported =
+            """{"Games":[{"Id":1,"Title":"A","Folder":"Test","ProfileMode":"Future"}],"Dlc":[]}""";
+        File.WriteAllText(path, unsupported);
+        File.WriteAllText(backup, """{"Games":[],"Dlc":[]}""");
+        Throws<NotSupportedException>(
+            () => library.LoadGames(),
+            "unsupported mode identified before binding"
+        );
+        Throws<NotSupportedException>(
+            () => library.RestorePrevious(),
+            "unsupported mode cannot be overwritten by recovery"
+        );
+        Check(File.ReadAllText(path) == unsupported, "unknown mode intact");
+        File.WriteAllText(path, "{");
+        File.WriteAllText(backup, unsupported);
+        Throws<NotSupportedException>(
+            () => library.PreviewPrevious(),
+            "incompatible backup cannot be approved"
+        );
+        Throws<NotSupportedException>(
+            () => library.RestorePrevious(),
+            "incompatible backup cannot replace library"
+        );
+        Check(File.ReadAllText(path) == "{", "failed recovery preserves original");
+    }
+
+    [TestMethod]
     public void CheckSameStampChanges()
     {
         using var library = GameLibrary.CreateTemporary();

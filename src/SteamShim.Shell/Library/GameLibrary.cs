@@ -110,6 +110,15 @@ public sealed class GameLibrary : IDisposable
         {
             throw new JsonException("The library contains invalid or unlinked records.");
         }
+        // A newer profile mode is incompatible, not evidence that the file is corrupt.
+        // Apply the same decision to the active file, preview and restore candidate.
+        foreach (var game in doc.Games)
+        {
+            if (game.ProfileMode is not (null or "Managed" or "Standalone"))
+                throw new NotSupportedException(
+                    $"Unsupported settings mode for “{game.Title}” (entry {game.Id}). The file was left unchanged."
+                );
+        }
     }
 
     private bool MatchesSnapshot(byte[]? bytes) =>
@@ -315,7 +324,11 @@ public sealed class GameLibrary : IDisposable
             doc =>
             {
                 CheckFolder(doc, copy.Folder);
+                // A restored snapshot can predate profiles that still exist on disk.
+                // Their IDs remain reserved even if the corresponding game is absent.
                 copy.Id = doc.NextId;
+                while (File.Exists(Path.Combine(directory, "Profiles", $"{copy.Id}.ini")))
+                    copy.Id = checked(copy.Id + 1);
                 doc.NextId = checked(copy.Id + 1);
                 doc.Games.Add(copy);
                 UpdateDlcIndex(doc, copy, fallback: entries);
