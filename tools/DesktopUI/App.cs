@@ -102,10 +102,27 @@ public sealed partial class GuiApplication : Application
         model.ModeFilter = 1;
         if (model.VisibleGames.Count != 1 || model.Selected?.Title != "First")
             return false;
+        model.SearchText = "first";
+        if (!model.SearchCompletion.IsCompleted)
+            return false;
+        model.ClearSearchCommand.Execute(null);
+        if (model.ModeFilter != 1 || model.HasSearch)
+            return false;
         model.ModeFilter = 2;
         if (model.VisibleGames.Count != 1 || model.Selected?.Title != "Second")
             return false;
-        model.ModeFilter = 0;
+        model.SearchText = "no matching game";
+        await model.SearchCompletion;
+        if (!model.NoMatches)
+            return false;
+        model.ClearFiltersCommand.Execute(null);
+        if (model.ModeFilter != 0 || model.HasSearch || model.Selected?.Title != "Second")
+            return false;
+        model.SearchText = "no matching game";
+        await model.SearchCompletion;
+        model.ClearSearchCommand.Execute(null);
+        if (model.Selected?.Title != "Second")
+            return false;
         // A filtered reload must keep the selection, even if it matches only after reading an INI.
         model.SearchText = ".exe";
         await model.SearchCompletion;

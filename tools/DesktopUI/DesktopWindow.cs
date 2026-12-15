@@ -177,7 +177,7 @@ internal sealed class DesktopWindow
                 JsonSerializer.SerializeToUtf8Bytes(
                     last with
                     {
-                        SelectedId = selection?.Invoke() ?? last.SelectedId,
+                        SelectedId = selection == null ? last.SelectedId : selection(),
                     },
                     PlacementContext.Default.DesktopPlacement
                 )

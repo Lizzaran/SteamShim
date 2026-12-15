@@ -19,6 +19,9 @@ namespace SteamShim.Launcher.ViewModels
         private bool applyingSearchResults;
         internal Task SearchCompletion { get; private set; } = Task.CompletedTask;
         private GameCardViewModel? selected;
+
+        // An empty search result temporarily clears the ListBox selection.
+        private long? lastSelectedId;
         private string? loadError;
         private bool canRestore;
         private bool confirming;
@@ -42,6 +45,8 @@ namespace SteamShim.Launcher.ViewModels
             get => selected;
             set => Set(ref selected, value, () =>
                 {
+                    if (value != null)
+                        lastSelectedId = value.Record.Id;
                     Raise(nameof(HasSelection));
                     _ = session.SelectAsync(applyingSearchResults ? null : value);
                 });
@@ -69,6 +74,7 @@ namespace SteamShim.Launcher.ViewModels
                 : loadError
                     ?? "Library changes are saved automatically. Game launch and installation are unavailable.";
         public RelayCommand ClearSearchCommand { get; }
+        public RelayCommand ClearFiltersCommand { get; }
         public RelayCommand OpenEditorCommand { get; }
         public RelayCommand RetryCommand { get; }
         public RelayCommand RestoreCommand { get; }
@@ -83,7 +89,8 @@ namespace SteamShim.Launcher.ViewModels
             session = new LibrarySession(owner, library);
             owner.Closed += StopMonitoring;
             dialogs = new EditorDialogs(owner);
-            ClearSearchCommand = new RelayCommand(ClearFilters);
+            ClearSearchCommand = new RelayCommand(() => SearchText = "");
+            ClearFiltersCommand = new RelayCommand(ClearFilters);
             RetryCommand = new RelayCommand(async () => await ReloadAsync());
             RestoreCommand = new RelayCommand(async () => await RestoreAsync());
             OpenEditorCommand = new RelayCommand(async () => await ShowEditor(null));
@@ -98,8 +105,9 @@ namespace SteamShim.Launcher.ViewModels
                 if (Selected is { } card && choice is string mode)
                     await ConfirmModeChangeAsync(card, mode);
             });
-            var placement = new DesktopWindow(window, "launcher", () => Selected?.Record.Id);
-            InitialLoad = ReloadAsync(placement.SelectedId);
+            var placement = new DesktopWindow(window, "launcher", () => lastSelectedId);
+            lastSelectedId = placement.SelectedId;
+            InitialLoad = ReloadAsync(lastSelectedId);
             _ = MonitorAsync(session.Token);
         }
 
@@ -183,7 +191,9 @@ namespace SteamShim.Launcher.ViewModels
             Raise(nameof(CanRestore));
             Raise(nameof(RecoveryHint));
             Raise(nameof(Status));
-            var preferred = Games.FirstOrDefault(g => g.Record.Id == preferredId);
+            if (!LoadFailed && lastSelectedId.HasValue && !Games.Any(g => g.Record.Id == lastSelectedId))
+                lastSelectedId = null;
+            var preferred = Games.FirstOrDefault(g => g.Record.Id == (preferredId ?? lastSelectedId));
             Filter(preferred);
             return preferred;
         }
@@ -329,7 +339,7 @@ namespace SteamShim.Launcher.ViewModels
             if (session.Stopping)
                 return;
             var term = search.Trim();
-            if (term.Length > 0 && Games.Any(g => g.IsStandalone))
+            if (ModeFilter != 1 && term.Length > 0 && Games.Any(g => g.IsStandalone))
                 activeSearch = CancellationTokenSource.CreateLinkedTokenSource(session.Token);
             Raise(nameof(EmptySearchText));
             ShowMatches(preferred, term);
@@ -418,6 +428,8 @@ namespace SteamShim.Launcher.ViewModels
             Raise(nameof(ResultCount));
             Raise(nameof(HasSearch));
             Raise(nameof(NoMatches));
+            if (preferred == null && lastSelectedId.HasValue)
+                preferred = VisibleGames.FirstOrDefault(g => g.Record.Id == lastSelectedId);
             Selected =
                 preferred != null && VisibleGames.Contains(preferred)
                     ? preferred
