@@ -7,6 +7,96 @@ using SteamShim.Shell.ViewModels;
 public sealed partial class DataChecks
 {
     [TestMethod]
+    public void CheckLegacyEditConflict()
+    {
+        using var library = GameLibrary.CreateTemporary();
+        var entry = new GameRecord { Title = "Old", Folder = root.CreateSubdirectory("old").FullName };
+        library.Insert(entry);
+        var path = Profile.LegacyProfilePath(library, entry);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var before = File.ReadAllBytes(library.LibraryPath);
+        var draft = Profile.ForGame(entry, library);
+        void RejectChange()
+        {
+            Throws<IOException>(
+                () => draft.Save(draft.Path!, draft.Saved with { BuildId = "55" }),
+                "legacy conflict"
+            );
+            Check(
+                File.ReadAllBytes(library.LibraryPath).SequenceEqual(before),
+                "legacy conflict leaves JSON intact"
+            );
+        }
+        File.WriteAllText(path, "[Main]\nLanguage=german\n");
+        RejectChange();
+        draft = Profile.ForGame(entry, library);
+        File.WriteAllText(path, "[Main]\nLanguage=french\n");
+        RejectChange();
+        File.Delete(path);
+        RejectChange();
+        File.WriteAllText(path, "[Main]\nLanguage=french\n");
+        draft = Profile.ForGame(entry, library);
+        draft.Save(draft.Path!, draft.Saved with { BuildId = "55" });
+        File.WriteAllText(path, "[Main]\nLanguage=italian\n");
+        draft.Save(draft.Path!, draft.Saved with { BuildId = "56" });
+        Check(
+            Profile.ForGame(library.LoadGames().Single(), library).Saved
+                is { Language: "french", BuildId: "56" },
+            "JSON remains authoritative after first save"
+        );
+    }
+
+    [TestMethod]
+    public void CheckStandaloneResetAndPaths()
+    {
+        using var library = GameLibrary.CreateTemporary();
+        var game = new GameRecord
+        {
+            Title = "Test",
+            Folder = root.CreateSubdirectory("standalone-reset").FullName,
+            ProfileMode = "Standalone",
+        };
+        library.Insert(game);
+        var ini = Path.Combine(game.Folder, "SteamShim.ini");
+        foreach (
+            var value in new[]
+            {
+                "[Profile.Game]\nAppId=620",
+                "[Profile.Game]\nArguments=abc",
+                "[Profile.Interfaces]\nApps=true",
+                "[Profile.DLC]\n10=Sample",
+            }
+        )
+        {
+            File.WriteAllText(ini, $"; keep\n{value}\n[Other]\nKey=unchanged\n");
+            var profile = Profile.ForGame(game, library);
+            Check(
+                profile.ExplorerPath("bin", "") == Path.Combine(game.Folder, "bin"),
+                "relative folder in game profile"
+            );
+            Check(
+                profile.ExplorerPath("bin", root.FullName) == Path.Combine(root.FullName, "bin"),
+                "explicit installation directory wins"
+            );
+            Check(
+                Profile.Open(ini).ExplorerPath("bin", "") == "bin",
+                "independent file has no implicit game folder"
+            );
+            profile.Save(ini, new Preferences());
+            Check(
+                Profile.Open(ini).HasProfileValues && new ProfileIndex().Read(library, game).Warning == null,
+                "reset leaves valid INI"
+            );
+            Check(
+                File.ReadAllText(ini).Contains("Key=unchanged") && File.ReadAllText(ini).Contains("; keep"),
+                "reset preserves unrelated text"
+            );
+        }
+        Profile.MoveSettings(library, game, false);
+        Check(!Profile.UsesGameIni(library.LoadGames().Single()), "reset profile can switch back");
+    }
+
+    [TestMethod]
     public void CheckRestoredProfileIds()
     {
         using var library = GameLibrary.CreateTemporary();
@@ -120,6 +210,12 @@ public sealed partial class DataChecks
         var before = File.ReadAllBytes(target);
         var edit = Profile.Open(source);
         var values = edit.Saved with { Language = "german" };
+        var sourceBytes = File.ReadAllBytes(source);
+        Throws<IOException>(
+            () => edit.Save(source, values, requireNew: true),
+            "implicit path cannot replace open INI"
+        );
+        Check(sourceBytes.SequenceEqual(File.ReadAllBytes(source)), "implicit path preserves open INI");
         Throws<IOException>(
             () => edit.Save(target, values, requireNew: true),
             "unconfirmed target is protected"

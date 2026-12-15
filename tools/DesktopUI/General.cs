@@ -151,6 +151,9 @@ public sealed partial class ConfigEditorViewModel : ObservableObject
     public bool IsDirty { get; private set; }
 
     public string FilePath => profile.Path ?? "";
+
+    internal string ExplorerPath(string value) => profile.ExplorerPath(value, InstallDir);
+
     public string Status =>
         profile.IsStandaloneIni ? "Standalone   ·   Save updates SteamShim.ini in the game folder."
         : profile.IsManaged ? "Managed   ·   Save updates this game's profile in library.json."

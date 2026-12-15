@@ -11,6 +11,17 @@ internal sealed partial class Profile
 {
     private Action<Preferences>? saveManaged;
     public bool IsManaged => saveManaged != null;
+    private string? gameFolder;
+
+    internal string ExplorerPath(string value, string installDir)
+    {
+        if (value.Length == 0 || FilePath.IsPathRooted(value))
+            return value;
+        var folder = FilePath.IsPathFullyQualified(installDir) ? installDir : gameFolder;
+        if (folder == null || !FilePath.IsPathFullyQualified(folder))
+            return value;
+        return FilePath.Combine(folder, value);
+    }
 
     internal static bool UsesGameIni(GameRecord game) =>
         game.ProfileMode switch
@@ -40,6 +51,7 @@ internal sealed partial class Profile
             {
                 var profile = Open(path);
                 profile.IsStandaloneIni = true;
+                profile.gameFolder = game.Folder;
                 return profile;
             }
             catch (IOException e) when (e is FileNotFoundException or DirectoryNotFoundException)
@@ -52,16 +64,30 @@ internal sealed partial class Profile
             }
         }
 
-        var values = ReadManaged(game, library);
+        var legacyPath = LegacyProfilePath(library, game);
+        var original = game.GuiSettings == null ? ReadExisting(legacyPath) : null;
+        var values = original == null ? ReadLibraryValues(game) : ReadIniSnapshot(legacyPath, original).Saved;
         values.Validate();
         var current = game.Copy();
         return new Profile(library.LibraryPath, values)
         {
+            gameFolder = game.Folder,
             saveManaged = edited =>
             {
+                // A first JSON save also changes which file is authoritative. Protect
+                // both a legacy file and its absence until the library commit finishes.
+                using var guard =
+                    current.GuiSettings == null ? AtomicFile.AcquireDocumentWriter(legacyPath) : null;
+                if (guard != null)
+                {
+                    var now = ReadExisting(legacyPath);
+                    if ((original == null) != (now == null) || !original.AsSpan().SequenceEqual(now))
+                        throw new AtomicFile.DocumentChangedException();
+                }
                 var next = WithSettings(current, edited);
                 library.UpdateDesktopProfile(next);
                 current = next;
+                original = null;
             },
         };
     }
@@ -183,7 +209,7 @@ internal sealed partial class Profile
                 throw new IOException("Cannot move settings through a file link.");
             return File.ReadAllBytes(path);
         }
-        catch (FileNotFoundException)
+        catch (IOException e) when (e is FileNotFoundException or DirectoryNotFoundException)
         {
             return null;
         }

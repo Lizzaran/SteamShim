@@ -163,13 +163,6 @@ public partial class ConfigEditorView
             nameof(model.Executable) => model.Executable,
             _ => "",
         };
-        if (
-            !copy
-            && path.Length != 0
-            && !Path.IsPathRooted(path)
-            && Path.IsPathFullyQualified(model.InstallDir)
-        )
-            path = Path.Combine(model.InstallDir, path);
-        return DesktopWindow.PathAction(host, path, copy);
+        return DesktopWindow.PathAction(host, copy ? path : model.ExplorerPath(path), copy);
     }
 }

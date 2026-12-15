@@ -43,6 +43,8 @@ public sealed partial class DataChecks : IDisposable
         suite.CheckLegacyRelocation();
         suite.CheckManagedCardSources();
         suite.CheckRestoredProfileIds();
+        suite.CheckLegacyEditConflict();
+        suite.CheckStandaloneResetAndPaths();
         suite.CheckUnsupportedLibraryMode();
         suite.CheckSameStampChanges();
         suite.CheckPartialStandalone();

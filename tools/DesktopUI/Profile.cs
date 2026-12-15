@@ -116,29 +116,31 @@ internal sealed partial class Profile
 
     public static Profile Open(string path)
     {
-        var profile = new Profile(path);
         if (IsIni(path))
+            return ReadIniSnapshot(path, File.ReadAllBytes(path));
+        var profile = new Profile(path) { json = File.ReadAllBytes(path) };
+        try
         {
-            var doc = IniFile.Load(path);
-            doc.ValidateForEditing(checkSectionHeaders: true);
-            profile.Saved = ReadIni(doc);
-            profile.ini = new(doc, profile.Saved);
+            var text = IniFile.DecodeText(profile.json, out _, allowLegacy: false);
+            profile.Saved = JsonSerializer.Deserialize(text, ProfileJsonContext.Default.Preferences)
+                ?? throw new InvalidDataException("Invalid preferences file.");
         }
-        else
+        catch (DecoderFallbackException error)
         {
-            profile.json = File.ReadAllBytes(path);
-            try
-            {
-                var text = IniFile.DecodeText(profile.json, out _, allowLegacy: false);
-                profile.Saved = JsonSerializer.Deserialize(text, ProfileJsonContext.Default.Preferences)
-                    ?? throw new InvalidDataException("Invalid preferences file.");
-            }
-            catch (DecoderFallbackException error)
-            {
-                throw new InvalidDataException("The preferences file contains invalid Unicode text.", error);
-            }
+            throw new InvalidDataException("The preferences file contains invalid Unicode text.", error);
         }
         profile.Saved.Validate();
+        return profile;
+    }
+
+    internal static Profile ReadIniSnapshot(string path, byte[] bytes)
+    {
+        var profile = new Profile(path);
+        var doc = IniFile.FromBytes(profile.Path!, bytes);
+        doc.ValidateForEditing(checkSectionHeaders: true);
+        profile.Saved = ReadIni(doc);
+        profile.Saved.Validate();
+        profile.ini = new(doc, profile.Saved);
         return profile;
     }
 
@@ -208,6 +210,10 @@ internal sealed partial class Profile
                 values.Dlc.Select(item => KeyValuePair.Create(item.Id, item.Name))
             );
 
+        // Resetting the last supported key must still leave an importable profile.
+        // Never legitimize an unrelated INI simply by opening it for inspection.
+        if ((IsStandaloneIni || HasProfileValues) && !doc.AnyKey(IsProfileKey))
+            doc.SetValue("Main", "Language", values.Language);
         return doc;
     }
 
@@ -226,7 +232,7 @@ internal sealed partial class Profile
             Saved = values;
             return;
         }
-        var createOnly = same ? ini == null && json == null : requireNew;
+        var createOnly = requireNew || (same && ini == null && json == null);
         using var creation = createOnly ? AtomicFile.AcquireDocumentWriter(path) : null;
         if (createOnly && requireNew && File.Exists(path))
             throw new IOException(
@@ -252,6 +258,7 @@ internal sealed partial class Profile
         if (!same)
         {
             IsStandaloneIni = false;
+            gameFolder = null;
             saveManaged = null;
         }
         Saved = values;

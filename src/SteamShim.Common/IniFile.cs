@@ -57,7 +57,12 @@ public sealed class IniFile
     public static IniFile Load(string path)
     {
         path = System.IO.Path.GetFullPath(path);
-        var bytes = File.ReadAllBytes(path);
+        return FromBytes(path, File.ReadAllBytes(path));
+    }
+
+    // The caller supplies an immutable snapshot, also used to detect conflicting edits.
+    internal static IniFile FromBytes(string path, byte[] bytes)
+    {
         var text = DecodeText(bytes, out var encoding, allowLegacy: true);
         var ini = Parse(text);
         ini.Path = path;
