@@ -3,36 +3,7 @@ using SteamShim.DesktopUI;
 
 namespace SteamShim.Shell.ViewModels;
 
-public sealed class InterfaceChoice(string name, bool enabled, Action changed) : ObservableObject
-{
-    private bool selected = enabled;
-    public string Name => name;
-    public bool Enabled
-    {
-        get => selected;
-        set => Set(ref selected, value, changed);
-    }
-}
-
-public sealed class AddOnRow(AddOn initial, Action changed, Action<AddOnRow> remove) : ObservableObject
-{
-    private string id = initial.Id;
-    private string name = initial.Name;
-    public string Id
-    {
-        get => id;
-        set => Set(ref id, value ?? "", changed);
-    }
-    public string Name
-    {
-        get => name;
-        set => Set(ref name, value ?? "", changed);
-    }
-    public RelayCommand RemoveCommand => new(() => remove(this));
-    public AddOn Value => new(Id, Name);
-}
-
-public sealed class ConfigEditorViewModel : ObservableObject
+public sealed partial class ConfigEditorViewModel : ObservableObject
 {
     private IDialogs? dialogs;
     private Profile profile;
@@ -48,6 +19,7 @@ public sealed class ConfigEditorViewModel : ObservableObject
     internal ConfigEditorViewModel(Profile source)
     {
         profile = source;
+        ResetCommand = new RelayCommand(key => Reset(key as string));
         BrowseInstallDirCommand = Browse("Installation directory", p => InstallDir = p);
         BrowseDataDirCommand = Browse("Data directory", p => DataDirectory = p);
         BrowseFolderCommand = Browse("Working directory", p => WorkingFolder = p);
@@ -177,6 +149,7 @@ public sealed class ConfigEditorViewModel : ObservableObject
 
     private void NotifyDlcCount()
     {
+        ValidateRows();
         Raise(nameof(HasDlc));
         Raise(nameof(DlcHeading));
     }
@@ -330,20 +303,6 @@ public sealed class ConfigEditorViewModel : ObservableObject
     private IEnumerable<string> SelectedInterfaces => Interfaces.Where(i => i.Enabled).Select(i => i.Name);
     public bool IsDirty { get; private set; }
 
-    private bool HasChanges()
-    {
-        var saved = profile.Saved;
-        if (saved != draft || saved.Dlc.Length != Dlcs.Count)
-            return true;
-        foreach (var item in Interfaces)
-            if (item.Enabled != saved.Interfaces.Contains(item.Name))
-                return true;
-        for (int i = 0; i < Dlcs.Count; i++)
-            if (Dlcs[i].Id != saved.Dlc[i].Id || Dlcs[i].Name != saved.Dlc[i].Name)
-                return true;
-        return false;
-    }
-
     public string FilePath => profile.Path ?? "";
     public string Status =>
         profile.IsStandaloneIni ? "Standalone   ·   Save updates SteamShim.ini in the game folder."
@@ -372,7 +331,8 @@ public sealed class ConfigEditorViewModel : ObservableObject
     private void Changed()
     {
         // One comparison per edit, independent of how often the UI reads the property.
-        var changed = HasChanges();
+        UpdateFields(false);
+        var changed = GeneralDirty || GameDirty || StoreDirty || InterfacesDirty || DlcDirty;
         if (changed == IsDirty)
             return;
         IsDirty = changed;
@@ -410,6 +370,7 @@ public sealed class ConfigEditorViewModel : ObservableObject
             .ToList();
         Dlcs = new(draft.Dlc.Select(Row));
         IsDirty = false;
+        UpdateFields();
         RaiseAll();
         SaveCommand.RaiseCanExecuteChanged();
     }
@@ -461,11 +422,16 @@ public sealed class ConfigEditorViewModel : ObservableObject
                 }
             );
             draft = profile.Saved;
+            foreach (var item in Interfaces)
+                item.Original = item.Enabled;
             IsDirty = false;
+            UpdateFields();
+
             previousDlc = null;
             CancelDlcImport();
             RaiseAll();
             SaveCommand.RaiseCanExecuteChanged();
+            SavedSuccessfully?.Invoke();
             return true;
         }
         catch (Exception e)

@@ -24,14 +24,14 @@
     <Design.DataContext>
         <vm:ConfigEditorViewModel />
     </Design.DataContext>
-    <Grid RowDefinitions="Auto,*">
+    <Grid Background="{DynamicResource CanvasBrush}" RowDefinitions="Auto,*">
         <views:WindowHeader>
             <Grid ColumnDefinitions="Auto,*,Auto">
                 <PathIcon Classes="mark" />
                 <StackPanel Grid.Column="1" Margin="14,0" Spacing="4" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" Spacing="12">
                         <TextBlock Text="Configurator" Classes="heading" />
-                        <desktop:AboutButton />
+                        <desktop:AboutButton MinHeight="22" Padding="5,1" />
                     </StackPanel>
                     <TextBlock
                         Text="Untitled configuration"

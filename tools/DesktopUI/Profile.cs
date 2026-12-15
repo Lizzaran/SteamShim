@@ -36,10 +36,10 @@ public sealed record Preferences
             || Dlc.Any(x => x == null || x.Name == null || x.Id == null)
         )
             throw new InvalidDataException("This profile is missing values.");
-        if (!Number(BuildId, out _))
-            throw new InvalidDataException("Build ID must be a non-negative number.");
-        if (AppId.Length > 0 && (!Number(AppId, out uint app) || app == 0))
-            throw new InvalidDataException("Enter a positive App ID or leave it blank.");
+        if (BuildError(BuildId) is { } buildError)
+            throw new InvalidDataException(buildError);
+        if (AppError(AppId) is { } appError)
+            throw new InvalidDataException(appError);
         var ids = new HashSet<uint>();
         foreach (var item in Dlc)
         {
@@ -53,7 +53,15 @@ public sealed record Preferences
             throw new InvalidDataException("This profile contains an unknown or duplicate interface.");
     }
 
-    private static bool Number(string? text, out uint value) =>
+    internal static string? BuildError(string? value) =>
+        Number(value, out _) ? null : "Enter a whole number from 0 to 4294967295.";
+
+    internal static string? AppError(string value) =>
+        value.Length == 0 || Number(value, out var id) && id > 0
+            ? null
+            : "Enter a positive App ID or leave it blank.";
+
+    internal static bool Number(string? text, out uint value) =>
         uint.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out value);
 }
 
@@ -97,6 +105,7 @@ internal sealed partial class Profile
     private byte[]? json;
     public string? Path { get; private set; }
     public Preferences Saved { get; private set; }
+    internal bool HasIniValues => ini?.Document.AnyKey(static (_, _) => true) == true;
     public bool IsStandaloneIni { get; private set; }
 
     public Profile(string? path = null, Preferences? initial = null)

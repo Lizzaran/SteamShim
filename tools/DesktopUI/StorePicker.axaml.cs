@@ -74,6 +74,7 @@ namespace SteamShim.Shell.Views
         {
             if (DataContext is ConfigEditorViewModel editor)
                 editor.CancelDlcImport();
+            DetachEditor();
             base.OnDetachedFromVisualTree(e);
         }
 
