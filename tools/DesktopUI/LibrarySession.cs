@@ -14,7 +14,7 @@ internal sealed class LibrarySession : IDisposable
     private readonly GameLibrary library;
     private readonly CancellationTokenSource stop = new();
     private CancellationTokenSource? selection;
-    private FileStamp? observed;
+    private (bool Read, string? Digest) observed;
     private int writing;
     private bool closePending;
     internal CancellationToken Token { get; }
@@ -79,38 +79,47 @@ internal sealed class LibrarySession : IDisposable
 
     internal async Task<GameCardViewModel[]> LoadAsync()
     {
+        // A pending move may prevent the library from being read at all. In that case
+        // retry recovery even if the library itself still matches an earlier load.
+        observed = default;
         await WriteAsync(() =>
         {
             Profile.RecoverInterruptedMove(library);
             return true;
         });
-        // Remember even an invalid document, so its repair is noticed without
-        // retrying the very same parse failure every five seconds.
-        observed = null;
-        observed = await ReadAsync(() => FileStamp.Read(library.LibraryPath));
-        return await ReadAsync(() =>
+        (bool Read, string? Digest) loaded = default;
+        try
         {
-            var records = library.LoadGames();
-            var legacy = ProfileIndex.HasLegacyProfiles(library);
-            var cards = new GameCardViewModel[records.Count];
-            for (int i = 0; i < cards.Length; i++)
+            return await ReadAsync(() =>
             {
-                Token.ThrowIfCancellationRequested();
-                var game = records[i];
-                var card = new GameCardViewModel(game);
-                if (legacy && card.IsManaged && game.GuiSettings == null)
-                    card.ApplyDetails(Index.Read(library, game, card.LibraryDetails, checkFolder: false));
-                cards[i] = card;
-            }
-            return cards;
-        });
+                var records = library.LoadGames(digest => loaded = (true, digest));
+                var legacy = ProfileIndex.HasLegacyProfiles(library);
+                var cards = new GameCardViewModel[records.Count];
+                for (int i = 0; i < cards.Length; i++)
+                {
+                    Token.ThrowIfCancellationRequested();
+                    var game = records[i];
+                    var card = new GameCardViewModel(game);
+                    if (legacy && card.IsManaged && game.GuiSettings == null)
+                        card.ApplyDetails(Index.Read(library, game, card.LibraryDetails, checkFolder: false));
+                    cards[i] = card;
+                }
+                return cards;
+            });
+        }
+        finally
+        {
+            observed = loaded;
+        }
     }
 
     internal async Task<bool> LibraryChangedAsync(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
+        if (!observed.Read)
+            return true;
         var stamp = await ReadAsync(() => FileStamp.Read(library.LibraryPath));
-        return stamp != observed;
+        return stamp.Digest != observed.Digest;
     }
 
     internal Task<CardDetails[]> ReadDetailsAsync(

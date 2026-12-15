@@ -46,6 +46,7 @@ public sealed partial class DataChecks : IDisposable
         suite.CheckLegacyEditConflict();
         suite.CheckLegacyMoveDuringSave();
         suite.CheckDamagedFolderEntry();
+        suite.CheckLibraryReadDigest();
         suite.CheckAmbiguousIniHeaders();
         suite.CheckStandaloneResetAndPaths();
         suite.CheckUnsupportedLibraryMode();

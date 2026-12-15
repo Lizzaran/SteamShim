@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace SteamShim.Shell.Library;
@@ -43,15 +44,17 @@ public sealed class GameLibrary : IDisposable
 
     private string Previous => path + ".previous";
 
-    private byte[]? ReadBytes(bool recovering = false)
+    private byte[]? ReadBytes(bool recovering = false, Action<string?>? observeDigest = null)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
+        byte[] bytes;
         try
         {
-            return File.ReadAllBytes(path);
+            bytes = File.ReadAllBytes(path);
         }
         catch (IOException error) when (error is FileNotFoundException or DirectoryNotFoundException)
         {
+            observeDigest?.Invoke(null);
             if (!recovering && HasBackup)
             {
                 throw new InvalidDataException(
@@ -61,6 +64,10 @@ public sealed class GameLibrary : IDisposable
             }
             return null;
         }
+        // A monitor must compare against exactly the document being decoded,
+        // including when decoding fails and a later repair should trigger a reload.
+        observeDigest?.Invoke(Convert.ToHexString(SHA256.HashData(bytes)));
+        return bytes;
     }
 
     private static LibraryDocument Decode(byte[]? bytes)
@@ -125,10 +132,10 @@ public sealed class GameLibrary : IDisposable
         (bytes is null) == (snapshot is null) && bytes.AsSpan().SequenceEqual(snapshot);
 
     // Keep the decoded snapshot private. Callers only receive detached copies.
-    private LibraryDocument Read(bool refresh = false)
+    private LibraryDocument Read(bool refresh = false, Action<string?>? observeDigest = null)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
-        var bytes = refresh || !loaded ? ReadBytes() : snapshot;
+        var bytes = refresh || !loaded ? ReadBytes(observeDigest: observeDigest) : snapshot;
         if (cached != null && (!refresh || MatchesSnapshot(bytes)))
             return cached;
         try
@@ -273,11 +280,13 @@ public sealed class GameLibrary : IDisposable
         }
     }
 
-    public IList<GameRecord> LoadGames()
+    public IList<GameRecord> LoadGames() => LoadGames(null);
+
+    internal IList<GameRecord> LoadGames(Action<string?>? observeDigest)
     {
         lock (gate)
         {
-            var doc = Read(refresh: true);
+            var doc = Read(refresh: true, observeDigest);
             sorted ??= doc.Games.OrderBy(g => g.Title, StringComparer.OrdinalIgnoreCase).ToArray();
             return sorted.Select(game => game.Copy()).ToList();
         }

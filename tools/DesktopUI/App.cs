@@ -159,7 +159,16 @@ public sealed partial class GuiApplication : Application
         other.LoadGames();
         other.Delete(model.Selected.Record.Id);
         await model.AddDroppedAsync([folder, folder]);
-        return model.Selected?.Record.Folder == folder && model.Games.Count == 2;
+        if (model.Selected?.Record.Folder != folder || model.Games.Count != 2)
+            return false;
+        var journal = temporary.LibraryPath + ".profile-move";
+        File.WriteAllText(journal, "{");
+        await model.RefreshAsync();
+        if (!model.LoadFailed || model.CanRestore)
+            return false;
+        File.Delete(journal);
+        await model.RefreshDetailsAsync(default);
+        return !model.LoadFailed && model.Selected?.Record.Folder == folder;
     }
 #endif
 

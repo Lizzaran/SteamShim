@@ -8,6 +8,40 @@ using SteamShim.Shell.ViewModels;
 public sealed partial class DataChecks
 {
     [TestMethod]
+    public void CheckLibraryReadDigest()
+    {
+        using var library = GameLibrary.CreateTemporary();
+        var path = library.LibraryPath;
+        var seen = new List<string?>();
+        library.LoadGames(seen.Add);
+        Check(seen.Count == 1 && seen[0] == null, "absent document observed");
+        library.Insert(
+            new GameRecord { Title = "Alpha", Folder = root.CreateSubdirectory("observed").FullName }
+        );
+        var original = File.ReadAllText(path);
+        var digest = FileStamp.Read(path).Digest;
+        var shown = library.LoadGames(hash =>
+        {
+            seen.Add(hash);
+            File.WriteAllText(path, original.Replace("Alpha", "Bravo"));
+        });
+        Check(
+            shown.Single().Title == "Alpha"
+                && seen.Last() == digest
+                && seen.Last() != FileStamp.Read(path).Digest,
+            "observed hash describes the decoded snapshot"
+        );
+        Check(
+            library.LoadGames(seen.Add).Single().Title == "Bravo"
+                && seen.Last() == FileStamp.Read(path).Digest,
+            "next snapshot sees the replacement"
+        );
+        File.WriteAllText(path, "{");
+        Throws<InvalidDataException>(() => library.LoadGames(seen.Add), "damaged snapshot still rejected");
+        Check(seen.Last() == FileStamp.Read(path).Digest, "damaged snapshot monitored for changes");
+    }
+
+    [TestMethod]
     public void CheckDamagedFolderEntry()
     {
         using var library = GameLibrary.CreateTemporary();
