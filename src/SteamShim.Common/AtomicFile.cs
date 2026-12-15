@@ -33,9 +33,19 @@ public static class AtomicFile
     // Keep the original mutex name for compatibility with existing INI editors.
     internal static void SaveDocument(string fullPath, ReadOnlySpan<byte> bytes, byte[]? originalBytes)
     {
+        using var writer = AcquireDocumentWriter(fullPath);
+        if (originalBytes is not null && !File.ReadAllBytes(fullPath).AsSpan().SequenceEqual(originalBytes))
+            throw new DocumentChangedException();
+
+        Write(fullPath, bytes, flushToDisk: true);
+    }
+
+    // Saving, moving and recovering the same file share this lock. It must stay on one thread.
+    internal static IDisposable AcquireDocumentWriter(string fullPath)
+    {
         var key = OperatingSystem.IsWindows() ? fullPath.ToUpperInvariant() : fullPath;
         var id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
-        using var writer = new Mutex(false, "SteamShim-Ini-" + id);
+        var writer = new Mutex(false, "SteamShim-Ini-" + id);
         try
         {
             if (!writer.WaitOne(0))
@@ -49,22 +59,20 @@ public static class AtomicFile
         {
             // We now own the lock. Check the actual file content before writing.
         }
-
-        try
+        catch
         {
-            if (
-                originalBytes is not null
-                && !File.ReadAllBytes(fullPath).AsSpan().SequenceEqual(originalBytes)
-            )
-            {
-                throw new DocumentChangedException();
-            }
-
-            Write(fullPath, bytes, flushToDisk: true);
+            writer.Dispose();
+            throw;
         }
-        finally
+        return new DocumentWriter(writer);
+    }
+
+    private sealed class DocumentWriter(Mutex writer) : IDisposable
+    {
+        public void Dispose()
         {
             writer.ReleaseMutex();
+            writer.Dispose();
         }
     }
 

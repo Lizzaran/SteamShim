@@ -41,6 +41,7 @@ public sealed partial class DataChecks : IDisposable
         suite.CheckCachedLibrary();
         suite.CheckInterruptedMoves();
         suite.CheckIncompleteMove();
+        await suite.CheckMoveDuringSave();
         suite.CheckProfileEncoding();
         await suite.CheckStoreTransport();
         suite.CheckDesktopProfile();

@@ -218,6 +218,7 @@ internal sealed partial class Profile
             return;
         }
         var firstSave = same && ini == null && json == null;
+        using var creation = firstSave ? AtomicFile.AcquireDocumentWriter(path) : null;
         if (IsIni(path))
         {
             var doc = ComposeIni(values);

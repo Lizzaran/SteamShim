@@ -222,6 +222,59 @@ public sealed partial class DataChecks
         Check(!File.Exists(journal) && File.ReadAllBytes(path).SequenceEqual(original), "retry is safe");
     }
 
+    [TestMethod]
+    public async Task CheckMoveDuringSave()
+    {
+        using var library = GameLibrary.CreateTemporary();
+        var folder = root.CreateSubdirectory("move-during-save").FullName;
+        var path = Path.Combine(folder, "SteamShim.ini");
+        library.Insert(new GameRecord { Folder = folder, Title = "Concurrent editing" });
+        var game = library.LoadGames().Single();
+        var values = Profile.ForGame(game, library).Saved;
+        var bytes = Encoding.UTF8.GetBytes("[Main]\nLanguage=italian\n");
+        File.WriteAllBytes(path, bytes);
+        var before = File.ReadAllBytes(library.LibraryPath);
+        var journal = library.LibraryPath + ".profile-move";
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        var saving = Task.Run(() =>
+        {
+            using var editor = AtomicFile.AcquireDocumentWriter(path);
+            entered.SetResult();
+            if (!release.Wait(TimeSpan.FromSeconds(10)))
+                throw new TimeoutException("Profile editor did not finish.");
+        });
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Throws<IOException>(
+                () => Profile.MoveSettings(library, game, true),
+                "busy INI blocks mode change"
+            );
+            Check(!File.Exists(journal), "blocked move creates no journal");
+            Profile.BeginMove(library, game, values, null, bytes, out _).Dispose();
+            Throws<IOException>(() => Profile.RecoverInterruptedMove(library), "busy INI blocks recovery");
+            Check(
+                File.Exists(journal)
+                    && File.ReadAllBytes(path).SequenceEqual(bytes)
+                    && File.ReadAllBytes(library.LibraryPath).SequenceEqual(before),
+                "editor keeps both files until saving completes"
+            );
+        }
+        finally
+        {
+            release.Set();
+            await saving;
+        }
+        Profile.RecoverInterruptedMove(library);
+        Check(
+            !File.Exists(journal) && !File.Exists(path),
+            "recovery retries after the editor releases the file"
+        );
+        Profile.MoveSettings(library, game, true);
+        Check(Profile.UsesGameIni(library.LoadGames().Single()), "switch succeeds after the conflict");
+    }
+
     private sealed class Clock : TimeProvider
     {
         public long Elapsed;

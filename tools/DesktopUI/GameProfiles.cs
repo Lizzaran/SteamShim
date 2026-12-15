@@ -204,6 +204,7 @@ internal sealed partial class Profile
         if (!Directory.Exists(game.Folder))
             throw new DirectoryNotFoundException($"The game folder is missing.\n\n{game.Folder}");
 
+        using var editor = AtomicFile.AcquireDocumentWriter(path);
         var old = ReadExisting(path);
         if (!toStandalone && old == null)
             throw new FileNotFoundException($"No settings file to import.\n\n{path}", path);

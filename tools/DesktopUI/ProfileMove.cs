@@ -109,6 +109,7 @@ internal sealed partial class Profile
             throw Conflict();
 
         var path = GameIni(game);
+        using var editor = AtomicFile.AcquireDocumentWriter(path);
         var heldPath = path + $".{move.Ticket:N}.pending";
         var current = Digest(ReadExisting(path));
         var held = Digest(ReadExisting(heldPath));
