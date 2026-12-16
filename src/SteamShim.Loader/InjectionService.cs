@@ -69,8 +69,11 @@ internal sealed partial class InjectionService
         && !_bootstrapName.Equals("aus", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Path of the matching sibling loader (SteamShimLoader.exe or
-    /// SteamShimLoader.x86.exe) next to our own exe.
+    /// Path of the matching sibling loader. Two layouts are probed in order:
+    /// the release layout keeps the sibling in an 'x86\' subfolder beside the
+    /// matching DLLs ( both loaders share the same file name ), the classic
+    /// layout keeps it beside us as 'SteamShimLoader.x86.exe'. The first
+    /// existing candidate wins; a missing sibling reports the first candidate.
     /// </summary>
     public static string SiblingPath(bool forX86)
     {
@@ -85,8 +88,34 @@ internal sealed partial class InjectionService
         {
             stem = stem[..^4];
         }
-        string name = forX86 ? stem + ".x86.exe" : stem + ".exe";
-        return Path.Combine(dir, name);
+
+        string[] candidates;
+        if (forX86)
+        {
+            candidates = [Path.Combine(dir, "x86", stem + ".exe"), Path.Combine(dir, stem + ".x86.exe")];
+        }
+        else if (
+            string.Equals(Path.GetFileName(dir), "x86", StringComparison.OrdinalIgnoreCase)
+            && Directory.GetParent(dir) is { FullName: var parent }
+        )
+        {
+            // We SIT in the x86 subfolder: the x64 sibling is one level up.
+            candidates = [Path.Combine(parent, stem + ".exe"), Path.Combine(dir, stem + ".exe")];
+        }
+        else
+        {
+            candidates = [Path.Combine(dir, stem + ".exe")];
+        }
+
+        foreach (string candidate in candidates)
+        {
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return candidates[0];
     }
 
     public bool TryInjectPid(

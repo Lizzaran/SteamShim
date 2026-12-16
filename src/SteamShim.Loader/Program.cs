@@ -145,14 +145,18 @@ internal static unsafe partial class Program
             string sib = InjectionService.SiblingPath(PeInfo.Is32Bit(exeArch.Value));
             if (!File.Exists(sib))
             {
+                // The file name alone is ambiguous in the release layout (
+                // both loaders are called SteamShimLoader.exe ): show where
+                // the sibling is expected, relative to our own folder.
+                string expected = Path.GetRelativePath(AppContext.BaseDirectory, Path.GetFullPath(sib));
                 log.Error(
                     $"This is the {(self32 ? "x86" : "x64")} loader, but the target is {PeInfo.Describe(exeArch)}. "
-                        + $"Please also build {Path.GetFileName(sib)} (see README)."
+                        + $"Please also provide the matching sibling at '{expected}' (see README)."
                 );
                 return ExitUsage;
             }
             log.Info(
-                $"Target is {PeInfo.Describe(exeArch)} - delegating the entire launch to {Path.GetFileName(sib)}."
+                $"Target is {PeInfo.Describe(exeArch)} - delegating the entire launch to {Path.GetRelativePath(AppContext.BaseDirectory, sib)}."
             );
             using Process? p = Process.Start(
                 new ProcessStartInfo(sib, RebuildChildCommandLine()) { UseShellExecute = false }

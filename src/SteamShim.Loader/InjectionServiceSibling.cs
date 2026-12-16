@@ -15,9 +15,10 @@ internal sealed partial class InjectionService
         string sib = SiblingPath(forX86);
         if (!File.Exists(sib))
         {
+            string expected = Path.GetRelativePath(AppContext.BaseDirectory, Path.GetFullPath(sib));
             _log.Warn(
                 $"No {(forX86 ? "x86" : "x64")} loader for '{procName}' (PID {pid}) found: "
-                    + $"{Path.GetFileName(sib)} is missing. Please publish both architectures (see README)."
+                    + $"'{expected}' is missing. Please provide both architectures (see README)."
             );
             return false;
         }
