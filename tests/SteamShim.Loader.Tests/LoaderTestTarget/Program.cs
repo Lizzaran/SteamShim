@@ -1,10 +1,10 @@
-namespace SteamShim.LoaderChecks;
+namespace SteamShim.Loader.Tests;
 
 internal static class Program
 {
     private static int Main(string[] args)
     {
-        string dir = Path.Combine(Path.GetTempPath(), "SteamShimLoaderChecks");
+        string dir = Path.Combine(Path.GetTempPath(), "SteamShim.Loader.Tests");
         Directory.CreateDirectory(dir);
         File.WriteAllText(Path.Combine(dir, $"target_{Environment.ProcessId}.txt"), string.Join(" ", args));
         Console.WriteLine($"[LoaderTestTarget] pid={Environment.ProcessId} args='{string.Join("|", args)}'");

@@ -2,7 +2,7 @@ using SteamShim;
 
 partial class Program
 {
-    static void TestGeneralProductBugs(string root)
+    static void TestRegressions(string root)
     {
         Check(
             LocalWorkshop.SumFileSizes([3L * 1024 * 1024 * 1024, 17]) == 3UL * 1024 * 1024 * 1024 + 17,

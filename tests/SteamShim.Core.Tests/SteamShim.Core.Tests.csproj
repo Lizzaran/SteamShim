@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+    </PropertyGroup>
+    <ItemGroup>
+        <ProjectReference Include="../../src/SteamShim.Core/SteamShim.Core.csproj" />
+        <Compile Include="../Shared/CoreTestSupport.cs" Link="CoreTestSupport.cs" />
+    </ItemGroup>
+</Project>

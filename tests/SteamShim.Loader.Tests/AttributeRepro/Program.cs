@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
-namespace SteamShim.LoaderChecks;
+namespace SteamShim.Loader.Tests;
 
 internal static unsafe class Program
 {

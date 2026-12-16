@@ -16,7 +16,7 @@ partial class Program
 
     static void RunChecks()
     {
-        var fixture = Directory.CreateTempSubdirectory("CoreChecks-");
+        var fixture = Directory.CreateTempSubdirectory("SteamShim.Core.Tests-");
         try
         {
             var root = fixture.FullName;
@@ -29,9 +29,9 @@ partial class Program
             TestLocalData(root);
             TestInventoryFormat(root);
             TestWorkshopBoundaries(root);
-            TestPersistenceImprovements(root);
+            TestPersistence(root);
             TestSchemaSnapshots(root);
-            TestGeneralProductBugs(root);
+            TestRegressions(root);
             Console.WriteLine($"PASS: {checks} offline Core checks");
         }
         finally

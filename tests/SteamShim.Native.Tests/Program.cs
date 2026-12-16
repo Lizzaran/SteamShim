@@ -46,12 +46,9 @@ unsafe partial class Program
         );
         var config = FixConfiguration.Load(iniPath);
         TestConfigurationAndGuard(config, iniPath);
-        TestStorageAndStats(root);
-        TestCallbacks();
-        TestInventoryAndWorkshop(root);
         TestTickets();
         TestNativeInterfaces(root, iniPath, config);
-        Console.WriteLine($"PASS: {checks} checks (C# core and native ABI)");
+        Console.WriteLine($"PASS: {checks} checks (configuration, tickets and native ABI)");
         return 0;
     }
 }

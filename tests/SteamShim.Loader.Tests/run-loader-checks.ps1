@@ -15,7 +15,7 @@ $dist = Join-Path $repo "artifacts\loader-dist"
 $distTests64 = Join-Path $dist "tests\x64"
 $distTests86 = Join-Path $dist "tests\x86"
 $distTestsIni = Join-Path $dist "tests\ini"
-$markerDir = Join-Path $env:TEMP "SteamShimLoaderChecks"
+$markerDir = Join-Path $env:TEMP "SteamShim.Loader.Tests"
 
 # NativeAOT link environment: locate the classic VC.Tools component via vswhere; if
 # it is not registered (e.g. MSVC from a VS Insiders instance), the environment is
@@ -56,13 +56,13 @@ function Publish-Aot([string]$Project, [string]$Rid) {
 if (-not $SkipPublish) {
     Publish-Aot 'src\SteamShim.Loader' 'win-x64'
     Publish-Aot 'src\SteamShim.Loader' 'win-x86'
-    Publish-Aot 'tests\LoaderChecks\LoaderTestTarget' 'win-x64'
-    Publish-Aot 'tests\LoaderChecks\LoaderTestTarget' 'win-x86'
-    Publish-Aot 'tests\LoaderChecks\LoaderTestLauncher' 'win-x64'
-    Publish-Aot 'tests\LoaderChecks\LoaderTestGui' 'win-x64'
-    Publish-Aot 'tests\LoaderChecks\LoaderTestDll' 'win-x64'
-    Publish-Aot 'tests\LoaderChecks\LoaderTestDll' 'win-x86'
-    Publish-Aot 'tests\LoaderChecks\AttributeRepro' 'win-x64'
+    Publish-Aot 'tests\SteamShim.Loader.Tests\LoaderTestTarget' 'win-x64'
+    Publish-Aot 'tests\SteamShim.Loader.Tests\LoaderTestTarget' 'win-x86'
+    Publish-Aot 'tests\SteamShim.Loader.Tests\LoaderTestLauncher' 'win-x64'
+    Publish-Aot 'tests\SteamShim.Loader.Tests\LoaderTestGui' 'win-x64'
+    Publish-Aot 'tests\SteamShim.Loader.Tests\LoaderTestDll' 'win-x64'
+    Publish-Aot 'tests\SteamShim.Loader.Tests\LoaderTestDll' 'win-x86'
+    Publish-Aot 'tests\SteamShim.Loader.Tests\AttributeRepro' 'win-x64'
 }
 
 function Get-PubDir([string]$ProjectName, [string]$Rid) {

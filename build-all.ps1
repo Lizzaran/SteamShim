@@ -20,7 +20,7 @@ $distTestsIni = Join-Path $distLoader "tests\ini"
 $distLauncherApp = Join-Path $repo "artifacts\launcher-dist"
 $distLauncherBundle = Join-Path $distLauncherApp "bundle"
 
-# NativeAOT link environment (like tests\LoaderChecks\run-loader-checks.ps1): if
+# NativeAOT link environment (like tests\SteamShim.Loader.Tests\run-loader-checks.ps1): if
 # vswhere reports the classic VC.Tools component, publish plainly; otherwise MSVC
 # and the Windows SDK are wired up manually via PATH/LIB/INCLUDE.
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
@@ -160,13 +160,13 @@ try {
     Publish-Aot 'src\SteamShim.Launcher' 'win-x64' -BestEffort | Out-Null
 
     # --- Test targets (best effort, failures only reported) ---
-    Publish-Aot 'tests\LoaderChecks\LoaderTestTarget' 'win-x64' -BestEffort | Out-Null
-    Publish-Aot 'tests\LoaderChecks\LoaderTestTarget' 'win-x86' -BestEffort | Out-Null
-    Publish-Aot 'tests\LoaderChecks\LoaderTestLauncher' 'win-x64' -BestEffort | Out-Null
-    Publish-Aot 'tests\LoaderChecks\LoaderTestDll' 'win-x64' -BestEffort | Out-Null
-    Publish-Aot 'tests\LoaderChecks\LoaderTestDll' 'win-x86' -BestEffort | Out-Null
-    Publish-Aot 'tests\LoaderChecks\LoaderTestGui' 'win-x64' -BestEffort | Out-Null
-    Publish-Aot 'tests\LoaderChecks\AttributeRepro' 'win-x64' -BestEffort | Out-Null
+    Publish-Aot 'tests\SteamShim.Loader.Tests\LoaderTestTarget' 'win-x64' -BestEffort | Out-Null
+    Publish-Aot 'tests\SteamShim.Loader.Tests\LoaderTestTarget' 'win-x86' -BestEffort | Out-Null
+    Publish-Aot 'tests\SteamShim.Loader.Tests\LoaderTestLauncher' 'win-x64' -BestEffort | Out-Null
+    Publish-Aot 'tests\SteamShim.Loader.Tests\LoaderTestDll' 'win-x64' -BestEffort | Out-Null
+    Publish-Aot 'tests\SteamShim.Loader.Tests\LoaderTestDll' 'win-x86' -BestEffort | Out-Null
+    Publish-Aot 'tests\SteamShim.Loader.Tests\LoaderTestGui' 'win-x64' -BestEffort | Out-Null
+    Publish-Aot 'tests\SteamShim.Loader.Tests\AttributeRepro' 'win-x64' -BestEffort | Out-Null
 
     # --- Publish folders (TFMs: SteamOverlay = net11.0-windows, rest = net11.0) ---
     $pubNative64 = Get-PubDir 'SteamShim.Native' 'net11.0' 'win-x64'

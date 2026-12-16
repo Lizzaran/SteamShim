@@ -7,13 +7,13 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SteamShim.Core", "src\Steam
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SteamShim.Native", "src\SteamShim.Native\SteamShim.Native.csproj", "{8999DB03-B3BA-45EF-A875-1C56242E1A68}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SteamShim.Tests", "tests\SteamShim.Tests\SteamShim.Tests.csproj", "{2BDF00C4-B2A0-4BF2-A4F1-4BC6E2C880B4}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SteamShim.Native.Tests", "tests\SteamShim.Native.Tests\SteamShim.Native.Tests.csproj", "{2BDF00C4-B2A0-4BF2-A4F1-4BC6E2C880B4}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tools", "tools", "{07C2787E-EAC7-C090-1BA3-A61EC2A24D84}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ContractVerifier", "tools\ContractVerifier\ContractVerifier.csproj", "{2AFEB372-A9A7-4827-9313-8E3A23E5F042}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CoreChecks", "tests\CoreChecks\CoreChecks.csproj", "{7FDA193F-122C-451C-97A4-9491A1E3EB21}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SteamShim.Core.Tests", "tests\SteamShim.Core.Tests\SteamShim.Core.Tests.csproj", "{7FDA193F-122C-451C-97A4-9491A1E3EB21}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DataChecks", "tests\DataChecks\DataChecks.csproj", "{D847EE10-B311-4D47-91AD-8F665D156262}"
 EndProject

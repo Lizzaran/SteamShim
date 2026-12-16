@@ -5,9 +5,7 @@
     </PropertyGroup>
     <ItemGroup>
         <ProjectReference Include="../../src/SteamShim.Native/SteamShim.Native.csproj" />
-    </ItemGroup>
-    <ItemGroup></ItemGroup>
-    <ItemGroup>
+        <Compile Include="../Shared/CoreTestSupport.cs" Link="CoreTestSupport.cs" />
         <Content
             Include="../../build/metadata/interface-tables.json"
             Link="interface-tables.json"

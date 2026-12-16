@@ -7,12 +7,12 @@
         <Project Path="DataChecks/DataChecks.csproj" />
         <Project Path="SteamOverlayChecks/SteamOverlayChecks.csproj" />
     </Folder>
-    <Folder Name="/tests/LoaderChecks/">
-        <Project Path="LoaderChecks/LoaderTestTarget/LoaderTestTarget.csproj" />
-        <Project Path="LoaderChecks/LoaderTestLauncher/LoaderTestLauncher.csproj" />
-        <Project Path="LoaderChecks/LoaderTestDll/LoaderTestDll.csproj" />
-        <Project Path="LoaderChecks/LoaderTestGui/LoaderTestGui.csproj" />
-        <Project Path="LoaderChecks/AttributeRepro/AttributeRepro.csproj" />
+    <Folder Name="/tests/SteamShim.Loader.Tests/">
+        <Project Path="SteamShim.Loader.Tests/LoaderTestTarget/LoaderTestTarget.csproj" />
+        <Project Path="SteamShim.Loader.Tests/LoaderTestLauncher/LoaderTestLauncher.csproj" />
+        <Project Path="SteamShim.Loader.Tests/LoaderTestDll/LoaderTestDll.csproj" />
+        <Project Path="SteamShim.Loader.Tests/LoaderTestGui/LoaderTestGui.csproj" />
+        <Project Path="SteamShim.Loader.Tests/AttributeRepro/AttributeRepro.csproj" />
     </Folder>
     <Folder Name="/tools/">
         <Project Path="../tools/ContractVerifier/ContractVerifier.csproj" />

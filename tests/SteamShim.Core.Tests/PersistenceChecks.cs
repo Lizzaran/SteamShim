@@ -3,7 +3,7 @@ using SteamShim;
 
 partial class Program
 {
-    static void TestPersistenceImprovements(string root)
+    static void TestPersistence(string root)
     {
         var originalDirectory = Environment.CurrentDirectory;
         LocalStats relative;

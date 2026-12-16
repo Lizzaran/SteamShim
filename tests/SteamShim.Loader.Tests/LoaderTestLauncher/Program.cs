@@ -1,12 +1,12 @@
 using System.Diagnostics;
 
-namespace SteamShim.LoaderChecks;
+namespace SteamShim.Loader.Tests;
 
 internal static class Program
 {
     private static int Main()
     {
-        string dir = Path.Combine(Path.GetTempPath(), "SteamShimLoaderChecks");
+        string dir = Path.Combine(Path.GetTempPath(), "SteamShim.Loader.Tests");
         Directory.CreateDirectory(dir);
         File.WriteAllText(Path.Combine(dir, $"launcher_{Environment.ProcessId}.txt"), "start");
         Console.WriteLine($"[LoaderTestLauncher] pid={Environment.ProcessId}");

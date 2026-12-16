@@ -1,4 +1,4 @@
 using System.Runtime.CompilerServices;
 
 [assembly: InternalsVisibleTo("SteamShim")]
-[assembly: InternalsVisibleTo("CoreChecks")]
+[assembly: InternalsVisibleTo("SteamShim.Core.Tests")]

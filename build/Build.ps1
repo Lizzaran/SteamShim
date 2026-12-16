@@ -49,13 +49,13 @@ try {
     }
     Invoke-BuildStep 'Solution build and managed checks' {
         Invoke-Checked $DotNetExecutable (@('build',$solution,'-c',$Configuration,'--no-restore','--nologo','-m') + $buildProperties)
-        Invoke-Checked $DotNetExecutable @((Join-Path $managedRoot "bin\SteamShim.Tests\$Configuration\$framework\SteamShim.Tests.dll"),(Join-Path $workRoot 'tests'))
-        Invoke-Checked $DotNetExecutable @((Join-Path $managedRoot "bin\CoreChecks\$Configuration\$framework\CoreChecks.dll"))
+        Invoke-Checked $DotNetExecutable @((Join-Path $managedRoot "bin\SteamShim.Native.Tests\$Configuration\$framework\SteamShim.Native.Tests.dll"),(Join-Path $workRoot 'tests'))
+        Invoke-Checked $DotNetExecutable @((Join-Path $managedRoot "bin\SteamShim.Core.Tests\$Configuration\$framework\SteamShim.Core.Tests.dll"))
         Invoke-Checked $DotNetExecutable @((Join-Path $managedRoot "bin\DataChecks\$Configuration\$framework\DataChecks.dll"))
         Invoke-Checked $DotNetExecutable @((Join-Path $managedRoot "bin\SteamOverlayChecks\$Configuration\$framework-windows\win-x64\SteamOverlayChecks.dll"))
         Invoke-Checked $DotNetExecutable @((Join-Path $managedRoot "bin\ContractVerifier\$Configuration\$framework\ContractVerifier.dll"),
             (Join-Path $managedRoot "bin\SteamShim.Core\$Configuration\$framework\SteamShim.Core.dll"),
-            (Join-Path $managedRoot "bin\SteamShim.Native\$Configuration\$framework\SteamShim.dll"),(Join-Path $taskRoot 'tests\contracts'))
+            (Join-Path $managedRoot "bin\SteamShim.Native\$Configuration\$framework\SteamShim.dll"),(Join-Path $taskRoot 'tests\Shared\Contracts'))
     }
     Invoke-BuildStep 'NativeAOT publish' {
         foreach ($projectName in @('SteamShim.Native','SteamOverlay')) {
@@ -73,7 +73,7 @@ try {
         if (!(Test-Path -LiteralPath (Join-Path $outputRoot 'SteamShim.ini'))) {
             Copy-Item -LiteralPath (Join-Path $taskRoot 'config\SteamShim.ini') -Destination $outputRoot
         }
-        Invoke-Checked python @((Join-Path $taskRoot 'tests\native\verify_pe.py'),$nativeDll,(Join-Path $workRoot 'SteamShim.Native\SteamShim.dll'))
+        Invoke-Checked python @((Join-Path $taskRoot 'tests\SteamShim.Native.Tests\verify_pe.py'),$nativeDll,(Join-Path $workRoot 'SteamShim.Native\SteamShim.dll'))
     }
     if (!$SkipNativeSmoke) {
         Invoke-BuildStep 'Native runtime checks' {
@@ -81,26 +81,26 @@ try {
             $null = New-Item -ItemType Directory -Force $lifetimeRoot
             Push-Location $lifetimeRoot
             try {
-                Invoke-Checked cl @('/nologo','/LD','/O2','/MT','/Fe:steam_api64.dll',(Join-Path $taskRoot 'tests\native\steam_api_lifetime.c'),'/link','/Brepro')
+                Invoke-Checked cl @('/nologo','/LD','/O2','/MT','/Fe:steam_api64.dll',(Join-Path $taskRoot 'tests\SteamShim.Native.Tests\steam_api_lifetime.c'),'/link','/Brepro')
                 $incomplete = Join-Path $lifetimeRoot 'incomplete'
                 $null = New-Item -ItemType Directory -Force $incomplete
-                Invoke-Checked cl @('/nologo','/LD','/O2','/MT','/DOMIT_UTILITIES',('/Fe:' + (Join-Path $incomplete 'steam_api64.dll')),('/Fo:' + (Join-Path $incomplete 'steam_api_lifetime.obj')),(Join-Path $taskRoot 'tests\native\steam_api_lifetime.c'),'/link','/Brepro')
+                Invoke-Checked cl @('/nologo','/LD','/O2','/MT','/DOMIT_UTILITIES',('/Fe:' + (Join-Path $incomplete 'steam_api64.dll')),('/Fo:' + (Join-Path $incomplete 'steam_api_lifetime.obj')),(Join-Path $taskRoot 'tests\SteamShim.Native.Tests\steam_api_lifetime.c'),'/link','/Brepro')
             } finally { Pop-Location }
             Invoke-Checked $DotNetExecutable @((Join-Path $managedRoot "bin\SteamOverlayChecks\$Configuration\$framework-windows\win-x64\SteamOverlayChecks.dll"),'--probe-lifetime',(Join-Path $lifetimeRoot 'steam_api64.dll'))
             $smokeRoot = Join-Path $workRoot 'smoke'
             $null = New-Item -ItemType Directory -Force $smokeRoot
             $mockDll = Join-Path $smokeRoot 'steamclient-mock.dll'
             Push-Location $smokeRoot
-            try { Invoke-Checked cl @('/nologo','/LD','/O2','/MT',('/Fe:' + $mockDll),(Join-Path $taskRoot 'tests\native\native_mock.c'),'/link','/Brepro') }
+            try { Invoke-Checked cl @('/nologo','/LD','/O2','/MT',('/Fe:' + $mockDll),(Join-Path $taskRoot 'tests\SteamShim.Native.Tests\native_mock.c'),'/link','/Brepro') }
             finally { Pop-Location }
             Copy-Item -LiteralPath $nativeDll -Destination $smokeRoot -Force
-            Invoke-Checked python @((Join-Path $taskRoot 'tests\native\native_smoke.py'),(Join-Path $smokeRoot 'SteamShim.dll'),'--result',(Join-Path $reportsRoot 'native.json'))
-            Invoke-Checked python @((Join-Path $taskRoot 'tests\native\native_smoke.py'),(Join-Path $smokeRoot 'SteamShim.dll'),'--hide-module','--result',(Join-Path $reportsRoot 'native-extra.json'))
+            Invoke-Checked python @((Join-Path $taskRoot 'tests\SteamShim.Native.Tests\native_smoke.py'),(Join-Path $smokeRoot 'SteamShim.dll'),'--result',(Join-Path $reportsRoot 'native.json'))
+            Invoke-Checked python @((Join-Path $taskRoot 'tests\SteamShim.Native.Tests\native_smoke.py'),(Join-Path $smokeRoot 'SteamShim.dll'),'--hide-module','--result',(Join-Path $reportsRoot 'native-extra.json'))
             $protocolRoot = Join-Path $workRoot ('protocol-' + [guid]::NewGuid().ToString('N'))
             $null = New-Item -ItemType Directory -Force $protocolRoot
                 Copy-Item -LiteralPath $nativeDll,$mockDll -Destination $protocolRoot -Force
-            Invoke-Checked python @((Join-Path $taskRoot 'tests\native\native_protocol_snapshot.py'),$protocolRoot,
-                (Join-Path $reportsRoot 'protocol.json'),'--expected',(Join-Path $taskRoot 'tests\contracts\native-protocol.json'))
+            Invoke-Checked python @((Join-Path $taskRoot 'tests\SteamShim.Native.Tests\native_protocol_snapshot.py'),$protocolRoot,
+                (Join-Path $reportsRoot 'protocol.json'),'--expected',(Join-Path $taskRoot 'tests\Shared\Contracts\native-protocol.json'))
             $overlayChecks = Join-Path $workRoot 'overlay-checks'
             $null = New-Item -ItemType Directory -Force $overlayChecks
             $overlayLibrary = Join-Path $managedRoot "bin\SteamOverlay\$Configuration\$framework-windows\win-x64\native\SteamOverlay.lib"

@@ -199,7 +199,7 @@ dotnet publish src\SteamShim.Loader -c Release -r win-x86
 
 Output: `artifacts\managed\bin\SteamShim.Loader\Release\net11.0\win-<rid>\publish\SteamShimLoader.exe`.
 Place the x86 variant next to it as `SteamShimLoader.x86.exe`
-(`tests\LoaderChecks\run-loader-checks.ps1` does that automatically into
+(`tests\SteamShim.Loader.Tests\run-loader-checks.ps1` does that automatically into
 `artifacts\loader-dist`). Both are needed together: the x64 loader
 automatically delegates x86 targets to the x86 loader.
 
@@ -240,7 +240,7 @@ Exit codes: 0 OK (or the exit code of the launched process) · 2 usage ·
 ## Tests
 
 ```powershell
-pwsh -File tests\LoaderChecks\run-loader-checks.ps1
+pwsh -File tests\SteamShim.Loader.Tests\run-loader-checks.ps1
 ```
 
 Builds everything (x64/x86), creates `artifacts\loader-dist` and checks

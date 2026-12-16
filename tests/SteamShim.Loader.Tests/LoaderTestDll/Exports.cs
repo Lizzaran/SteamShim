@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace SteamShim.LoaderChecks;
+namespace SteamShim.Loader.Tests;
 
 internal static class Exports
 {
