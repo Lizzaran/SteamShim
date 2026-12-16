@@ -152,7 +152,7 @@ public sealed partial class ShellTests
     {
         var file = Path.Combine(root.FullName, "editor-values.ini");
         const string original =
-            "[Main]\nLanguage=english\n[Profile.Game]\nAppId=42\n[Profile.DLC]\n7=First\n8=Second\n[Extra]\nKeep=value\n";
+            "[Main]\nLanguage=english\nRealAppId=42\n[DLC]\n7=First\n8=Second\n[Extra]\nKeep=value\n";
         File.WriteAllText(file, original);
         var editor = new ProfileEditorViewModel(Profile.Open(file));
         var picker = new FakeDialogs { DirectoryPath = root.FullName };
@@ -168,7 +168,7 @@ public sealed partial class ShellTests
             "bound properties notify the window"
         );
         Check(
-            editor.GeneralDirty && editor.IsDirty && editor.WindowTitle.EndsWith(" *"),
+            editor.EmulationDirty && editor.IsDirty && editor.WindowTitle.EndsWith(" *"),
             "dirty title and tab marker"
         );
 

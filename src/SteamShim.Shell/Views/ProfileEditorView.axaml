@@ -93,30 +93,421 @@
                     <StackPanel Margin="0,56,14,0" />
                 </ItemsPanelTemplate>
             </TabControl.ItemsPanel>
-            <TabItem AutomationProperties.Name="General">
+            <TabItem AutomationProperties.Name="Launch">
                 <TabItem.Header>
                     <Grid ColumnDefinitions="18,*,Auto" ColumnSpacing="11" Width="180">
-                        <PathIcon Width="16" Height="16" Data="{DynamicResource SettingsIcon}" />
-                        <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="General" />
+                        <PathIcon Width="16" Height="16" Data="{DynamicResource WindowIcon}" />
+                        <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="Launch" />
                         <Ellipse
                             Grid.Column="2"
                             Width="7"
                             Height="7"
                             VerticalAlignment="Center"
                             Fill="{DynamicResource ChangedBrush}"
-                            IsVisible="{Binding GeneralDirty}"
+                            IsVisible="{Binding LaunchDirty}"
                         />
                     </Grid>
                 </TabItem.Header>
                 <ScrollViewer HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Classes="page">
                         <StackPanel Spacing="5">
-                            <TextBlock Text="General" Classes="sectionTitle" />
+                            <TextBlock Classes="sectionTitle" Text="Launch" />
                             <TextBlock
                                 Classes="description"
-                                Text="Set the game language, build and local folders for this profile."
+                                Text="These paths and arguments are saved as local profile information."
                             />
                         </StackPanel>
+                        <Border Classes="panel">
+                            <StackPanel Spacing="16">
+                                <StackPanel Spacing="6">
+                                    <TextBlock
+                                        Text="Game executable"
+                                        Classes="fieldLabel"
+                                        Classes.modified="{Binding ExecutableChanged}"
+                                        ToolTip.Tip="The executable path stored in this profile."
+                                    />
+                                    <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
+                                        <TextBox
+                                            Text="{Binding Executable,Mode=TwoWay}"
+                                            Name="FieldExecutable"
+                                            Classes.invalid="{Binding ExecutableError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                            PlaceholderText="Choose an executable"
+                                            ToolTip.Tip="The executable path stored in this profile."
+                                            AutomationProperties.Name="Game executable"
+                                            Classes.modified="{Binding ExecutableChanged}"
+                                        />
+                                        <Button
+                                            Grid.Column="1"
+                                            Content="Browse…"
+                                            Command="{Binding BrowseGameCommand}"
+                                            Padding="11,7"
+                                        />
+                                        <Button
+                                            Grid.Column="2"
+                                            Classes="flat mini"
+                                            Tag="Executable"
+                                            IsEnabled="{Binding Executable, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                            Click="CopyField"
+                                            ToolTip.Tip="Copy path"
+                                            AutomationProperties.Name="Copy Game executable"
+                                        >
+                                            <PathIcon Classes="small" Data="{DynamicResource CopyIcon}" />
+                                        </Button>
+                                        <Button
+                                            Grid.Column="3"
+                                            Classes="flat mini"
+                                            Tag="Executable"
+                                            IsEnabled="{Binding Executable, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                            Click="ExploreField"
+                                            ToolTip.Tip="Open in Explorer"
+                                            AutomationProperties.Name="Open Game executable"
+                                        >
+                                            <PathIcon Classes="small" Data="{DynamicResource FolderIcon}" />
+                                        </Button>
+                                        <Button
+                                            Grid.Column="4"
+                                            Classes="flat mini reset"
+                                            Command="{Binding ResetCommand}"
+                                            CommandParameter="Executable"
+                                            AutomationProperties.Name="Reset Game executable"
+                                        />
+                                    </Grid>
+                                    <TextBlock
+                                        Classes="error"
+                                        Text="{Binding ExecutableError}"
+                                        IsVisible="{Binding ExecutableError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                    />
+                                </StackPanel>
+                                <StackPanel Spacing="6">
+                                    <TextBlock
+                                        Text="Game arguments"
+                                        Classes="fieldLabel"
+                                        Classes.modified="{Binding ArgumentsChanged}"
+                                        ToolTip.Tip="Optional text saved as one line."
+                                    />
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <TextBox
+                                            Text="{Binding Arguments,Mode=TwoWay}"
+                                            Name="FieldArguments"
+                                            PlaceholderText="Optional arguments"
+                                            ToolTip.Tip="Optional text saved as one line."
+                                            AutomationProperties.Name="Game arguments"
+                                            Classes.modified="{Binding ArgumentsChanged}"
+                                        />
+                                        <Button
+                                            Grid.Column="1"
+                                            Classes="flat mini reset"
+                                            Command="{Binding ResetCommand}"
+                                            CommandParameter="Arguments"
+                                            AutomationProperties.Name="Reset Game arguments"
+                                        />
+                                    </Grid>
+                                </StackPanel>
+                                <StackPanel Spacing="6">
+                                    <TextBlock
+                                        Text="Working directory"
+                                        Classes="fieldLabel"
+                                        Classes.modified="{Binding WorkingChanged}"
+                                        ToolTip.Tip="Working folder recorded for this game."
+                                    />
+                                    <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
+                                        <TextBox
+                                            Text="{Binding WorkingFolder,Mode=TwoWay}"
+                                            Name="FieldWorkingFolder"
+                                            Classes.invalid="{Binding WorkingError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                            PlaceholderText="Choose a folder"
+                                            ToolTip.Tip="Working folder recorded for this game."
+                                            AutomationProperties.Name="Working directory"
+                                            Classes.modified="{Binding WorkingChanged}"
+                                        />
+                                        <Button
+                                            Grid.Column="1"
+                                            Content="Browse…"
+                                            Command="{Binding BrowseFolderCommand}"
+                                            Padding="11,7"
+                                        />
+                                        <Button
+                                            Grid.Column="2"
+                                            Classes="flat mini"
+                                            Tag="WorkingFolder"
+                                            IsEnabled="{Binding WorkingFolder, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                            Click="CopyField"
+                                            ToolTip.Tip="Copy path"
+                                            AutomationProperties.Name="Copy Working directory"
+                                        >
+                                            <PathIcon Classes="small" Data="{DynamicResource CopyIcon}" />
+                                        </Button>
+                                        <Button
+                                            Grid.Column="3"
+                                            Classes="flat mini"
+                                            Tag="WorkingFolder"
+                                            IsEnabled="{Binding WorkingFolder, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                            Click="ExploreField"
+                                            ToolTip.Tip="Open in Explorer"
+                                            AutomationProperties.Name="Open Working directory"
+                                        >
+                                            <PathIcon Classes="small" Data="{DynamicResource FolderIcon}" />
+                                        </Button>
+                                        <Button
+                                            Grid.Column="4"
+                                            Classes="flat mini reset"
+                                            Command="{Binding ResetCommand}"
+                                            CommandParameter="WorkingFolder"
+                                            AutomationProperties.Name="Reset Working directory"
+                                        />
+                                    </Grid>
+                                    <TextBlock
+                                        Classes="error"
+                                        Text="{Binding WorkingError}"
+                                        IsVisible="{Binding WorkingError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                    />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Classes="divider" />
+                        <Grid ColumnDefinitions="*,Auto,Auto" Classes="switchRow">
+                            <TextBlock
+                                Text="Start the game minimized"
+                                Classes="fieldLabel"
+                                Classes.modified="{Binding MinimizeChanged}"
+                                ToolTip.Tip="The game starts minimized instead of taking over the screen."
+                            />
+                            <ToggleSwitch
+                                Grid.Column="1"
+                                Name="FieldMinimize"
+                                IsChecked="{Binding Minimize}"
+                                ToolTip.Tip="The game starts minimized instead of taking over the screen."
+                                AutomationProperties.Name="Start minimized"
+                            />
+                            <Button
+                                Grid.Column="2"
+                                Classes="flat mini reset"
+                                Command="{Binding ResetCommand}"
+                                CommandParameter="Minimize"
+                                AutomationProperties.Name="Reset start minimized"
+                            />
+                        </Grid>
+                        <Grid ColumnDefinitions="*,Auto,Auto" Classes="switchRow">
+                            <TextBlock
+                                Text="Hide console window"
+                                Classes="fieldLabel"
+                                Classes.modified="{Binding HiddenChanged}"
+                                ToolTip.Tip="Hide the game's console window after the start."
+                            />
+                            <ToggleSwitch
+                                Grid.Column="1"
+                                Name="FieldHidden"
+                                IsChecked="{Binding Hidden}"
+                                ToolTip.Tip="Hide the game's console window after the start."
+                                AutomationProperties.Name="Hide console window"
+                            />
+                            <Button
+                                Grid.Column="2"
+                                Classes="flat mini reset"
+                                Command="{Binding ResetCommand}"
+                                CommandParameter="Hidden"
+                                AutomationProperties.Name="Reset hide console window"
+                            />
+                        </Grid>
+                        <Grid ColumnDefinitions="*,Auto,Auto" Classes="switchRow">
+                            <TextBlock
+                                Text="Exit immediately after launch"
+                                Classes="fieldLabel"
+                                Classes.modified="{Binding NoWaitChanged}"
+                                ToolTip.Tip="The loader exits right after the start instead of waiting."
+                            />
+                            <ToggleSwitch
+                                Grid.Column="1"
+                                Name="FieldNoWait"
+                                IsChecked="{Binding NoWait}"
+                                ToolTip.Tip="The loader exits right after the start instead of waiting."
+                                AutomationProperties.Name="Exit after launch"
+                            />
+                            <Button
+                                Grid.Column="2"
+                                Classes="flat mini reset"
+                                Command="{Binding ResetCommand}"
+                                CommandParameter="NoWait"
+                                AutomationProperties.Name="Reset exit after launch"
+                            />
+                        </Grid>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem AutomationProperties.Name="Emulation">
+                <TabItem.Header>
+                    <Grid ColumnDefinitions="18,*,Auto" ColumnSpacing="11" Width="180">
+                        <PathIcon Width="16" Height="16" Data="{DynamicResource ProfileIcon}" />
+                        <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="Emulation" />
+                        <Ellipse
+                            Grid.Column="2"
+                            Width="7"
+                            Height="7"
+                            VerticalAlignment="Center"
+                            Fill="{DynamicResource ChangedBrush}"
+                            IsVisible="{Binding EmulationDirty}"
+                        />
+                    </Grid>
+                </TabItem.Header>
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Classes="page">
+                        <StackPanel Spacing="5">
+                            <TextBlock Text="Emulation" Classes="sectionTitle" />
+                            <TextBlock
+                                Classes="description"
+                                Text="These preferences are saved in your profile. Steam settings stay unchanged."
+                            />
+                        </StackPanel>
+                        <Border Classes="panel">
+                            <StackPanel Spacing="12">
+                                <StackPanel Spacing="6">
+                                    <TextBlock
+                                        Text="Steam App ID"
+                                        Classes="fieldLabel"
+                                        Classes.modified="{Binding AppChanged}"
+                                        ToolTip.Tip="Positive Steam Store game ID. Blank is allowed."
+                                    />
+                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                        <TextBox
+                                            Text="{Binding AppId,Mode=TwoWay}"
+                                            Name="FieldAppId"
+                                            PlaceholderText="Enter an App ID"
+                                            ToolTip.Tip="Positive Steam Store game ID. Blank is allowed."
+                                            AutomationProperties.Name="Steam App ID"
+                                            Classes.modified="{Binding AppChanged}"
+                                            Classes.invalid="{Binding AppError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                        />
+                                        <Button
+                                            Grid.Column="1"
+                                            Name="FindApp"
+                                            Classes="lookup"
+                                            Click="OnFindApp"
+                                            AutomationProperties.Name="Find Steam App ID"
+                                            ToolTip.Tip="Search the Steam Store for the Steam App ID field."
+                                        />
+                                        <Button
+                                            Grid.Column="2"
+                                            Classes="flat mini reset"
+                                            Command="{Binding ResetCommand}"
+                                            CommandParameter="AppId"
+                                            AutomationProperties.Name="Reset Steam App ID"
+                                        />
+                                    </Grid>
+                                    <TextBlock
+                                        Classes="error"
+                                        Text="{Binding AppError}"
+                                        IsVisible="{Binding AppError,Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                    />
+                                </StackPanel>
+                                <StackPanel Spacing="6">
+                                    <TextBlock
+                                        Text="Fake App ID"
+                                        Classes="fieldLabel"
+                                        Classes.modified="{Binding FakeAppChanged}"
+                                        ToolTip.Tip="Alternate App ID stored in this profile. The default is 480."
+                                    />
+                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                        <TextBox
+                                            Text="{Binding FakeAppId,Mode=TwoWay}"
+                                            Name="FieldFakeAppId"
+                                            PlaceholderText="480"
+                                            ToolTip.Tip="Alternate App ID stored in this profile. The default is 480."
+                                            AutomationProperties.Name="Fake App ID"
+                                            Classes.modified="{Binding FakeAppChanged}"
+                                            Classes.invalid="{Binding FakeAppError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                        />
+                                        <Button
+                                            Grid.Column="1"
+                                            Name="FindFakeApp"
+                                            Classes="lookup"
+                                            Click="OnFindFakeApp"
+                                            AutomationProperties.Name="Find Fake App ID"
+                                            ToolTip.Tip="Search the Steam Store for the Fake App ID field."
+                                        />
+                                        <Button
+                                            Grid.Column="2"
+                                            Classes="flat mini reset"
+                                            Command="{Binding ResetCommand}"
+                                            CommandParameter="FakeAppId"
+                                            AutomationProperties.Name="Reset Fake App ID"
+                                        />
+                                    </Grid>
+                                    <TextBlock
+                                        Classes="error"
+                                        Text="{Binding FakeAppError}"
+                                        IsVisible="{Binding FakeAppError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                    />
+                                </StackPanel>
+                                <Border Classes="divider" />
+                                <StackPanel Spacing="6">
+                                    <Grid ColumnDefinitions="*,Auto,Auto" Classes="switchRow">
+                                        <TextBlock
+                                            Text="Steam overlay preference"
+                                            Classes="fieldLabel"
+                                            Classes.modified="{Binding OverlayChanged}"
+                                        />
+                                        <ToggleSwitch
+                                            Grid.Column="1"
+                                            Name="FieldOverlay"
+                                            IsChecked="{Binding Overlay}"
+                                            ToolTip.Tip="Save the overlay preference for this profile."
+                                            AutomationProperties.Name="Steam overlay preference"
+                                        />
+                                        <Button
+                                            Grid.Column="2"
+                                            Classes="flat mini reset"
+                                            Command="{Binding ResetCommand}"
+                                            CommandParameter="Overlay"
+                                            AutomationProperties.Name="Reset overlay preference"
+                                        />
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,Auto,Auto" Classes="switchRow">
+                                        <TextBlock
+                                            Text="Unlock all DLC"
+                                            Classes="fieldLabel"
+                                            Classes.modified="{Binding UnlockAllChanged}"
+                                            ToolTip.Tip="Every DLC App ID counts as owned, regardless of the DLC list."
+                                        />
+                                        <ToggleSwitch
+                                            Grid.Column="1"
+                                            Name="FieldUnlockAllDlc"
+                                            IsChecked="{Binding UnlockAllDlc}"
+                                            ToolTip.Tip="Every DLC App ID counts as owned, regardless of the DLC list."
+                                            AutomationProperties.Name="Unlock all DLC"
+                                        />
+                                        <Button
+                                            Grid.Column="2"
+                                            Classes="flat mini reset"
+                                            Command="{Binding ResetCommand}"
+                                            CommandParameter="UnlockAllDlc"
+                                            AutomationProperties.Name="Reset unlock all DLC"
+                                        />
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,Auto,Auto" Classes="switchRow">
+                                        <TextBlock
+                                            Text="Photon integration"
+                                            Classes="fieldLabel"
+                                            Classes.modified="{Binding PhotonChanged}"
+                                            ToolTip.Tip="Patch the game's App ID into auth session tickets for Photon servers."
+                                        />
+                                        <ToggleSwitch
+                                            Grid.Column="1"
+                                            Name="FieldPhotonIntegration"
+                                            IsChecked="{Binding PhotonIntegration}"
+                                            ToolTip.Tip="Patch the game's App ID into auth session tickets for Photon servers."
+                                            AutomationProperties.Name="Photon integration"
+                                        />
+                                        <Button
+                                            Grid.Column="2"
+                                            Classes="flat mini reset"
+                                            Command="{Binding ResetCommand}"
+                                            CommandParameter="PhotonIntegration"
+                                            AutomationProperties.Name="Reset Photon integration"
+                                        />
+                                    </Grid>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
                         <Border Classes="panel">
                             <StackPanel Spacing="18">
                                 <StackPanel Orientation="Horizontal" Spacing="10">
@@ -319,203 +710,125 @@
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
-            <TabItem AutomationProperties.Name="Game &amp; Loader">
+            <TabItem AutomationProperties.Name="Stealth">
                 <TabItem.Header>
                     <Grid ColumnDefinitions="18,*,Auto" ColumnSpacing="11" Width="180">
-                        <PathIcon Width="16" Height="16" Data="{DynamicResource WindowIcon}" />
-                        <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="Game &amp; Loader" />
+                        <PathIcon Width="16" Height="16" Data="{DynamicResource SettingsIcon}" />
+                        <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="Stealth" />
                         <Ellipse
                             Grid.Column="2"
                             Width="7"
                             Height="7"
                             VerticalAlignment="Center"
                             Fill="{DynamicResource ChangedBrush}"
-                            IsVisible="{Binding GameDirty}"
+                            IsVisible="{Binding StealthDirty}"
                         />
                     </Grid>
                 </TabItem.Header>
                 <ScrollViewer HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Classes="page">
                         <StackPanel Spacing="5">
-                            <TextBlock Classes="sectionTitle" Text="Game &amp; Loader" />
+                            <TextBlock Text="Stealth" Classes="sectionTitle" />
                             <TextBlock
                                 Classes="description"
-                                Text="These paths and arguments are saved as local profile information."
+                                Text="Anti-detection hardening for picky games. Saved in your profile like every other setting."
                             />
                         </StackPanel>
                         <Border Classes="panel">
-                            <StackPanel Spacing="16">
-                                <StackPanel Spacing="6">
+                            <StackPanel Spacing="18">
+                                <StackPanel Spacing="6" Grid.Column="1">
                                     <TextBlock
-                                        Text="Game executable"
+                                        Text="Parent process spoof"
                                         Classes="fieldLabel"
-                                        Classes.modified="{Binding ExecutableChanged}"
-                                        ToolTip.Tip="The executable path stored in this profile."
-                                    />
-                                    <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
-                                        <TextBox
-                                            Text="{Binding Executable,Mode=TwoWay}"
-                                            Name="FieldExecutable"
-                                            Classes.invalid="{Binding ExecutableError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                                            PlaceholderText="Choose an executable"
-                                            ToolTip.Tip="The executable path stored in this profile."
-                                            AutomationProperties.Name="Game executable"
-                                            Classes.modified="{Binding ExecutableChanged}"
-                                        />
-                                        <Button
-                                            Grid.Column="1"
-                                            Content="Browse…"
-                                            Command="{Binding BrowseGameCommand}"
-                                            Padding="11,7"
-                                        />
-                                        <Button
-                                            Grid.Column="2"
-                                            Classes="flat mini"
-                                            Tag="Executable"
-                                            IsEnabled="{Binding Executable, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                                            Click="CopyField"
-                                            ToolTip.Tip="Copy path"
-                                            AutomationProperties.Name="Copy Game executable"
-                                        >
-                                            <PathIcon Classes="small" Data="{DynamicResource CopyIcon}" />
-                                        </Button>
-                                        <Button
-                                            Grid.Column="3"
-                                            Classes="flat mini"
-                                            Tag="Executable"
-                                            IsEnabled="{Binding Executable, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                                            Click="ExploreField"
-                                            ToolTip.Tip="Open in Explorer"
-                                            AutomationProperties.Name="Open Game executable"
-                                        >
-                                            <PathIcon Classes="small" Data="{DynamicResource FolderIcon}" />
-                                        </Button>
-                                        <Button
-                                            Grid.Column="4"
-                                            Classes="flat mini reset"
-                                            Command="{Binding ResetCommand}"
-                                            CommandParameter="Executable"
-                                            AutomationProperties.Name="Reset Game executable"
-                                        />
-                                    </Grid>
-                                    <TextBlock
-                                        Classes="error"
-                                        Text="{Binding ExecutableError}"
-                                        IsVisible="{Binding ExecutableError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                                    />
-                                </StackPanel>
-                                <StackPanel Spacing="6">
-                                    <TextBlock
-                                        Text="Game arguments"
-                                        Classes="fieldLabel"
-                                        Classes.modified="{Binding ArgumentsChanged}"
-                                        ToolTip.Tip="Optional text saved as one line."
+                                        Classes.modified="{Binding SpoofParentChanged}"
+                                        ToolTip.Tip="Process name the game sees as its parent. Blank keeps the loader as parent."
                                     />
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                         <TextBox
-                                            Text="{Binding Arguments,Mode=TwoWay}"
-                                            Name="FieldArguments"
-                                            PlaceholderText="Optional arguments"
-                                            ToolTip.Tip="Optional text saved as one line."
-                                            AutomationProperties.Name="Game arguments"
-                                            Classes.modified="{Binding ArgumentsChanged}"
+                                            Text="{Binding SpoofParent,Mode=TwoWay}"
+                                            Name="FieldSpoofParent"
+                                            PlaceholderText="explorer.exe"
+                                            ToolTip.Tip="Process name the game sees as its parent. Blank keeps the loader as parent."
+                                            AutomationProperties.Name="Parent process spoof"
+                                            Classes.modified="{Binding SpoofParentChanged}"
                                         />
                                         <Button
                                             Grid.Column="1"
                                             Classes="flat mini reset"
                                             Command="{Binding ResetCommand}"
-                                            CommandParameter="Arguments"
-                                            AutomationProperties.Name="Reset Game arguments"
+                                            CommandParameter="SpoofParent"
+                                            AutomationProperties.Name="Reset parent spoof"
                                         />
                                     </Grid>
                                 </StackPanel>
-                                <StackPanel Spacing="6">
+                                <Grid ColumnDefinitions="*,Auto,Auto" Classes="switchRow">
                                     <TextBlock
-                                        Text="Working directory"
+                                        Text="DLL cloaking"
                                         Classes="fieldLabel"
-                                        Classes.modified="{Binding WorkingChanged}"
-                                        ToolTip.Tip="Working folder recorded for this game."
+                                        Classes.modified="{Binding HideModuleChanged}"
+                                        ToolTip.Tip="Hide the shim DLL from module scans after the first interface wrap."
                                     />
-                                    <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
-                                        <TextBox
-                                            Text="{Binding WorkingFolder,Mode=TwoWay}"
-                                            Name="FieldWorkingFolder"
-                                            Classes.invalid="{Binding WorkingError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                                            PlaceholderText="Choose a folder"
-                                            ToolTip.Tip="Working folder recorded for this game."
-                                            AutomationProperties.Name="Working directory"
-                                            Classes.modified="{Binding WorkingChanged}"
-                                        />
-                                        <Button
-                                            Grid.Column="1"
-                                            Content="Browse…"
-                                            Command="{Binding BrowseFolderCommand}"
-                                            Padding="11,7"
-                                        />
-                                        <Button
-                                            Grid.Column="2"
-                                            Classes="flat mini"
-                                            Tag="WorkingFolder"
-                                            IsEnabled="{Binding WorkingFolder, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                                            Click="CopyField"
-                                            ToolTip.Tip="Copy path"
-                                            AutomationProperties.Name="Copy Working directory"
-                                        >
-                                            <PathIcon Classes="small" Data="{DynamicResource CopyIcon}" />
-                                        </Button>
-                                        <Button
-                                            Grid.Column="3"
-                                            Classes="flat mini"
-                                            Tag="WorkingFolder"
-                                            IsEnabled="{Binding WorkingFolder, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                                            Click="ExploreField"
-                                            ToolTip.Tip="Open in Explorer"
-                                            AutomationProperties.Name="Open Working directory"
-                                        >
-                                            <PathIcon Classes="small" Data="{DynamicResource FolderIcon}" />
-                                        </Button>
-                                        <Button
-                                            Grid.Column="4"
-                                            Classes="flat mini reset"
-                                            Command="{Binding ResetCommand}"
-                                            CommandParameter="WorkingFolder"
-                                            AutomationProperties.Name="Reset Working directory"
-                                        />
-                                    </Grid>
+                                    <ToggleSwitch
+                                        Grid.Column="1"
+                                        Name="FieldHideModule"
+                                        IsChecked="{Binding HideModule}"
+                                        ToolTip.Tip="Hide the shim DLL from module scans after the first interface wrap."
+                                        AutomationProperties.Name="DLL cloaking"
+                                    />
+                                    <Button
+                                        Grid.Column="2"
+                                        Classes="flat mini reset"
+                                        Command="{Binding ResetCommand}"
+                                        CommandParameter="HideModule"
+                                        AutomationProperties.Name="Reset DLL cloaking"
+                                    />
+                                </Grid>
+                                <Grid ColumnDefinitions="*,Auto,Auto" Classes="switchRow">
                                     <TextBlock
-                                        Classes="error"
-                                        Text="{Binding WorkingError}"
-                                        IsVisible="{Binding WorkingError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                        Text="Move steam_appid.txt aside while running"
+                                        Classes="fieldLabel"
+                                        Classes.modified="{Binding RemoveSteamAppIdChanged}"
+                                        ToolTip.Tip="GoldSrc protection: a shipped steam_appid.txt makes real Steam relaunch the game without the emulation."
                                     />
-                                </StackPanel>
+                                    <ToggleSwitch
+                                        Grid.Column="1"
+                                        Name="FieldRemoveSteamAppId"
+                                        IsChecked="{Binding RemoveSteamAppId}"
+                                        ToolTip.Tip="GoldSrc protection: a shipped steam_appid.txt makes real Steam relaunch the game without the emulation."
+                                        AutomationProperties.Name="Move steam_appid.txt aside"
+                                    />
+                                    <Button
+                                        Grid.Column="2"
+                                        Classes="flat mini reset"
+                                        Command="{Binding ResetCommand}"
+                                        CommandParameter="RemoveSteamAppId"
+                                        AutomationProperties.Name="Reset steam_appid.txt handling"
+                                    />
+                                </Grid>
                             </StackPanel>
                         </Border>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
-            <TabItem AutomationProperties.Name="Injection &amp; Stealth">
+            <TabItem AutomationProperties.Name="Injection">
                 <TabItem.Header>
                     <Grid ColumnDefinitions="18,*,Auto" ColumnSpacing="11" Width="180">
                         <PathIcon Width="16" Height="16" Data="{DynamicResource LayersIcon}" />
-                        <TextBlock
-                            Grid.Column="1"
-                            VerticalAlignment="Center"
-                            Text="Injection &amp; Stealth"
-                        />
+                        <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="Injection" />
                         <Ellipse
                             Grid.Column="2"
                             Width="7"
                             Height="7"
                             VerticalAlignment="Center"
                             Fill="{DynamicResource ChangedBrush}"
-                            IsVisible="{Binding LoaderDirty}"
+                            IsVisible="{Binding InjectionDirty}"
                         />
                     </Grid>
                 </TabItem.Header>
                 <ScrollViewer HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Classes="page">
                         <StackPanel Spacing="5">
-                            <TextBlock Text="Injection &amp; Stealth" Classes="sectionTitle" />
+                            <TextBlock Text="Injection" Classes="sectionTitle" />
                             <TextBlock
                                 Classes="description"
                                 Text="Loader options saved in your profile. Blank fields keep the loader's own defaults."
@@ -523,20 +836,45 @@
                         </StackPanel>
                         <Border Classes="panel">
                             <StackPanel Spacing="18">
+                                <StackPanel Spacing="6">
+                                    <TextBlock
+                                        Text="Inject child processes"
+                                        Classes="fieldLabel"
+                                        Classes.modified="{Binding InjectChanged}"
+                                        ToolTip.Tip="Name patterns ( wildcards * and ? ) for the delayed injection watch. Blank disables."
+                                    />
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <TextBox
+                                            Text="{Binding Inject,Mode=TwoWay}"
+                                            Name="FieldInject"
+                                            PlaceholderText="CrashHandler.exe"
+                                            ToolTip.Tip="Name patterns ( wildcards * and ? ) for the delayed injection watch. Blank disables."
+                                            AutomationProperties.Name="Inject child processes"
+                                            Classes.modified="{Binding InjectChanged}"
+                                        />
+                                        <Button
+                                            Grid.Column="1"
+                                            Classes="flat mini reset"
+                                            Command="{Binding ResetCommand}"
+                                            CommandParameter="Inject"
+                                            AutomationProperties.Name="Reset inject patterns"
+                                        />
+                                    </Grid>
+                                </StackPanel>
                                 <Grid ColumnDefinitions="*,*" ColumnSpacing="20">
                                     <StackPanel Spacing="6">
                                         <TextBlock
                                             Text="Injection method"
                                             Classes="fieldLabel"
                                             Classes.modified="{Binding MethodChanged}"
-                                            ToolTip.Tip="How the DLL enters the game process. The default is auto."
+                                            ToolTip.Tip="How the DLL enters the game process. auto tries the other methods in order and stops at the first one that works."
                                         />
                                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                             <ComboBox
                                                 ItemsSource="{Binding MethodOptions}"
                                                 SelectedItem="{Binding Method,Mode=TwoWay}"
                                                 Name="FieldMethod"
-                                                ToolTip.Tip="How the DLL enters the game process. The default is auto."
+                                                ToolTip.Tip="How the DLL enters the game process. auto tries the other methods in order and stops at the first one that works."
                                                 AutomationProperties.Name="Injection method"
                                                 Classes.modified="{Binding MethodChanged}"
                                                 Classes.invalid="{Binding MethodError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
@@ -550,39 +888,18 @@
                                             />
                                         </Grid>
                                         <TextBlock
+                                            Classes="subtle"
+                                            TextWrapping="Wrap"
+                                            Text="{Binding MethodHelp}"
+                                            IsVisible="{Binding MethodHelp, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                        />
+                                        <TextBlock
                                             Classes="error"
                                             Text="{Binding MethodError}"
                                             IsVisible="{Binding MethodError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                         />
                                     </StackPanel>
                                     <StackPanel Spacing="6" Grid.Column="1">
-                                        <TextBlock
-                                            Text="Log file"
-                                            Classes="fieldLabel"
-                                            Classes.modified="{Binding LogChanged}"
-                                            ToolTip.Tip="Additional loader log file. Blank disables logging."
-                                        />
-                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                            <TextBox
-                                                Text="{Binding Log,Mode=TwoWay}"
-                                                Name="FieldLog"
-                                                PlaceholderText="loader.log"
-                                                ToolTip.Tip="Additional loader log file. Blank disables logging."
-                                                AutomationProperties.Name="Log file"
-                                                Classes.modified="{Binding LogChanged}"
-                                            />
-                                            <Button
-                                                Grid.Column="1"
-                                                Classes="flat mini reset"
-                                                Command="{Binding ResetCommand}"
-                                                CommandParameter="Log"
-                                                AutomationProperties.Name="Reset log file"
-                                            />
-                                        </Grid>
-                                    </StackPanel>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,*" ColumnSpacing="20">
-                                    <StackPanel Spacing="6">
                                         <TextBlock
                                             Text="DLL(s) to inject"
                                             Classes="fieldLabel"
@@ -607,46 +924,37 @@
                                             />
                                         </Grid>
                                     </StackPanel>
-                                    <StackPanel Spacing="6" Grid.Column="1">
-                                        <TextBlock
-                                            Text="Inject child processes"
-                                            Classes="fieldLabel"
-                                            Classes.modified="{Binding InjectChanged}"
-                                            ToolTip.Tip="Name patterns ( wildcards * and ? ) for the delayed injection watch. Blank disables."
-                                        />
-                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                            <TextBox
-                                                Text="{Binding Inject,Mode=TwoWay}"
-                                                Name="FieldInject"
-                                                PlaceholderText="CrashHandler.exe"
-                                                ToolTip.Tip="Name patterns ( wildcards * and ? ) for the delayed injection watch. Blank disables."
-                                                AutomationProperties.Name="Inject child processes"
-                                                Classes.modified="{Binding InjectChanged}"
-                                            />
-                                            <Button
-                                                Grid.Column="1"
-                                                Classes="flat mini reset"
-                                                Command="{Binding ResetCommand}"
-                                                CommandParameter="Inject"
-                                                AutomationProperties.Name="Reset inject patterns"
-                                            />
-                                        </Grid>
-                                    </StackPanel>
                                 </Grid>
+                            </StackPanel>
+                        </Border>
+                        <Border Classes="panel">
+                            <StackPanel Spacing="18">
+                                <StackPanel Spacing="5">
+                                    <TextBlock
+                                        Classes="heading"
+                                        FontSize="16"
+                                        Text="Advanced · diagnostics"
+                                    />
+                                    <TextBlock
+                                        Classes="subtle"
+                                        TextWrapping="Wrap"
+                                        Text="Development and support plumbing - leave everything at the defaults unless instructed. Saved in your profile like every other setting."
+                                    />
+                                </StackPanel>
                                 <Grid ColumnDefinitions="*,*" ColumnSpacing="20">
                                     <StackPanel Spacing="6">
                                         <TextBlock
                                             Text="Bootstrap export"
                                             Classes="fieldLabel"
                                             Classes.modified="{Binding BootstrapChanged}"
-                                            ToolTip.Tip="Export called in the target after loading. Blank uses the loader's default."
+                                            ToolTip.Tip="Export the loader calls in the target after the DLL is loaded. Blank keeps the default SteamShim_Attach; 'off' skips the call entirely."
                                         />
                                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                             <TextBox
                                                 Text="{Binding Bootstrap,Mode=TwoWay}"
                                                 Name="FieldBootstrap"
                                                 PlaceholderText="SteamShim_Attach"
-                                                ToolTip.Tip="Export called in the target after loading. Blank uses the loader's default."
+                                                ToolTip.Tip="Export the loader calls in the target after the DLL is loaded. Blank keeps the default SteamShim_Attach; 'off' skips the call entirely."
                                                 AutomationProperties.Name="Bootstrap export"
                                                 Classes.modified="{Binding BootstrapChanged}"
                                             />
@@ -661,26 +969,26 @@
                                     </StackPanel>
                                     <StackPanel Spacing="6" Grid.Column="1">
                                         <TextBlock
-                                            Text="Parent process spoof"
+                                            Text="Log file"
                                             Classes="fieldLabel"
-                                            Classes.modified="{Binding SpoofParentChanged}"
-                                            ToolTip.Tip="Process name the game sees as its parent. Blank keeps the loader as parent."
+                                            Classes.modified="{Binding LogChanged}"
+                                            ToolTip.Tip="Additional loader log file. Blank disables logging."
                                         />
                                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                             <TextBox
-                                                Text="{Binding SpoofParent,Mode=TwoWay}"
-                                                Name="FieldSpoofParent"
-                                                PlaceholderText="explorer.exe"
-                                                ToolTip.Tip="Process name the game sees as its parent. Blank keeps the loader as parent."
-                                                AutomationProperties.Name="Parent process spoof"
-                                                Classes.modified="{Binding SpoofParentChanged}"
+                                                Text="{Binding Log,Mode=TwoWay}"
+                                                Name="FieldLog"
+                                                PlaceholderText="loader.log"
+                                                ToolTip.Tip="Additional loader log file. Blank disables logging."
+                                                AutomationProperties.Name="Log file"
+                                                Classes.modified="{Binding LogChanged}"
                                             />
                                             <Button
                                                 Grid.Column="1"
                                                 Classes="flat mini reset"
                                                 Command="{Binding ResetCommand}"
-                                                CommandParameter="SpoofParent"
-                                                AutomationProperties.Name="Reset parent spoof"
+                                                CommandParameter="Log"
+                                                AutomationProperties.Name="Reset log file"
                                             />
                                         </Grid>
                                     </StackPanel>
@@ -747,7 +1055,6 @@
                                         />
                                     </StackPanel>
                                 </Grid>
-                                <Border Classes="divider" />
                                 <Grid ColumnDefinitions="*,Auto,Auto" Classes="switchRow">
                                     <TextBlock
                                         Text="Verify injection"
@@ -794,72 +1101,6 @@
                                 </Grid>
                                 <Grid ColumnDefinitions="*,Auto,Auto" Classes="switchRow">
                                     <TextBlock
-                                        Text="Hide console window"
-                                        Classes="fieldLabel"
-                                        Classes.modified="{Binding HiddenChanged}"
-                                        ToolTip.Tip="Hide the game's console window after the start."
-                                    />
-                                    <ToggleSwitch
-                                        Grid.Column="1"
-                                        Name="FieldHidden"
-                                        IsChecked="{Binding Hidden}"
-                                        ToolTip.Tip="Hide the game's console window after the start."
-                                        AutomationProperties.Name="Hide console window"
-                                    />
-                                    <Button
-                                        Grid.Column="2"
-                                        Classes="flat mini reset"
-                                        Command="{Binding ResetCommand}"
-                                        CommandParameter="Hidden"
-                                        AutomationProperties.Name="Reset hide console window"
-                                    />
-                                </Grid>
-                                <Grid ColumnDefinitions="*,Auto,Auto" Classes="switchRow">
-                                    <TextBlock
-                                        Text="Start the game minimized"
-                                        Classes="fieldLabel"
-                                        Classes.modified="{Binding MinimizeChanged}"
-                                        ToolTip.Tip="The game starts minimized instead of taking over the screen."
-                                    />
-                                    <ToggleSwitch
-                                        Grid.Column="1"
-                                        Name="FieldMinimize"
-                                        IsChecked="{Binding Minimize}"
-                                        ToolTip.Tip="The game starts minimized instead of taking over the screen."
-                                        AutomationProperties.Name="Start minimized"
-                                    />
-                                    <Button
-                                        Grid.Column="2"
-                                        Classes="flat mini reset"
-                                        Command="{Binding ResetCommand}"
-                                        CommandParameter="Minimize"
-                                        AutomationProperties.Name="Reset start minimized"
-                                    />
-                                </Grid>
-                                <Grid ColumnDefinitions="*,Auto,Auto" Classes="switchRow">
-                                    <TextBlock
-                                        Text="Exit immediately after launch"
-                                        Classes="fieldLabel"
-                                        Classes.modified="{Binding NoWaitChanged}"
-                                        ToolTip.Tip="The loader exits right after the start instead of waiting."
-                                    />
-                                    <ToggleSwitch
-                                        Grid.Column="1"
-                                        Name="FieldNoWait"
-                                        IsChecked="{Binding NoWait}"
-                                        ToolTip.Tip="The loader exits right after the start instead of waiting."
-                                        AutomationProperties.Name="Exit after launch"
-                                    />
-                                    <Button
-                                        Grid.Column="2"
-                                        Classes="flat mini reset"
-                                        Command="{Binding ResetCommand}"
-                                        CommandParameter="NoWait"
-                                        AutomationProperties.Name="Reset exit after launch"
-                                    />
-                                </Grid>
-                                <Grid ColumnDefinitions="*,Auto,Auto" Classes="switchRow">
-                                    <TextBlock
                                         Text="Detailed loader output"
                                         Classes="fieldLabel"
                                         Classes.modified="{Binding VerboseChanged}"
@@ -902,249 +1143,6 @@
                                         AutomationProperties.Name="Reset quiet output"
                                     />
                                 </Grid>
-                                <Grid ColumnDefinitions="*,Auto,Auto" Classes="switchRow">
-                                    <TextBlock
-                                        Text="Move steam_appid.txt aside while running"
-                                        Classes="fieldLabel"
-                                        Classes.modified="{Binding RemoveSteamAppIdChanged}"
-                                        ToolTip.Tip="GoldSrc protection: a shipped steam_appid.txt makes real Steam relaunch the game without the emulation."
-                                    />
-                                    <ToggleSwitch
-                                        Grid.Column="1"
-                                        Name="FieldRemoveSteamAppId"
-                                        IsChecked="{Binding RemoveSteamAppId}"
-                                        ToolTip.Tip="GoldSrc protection: a shipped steam_appid.txt makes real Steam relaunch the game without the emulation."
-                                        AutomationProperties.Name="Move steam_appid.txt aside"
-                                    />
-                                    <Button
-                                        Grid.Column="2"
-                                        Classes="flat mini reset"
-                                        Command="{Binding ResetCommand}"
-                                        CommandParameter="RemoveSteamAppId"
-                                        AutomationProperties.Name="Reset steam_appid.txt handling"
-                                    />
-                                </Grid>
-                            </StackPanel>
-                        </Border>
-                    </StackPanel>
-                </ScrollViewer>
-            </TabItem>
-            <TabItem AutomationProperties.Name="Steam Fix">
-                <TabItem.Header>
-                    <Grid ColumnDefinitions="18,*,Auto" ColumnSpacing="11" Width="180">
-                        <PathIcon Width="16" Height="16" Data="{DynamicResource ProfileIcon}" />
-                        <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="Steam Fix" />
-                        <Ellipse
-                            Grid.Column="2"
-                            Width="7"
-                            Height="7"
-                            VerticalAlignment="Center"
-                            Fill="{DynamicResource ChangedBrush}"
-                            IsVisible="{Binding StoreTabDirty}"
-                        />
-                    </Grid>
-                </TabItem.Header>
-                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-                    <StackPanel Classes="page">
-                        <StackPanel Spacing="5">
-                            <TextBlock Text="Steam Fix" Classes="sectionTitle" />
-                            <TextBlock
-                                Classes="description"
-                                Text="These preferences are saved in your profile. Steam settings stay unchanged."
-                            />
-                        </StackPanel>
-                        <Border Classes="panel">
-                            <StackPanel Spacing="12">
-                                <StackPanel Spacing="6">
-                                    <TextBlock
-                                        Text="Steam App ID"
-                                        Classes="fieldLabel"
-                                        Classes.modified="{Binding AppChanged}"
-                                        ToolTip.Tip="Positive Steam Store game ID. Blank is allowed."
-                                    />
-                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-                                        <TextBox
-                                            Text="{Binding AppId,Mode=TwoWay}"
-                                            Name="FieldAppId"
-                                            PlaceholderText="Enter an App ID"
-                                            ToolTip.Tip="Positive Steam Store game ID. Blank is allowed."
-                                            AutomationProperties.Name="Steam App ID"
-                                            Classes.modified="{Binding AppChanged}"
-                                            Classes.invalid="{Binding AppError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                                        />
-                                        <Button
-                                            Grid.Column="1"
-                                            Name="FindApp"
-                                            Classes="lookup"
-                                            Click="OnFindApp"
-                                            AutomationProperties.Name="Find Steam App ID"
-                                            ToolTip.Tip="Search the Steam Store for the Steam App ID field."
-                                        />
-                                        <Button
-                                            Grid.Column="2"
-                                            Classes="flat mini reset"
-                                            Command="{Binding ResetCommand}"
-                                            CommandParameter="AppId"
-                                            AutomationProperties.Name="Reset Steam App ID"
-                                        />
-                                    </Grid>
-                                    <TextBlock
-                                        Classes="error"
-                                        Text="{Binding AppError}"
-                                        IsVisible="{Binding AppError,Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                                    />
-                                </StackPanel>
-                                <StackPanel Spacing="6">
-                                    <TextBlock
-                                        Text="Fake App ID"
-                                        Classes="fieldLabel"
-                                        Classes.modified="{Binding FakeAppChanged}"
-                                        ToolTip.Tip="Alternate App ID stored in this profile. The default is 480."
-                                    />
-                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-                                        <TextBox
-                                            Text="{Binding FakeAppId,Mode=TwoWay}"
-                                            Name="FieldFakeAppId"
-                                            PlaceholderText="480"
-                                            ToolTip.Tip="Alternate App ID stored in this profile. The default is 480."
-                                            AutomationProperties.Name="Fake App ID"
-                                            Classes.modified="{Binding FakeAppChanged}"
-                                            Classes.invalid="{Binding FakeAppError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                                        />
-                                        <Button
-                                            Grid.Column="1"
-                                            Name="FindFakeApp"
-                                            Classes="lookup"
-                                            Click="OnFindFakeApp"
-                                            AutomationProperties.Name="Find Fake App ID"
-                                            ToolTip.Tip="Search the Steam Store for the Fake App ID field."
-                                        />
-                                        <Button
-                                            Grid.Column="2"
-                                            Classes="flat mini reset"
-                                            Command="{Binding ResetCommand}"
-                                            CommandParameter="FakeAppId"
-                                            AutomationProperties.Name="Reset Fake App ID"
-                                        />
-                                    </Grid>
-                                    <TextBlock
-                                        Classes="error"
-                                        Text="{Binding FakeAppError}"
-                                        IsVisible="{Binding FakeAppError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                                    />
-                                </StackPanel>
-                                <Border Classes="divider" />
-                                <StackPanel Spacing="6">
-                                    <Grid ColumnDefinitions="*,Auto,Auto" Classes="switchRow">
-                                        <TextBlock
-                                            Text="Steam overlay preference"
-                                            Classes="fieldLabel"
-                                            Classes.modified="{Binding OverlayChanged}"
-                                        />
-                                        <ToggleSwitch
-                                            Grid.Column="1"
-                                            Name="FieldOverlay"
-                                            IsChecked="{Binding Overlay}"
-                                            ToolTip.Tip="Save the overlay preference for this profile."
-                                            AutomationProperties.Name="Steam overlay preference"
-                                        />
-                                        <Button
-                                            Grid.Column="2"
-                                            Classes="flat mini reset"
-                                            Command="{Binding ResetCommand}"
-                                            CommandParameter="Overlay"
-                                            AutomationProperties.Name="Reset overlay preference"
-                                        />
-                                    </Grid>
-                                    <Grid ColumnDefinitions="*,Auto,Auto" Classes="switchRow">
-                                        <TextBlock
-                                            Text="Unlock all DLC"
-                                            Classes="fieldLabel"
-                                            Classes.modified="{Binding UnlockAllChanged}"
-                                            ToolTip.Tip="Every DLC App ID counts as owned, regardless of the DLC list."
-                                        />
-                                        <ToggleSwitch
-                                            Grid.Column="1"
-                                            Name="FieldUnlockAllDlc"
-                                            IsChecked="{Binding UnlockAllDlc}"
-                                            ToolTip.Tip="Every DLC App ID counts as owned, regardless of the DLC list."
-                                            AutomationProperties.Name="Unlock all DLC"
-                                        />
-                                        <Button
-                                            Grid.Column="2"
-                                            Classes="flat mini reset"
-                                            Command="{Binding ResetCommand}"
-                                            CommandParameter="UnlockAllDlc"
-                                            AutomationProperties.Name="Reset unlock all DLC"
-                                        />
-                                    </Grid>
-                                    <Grid ColumnDefinitions="*,Auto,Auto" Classes="switchRow">
-                                        <TextBlock
-                                            Text="DLL cloaking"
-                                            Classes="fieldLabel"
-                                            Classes.modified="{Binding HideModuleChanged}"
-                                            ToolTip.Tip="Hide the shim DLL from module scans after the first interface wrap."
-                                        />
-                                        <ToggleSwitch
-                                            Grid.Column="1"
-                                            Name="FieldHideModule"
-                                            IsChecked="{Binding HideModule}"
-                                            ToolTip.Tip="Hide the shim DLL from module scans after the first interface wrap."
-                                            AutomationProperties.Name="DLL cloaking"
-                                        />
-                                        <Button
-                                            Grid.Column="2"
-                                            Classes="flat mini reset"
-                                            Command="{Binding ResetCommand}"
-                                            CommandParameter="HideModule"
-                                            AutomationProperties.Name="Reset DLL cloaking"
-                                        />
-                                    </Grid>
-                                    <Grid ColumnDefinitions="*,Auto,Auto" Classes="switchRow">
-                                        <TextBlock
-                                            Text="Photon integration"
-                                            Classes="fieldLabel"
-                                            Classes.modified="{Binding PhotonChanged}"
-                                            ToolTip.Tip="Patch the game's App ID into auth session tickets for Photon servers."
-                                        />
-                                        <ToggleSwitch
-                                            Grid.Column="1"
-                                            Name="FieldPhotonIntegration"
-                                            IsChecked="{Binding PhotonIntegration}"
-                                            ToolTip.Tip="Patch the game's App ID into auth session tickets for Photon servers."
-                                            AutomationProperties.Name="Photon integration"
-                                        />
-                                        <Button
-                                            Grid.Column="2"
-                                            Classes="flat mini reset"
-                                            Command="{Binding ResetCommand}"
-                                            CommandParameter="PhotonIntegration"
-                                            AutomationProperties.Name="Reset Photon integration"
-                                        />
-                                    </Grid>
-                                    <Grid ColumnDefinitions="*,Auto,Auto" Classes="switchRow">
-                                        <TextBlock
-                                            Text="Strict interfaces"
-                                            Classes="fieldLabel"
-                                            Classes.modified="{Binding StrictChanged}"
-                                            ToolTip.Tip="Unknown interface versions pass through raw instead of the dynamic fallback wrap."
-                                        />
-                                        <ToggleSwitch
-                                            Grid.Column="1"
-                                            Name="FieldStrictInterfaces"
-                                            IsChecked="{Binding StrictInterfaces}"
-                                            ToolTip.Tip="Unknown interface versions pass through raw instead of the dynamic fallback wrap."
-                                            AutomationProperties.Name="Strict interfaces"
-                                        />
-                                        <Button
-                                            Grid.Column="2"
-                                            Classes="flat mini reset"
-                                            Command="{Binding ResetCommand}"
-                                            CommandParameter="StrictInterfaces"
-                                            AutomationProperties.Name="Reset strict interfaces"
-                                        />
-                                    </Grid>
-                                </StackPanel>
                             </StackPanel>
                         </Border>
                     </StackPanel>

@@ -169,11 +169,6 @@ public sealed partial class ProfileEditorViewModel : ObservableObject
         get => draft.PhotonIntegration;
         set => Update(draft with { PhotonIntegration = value });
     }
-    public bool StrictInterfaces
-    {
-        get => draft.StrictInterfaces;
-        set => Update(draft with { StrictInterfaces = value });
-    }
 
     // ---- Loader options ----
     public string Method
@@ -181,6 +176,24 @@ public sealed partial class ProfileEditorViewModel : ObservableObject
         get => draft.Method;
         set => Update(draft with { Method = value ?? "auto" });
     }
+
+    // Factual descriptions of the injection methods - the auto chain order is
+    // the loader's Injector.cs fallback sequence ( loadlib -> nt -> apc -> hijack ).
+    public string MethodHelp =>
+        Method switch
+        {
+            "loadlib" =>
+                "loadlib - the classic path: CreateRemoteThread calls LoadLibraryW inside the game. Works with most games; guards that block remote threads can stop it.",
+            "nt" =>
+                "nt - NtCreateThreadEx: the thread-creation syscall one level below CreateRemoteThread. The first fallback when loadlib is blocked.",
+            "apc" =>
+                "apc - QueueUserAPC: queues the start into an existing game thread instead of creating a new one. No new thread appears in the process.",
+            "hijack" =>
+                "hijack - thread-context hijack: borrows a suspended thread's registers and restores them after the call. The most delicate path - use for diagnostics only.",
+            _ =>
+                "auto - tries loadlib, then nt, apc and hijack: every step runs only when the previous one failed. The default and the proven matrix setting.",
+        };
+
     public string Dlls
     {
         get => draft.Dlls;
@@ -292,7 +305,7 @@ public sealed partial class ProfileEditorViewModel : ObservableObject
         // One comparison per edit, independent of how often the UI reads the property.
         UpdateFields();
         var changed =
-            GeneralDirty || GameDirty || StoreDirty || FixDirty || LoaderDirty || InterfacesDirty || DlcDirty;
+            LaunchDirty || EmulationDirty || StealthDirty || InjectionDirty || InterfacesDirty || DlcDirty;
         if (changed == IsDirty)
             return;
         IsDirty = changed;
@@ -343,7 +356,7 @@ public sealed partial class ProfileEditorViewModel : ObservableObject
             return;
         try
         {
-            var path = await dialogs.PickOpenFile("Open profile", "Profiles", "*.ini", "*.gui.json");
+            var path = await dialogs.PickOpenFile("Open profile", "Profiles", "*.ini", "*.json");
             if (path == null || !await CanLeaveAsync())
                 return;
             Load(Profile.Open(path));
@@ -381,7 +394,7 @@ public sealed partial class ProfileEditorViewModel : ObservableObject
                     "Preferences.ini",
                     "Profiles",
                     "*.ini",
-                    "*.gui.json"
+                    "*.json"
                 );
             }
             if (path == null)

@@ -14,14 +14,18 @@ public sealed record Preferences
     public string WorkingFolder { get; init; } = "";
     public string Arguments { get; init; } = "";
     public string AppId { get; init; } = "";
-    public bool Overlay { get; init; }
 
-    // Steam fix ( [Main]/[Misc] in the INI ).
+    // Matches the template default ( [Misc] Overlay=true in the INI ): the
+    // overlay session is a proven-on-the-matrix default for the common set.
+    public bool Overlay { get; init; } = true;
+
+    // Steam fix ( [Main]/[Misc] in the INI ). The defaults match the
+    // documented template config\SteamShim.ini: cloaking and the overlay are
+    // proven-on-the-matrix defaults that work with the common game set.
     public string FakeAppId { get; init; } = "480";
     public bool UnlockAllDlc { get; init; }
-    public bool HideModule { get; init; }
+    public bool HideModule { get; init; } = true;
     public bool PhotonIntegration { get; init; }
-    public bool StrictInterfaces { get; init; }
 
     // Loader options ( [Loader] in the INI, legacy [SteamShim] honored on read ).
     public string Method { get; init; } = "auto";

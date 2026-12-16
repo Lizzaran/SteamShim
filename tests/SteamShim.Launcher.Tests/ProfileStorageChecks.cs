@@ -275,7 +275,7 @@ public sealed partial class LauncherTests
         var embedded = Current();
         embedded.IniText =
             "[Main]\nLanguage=old\nBuildId=98\nCustom=keep\n[Other]\nLanguage=keep\n"
-            + "[Profile.Interfaces]\naPPS=true\nUnknownField=yes\n[Profile.DLC]\n99=old\nNote=keep\n";
+            + "[Interfaces]\naPPS=true\nUnknownField=yes\n[DLC]\n99=old\n; Note=keep\n";
         library.Update(embedded);
         GameProfiles.MoveSettings(library, Current(), true);
         Check(

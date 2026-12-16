@@ -17,7 +17,6 @@ public sealed class FixConfiguration
     public bool PhotonIntegration { get; init; }
     public bool HideModule { get; init; }
     public bool Overlay { get; init; }
-    public bool StrictInterfaces { get; init; }
     public IReadOnlyList<Dlc> Dlcs { get; init; } = [];
     public Dictionary<string, bool> Interfaces { get; init; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -78,9 +77,6 @@ public sealed class FixConfiguration
             PhotonIntegration = ReadBoolean("Misc", "PhotonIntegration"),
             HideModule = ReadBoolean("Misc", "HideModule"),
             Overlay = ReadBoolean("Misc", "Overlay"),
-            // StrictInterfaces=true disables the append-only fallback: unknown
-            // interface versions are then forwarded directly, as in earlier builds.
-            StrictInterfaces = ReadBoolean("Misc", "StrictInterfaces"),
             Dlcs = ini.Section("DLC")
                 .Select(entry => new Dlc(uint.Parse(entry.Key, CultureInfo.InvariantCulture), entry.Value))
                 .ToArray(),

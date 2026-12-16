@@ -217,10 +217,10 @@ public sealed partial class LauncherTests
         foreach (
             var value in new[]
             {
-                "[Profile.Game]\nAppId=620",
-                "[Profile.Game]\nArguments=abc",
-                "[Profile.Interfaces]\nApps=true",
-                "[Profile.DLC]\n10=Sample",
+                "[Main]\nRealAppId=620",
+                "[Loader]\nArgs=abc",
+                "[Interfaces]\nApps=true",
+                "[DLC]\n10=Sample",
             }
         )
         {
@@ -261,10 +261,7 @@ public sealed partial class LauncherTests
         library.Insert(new() { Title = "First", Folder = Path.Combine(dir, "first") });
         library.Insert(new() { Title = "Old", Folder = Path.Combine(dir, "old") });
         foreach (var id in new[] { 2, 3 })
-            File.WriteAllText(
-                Path.Combine(profiles.FullName, $"{id}.ini"),
-                "[Profile.Game]\nExecutable=Old.exe\n"
-            );
+            File.WriteAllText(Path.Combine(profiles.FullName, $"{id}.ini"), "[Loader]\nExe=Old.exe\n");
         File.WriteAllText(library.LibraryPath, "{");
         library.RestorePrevious();
         var game = new GameRecord { Title = "New", Folder = Path.Combine(dir, "new") };
@@ -328,9 +325,9 @@ public sealed partial class LauncherTests
             File.WriteAllText(path, value);
             File.SetLastWriteTimeUtc(path, fixedTime);
         }
-        Write(ini, "[Profile.Game]\nAppId=620\n");
+        Write(ini, "[Main]\nRealAppId=620\n");
         Check(index.Read(library, game).Id == "620", "read initial profile");
-        Write(ini, "[Profile.Game]\nAppId=621\n");
+        Write(ini, "[Main]\nRealAppId=621\n");
         Check(index.Read(library, game).Id == "621", "same-length INI rewrite with preserved timestamp");
         Check(
             index.Read(library, game).Id == "621" && index.Reads == 2,
@@ -349,14 +346,14 @@ public sealed partial class LauncherTests
         game.ProfileMode = "Managed";
         var legacy = Path.Combine(Path.GetDirectoryName(library.LibraryPath)!, "Profiles", $"{game.Id}.ini");
         Directory.CreateDirectory(Path.GetDirectoryName(legacy)!);
-        Write(legacy, "[Profile.Game]\nAppId=622\n");
+        Write(legacy, "[Main]\nRealAppId=622\n");
         Check(index.Read(library, game).Id == "622", "legacy indexed");
-        Write(legacy, "[Profile.Game]\nAppId=623\n");
+        Write(legacy, "[Main]\nRealAppId=623\n");
         Check(index.Read(library, game).Id == "623", "legacy rewrite with preserved timestamp");
         for (int i = 0; i < 32; i++)
         {
             var id = (700 + i).ToString();
-            Write(legacy, $"[Profile.Game]\nAppId={id}\n");
+            Write(legacy, $"[Main]\nRealAppId={id}\n");
             Check(index.Read(library, game).Id == id, "rapid edits cannot reuse stale profile data");
         }
         var updates = index.Reads;
@@ -377,7 +374,7 @@ public sealed partial class LauncherTests
             Folder = root.CreateSubdirectory("managed-details").FullName,
             AppId = 111,
             Exe = "old.exe",
-            IniText = "[Profile.Game]\nAppId=222\nExecutable=embedded.exe\n",
+            IniText = "[Main]\nRealAppId=222\n[Loader]\nExe=embedded.exe\n",
         };
         library.Insert(game);
         var baseline = File.ReadAllBytes(library.LibraryPath);
@@ -393,11 +390,11 @@ public sealed partial class LauncherTests
         Match();
         var legacy = Path.Combine(Path.GetDirectoryName(library.LibraryPath)!, "Profiles", $"{game.Id}.ini");
         Directory.CreateDirectory(Path.GetDirectoryName(legacy)!);
-        File.WriteAllText(legacy, "[Profile.Game]\nAppId=333\nExecutable=separate.exe\n");
+        File.WriteAllText(legacy, "[Main]\nRealAppId=333\n[Loader]\nExe=separate.exe\n");
         Match();
         Match();
         Check(index.Reads == 1, "unchanged legacy profile read once");
-        File.WriteAllText(legacy, "[Profile.Game]\nAppId=334\nExecutable=renamed.exe\n");
+        File.WriteAllText(legacy, "[Main]\nRealAppId=334\n[Loader]\nExe=renamed.exe\n");
         Match();
         Check(index.Reads == 2, "edited legacy profile refreshed");
         game.GuiSettings = System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>("{}");
@@ -430,7 +427,7 @@ public sealed partial class LauncherTests
         library.Insert(game);
         var before = File.ReadAllBytes(library.LibraryPath);
         var ini = Path.Combine(game.Folder, "SteamShim.ini");
-        var text = "; comment\n[Main]\nLanguage=german\n[Profile.Game\nAppId=222\n";
+        var text = "; comment\n[Main]\nLanguage=german\n[Loader\nExe=222.exe\n";
         File.WriteAllText(ini, text);
         Check(
             new ProfileIndex().Read(library, game).Warning != null,
@@ -444,12 +441,9 @@ public sealed partial class LauncherTests
             File.ReadAllText(ini) == text && before.SequenceEqual(File.ReadAllBytes(library.LibraryPath)),
             "failed import preserves both sources"
         );
-        File.WriteAllText(
-            ini,
-            text.Replace("[Profile.Game\n", "[Profile.Game]\n") + "[Extra]\nText=[ok\n; [comment\n"
-        );
+        File.WriteAllText(ini, text.Replace("[Loader\n", "[Loader]\n") + "[Extra]\nText=[ok\n; [comment\n");
         Check(
-            GameProfiles.ForGame(game, library).Saved.AppId == "222",
+            GameProfiles.ForGame(game, library).Saved.Executable == "222.exe",
             "brackets in values and comments remain valid"
         );
     }
@@ -464,7 +458,7 @@ public sealed partial class LauncherTests
             var target = root.CreateSubdirectory("new-" + separate).FullName;
             var exe = Path.Combine(old, "bin", "sample.exe");
             var text =
-                $"[Main]\nInstallDir={old}\nLanguage=italian\n[Profile.Game]\nExecutable={exe}\nWorkingFolder=bin\nAppId=620\n";
+                $"[Main]\nInstallDir={old}\nLanguage=italian\nRealAppId=620\n[Loader]\nExe={exe}\nWorkDir=bin\n";
             var game = new GameRecord
             {
                 Title = "Legacy",
@@ -635,20 +629,20 @@ public sealed partial class LauncherTests
         var index = new ProfileIndex();
         Check(index.Read(library, game).Warning != null, "missing file marked");
         var ini = Path.Combine(moved, "SteamShim.ini");
-        File.WriteAllText(ini, "[Profile.Game]\nAppId=42\n");
+        File.WriteAllText(ini, "[Main]\nRealAppId=42\n");
         Check(
             index.Read(library, game).Id == "42" && index.Read(library, game).Id == "42" && index.Reads == 1,
             "unchanged INI decoded once"
         );
-        File.WriteAllText(ini, "[Profile.Game]\nAppId=43\n");
+        File.WriteAllText(ini, "[Main]\nRealAppId=43\n");
         File.SetLastWriteTimeUtc(ini, DateTime.UtcNow.AddSeconds(-5));
         Check(index.Read(library, game).Id == "43" && index.Reads == 2, "external edit with same length");
-        File.WriteAllText(ini, "[Profile.Game]\nAppId=bad\n");
+        File.WriteAllText(ini, "[Main]\nRealAppId=bad\n");
         Check(
             index.Read(library, game) is { Warning: not null, Id: null },
             "malformed INI never returns old details"
         );
-        File.WriteAllText(ini, "[Profile.Game]\nAppId=44\nExecutable=fixed.exe");
+        File.WriteAllText(ini, "[Main]\nRealAppId=44\n[Loader]\nExe=fixed.exe");
         using (File.Open(ini, FileMode.Open, FileAccess.Write, FileShare.None))
             Check(index.Read(library, game).Warning != null, "locked INI flagged");
         Check(index.Read(library, game).Exe == "fixed.exe", "retries after temporary lock");

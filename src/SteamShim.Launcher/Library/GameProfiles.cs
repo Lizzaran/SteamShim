@@ -110,12 +110,15 @@ internal static partial class GameProfiles
             };
         var doc = IniFile.Parse(game.IniText);
         doc.ValidateForEditing(checkSectionHeaders: true);
+        // The profile INI carries the start data in the runtime keys
+        // ( [Loader] Exe, [Main] RealAppId ); the library record fills the
+        // gaps when a game folder ships a plain shim INI without them.
         var settings = Profile.ReadIni(doc);
         return settings with
         {
             InstallDir = doc.Get("Main", "InstallDir") ?? game.Folder,
-            Executable = doc.Get(Profile.Game, "Executable") ?? game.Exe,
-            AppId = doc.Get(Profile.Game, "AppId") ?? fallbackId,
+            Executable = settings.Executable.Length > 0 ? settings.Executable : game.Exe,
+            AppId = settings.AppId.Length > 0 ? settings.AppId : fallbackId,
         };
     }
 
@@ -164,10 +167,10 @@ internal static partial class GameProfiles
                         or "[Misc]"
                         or "[Loader]"
                         or "[SteamShim]"
+                        or "[Storage]"
                         or "[Reconstruction]"
-                        or "[Profile.Game]"
-                        or "[Profile.Interfaces]"
-                        or "[Profile.DLC]"
+                        or "[Interfaces]"
+                        or "[DLC]"
             )
             ? ""
             : remaining;

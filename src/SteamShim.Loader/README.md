@@ -81,9 +81,9 @@ to provide, but without any files in the game folder.
   `steamclient64.dll` by bare name get the emulation module
 - **Additive slot fallback**: if a game requests an interface version for
   which no dedicated table exists, the next HIGHER implemented version of
-  the same family is served (the Steam ABI is append-only). Can be disabled
-  via `[Misc] StrictInterfaces=true` - then the request passes through as
-  before
+  the same family is served (the Steam ABI is append-only); the served
+  table is logged, so an exotic version misbehaving under this fallback is
+  attributable directly from the debug log
 - **Legacy vtables fail-safe**: an incomplete RVA map never yields a null
   slot; the version is passed through and logged instead
 - The Steam installation is found more broadly: HKCU/HKLM in both registry

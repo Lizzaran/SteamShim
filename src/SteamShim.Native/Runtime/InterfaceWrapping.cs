@@ -128,16 +128,12 @@ public static unsafe partial class Native
     /// no table of its own, we serve the next HIGHER implemented version of the
     /// same family: the game only touches slots it knows, and those sit at the
     /// same position in every newer table. We only fall back upwards - older
-    /// tables would read missing slots unprotected. Can be disabled via
-    /// [Misc] StrictInterfaces=true ( then passthrough as before ).
+    /// tables would read missing slots unprotected. The served table is logged,
+    /// so an exotic version misbehaving under this fallback is attributable
+    /// directly from the debug log.
     /// </summary>
     private static nint ResolveAdditiveFallbackTable(string version)
     {
-        if (Runtime?.Configuration.StrictInterfaces == true)
-        {
-            return 0;
-        }
-
         // Names without trailing digits ( e.g. legacy alternate names ) remain untouched.
         int digitStart = version.Length;
         while (digitStart > 0 && char.IsAsciiDigit(version[digitStart - 1]))

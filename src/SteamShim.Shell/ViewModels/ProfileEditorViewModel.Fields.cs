@@ -50,7 +50,7 @@ public sealed partial class ProfileEditorViewModel
 {
     internal event Action? SavedSuccessfully;
     public RelayCommand ResetCommand { get; }
-    private static readonly string[] Languages =
+    internal static readonly string[] Languages =
     [
         "english",
         "german",
@@ -131,7 +131,6 @@ public sealed partial class ProfileEditorViewModel
     public bool UnlockAllChanged => UnlockAllDlc != profile.Saved.UnlockAllDlc;
     public bool HideModuleChanged => HideModule != profile.Saved.HideModule;
     public bool PhotonChanged => PhotonIntegration != profile.Saved.PhotonIntegration;
-    public bool StrictChanged => StrictInterfaces != profile.Saved.StrictInterfaces;
     public bool MethodChanged =>
         !string.Equals(Method, profile.Saved.Method, StringComparison.OrdinalIgnoreCase);
     public bool DllsChanged => Dlls != profile.Saved.Dlls;
@@ -149,31 +148,40 @@ public sealed partial class ProfileEditorViewModel
     public bool VerboseChanged => Verbose != profile.Saved.Verbose;
     public bool QuietChanged => Quiet != profile.Saved.Quiet;
     public bool RemoveSteamAppIdChanged => RemoveSteamAppId != profile.Saved.RemoveSteamAppId;
-    public bool GeneralDirty => LanguageChanged || BuildChanged || InstallChanged || DataChanged;
-    public bool GameDirty => ExecutableChanged || ArgumentsChanged || WorkingChanged;
-    public bool StoreDirty => AppChanged || OverlayChanged;
-    public bool FixDirty =>
-        FakeAppChanged || UnlockAllChanged || HideModuleChanged || PhotonChanged || StrictChanged;
 
-    // The Steam Fix tab hosts both groups.
-    public bool StoreTabDirty => StoreDirty || FixDirty;
-    public bool LoaderDirty =>
+    // One dirty flag per tab: Launch ( what starts and how ), Emulation
+    // ( what the game's Steam API sees ), Stealth ( anti-detection ),
+    // Injection ( how the DLL enters, plus diagnostics ).
+    public bool LaunchDirty =>
+        ExecutableChanged
+        || ArgumentsChanged
+        || WorkingChanged
+        || MinimizeChanged
+        || HiddenChanged
+        || NoWaitChanged;
+    public bool EmulationDirty =>
+        LanguageChanged
+        || BuildChanged
+        || InstallChanged
+        || DataChanged
+        || AppChanged
+        || OverlayChanged
+        || FakeAppChanged
+        || UnlockAllChanged
+        || PhotonChanged;
+    public bool StealthDirty => HideModuleChanged || SpoofParentChanged || RemoveSteamAppIdChanged;
+    public bool InjectionDirty =>
         MethodChanged
         || DllsChanged
         || InjectChanged
         || BootstrapChanged
-        || SpoofParentChanged
         || LogChanged
         || PollMsChanged
         || LingerChanged
         || VerifyChanged
         || DebugChanged
-        || HiddenChanged
-        || MinimizeChanged
-        || NoWaitChanged
         || VerboseChanged
-        || QuietChanged
-        || RemoveSteamAppIdChanged;
+        || QuietChanged;
     public bool InterfacesDirty => Interfaces.Any(i => i.Modified);
     public bool DlcDirty => AddOns.IsDirty;
 
@@ -220,9 +228,6 @@ public sealed partial class ProfileEditorViewModel
                 break;
             case nameof(PhotonIntegration):
                 PhotonIntegration = defaults.PhotonIntegration;
-                break;
-            case nameof(StrictInterfaces):
-                StrictInterfaces = defaults.StrictInterfaces;
                 break;
             case nameof(Method):
                 Method = defaults.Method;
@@ -300,8 +305,8 @@ public sealed partial class ProfileEditorViewModel
         nameof(UnlockAllChanged),
         nameof(HideModuleChanged),
         nameof(PhotonChanged),
-        nameof(StrictChanged),
         nameof(MethodChanged),
+        nameof(MethodHelp),
         nameof(DllsChanged),
         nameof(InjectChanged),
         nameof(BootstrapChanged),
@@ -317,12 +322,10 @@ public sealed partial class ProfileEditorViewModel
         nameof(VerboseChanged),
         nameof(QuietChanged),
         nameof(RemoveSteamAppIdChanged),
-        nameof(GeneralDirty),
-        nameof(GameDirty),
-        nameof(StoreDirty),
-        nameof(FixDirty),
-        nameof(StoreTabDirty),
-        nameof(LoaderDirty),
+        nameof(LaunchDirty),
+        nameof(EmulationDirty),
+        nameof(StealthDirty),
+        nameof(InjectionDirty),
         nameof(InterfacesDirty),
         nameof(DlcDirty),
     ];

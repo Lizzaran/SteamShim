@@ -75,11 +75,6 @@ public static unsafe partial class Native
     /// </summary>
     private static nint ResolveDynamicTable(string version, nint original)
     {
-        if (Runtime?.Configuration.StrictInterfaces == true)
-        {
-            return 0;
-        }
-
         lock (SynchronizationRoot)
         {
             if (DynamicVtables.TryGetValue(version, out var cached))

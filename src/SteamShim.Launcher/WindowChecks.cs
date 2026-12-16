@@ -37,7 +37,10 @@ internal static class WindowChecks
                 Exe = "outdated.exe",
             }
         );
-        File.WriteAllText(ini, "[Profile.Game]\nAppId=82115371\nExecutable=second-game.exe\n");
+        void WriteProfile(int id, string exe) =>
+            File.WriteAllText(ini, $"[Main]\nRealAppId={id}\n[Loader]\nExe={exe}\n");
+
+        WriteProfile(82115371, "second-game.exe");
         await model.ReloadAsync();
         if (model.Selected?.Title != "First")
             return false;
@@ -46,7 +49,7 @@ internal static class WindowChecks
         await model.SearchCompletion;
         if (model.Selected?.ExeName != "second-game.exe" || model.VisibleGames.Count != 1)
             return false;
-        File.WriteAllText(ini, "[Profile.Game]\nAppId=64995267\nExecutable=changed.exe\n");
+        WriteProfile(64995267, "changed.exe");
         model.SearchText = "first.exe";
         model.SearchText = "changed.exe";
         await model.SearchCompletion;
@@ -89,13 +92,13 @@ internal static class WindowChecks
         await model.SearchCompletion;
         model.Selected = model.VisibleGames.Single(game => game.Title == "Second");
         var stamp = File.GetLastWriteTimeUtc(ini);
-        File.WriteAllText(ini, "[Profile.Game]\nAppId=64995267\nExecutable=updated.exe\n");
+        WriteProfile(64995267, "updated.exe");
         File.SetLastWriteTimeUtc(ini, stamp);
         await model.RefreshAsync();
         if (model.Selected?.ExeName != "updated.exe")
             return false;
         model.SearchText = "";
-        File.WriteAllText(ini, "[Profile.Game]\nAppId=64995267\nExecutable=renamed.exe\n");
+        WriteProfile(64995267, "renamed.exe");
         File.SetLastWriteTimeUtc(ini, stamp);
         await model.RefreshDetailsAsync(default);
         if (model.Selected?.ExeName != "renamed.exe")

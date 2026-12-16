@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using SteamShim.Shell.Desktop;
 using SteamShim.Shell.Profiles;
@@ -13,6 +14,12 @@ internal static class WindowChecks
     internal static async Task<bool> VerifyAsync(Window main, ProfileEditorViewModel model)
     {
         var ok = await DesktopSession.CheckEditorLayoutAsync(main);
+        // The language combo, the preferences panels and the build reset
+        // button live on the Emulation tab; Avalonia materializes only the
+        // SELECTED tab, so switch to it and let one layout pass run before
+        // the visual lookups below.
+        main.GetVisualDescendants().OfType<TabControl>().Single().SelectedIndex = 1;
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
         ok &= CheckStorePickers();
         ok &= main.GetVisualDescendants().OfType<TextBlock>().Any(x => x.Text == "Game preferences");
         var language = main.GetVisualDescendants().OfType<ComboBox>().Single(x => x.Name == "FieldLanguage");
@@ -32,7 +39,7 @@ internal static class WindowChecks
         model.Language = "english";
         model.BuildId = "bad";
         model.AppId = "-2";
-        ok &= model.BuildError != null && model.AppError != null && model.GeneralDirty && model.StoreDirty;
+        ok &= model.BuildError != null && model.AppError != null && model.EmulationDirty;
         var resetBuild = main.GetVisualDescendants()
             .OfType<Button>()
             .Single(button => button.CommandParameter is nameof(model.BuildId));
@@ -97,7 +104,7 @@ internal static class WindowChecks
                 return false;
 
             alternate.ApplySelection(editor, [new StoreItem(30, "First choice")]);
-            if (!editor.StoreTabDirty || editor.AppChanged || editor.FakeAppId != "30")
+            if (!editor.EmulationDirty || editor.AppChanged || editor.FakeAppId != "30")
                 return false;
 
             standard.ApplySelection(editor, [new StoreItem(40, "Second choice")]);

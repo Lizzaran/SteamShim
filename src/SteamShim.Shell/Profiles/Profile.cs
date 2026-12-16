@@ -28,9 +28,12 @@ internal sealed class Profile
         "Inventory",
         "AppTicket",
     ];
-    internal const string Game = "Profile.Game";
-    private const string Options = "Profile.Interfaces";
-    private const string Catalog = "Profile.DLC";
+
+    // The profile format uses ONLY the runtime sections of the documented
+    // template: the game start data lives in [Loader] ( Exe/Args/WorkDir ),
+    // the identity in [Main] RealAppId, the overlay preference in [Misc],
+    // interface switches in [Interfaces] and DLC notes in [DLC]. There are no
+    // GUI-private sections.
 
     // The editor can reuse and edit the arrays on Saved. Keep an independent baseline
     // for deciding which parts of an existing document need to be written.
@@ -44,6 +47,9 @@ internal sealed class Profile
     // Use the same ownership boundary for importing and for cleaning up an old embedded INI.
     private static readonly string[] LoaderKeys =
     [
+        "Exe",
+        "Args",
+        "WorkDir",
         "Method",
         "Dll",
         "Inject",
@@ -64,21 +70,22 @@ internal sealed class Profile
 
     private static readonly Dictionary<string, string[]> ProfileFields = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["Main"] = ["Language", "BuildId", "InstallDir", "FakeAppId", "UnlockAllDLC"],
-        ["Misc"] = ["HideModule", "PhotonIntegration", "StrictInterfaces"],
+        ["Main"] = ["Language", "BuildId", "InstallDir", "FakeAppId", "UnlockAllDLC", "RealAppId"],
+        ["Misc"] = ["HideModule", "PhotonIntegration", "Overlay"],
         ["Loader"] = LoaderKeys,
         // Profiles written by earlier builds keep their loader options under
         // the legacy section name.
         ["SteamShim"] = LoaderKeys,
+        ["Storage"] = ["DataDirectory"],
+        // ... and their data directory under the legacy [Reconstruction] name.
         ["Reconstruction"] = ["DataDirectory"],
-        [Game] = ["Executable", "Arguments", "WorkingFolder", "AppId", "Overlay"],
     };
 
     internal static bool IsProfileKey(string section, string key)
     {
-        if (section.Equals(Options, StringComparison.OrdinalIgnoreCase))
+        if (section.Equals("Interfaces", StringComparison.OrdinalIgnoreCase))
             return InterfaceNames.Contains(key, StringComparer.OrdinalIgnoreCase);
-        if (section.Equals(Catalog, StringComparison.OrdinalIgnoreCase))
+        if (section.Equals("DLC", StringComparison.OrdinalIgnoreCase))
             return uint.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0;
         return ProfileFields.TryGetValue(section, out var fields)
             && fields.Contains(key, StringComparer.OrdinalIgnoreCase);
@@ -157,17 +164,20 @@ internal sealed class Profile
             Language = doc.Get("Main", "Language") ?? "english",
             BuildId = doc.Get("Main", "BuildId") ?? "0",
             InstallDir = doc.Get("Main", "InstallDir") ?? "",
-            DataDirectory = doc.Get("Reconstruction", "DataDirectory") ?? "",
-            Executable = doc.Get(Game, "Executable") ?? "",
-            Arguments = doc.Get(Game, "Arguments") ?? "",
-            WorkingFolder = doc.Get(Game, "WorkingFolder") ?? "",
-            AppId = doc.Get(Game, "AppId") ?? "",
-            Overlay = Flag(doc, Game, "Overlay"),
+            // [Storage] since the debrand; the legacy [Reconstruction] name
+            // is honored for profiles written by earlier builds.
+            DataDirectory = doc.Get("Storage", "DataDirectory")
+                ?? doc.Get("Reconstruction", "DataDirectory")
+                ?? "",
+            Executable = Loader(doc, "Exe") ?? "",
+            Arguments = Loader(doc, "Args") ?? "",
+            WorkingFolder = Loader(doc, "WorkDir") ?? "",
+            AppId = doc.Get("Main", "RealAppId") ?? "",
+            Overlay = Flag(doc, "Misc", "Overlay"),
             FakeAppId = doc.Get("Main", "FakeAppId") ?? "480",
             UnlockAllDlc = Flag(doc, "Main", "UnlockAllDLC"),
             HideModule = Flag(doc, "Misc", "HideModule"),
             PhotonIntegration = Flag(doc, "Misc", "PhotonIntegration"),
-            StrictInterfaces = Flag(doc, "Misc", "StrictInterfaces"),
             Method = Loader(doc, "Method") ?? "auto",
             Dlls = Loader(doc, "Dll") ?? "",
             Inject = Loader(doc, "Inject") ?? "",
@@ -184,8 +194,19 @@ internal sealed class Profile
             Verbose = LoaderFlag(doc, "Verbose", false),
             Quiet = LoaderFlag(doc, "Quiet", false),
             RemoveSteamAppId = LoaderFlag(doc, "RemoveSteamAppId", false),
-            Interfaces = InterfaceNames.Where(name => Flag(doc, Options, name)).ToArray(),
-            Dlc = doc.Section(Catalog).Select(kv => new AddOn(kv.Key, kv.Value)).ToArray(),
+            Interfaces = InterfaceNames.Where(name => InterfaceEnabled(doc, name)).ToArray(),
+            Dlc = doc.Section("DLC").Select(kv => new AddOn(kv.Key, kv.Value)).ToArray(),
+        };
+
+    // [Interfaces] runtime semantics: a MISSING key counts as true - only an
+    // explicit false/0/no disables the family ( exactly what the shim reads ).
+    private static bool InterfaceEnabled(IniFile doc, string name) =>
+        doc.Get("Interfaces", name)?.ToLowerInvariant() switch
+        {
+            null => true,
+            "false" or "0" or "no" => false,
+            "true" or "1" or "yes" => true,
+            _ => throw new InvalidDataException($"Invalid value for {name} in [Interfaces]."),
         };
 
     // Loader keys live in [Loader]; profiles written by earlier builds carry
@@ -216,9 +237,12 @@ internal sealed class Profile
     {
         if (path.EndsWith(".ini", StringComparison.OrdinalIgnoreCase))
             return true;
-        if (path.EndsWith(".gui.json", StringComparison.OrdinalIgnoreCase))
+        // ".json" is the managed profile name; profiles written by earlier
+        // builds keep their ".gui.json" name - both end in .json and stay
+        // readable.
+        if (path.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
             return false;
-        throw new InvalidDataException("Choose an .ini or .gui.json file.");
+        throw new InvalidDataException("Choose an .ini or .json file.");
     }
 
     internal IniFile ComposeIni(Preferences values)
@@ -236,20 +260,26 @@ internal sealed class Profile
         Put("Main", "BuildId", values.BuildId, Saved.BuildId);
         Put("Main", "InstallDir", values.InstallDir, Saved.InstallDir);
         Put("Main", "FakeAppId", values.FakeAppId, Saved.FakeAppId);
+        // Blank AppId round-trips as an empty RealAppId value ( the launch
+        // translation substitutes the fallback when a game folder needs one ).
+        Put("Main", "RealAppId", values.AppId, Saved.AppId);
         PutFlag(doc, "Main", "UnlockAllDLC", values.UnlockAllDlc, Saved.UnlockAllDlc);
         PutFlag(doc, "Misc", "HideModule", values.HideModule, Saved.HideModule);
         PutFlag(doc, "Misc", "PhotonIntegration", values.PhotonIntegration, Saved.PhotonIntegration);
-        PutFlag(doc, "Misc", "StrictInterfaces", values.StrictInterfaces, Saved.StrictInterfaces);
-        Put("Reconstruction", "DataDirectory", values.DataDirectory, Saved.DataDirectory);
-        Put(Game, "Executable", values.Executable, Saved.Executable);
-        Put(Game, "Arguments", values.Arguments, Saved.Arguments);
-        Put(Game, "WorkingFolder", values.WorkingFolder, Saved.WorkingFolder);
-        Put(Game, "AppId", values.AppId, Saved.AppId);
-        if (ini == null || Saved.Overlay != values.Overlay)
-            doc.Set(Game, "Overlay", values.Overlay ? "true" : null);
+        PutFlag(doc, "Misc", "Overlay", values.Overlay, Saved.Overlay);
+        // Data directory: write into the section the document already uses
+        // ( legacy [Reconstruction] ), or [Storage] for fresh and migrated files.
+        var storage =
+            doc.HasSection("Reconstruction") && !doc.HasSection("Storage") ? "Reconstruction" : "Storage";
+        Put(storage, "DataDirectory", values.DataDirectory, Saved.DataDirectory);
         // Loader options: write into the section the document already uses
         // ( legacy [SteamShim] ), or [Loader] for fresh and migrated files.
+        // The game start data ( Exe/Args/WorkDir ) uses the same keys the
+        // loader reads for the zero-argument INI start.
         var loader = doc.HasSection("SteamShim") && !doc.HasSection("Loader") ? "SteamShim" : "Loader";
+        Put(loader, "Exe", values.Executable, Saved.Executable);
+        Put(loader, "Args", values.Arguments, Saved.Arguments);
+        Put(loader, "WorkDir", values.WorkingFolder, Saved.WorkingFolder);
         Put(loader, "Method", values.Method, Saved.Method);
         Put(loader, "Dll", values.Dlls, Saved.Dlls);
         Put(loader, "Inject", values.Inject, Saved.Inject);
@@ -275,15 +305,17 @@ internal sealed class Profile
             if (ini == null || old != value)
                 document.Set(section, key, value ? "true" : null);
         }
+        // Interface switches use the runtime [Interfaces] semantics: a missing
+        // key counts as true, so only disabled families are written as false.
         foreach (var name in InterfaceNames)
         {
             var enabled = values.Interfaces.Contains(name);
             if (ini == null || enabled != ini.Interfaces.Contains(name))
-                doc.Set(Options, name, enabled ? "true" : null);
+                doc.Set("Interfaces", name, enabled ? null : "false");
         }
         if (ini == null || !values.Dlc.SequenceEqual(ini.Dlc))
             doc.ReplaceSectionValues(
-                Catalog,
+                "DLC",
                 values.Dlc.Select(item => KeyValuePair.Create(item.Id, item.Name))
             );
 

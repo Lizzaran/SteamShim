@@ -36,8 +36,8 @@ public sealed partial class ShellTests
     public void CheckOrderedCatalog()
     {
         var path = Path.Combine(root.FullName, "ordered.ini");
-        const string prefix = "; first\r\n[Profile.DLC]\n";
-        const string middle = "; keep\r\n[Other]\n11=untouched\r\n[profile.dlc]\n";
+        const string prefix = "; first\r\n[DLC]\n";
+        const string middle = "; keep\r\n[Other]\n11=untouched\r\n[dlc]\n";
         const string suffix = "; end\n[Last]\r\nKeep = yes";
         const string original = prefix + "11=one\r\n" + middle + "22 =two\n" + suffix;
         File.WriteAllText(path, original, Encoding.Unicode);
@@ -75,9 +75,9 @@ public sealed partial class ShellTests
         var source = IniFile.Parse(original);
         var copy = source.Copy();
         copy.Set("Other", "11", "edited");
-        copy.ReplaceSectionValues("Profile.DLC", [KeyValuePair.Create("11", "changed")]);
+        copy.ReplaceSectionValues("DLC", [KeyValuePair.Create("11", "changed")]);
         Check(
-            source.ToString() == original && copy.Section("Profile.DLC").Single().Value == "changed",
+            source.ToString() == original && copy.Section("DLC").Single().Value == "changed",
             "editing a copy leaves original lines unchanged"
         );
 
