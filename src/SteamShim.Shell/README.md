@@ -84,7 +84,7 @@ The [Launcher entry point](../SteamShim.Launcher/Program.cs) and [Configurator e
 
 Use the SDK selected by [global.json](../../global.json). A system SDK can be used without the optional local `.dotnet` directory. The directory can be a junction pointing outside the checkout.
 
-Run `pwsh -File build/Publish-Desktop.ps1` from the repository root to publish both self-contained applications. Use `-Application Launcher` or `-Application Configurator` to build one. The script stages each executable next to its release path, checks the build ID and a hidden test window, and replaces the previous executable after the checks pass. Exit the running application before publishing.
+Run `pwsh -File build-release.ps1 Desktop` from the repository root to publish both self-contained applications. Use `-Application Launcher` or `-Application Configurator` to build one. The script stages each executable next to its release path, checks the build ID and a hidden test window, and replaces the previous executable after the checks pass. Exit the running application before publishing.
 
 [DesktopSupport.ps1](../../build/DesktopSupport.ps1) resolves the output paths through MSBuild and runs the same version and window checks during publishing and isolated testing. If desktop publishing fails, `build-release.ps1` skips both GUI files and reports a warning.
 

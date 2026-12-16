@@ -72,7 +72,7 @@ internal sealed partial class InjectionService
     /// Path of the matching sibling loader. Two layouts are probed in order:
     /// the release layout keeps the sibling in an 'x86\' subfolder beside the
     /// matching DLLs ( both loaders share the same file name ), the classic
-    /// layout keeps it beside us as 'SteamShimLoader.x86.exe'. The first
+    /// layout keeps it beside us as 'SteamShim.Loader.x86.exe'. The first
     /// existing candidate wins; a missing sibling reports the first candidate.
     /// </summary>
     public static string SiblingPath(bool forX86)

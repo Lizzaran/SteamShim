@@ -197,8 +197,8 @@ try
     GameRunner.DeployStandalone(scratchGame, bundle);
     var required = new[]
     {
-        "SteamShimLoader.exe",
-        "SteamShimLoader.x86.exe",
+        "SteamShim.Loader.exe",
+        "SteamShim.Loader.x86.exe",
         "SteamShim.dll",
         "SteamShim.Overlay.dll",
         Path.Combine("x86", "SteamShim.dll"),
@@ -343,7 +343,7 @@ if (flags.Contains("--probe") && probePlan is not null)
     var bundleIni = Path.Combine(bundle, "SteamShim.ini");
     var iniBackup = File.Exists(bundleIni) ? File.ReadAllText(bundleIni) : null;
     Console.WriteLine();
-    Console.WriteLine($"Live probe: {probePlan.Record.Title} via SteamShimLoader ( 25 s ) …");
+    Console.WriteLine($"Live probe: {probePlan.Record.Title} via SteamShim.Loader ( 25 s ) …");
     var probe = GameAutoConfig
         .TestLaunchAsync(probePlan.Record, bundle, seconds: 25)
         .GetAwaiter()

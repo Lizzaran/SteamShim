@@ -1,3 +1,4 @@
+[CmdletBinding()]
 param(
     [string]$DotNetExecutable = 'dotnet',
     [string]$ArtifactsDirectory = '',
@@ -51,7 +52,7 @@ try {
         Invoke-Checked python @((Join-Path $taskRoot 'tools\generate.py'))
         Invoke-Checked python @((Join-Path $taskRoot 'tools\generate_legacy.py'))
     }
-    & (Join-Path $PSScriptRoot 'Format.ps1') -DotNetExecutable $DotNetExecutable -ArtifactsDirectory $ArtifactsDirectory -NoRestore:$NoRestore
+    & (Join-Path $PSScriptRoot 'Format.ps1') -DotNetExecutable $DotNetExecutable -NoRestore:$NoRestore
     foreach ($path in $outputs) {
         if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing generated output: $path" }
     }

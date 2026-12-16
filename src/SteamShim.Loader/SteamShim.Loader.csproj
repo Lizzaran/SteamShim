@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
         <OutputType>Exe</OutputType>
-        <AssemblyName>SteamShimLoader</AssemblyName>
+        <AssemblyName>SteamShim.Loader</AssemblyName>
         <ApplicationIcon>../../assets/icons/Loader.ico</ApplicationIcon>
         <RootNamespace>SteamShim.Loader</RootNamespace>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

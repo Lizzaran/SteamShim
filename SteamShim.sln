@@ -10,6 +10,13 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SteamShim.Native.Tests", "tests\SteamShim.Native.Tests\SteamShim.Native.Tests.csproj", "{2BDF00C4-B2A0-4BF2-A4F1-4BC6E2C880B4}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tools", "tools", "{07C2787E-EAC7-C090-1BA3-A61EC2A24D84}"
+	ProjectSection(SolutionItems) = preProject
+		tools\README.md = tools\README.md
+		tools\finalize_pe.py = tools\finalize_pe.py
+		tools\generate.py = tools\generate.py
+		tools\generate_flat_registry.py = tools\generate_flat_registry.py
+		tools\generate_legacy.py = tools\generate_legacy.py
+	EndProjectSection
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ContractVerifier", "tools\ContractVerifier\ContractVerifier.csproj", "{2AFEB372-A9A7-4827-9313-8E3A23E5F042}"
 EndProject
@@ -29,8 +36,11 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{A59777DB-72E
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{EA5DF221-D9DC-4056-8BFD-E6502FB8A998}"
 	ProjectSection(SolutionItems) = preProject
+		tests\Check-Build.ps1 = tests\Check-Build.ps1
+		tests\Check-ContractVerifier.ps1 = tests\Check-ContractVerifier.ps1
 		tests\Check-Desktop.ps1 = tests\Check-Desktop.ps1
 		tests\Check-DesktopStages.ps1 = tests\Check-DesktopStages.ps1
+		tests\Desktop.slnf = tests\Desktop.slnf
 		tests\QUALITY.md = tests\QUALITY.md
 		tests\Quality.slnx = tests\Quality.slnx
 	EndProjectSection
@@ -51,7 +61,7 @@ EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "build", "build", "{9C1D1116-AC66-42A2-8A43-A8481C879CDF}"
 	ProjectSection(SolutionItems) = preProject
 		Directory.Build.props = Directory.Build.props
-		build\Build.ps1 = build\Build.ps1
+		build-release.ps1 = build-release.ps1
 		build\BuildSupport.ps1 = build\BuildSupport.ps1
 		build\Desktop.props = build\Desktop.props
 		build\Desktop.targets = build\Desktop.targets
@@ -59,7 +69,10 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "build", "build", "{9C1D1116
 		build\DesktopSupport.ps1 = build\DesktopSupport.ps1
 		build\Format.ps1 = build\Format.ps1
 		build\Generate.ps1 = build\Generate.ps1
+		build\New-Release.ps1 = build\New-Release.ps1
 		build\Publish-Desktop.ps1 = build\Publish-Desktop.ps1
+		build\Publish-Distribution.ps1 = build\Publish-Distribution.ps1
+		build\Verify.ps1 = build\Verify.ps1
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "dependencies", "dependencies", "{9B529F38-3746-4F9B-B997-56B38E2F78AB}"

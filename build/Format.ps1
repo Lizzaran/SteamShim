@@ -1,15 +1,13 @@
+[CmdletBinding()]
 param(
     [switch]$Check,
     [string]$DotNetExecutable = 'dotnet',
-    [string]$ArtifactsDirectory = '',
     [switch]$NoRestore
 )
 $ErrorActionPreference = 'Stop'
 $taskRoot = Split-Path -Parent $PSScriptRoot
 $localDotNet = Join-Path $taskRoot '.dotnet\dotnet.exe'
 if ($DotNetExecutable -eq 'dotnet' -and (Test-Path -LiteralPath $localDotNet)) { $DotNetExecutable = $localDotNet }
-if (!$ArtifactsDirectory) { $ArtifactsDirectory = Join-Path $taskRoot 'artifacts' }
-$managedRoot = Join-Path ([IO.Path]::GetFullPath($ArtifactsDirectory)) 'managed'
 . (Join-Path $PSScriptRoot 'BuildSupport.ps1')
 Push-Location $taskRoot
 try {

@@ -146,7 +146,7 @@ internal static unsafe partial class Program
             if (!File.Exists(sib))
             {
                 // The file name alone is ambiguous in the release layout (
-                // both loaders are called SteamShimLoader.exe ): show where
+                // both loaders are called SteamShim.Loader.exe ): show where
                 // the sibling is expected, relative to our own folder.
                 string expected = Path.GetRelativePath(AppContext.BaseDirectory, Path.GetFullPath(sib));
                 log.Error(

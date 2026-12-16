@@ -195,7 +195,7 @@ public static class GameAutoConfig
     )
     {
         var evidence = new List<string>();
-        var loaderPath = Path.Combine(bundleFolder, "SteamShimLoader.exe");
+        var loaderPath = Path.Combine(bundleFolder, "SteamShim.Loader.exe");
         if (!File.Exists(loaderPath))
         {
             return new ProbeResult(false, ["Bundle loader missing - build the launcher bundle first."]);

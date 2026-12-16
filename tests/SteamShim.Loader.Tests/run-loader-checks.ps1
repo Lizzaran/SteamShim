@@ -71,8 +71,8 @@ function Get-PubDir([string]$ProjectName, [string]$Rid) {
 
 New-Item -ItemType Directory -Force -Path $dist, $distTests64, $distTests86, $distTestsIni | Out-Null
 
-Copy-Item (Join-Path (Get-PubDir 'SteamShim.Loader' 'win-x86') 'SteamShimLoader.exe') (Join-Path $dist 'SteamShimLoader.x86.exe') -Force
-Copy-Item (Join-Path (Get-PubDir 'SteamShim.Loader' 'win-x64') 'SteamShimLoader.exe') (Join-Path $dist 'SteamShimLoader.exe') -Force
+Copy-Item (Join-Path (Get-PubDir 'SteamShim.Loader' 'win-x86') 'SteamShim.Loader.exe') (Join-Path $dist 'SteamShim.Loader.x86.exe') -Force
+Copy-Item (Join-Path (Get-PubDir 'SteamShim.Loader' 'win-x64') 'SteamShim.Loader.exe') (Join-Path $dist 'SteamShim.Loader.exe') -Force
 Copy-Item (Join-Path (Get-PubDir 'LoaderTestTarget' 'win-x64') 'LoaderTestTarget.exe') $distTests64 -Force
 Copy-Item (Join-Path (Get-PubDir 'LoaderTestLauncher' 'win-x64') 'LoaderTestLauncher.exe') $distTests64 -Force
 Copy-Item (Join-Path (Get-PubDir 'LoaderTestGui' 'win-x64') 'LoaderTestGui.exe') $distTests64 -Force
@@ -81,7 +81,7 @@ Copy-Item (Join-Path (Get-PubDir 'LoaderTestTarget' 'win-x86') 'LoaderTestTarget
 Copy-Item (Join-Path (Get-PubDir 'LoaderTestDll' 'win-x86') 'LoaderTestDll.dll') $distTests86 -Force
 
 # INI scenario: loader + target + DLL + SteamShim.ini in one folder.
-Copy-Item (Join-Path $dist 'SteamShimLoader.exe') $distTestsIni -Force
+Copy-Item (Join-Path $dist 'SteamShim.Loader.exe') $distTestsIni -Force
 Copy-Item (Join-Path $distTests64 'LoaderTestTarget.exe') $distTestsIni -Force
 Copy-Item (Join-Path $distTests64 'LoaderTestDll.dll') $distTestsIni -Force
 @"
@@ -95,8 +95,8 @@ Verify=true
 Linger=1
 "@ | Set-Content (Join-Path $distTestsIni 'SteamShim.ini') -Encoding UTF8
 
-$loader = Join-Path $dist 'SteamShimLoader.exe'
-$loader86 = Join-Path $dist 'SteamShimLoader.x86.exe'
+$loader = Join-Path $dist 'SteamShim.Loader.exe'
+$loader86 = Join-Path $dist 'SteamShim.Loader.x86.exe'
 $script:Failed = 0
 
 function Reset-Markers {
@@ -171,10 +171,10 @@ Invoke-Scenario 'C: launcher with --inject target in --debug mode' {
     & $loader "--exe=$(Join-Path $distTests64 'LoaderTestLauncher.exe')" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--inject=LoaderTestTarget.exe' '--debug' '--verbose'
 } -ExpectInOutput @('Injected:') -ExpectMarkers @('launcher_*.txt', 'target_*.txt') -MinInjects 1 -MaxInjects 1
 
-# D: x86 target started by the x64 loader (delegation to SteamShimLoader.x86.exe)
+# D: x86 target started by the x64 loader (delegation to SteamShim.Loader.x86.exe)
 Invoke-Scenario 'D: x86 target via x64 loader (bitness delegation)' {
     & $loader "--exe=$(Join-Path $distTests86 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTests86 'LoaderTestDll.dll')" '--linger=1'
-} -ExpectInOutput @('delegating the entire launch to SteamShimLoader.x86.exe', 'Injected:') -ExpectMarkers @('target_*.txt') -MaxInjects 1
+} -ExpectInOutput @('delegating the entire launch to SteamShim.Loader.x86.exe', 'Injected:') -ExpectMarkers @('target_*.txt') -MaxInjects 1
 
 # E: x86 loader directly on an x86 target
 Invoke-Scenario 'E: x86 loader directly on an x86 target' {
@@ -197,7 +197,7 @@ Invoke-Scenario 'H: --method hijack (thread context hijack)' {
 # I: zero-argument start driven by SteamShim.ini ([Loader] section)
 Invoke-Scenario 'I: zero-args start via SteamShim.ini' {
     Push-Location $distTestsIni
-    try { & (Join-Path $distTestsIni 'SteamShimLoader.exe') }
+    try { & (Join-Path $distTestsIni 'SteamShim.Loader.exe') }
     finally { Pop-Location }
 } -ExpectInOutput @('Injected:', 'Verified:') -ExpectMarkers @('target_*.txt') -MaxInjects 1
 

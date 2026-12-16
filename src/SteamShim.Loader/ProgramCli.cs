@@ -201,14 +201,14 @@ proxy solutions such as a modified winmm.dll. Configurable through the
 SteamShim.ini ([Loader] section) or the command line.
 
 USAGE
-  SteamShimLoader.exe <GameExe> [options]
-  SteamShimLoader.exe --exe <GameExe> [--inject <TargetExe>] [options]
+  SteamShim.Loader.exe <GameExe> [options]
+  SteamShim.Loader.exe --exe <GameExe> [--inject <TargetExe>] [options]
 
 EXAMPLES
-  SteamShimLoader.exe ""C:\Games\MyGame\MyGame.exe""
-  SteamShimLoader.exe Launcher.exe --inject CrashHandler.exe
-  SteamShimLoader.exe Game.exe --args -novid -windowed
-  SteamShimLoader.exe Game.exe --method hijack --verify --log loader.log
+  SteamShim.Loader.exe ""C:\Games\MyGame\MyGame.exe""
+  SteamShim.Loader.exe Launcher.exe --inject CrashHandler.exe
+  SteamShim.Loader.exe Game.exe --args -novid -windowed
+  SteamShim.Loader.exe Game.exe --method hijack --verify --log loader.log
 
 INJECTION TARGETS
   Without --inject : the started exe itself receives the DLL (before its first

@@ -10,8 +10,11 @@
         <Project Path="../src/SteamShim.Shell/SteamShim.Shell.csproj" />
     </Folder>
     <Folder Name="/tests/">
+        <File Path="Check-Build.ps1" />
+        <File Path="Check-ContractVerifier.ps1" />
         <File Path="Check-Desktop.ps1" />
         <File Path="Check-DesktopStages.ps1" />
+        <File Path="Desktop.slnf" />
         <File Path="QUALITY.md" />
         <Project Path="SteamShim.Core.Tests/SteamShim.Core.Tests.csproj" />
         <Project Path="SteamShim.Launcher.Tests/SteamShim.Launcher.Tests.csproj" />
@@ -37,6 +40,7 @@
         <Project Path="SteamShim.Loader.Tests/LoaderTestTarget/LoaderTestTarget.csproj" />
     </Folder>
     <Folder Name="/tools/">
+        <File Path="../tools/README.md" />
         <Project Path="../tools/ContractVerifier/ContractVerifier.csproj" />
     </Folder>
 </Solution>

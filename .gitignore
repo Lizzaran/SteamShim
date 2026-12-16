@@ -1,6 +1,9 @@
 # Repository build outputs and local SDK
 /artifacts/
 /release/
+/.release-*/
+/.previous-*/
+/.clean-*/
 /.dotnet
 
 # .NET and Visual Studio build outputs at any project depth

@@ -19,9 +19,10 @@ original client. SteamShim supports x64 and x86 (WOW64) targets.
 | `src/SteamShim.Launcher` | `SteamShim.Launcher.exe` owns the library window, game records, artwork cache and profile integration. |
 | `src/SteamShim.Shell` | Shared Avalonia editor, dialogs, styles, profile storage and store search. See the [desktop guide](src/SteamShim.Shell/README.md). |
 | `src/SteamShim.Common` | Shared INI models, key schema and atomic file writes used by the desktop and runtime projects without an Avalonia dependency |
-| `build/` | Shared build settings, generation, formatting, publishing and verification scripts |
+| [build-release.ps1](build-release.ps1) | Entry point for all build tasks |
+| `build/` | Internal scripts, build settings and generator inputs |
 | `tests/` | One `SteamShim.<Component>.Tests` directory per suite. Shared helpers and contract snapshots live in `tests/Shared`. See [test notes](tests/QUALITY.md). |
-| `tools/` | Code generators, contract verification and development utilities |
+| [tools/](tools/README.md) | Code generators, API verification and optional development utilities |
 
 Configurator and Launcher each own their entry point. They share the Avalonia controls in Shell and the build settings in [Desktop.props](build/Desktop.props) and [Desktop.targets](build/Desktop.targets). Core stays independent of the UI, and Native provides its platform-specific entry points.
 
@@ -70,19 +71,43 @@ Configurator and Launcher each own their entry point. They share the Avalonia co
 
 ## Build
 
-```powershell
-# everything at once: publishes all components and assembles
-# artifacts\steamshim-dist and artifacts\loader-dist
-./build-all.ps1
-```
+Run [build-release.ps1](build-release.ps1) from PowerShell 7 or later. Run
+`./build-release.ps1 Help` for the available tasks and options.
 
-All components are plain `dotnet publish` builds (NativeAOT, .NET 11 —
-`global.json` pins the SDK). The historical MSVC-only exception ( the C++
-overlay startup object ) is gone: SteamShim.Overlay is pure managed now, the
-overlay is host-driven ( SteamShim's OverlayHost calls its exports
-explicitly ). NativeAOT still uses the MSVC link toolchain from the
-Visual Studio C++ workload ( the build scripts wire it up automatically if
-vswhere cannot see the classic VC tools component ).
+| Task | Result |
+|---|---|
+| `./build-release.ps1` | Replace `release/` with the finished package. Add `-Zip` for an archive in the same folder or `-SkipGui` to omit both desktop apps. |
+| `./build-release.ps1 Build` | Update the development distributions and test fixtures in `artifacts/` without changing `release/`. Replaces the old `build-all.ps1` command. |
+| `./build-release.ps1 Desktop` | Publish and verify both desktop apps, or select one with `-Application Launcher` or `-Application Configurator`. |
+| `./build-release.ps1 Test -Quick` | Run the isolated Launcher and Shell tests and check desktop staging. No desktop publish is required. |
+| `./build-release.ps1 Test` | Run the full verification pipeline. This includes generation and formatting and can change source files. |
+| `./build-release.ps1 Format -Check` | Check formatting. Omit `-Check` to apply the changes. |
+| `./build-release.ps1 Generate` | Refresh generated sources and format the project. |
+
+Keep personal files outside `release/`. The default task publishes in Release
+configuration, reuses up-to-date build intermediates and skips the development
+test fixtures. It assembles the package separately and only replaces the
+previous folder once assembly succeeds. The console reports elapsed time,
+unpacked size and per-file changes from the previous release.
+The MinHook notice stays in `artifacts/steamshim-dist/MinHook-LICENSE.txt`.
+The release folder and ZIP omit it. Before redistributing binaries, see
+clause 2 of the [MinHook license](dependencies/MinHook/LICENSE.txt).
+
+- `-Clean` compiles into a fresh temporary directory. This leaves the usual
+  compilation cache intact and does not run code generation or the test suite.
+- `-Strict` stops before replacement if any requested component is missing.
+  An explicit `-SkipGui` still excludes both apps. The options can be combined.
+- By default, missing optional x86 libraries produce warnings. A desktop
+  publish failure omits both applications and prints a warning. The separate
+  `Desktop` task always treats a publish failure as an error.
+
+The desktop apps favor executable size. The overlay and main library favor
+execution speed in Release builds.
+
+The Windows builds use the .NET SDK selected by [global.json](global.json)
+and the Visual Studio C++ toolchain for NativeAOT. Generation and verification
+also use Python. Run the full verification task from a Developer PowerShell
+with the compiler and linker on the path.
 
 ## Library and file safety
 
@@ -110,7 +135,7 @@ The editor asks whether to save, discard or cancel before switching files or clo
 - **11/11 loader suite** (`tests/SteamShim.Loader.Tests/run-loader-checks.ps1`):
   direct launch, launcher injection, debug mode, x86 delegation, all four
   injection methods and the zero-argument INI start.
-- **Full pipeline** (`build/Build.ps1`): generate → build → contracts →
+- **Full pipeline** (`./build-release.ps1 Test`) runs generation → build → contracts →
   NativeAOT publish → PE finalization/verification → native smoke, the SDK
   lifetime probe and the protocol snapshot against the frozen contract.
 - **Live game testing** stays OUTSIDE this repository on purpose: the

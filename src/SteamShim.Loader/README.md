@@ -167,7 +167,7 @@ to provide, but without any files in the game folder.
   client, the rest is passed through to the original Steam client
 - The INI is strict: invalid values abort with a precise error message
 
-With an `Exe` entry, a double-click on `SteamShimLoader.exe` in the game
+With an `Exe` entry, a double-click on `SteamShim.Loader.exe` in the game
 folder is enough — entirely without arguments.
 
 ## Injection methods (`Method`, `--method`)
@@ -197,8 +197,8 @@ dotnet publish src\SteamShim.Loader -c Release -r win-x64
 dotnet publish src\SteamShim.Loader -c Release -r win-x86
 ```
 
-Output: `artifacts\managed\bin\SteamShim.Loader\Release\net11.0\win-<rid>\publish\SteamShimLoader.exe`.
-Place the x86 variant next to it as `SteamShimLoader.x86.exe`
+Output: `artifacts\managed\bin\SteamShim.Loader\Release\net11.0\win-<rid>\publish\SteamShim.Loader.exe`.
+Place the x86 variant next to it as `SteamShim.Loader.x86.exe`
 (`tests\SteamShim.Loader.Tests\run-loader-checks.ps1` does that automatically into
 `artifacts\loader-dist`). Both are needed together: the x64 loader
 automatically delegates x86 targets to the x86 loader.
@@ -213,7 +213,7 @@ found MSVC instance + Windows SDK and
 ## Command line (selection)
 
 ```
-SteamShimLoader.exe <game.exe> [--inject <pattern>] [options]
+SteamShim.Loader.exe <game.exe> [--inject <pattern>] [options]
 
 --exe <path>        Executable to launch (INI: Exe)
 --dll <path(s)>     DLL(s) to inject: can be given multiple times and/or

@@ -11,7 +11,7 @@ Run these commands from the repository root with the SDK selected by [global.jso
 ```powershell
 dotnet run --project src/SteamShim.Configurator
 dotnet test tests/SteamShim.Shell.Tests -c Release
-pwsh -File build/Publish-Desktop.ps1 -Application Configurator
+pwsh -File build-release.ps1 Desktop -Application Configurator
 ```
 
-The publisher verifies the build ID and opens an isolated hidden editor before installing the single-file executable under `artifacts/managed/bin/SteamShim.Configurator/Release/net11.0/`. The release package places the verified application in `release/GUI/`.
+The publisher verifies the build ID and opens an isolated hidden editor before installing the single-file executable under `artifacts/managed/bin/SteamShim.Configurator/Release/net11.0/`. The release package places the verified application directly in `release/`.

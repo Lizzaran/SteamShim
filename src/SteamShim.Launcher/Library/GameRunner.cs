@@ -17,8 +17,8 @@ public static class GameRunner
     /// <summary>Files of the shared runtime set copied into a game folder for standalone mode ( MinHook is linked statically into SteamShim.dll ).</summary>
     private static readonly (string Source, string? X86Relative)[] RuntimeSet =
     [
-        ("SteamShimLoader.exe", null),
-        ("SteamShimLoader.x86.exe", null),
+        ("SteamShim.Loader.exe", null),
+        ("SteamShim.Loader.x86.exe", null),
         ("SteamShim.dll", null),
         ("SteamShim.Overlay.dll", null),
         ("x86\\SteamShim.dll", "x86"),
@@ -28,7 +28,7 @@ public static class GameRunner
     /// <summary>
     /// Converts a game to standalone: copies the runtime set plus the
     /// per-game SteamShim.ini into the
-    /// game folder. After this, SteamShimLoader.exe in the folder launches
+    /// game folder. After this, SteamShim.Loader.exe in the folder launches
     /// the game without the launcher.
     /// </summary>
     public static void DeployStandalone(GameRecord game, string bundleFolder)
@@ -80,7 +80,7 @@ public static class GameRunner
     public static Process LaunchManaged(GameRecord game, string bundleFolder)
     {
         WriteGameIni(game, Path.Combine(bundleFolder, "SteamShim.ini"));
-        var loaderPath = Path.Combine(bundleFolder, "SteamShimLoader.exe");
+        var loaderPath = Path.Combine(bundleFolder, "SteamShim.Loader.exe");
         if (!File.Exists(loaderPath))
         {
             throw new FileNotFoundException($"Bundle loader missing: '{loaderPath}'.", loaderPath);
@@ -109,7 +109,7 @@ public static class GameRunner
     /// <summary>Standalone launch: the loader next to the game exe handles everything via its own INI.</summary>
     public static Process LaunchStandalone(GameRecord game)
     {
-        var loaderPath = Path.Combine(game.Folder, "SteamShimLoader.exe");
+        var loaderPath = Path.Combine(game.Folder, "SteamShim.Loader.exe");
         if (!File.Exists(loaderPath))
         {
             throw new FileNotFoundException(

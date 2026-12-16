@@ -1,3 +1,4 @@
+[CmdletBinding()]
 param(
     [ValidateSet('Debug','Release')][string]$Configuration = 'Release',
     [string]$DotNetExecutable = 'dotnet',
@@ -26,6 +27,9 @@ $script:buildTimings = [ordered]@{}
 $totalTimer = [Diagnostics.Stopwatch]::StartNew()
 Push-Location $taskRoot
 try {
+    Invoke-BuildStep 'Build scripts' {
+        & (Join-Path $taskRoot 'tests/Check-Build.ps1') 6>$null
+    }
     $null = New-Item -ItemType Directory -Force $managedRoot,$workRoot,$outputRoot,$reportsRoot
     $dotnetRoot = Split-Path -Parent $DotNetExecutable
     $env:DOTNET_ROOT = $dotnetRoot
@@ -54,7 +58,11 @@ try {
         Invoke-Checked $DotNetExecutable @((Join-Path $managedRoot "bin\SteamShim.Shell.Tests\$Configuration\$framework\SteamShim.Shell.Tests.dll"))
         Invoke-Checked $DotNetExecutable @((Join-Path $managedRoot "bin\SteamShim.Launcher.Tests\$Configuration\$framework\win-x64\SteamShim.Launcher.Tests.dll"))
         Invoke-Checked $DotNetExecutable @((Join-Path $managedRoot "bin\SteamShim.Overlay.Tests\$Configuration\$framework-windows\win-x64\SteamShim.Overlay.Tests.dll"))
-        Invoke-Checked $DotNetExecutable @((Join-Path $managedRoot "bin\ContractVerifier\$Configuration\$framework\ContractVerifier.dll"),
+    }
+    Invoke-BuildStep 'API snapshots' {
+        $verifier = Join-Path $managedRoot "bin\ContractVerifier\$Configuration\$framework\ContractVerifier.dll"
+        & (Join-Path $taskRoot 'tests/Check-ContractVerifier.ps1') -Verifier $verifier -DotNetExecutable $DotNetExecutable
+        Invoke-Checked $DotNetExecutable @($verifier,'--verify',
             (Join-Path $managedRoot "bin\SteamShim.Core\$Configuration\$framework\SteamShim.Core.dll"),
             (Join-Path $managedRoot "bin\SteamShim.Native\$Configuration\$framework\SteamShim.dll"),(Join-Path $taskRoot 'tests\Shared\Contracts'))
     }
