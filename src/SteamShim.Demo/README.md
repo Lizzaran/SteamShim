@@ -1,6 +1,6 @@
 # Solar Run
 
-Ein kleines C#-Spiel für Windows x64. Sammle mit dem Schiff alle Kristalle möglichst schnell.
+Ein kleines C#-Spiel für Windows x86 und x64. Sammle mit dem Schiff alle Kristalle möglichst schnell.
 Die Zeit läuft ab der ersten Bewegung. Das Spiel pausiert, wenn das Steam-Overlay offen ist
 oder das Fenster den Fokus verliert.
 
@@ -10,7 +10,7 @@ oder das Fenster den Fokus verliert.
 | R | Strecke neu starten |
 | Tab | Zwischen Sunset Ridge (8 Kristalle) und Aurora Pass (12 Kristalle, DLC) wechseln |
 | F2 oder „Freunde öffnen“ | Steam-Freundesliste im Overlay aufrufen |
-| F3 oder „Windows-Details“ | Zwischen der allgemeinen Diagnose und den einzelnen Windows-Richtlinien wechseln |
+| F3 oder „Windows-Details“ | Zwischen allgemeiner Diagnose, Windows-Richtlinien und – nach einem Shim-Test – den Shim-Prüfungen wechseln |
 | Umschalt + Tab | Steam-Overlay umschalten, sofern das Standardkürzel eingestellt ist |
 | Esc | Beenden |
 
@@ -18,43 +18,49 @@ oder das Fenster den Fokus verliert.
 
 Steam starten und anmelden. Die Demo benötigt eine OpenGL-fähige Grafikkarte. Für den Build
 die .NET-Version aus `global.json` und die C++-Buildtools von Visual Studio installieren.
-Die folgenden Befehle laufen vom Repository-Stamm mit PowerShell 7 auf Windows x64.
+Die folgenden Befehle laufen vom Repository-Stamm mit PowerShell 7 auf Windows.
 
 ```powershell
 ./build-release.ps1 Demo
-./artifacts/demo/SteamShim.Demo.exe
+./artifacts/demo/SteamShim.Demo.exe          # x64
+./artifacts/demo-x86/SteamShim.Demo.exe      # x86
 ```
 
-Der Befehl baut nur die Demo mit App-ID 480. Er prüft die Paketdateien und die Signatur
-auch dann, wenn die EXE vom letzten Build wiederverwendet wird. Für den Build muss
-Steam nicht laufen. Das Verzeichnis `release/` bleibt unverändert.
+Der Befehl baut die Demo für x64 und x86 mit App-ID 480. Er prüft beide Paketdateien und
+Signaturen auch dann, wenn die EXEs vom letzten Build wiederverwendet werden. Für den Build
+muss Steam nicht laufen. Das Verzeichnis `release/` bleibt unverändert.
 
 | Option | Wirkung |
 | --- | --- |
 | `Demo -Check` | Führt zusätzlich die Offline-Tests des Spiels aus. |
-| `Demo -Clean` | Kompiliert mit frischen Zwischendateien und einem neuen Schlüsselpaar. |
-| `Demo -Zip` | Packt ausschließlich die sechs Spieldateien in `artifacts/SteamShim.Demo-win-x64.zip`. |
+| `Demo -Clean` | Kompiliert beide Architekturen mit frischen Zwischendateien und neuen Schlüsselpaaren. |
+| `Demo -Zip` | Packt die sechs Spieldateien je Architektur in `artifacts/SteamShim.Demo-win-x64.zip` und `artifacts/SteamShim.Demo-win-x86.zip`. |
 
 Die Optionen sind kombinierbar. Der Schnelltest vergleicht SHA-256-Werte der Projektdateien,
-der Build-Einstellungen, des öffentlichen Schlüssels und der Paketdateien. Er berücksichtigt
-auch die SDK-Version und den Git-Stand. Bei Änderungen wird das Spiel vor dem Austausch in
-einem temporären Ordner veröffentlicht und geprüft. Nach einem Wechsel der lokal installierten
-C++-Toolchain empfiehlt sich `Demo -Clean`.
+der Build-Einstellungen, der öffentlichen Schlüssel beider Architekturen und der Paketdateien.
+Er berücksichtigt auch die SDK-Version und den Git-Stand. Bei Änderungen werden beide Spiele
+vor dem Austausch in temporären Ordnern veröffentlicht und geprüft. Nach einem Wechsel der
+lokal installierten C++-Toolchain empfiehlt sich `Demo -Clean`.
 
 Der Release-Publish optimiert die Dateigröße und lässt die PDB und die Importbibliothek
-aus dem Paket. Im Publish-Ordner gehören EXE,
-`.exe.sha256`, `.exe.sig`, `raylib.dll`, `steam_api64.dll` und bei App 480 auch
-`steam_appid.txt` zusammen. Für das Spielen ist keine separate .NET-Installation nötig.
-Die beiden Entwicklungsbefehle `dotnet build` und `dotnet run` verwenden einen separaten
-verwalteten Build mit mitgelieferter Runtime. Für diesen Build melden EXE-Prüfsumme und
-Signatur jeweils `development`. Das Verzeichnis `native-build` enthält nur Zwischenergebnisse.
+aus dem Paket. Im Publish-Ordner gehören EXE, `.exe.sha256`, `.exe.sig`, `raylib.dll`,
+die zur Architektur passende Steam-Bibliothek (`steam_api64.dll` für x64, `steam_api.dll`
+für x86) und bei App 480 auch `steam_appid.txt` zusammen. Für das Spielen ist keine separate
+.NET-Installation nötig. Die Entwicklungsbefehle `dotnet build` und `dotnet run` verwenden
+einen separaten verwalteten Build mit mitgelieferter Runtime und bauen standardmäßig x64;
+mit `-r win-x86` entsteht der x86-Entwicklungsbuild. Für Entwicklungsbuilds melden
+EXE-Prüfsumme und Signatur jeweils `development`. Das Verzeichnis `native-build` enthält
+nur Zwischenergebnisse.
 
-Die Demo hat keine Abhängigkeit von SteamShim, seinem Loader oder seinem Overlay. Sie ruft die
-flache Steamworks-API der Valve-DLL direkt auf. Das Paket `Facepunch.Steamworks.Native` liefert
-die native Bibliothek. Für x64 heißt sie `steam_api64.dll`. Die Signatur lässt sich so prüfen.
+Die Demo hat keine Abhängigkeit von SteamShim, seinem Loader oder seinem Overlay; für den
+optionalen Shim-Test wird die DLL nur von außen injiziert. Sie ruft die flache Steamworks-API
+der Valve-DLL direkt auf. Das Paket `Facepunch.Steamworks.Native` liefert die native Bibliothek.
+Für x64 heißt sie `steam_api64.dll`, für x86 `steam_api.dll`. Die Signaturen lassen sich so prüfen.
 
 ```powershell
 Get-AuthenticodeSignature ./artifacts/demo/steam_api64.dll |
+    Format-List Status, SignerCertificate
+Get-AuthenticodeSignature ./artifacts/demo-x86/steam_api.dll |
     Format-List Status, SignerCertificate
 ```
 
@@ -99,6 +105,8 @@ zurückgebliebenen `steam_appid.txt`. Der Befehl erzeugt ausschließlich lokale 
 ```powershell
 dotnet publish src/SteamShim.Demo -c Release -r win-x64 -o artifacts/demo-partner `
     -p:SteamAppId=$meineAppId -p:SteamDlcId=$meineDlcId
+dotnet publish src/SteamShim.Demo -c Release -r win-x86 -o artifacts/demo-partner-x86 `
+    -p:SteamAppId=$meineAppId -p:SteamDlcId=$meineDlcId
 ```
 
 ## Automatische Tests
@@ -122,13 +130,15 @@ dotnet run --project tests/SteamShim.Demo.Tests -c Release
 # Offline-Tests und NativeAOT-Paket zusammen prüfen
 ./build-release.ps1 Demo -Check
 
-# Nur das bereits veröffentlichte Paket prüfen
+# Nur die bereits veröffentlichten Pakete prüfen (Standard: x64)
 ./tests/SteamShim.Demo.Tests/Check-Publish.ps1
+./tests/SteamShim.Demo.Tests/Check-Publish.ps1 -PublishDir artifacts/demo-x86 -Architecture x86
 
 # Die folgenden Befehle setzen einen laufenden Steam-Client voraus.
 # Den echten Steam-Client ohne Spielfenster abfragen
 $demo = './artifacts/demo/SteamShim.Demo.exe'
 $state = & $demo --probe --report artifacts/demo-state.json | ConvertFrom-Json
+$state.architecture
 $state.status
 $state.steam.appLicensed
 $state.steam.ownLicense
@@ -141,17 +151,25 @@ $state.integrity.windows
 $state.licenseChecks
 $state.licenseEvents
 
+# Dasselbe mit dem x86-Paket
+$demo86 = './artifacts/demo-x86/SteamShim.Demo.exe'
+$state86 = & $demo86 --probe --report artifacts/demo-state-x86.json | ConvertFrom-Json
+$state86.architecture
+
 # Fenster starten, Overlay anfordern und einen lokalen Bericht schreiben
 & $demo --seconds 8 --open-overlay --report artifacts/demo-window.json | Out-Null
 
 # Lizenz, DLC-Status, Overlay-Ereignis und PNG-Aufnahme prüfen
 ./tests/SteamShim.Demo.Tests/Check-Publish.ps1 -LiveOverlay
+./tests/SteamShim.Demo.Tests/Check-Publish.ps1 -PublishDir artifacts/demo-x86 -Architecture x86 -LiveOverlay
 ```
 
 Der Pakettest startet temporäre Kopien der EXE mit ungültigen oder fehlenden Dateien.
 Er vergleicht den Exitcode mit dem JSON-Status und prüft, ob die Ausgabe auf stdout mit
-der Berichtsdatei übereinstimmt. Mit `-LiveOverlay` läuft anschließend das veröffentlichte
-Spiel acht Sekunden. Der Test löscht seinen Bericht und die PNG-Aufnahme beim Aufräumen.
+der Berichtsdatei übereinstimmt. Außerdem müssen alle Laufzeitschutzprüfungen sauber starten.
+Mit `-LiveOverlay` läuft anschließend das veröffentlichte Spiel acht Sekunden; die Prüfungen
+müssen auch im gerenderten Fenster sauber bleiben. Der Test löscht seinen Bericht und die
+PNG-Aufnahme beim Aufräumen.
 
 `--probe` gibt ein JSON-Objekt auf stdout aus und öffnet kein Fenster. Bei einer eigenen
 App fordert der Test keinen Neustart über Steam an. Die Verfügbarkeit des Overlays
@@ -163,28 +181,78 @@ und liefert beim Beenden einen letzten Stand. Relative Pfade beziehen sich auf d
 Aufrufverzeichnis. `--seconds 1..3600` begrenzt die Laufzeit des Fensters.
 `--capture DATEI.png` speichert einmalig das Spielfenster. `--open-overlay` fordert einmalig
 die Freundesliste an, sobald das Overlay bereit ist. Diese drei Optionen brauchen ein Fenster.
+`--shim-test` führt nach dem Steam-Start die Live-Prüfungen gegen das in den Prozess geladene
+SteamShim-Modul aus und legt das Ergebnis unter `shim` im Bericht ab. `--wait-shim 1..60000`
+wartet bis zu dieser Zeit in Millisekunden auf das Modul (für Starts mit `--inject`),
+`--start-delay 0..60000` verzögert den Start um diese Zeit; beide brauchen `--shim-test`.
+Auch `--probe` lässt sich mit `--shim-test` kombinieren und gibt das JSON dann auf stdout aus.
 
 **Datenschutz** – Der Bericht und Bildschirmaufnahmen können den Spielernamen und die
 SteamID enthalten. Die Demo versendet diese Dateien nicht.
 
-Das JSON enthält `schemaVersion: 1`. Die SteamID ist ein String, um Rundungsfehler zu vermeiden.
+Das JSON enthält `schemaVersion: 1` und `architecture` (`x64` oder `x86`). Die SteamID ist ein
+String, um Rundungsfehler zu vermeiden.
 Ohne erfolgreiche Abfrage ist `steam` gleich `null`. `overlayRequested` zeigt den Aufruf an,
 `overlayEvents` zählt tatsächliche Zustandswechsel und `overlayActive` zeigt den aktuellen Zustand.
+`shim` ist `null`, solange kein Shim-Test ausgeführt wurde. Sonst enthält es `module`,
+`dataDirectory`, `checks` (je `category`, `name`, `status`, `detail`) sowie `passed`,
+`passedCount` und `failedCount`.
 Für die Zusatzstrecke separat `dlcUnlocked` prüfen. Wenn die Abfrage erfolgreich war,
 liefert `steam.dlcStatus` den Grund als `baseGameLocked`, `notLicensed`, `notInstalled` oder `ready`.
 Die Zähler `licenseChecks` und `licenseEvents` zeigen die Anzahl der Lizenzabfragen und der
 eingegangenen Lizenz- und DLC-Meldungen. Mehrere Meldungen pro Frame führen zu einer Abfrage.
-`integrity.failure` enthält den ersten Sperrgrund oder bei erfolgreicher Prüfung `null`.
+Im Objekt `integrity` sind `nativeDebugger`, `hooking`, `dllInjection`, `codeIntegrity` und
+`emulator` jeweils `clear`, `detected` oder `unavailable`; `steamApiSignature` ist `valid`,
+`invalid` oder `unavailable`. `protectionFinding` nennt die erkannten Auffälligkeiten kurz,
+oder `null`, wenn keine vorliegen. `integrity.failure` enthält den ersten Sperrgrund oder bei
+erfolgreicher Prüfung `null`: `buildType`, `executable`, `signature`, `dllRestrictions`,
+`controlFlowGuard`, `raylib`, `steamApi`, `debugger`, `hooking`, `dllInjection`,
+`codeIntegrity`, `steamApiSignature` oder `emulator`.
 
 | Exitcode | Bedeutung |
 | --- | --- |
 | 0 | Grundspiel freigegeben |
 | 1 | Ausführungs- oder Dateifehler |
 | 2 | Steam, Schnittstellen oder App-ID-Datei nicht verfügbar bzw. ungültig, einschließlich `steamIpcFailure` |
-| 3 | Paketprüfung fehlgeschlagen oder erforderliche DLL-Richtlinien inaktiv |
+| 3 | Paket-, Laufzeit- oder Windows-Schutzprüfung fehlgeschlagen |
 | 4 | `wrongApp`, `noLicense`, `invalidAccount`, `accountChanged`, `ownerMismatch` oder `trialExpired` |
 | 5 | Steam-Neustart angefordert |
+| 6 | `--shim-test` ausgeführt und mindestens eine Shim-Prüfung ist nicht `passed` (bei Status `ready`) |
 | 64 | Ungültige Argumente |
+
+## Live-Prüfung durch SteamShim
+
+`tests/Check-Shim.ps1` ist die SteamShim-seitige Live-Prüfung der veröffentlichten Demo. Das
+Skript startet die signierte x64- und x86-Demo durch `SteamShim.Loader.exe` und führt die
+expliziten Core-/Native-Prüfungen (`--shim-test`) aus. Es deckt die x64-Methoden `loadlib`, `nt`,
+`apc` und `hijack`, die Delegation an den x86-Loader, direkte x86-Läufe mit `loadlib` und
+`hijack`, `--verify`, `--no-wait`, `--attach`, `--bootstrap off` und einen normalen
+`--probe`-Lauf ab, der die injizierte DLL weiterhin ablehnen muss. Jeder erfolgreiche Shim-Lauf
+muss alle erwarteten Prüfungen bestehen, die richtige Architektur melden und die Fixture-Dateien
+im getrennten Datenverzeichnis ablegen.
+
+```powershell
+./build-release.ps1 Build
+./build-release.ps1 Demo
+pwsh -File tests/Check-Shim.ps1
+
+# Nur x64
+pwsh -File tests/Check-Shim.ps1 -SkipX86
+```
+
+Voraussetzungen sind ein laufender, angemeldeter Steam-Client sowie die Artefakte aus `Build`
+und `Demo`. `-KeepWork` behält temporäre Berichte und Spuren; `-SkipX86` überspringt die
+x86-Fälle. Die Umgebungsvariable `SHIM_TEST_LOG=<datei>` protokolliert Startphasen und die
+einzelnen Prüfungen mit Zeitstempeln; das Skript setzt sie automatisch und zeigt bei einem
+Fehler das Ende an. Die vollständige Referenzkonfiguration samt `schema.json`, `inventory.json`
+und Workshop-Inhalt erzeugt das Skript. Der Shim-Test schreibt Stats, Achievements und Inventar
+in das konfigurierte
+`DataDirectory` und gehört deshalb in eine isolierte Testkonfiguration; ohne
+`[ShimTest] Enable=true` führt er die schreibenden Core-Prüfungen nicht aus. APC und Hijack sind
+asynchrone Injektionsmethoden: Die Demo kann in dieser Zeit bereits laufen. Das Prüfskript wählt
+dort deshalb einen Startverzug; bei eigenen Aufrufen mit `--shim-test` sollte man für diese
+Methoden ebenfalls `--start-delay` setzen, damit die Demo nicht vor `SteamShim_Attach` mit Steam
+beginnt.
 
 ## Lokale Integritätsprüfung
 
@@ -198,13 +266,18 @@ Die Demo verifiziert die Signatur unabhängig vom Inhalt der `.exe.sha256`. Beid
 müssen erfolgreich sein. Eine neu berechnete Prüfsumme reicht für eine veränderte EXE nicht aus.
 Die DLLs müssen den festgelegten SHA-256-Werten der jeweiligen NuGet-Version entsprechen.
 Während der Laufzeit hält die Demo die geprüften Dateien gegen regulären Schreib- und Löschzugriff
-gesperrt. Sie lädt die Steam-API über den absoluten Dateipfad.
+gesperrt. Sie lädt die Steam-API über den absoluten Dateipfad. Zusätzlich vergleicht die
+Laufzeitprüfung die ausführbaren PE-Abschnitte des Hauptmoduls sowie der geladenen Bibliotheken
+mit den um die tatsächlichen Basisrelokationen angepassten Bytes der Dateien auf dem Datenträger.
+Damit werden auch Speicherpatches erkannt, die die Datei selbst unverändert lassen.
 
 Wer die gesamte EXE ersetzen kann, kann auch die Selbstprüfung ersetzen. Deshalb prüft
 `Check-Publish.ps1` die Signatur zusätzlich vor dem Start mit einem separat aufbewahrten Schlüssel.
 Die Standarddatei für Release liegt unter
 `artifacts/managed/obj/SteamShim.Demo/native-build/Release/net11.0-windows/win-x64/DemoSigningKey.pub`.
-Bei einem neuen Publish wird diese Datei ersetzt. Für archivierte Builds die zugehörige
+Der x86-Build verwendet die separate Datei unter
+`artifacts/managed/obj/SteamShim.Demo/native-build/Release/net11.0-windows/win-x86/DemoSigningKey.pub`.
+Bei einem neuen Publish werden diese Dateien ersetzt. Für archivierte Builds die zugehörige
 öffentliche Schlüsseldatei separat aufbewahren und dem Test über `-PublicKeyFile` übergeben.
 
 ## Windows-Schutz und Grenzen
@@ -216,20 +289,81 @@ an, bevorzugt System32 und deaktiviert [ältere Erweiterungspunkte](https://lear
 Die Einstellungen gelten nur für diesen Prozess. Die Demo liest die wirksamen Richtlinien
 zurück. Fehlt eine dieser Einschränkungen, bleibt das Spiel gesperrt.
 [Control Flow Guard](https://learn.microsoft.com/windows/win32/secbp/control-flow-guard)
-ist für die veröffentlichte NativeAOT-Version erforderlich. Den Prozessstatus zeigt F3 an.
+ist für beide veröffentlichten NativeAOT-Versionen (x86 und x64) erforderlich. Den Prozessstatus
+zeigt F3 an.
 Bei ungültiger EXE, fehlerhafter Signatur, fehlenden Windows-Richtlinien oder einer falschen
 Grafikbibliothek lädt die Demo weder Steam noch die Grafik. Ein interaktiver Start zeigt dann
 eine Windows-Meldung an. Wenn nur die Steam-Bibliothek abweicht, bleibt die Spieldiagnose sichtbar.
 
-Diese Maßnahmen begrenzen bestimmte DLL-Ladewege. Sie erkennen keine beliebige Manipulation
-des Prozessspeichers. Es gibt keine pauschale Ausnahme nach dem Dateinamen des Overlays.
+### Anti-Debugging
 
-`managedDebuggerAttached` ist die passive .NET-Anzeige `Debugger.IsAttached`. Sie deckt native
-Debugger nicht zuverlässig ab. Im NativeAOT-Fenster und im Feld `nativeDebugger` steht deshalb
-`notChecked`. Für Hooks, DLL-Injection und Emulatoren steht ebenfalls `notChecked`.
-Eine andere Steam-DLL ergibt `integrity.steamApi = "mismatch"`. Daraus lässt sich weder
-Goldberg noch ein anderer konkreter Emulator ableiten.
+`managedDebuggerAttached` zeigt `Debugger.IsAttached`. Unabhängig davon prüft `nativeDebugger`
+die native Laufzeit: `IsDebuggerPresent`, `CheckRemoteDebuggerPresent`, die PEB-Felder
+`BeingDebugged` und `NtGlobalFlag`, `NtQueryInformationProcess` mit `ProcessDebugPort`,
+`ProcessDebugObjectHandle` und `ProcessDebugFlags` sowie die Hardware-Breakpoint-Register des
+aktuellen Threads über `GetThreadContext`. Ein Debugger setzt den Laufzeitstatus auf
+`detected`, ein fehlgeschlagener oder nicht ausführbarer Teilprobe auf `unavailable`; beides
+sperrt das Spiel.
 
-Es erfolgt kein EXE-Upload. Der [Steam-DRM-Wrapper](https://partner.steamgames.com/doc/features/drm)
-ist nicht angewendet. Valve dokumentiert keine Unterstützung für .NET und keine gesonderte
-NativeAOT-Freigabe. Die Lizenzentscheidungen beruhen auf den lokalen Steam-API-Antworten.
+### Anti-Hooking und Anti-Tamper
+
+`hooking` prüft die Import Address Table des Hauptmoduls gegen die aus den sauberen Dateien
+und geladenen Modulen aufgelösten Exportadressen, einschließlich API-Set- und
+Weiterleitungsauflösung. Die erwarteten Adressen werden dabei nicht über
+`GetProcAddress` bezogen. Für sicherheitsrelevante Exporte von `kernel32.dll`, `ntdll.dll`
+und `bcrypt.dll` werden zusätzlich die ersten 32 Codebytes an den erwarteten Zieladressen
+gegen die saubere Dateikopie geprüft. Das erkennt umgebogene Importe, Inline-Hooks an den
+Einstiegspunkten und Ersatzmodule für API-Set-Exporte.
+
+`codeIntegrity` vergleicht alle ausführbaren PE-Abschnitte des Hauptmoduls sowie von
+`steam_api64.dll` (x64) beziehungsweise `steam_api.dll` (x86) und `raylib.dll` (sobald sie
+geladen sind) byteweise mit der Datei auf dem Datenträger. Basisrelokationen werden dabei wie
+durch den Windows-Loader angewendet; PE32 und PE32+ werden unterstützt. So werden Code-Patches
+im Speicher auch dann erkannt, wenn die EXE-Signatur und die Dateihashes stimmen.
+
+### Anti-DLL-Injection und Anti-Piracy
+
+Zusätzlich zu den Windows-Image-Load-Richtlinien prüft die Demo etwa jede Sekunde die geladenen
+Module. Module aus dem Windows-Verzeichnis gelten als Systemmodule. Im Anwendungsverzeichnis
+sind in der NativeAOT-Veröffentlichung nur die erwarteten Dateien `SteamShim.Demo.exe`,
+`raylib.dll` und je nach Architektur `steam_api64.dll` oder `steam_api.dll` zulässig; im
+Entwicklungsbuild sind dort auch weitere Laufzeitmodule zulässig. Andere Module müssen ein
+gültiges Authenticode-Signaturzertifikat besitzen und dürfen nicht aus dem temporären
+Verzeichnis stammen. Zusätzliche DLLs im Anwendungsverzeichnis, unsignierte Fremdmodule,
+Modulkopien der Steam-API oder von `raylib.dll` außerhalb des Pakets und Module aus `%TEMP%`
+setzen `dllInjection` auf `detected`.
+Das Steam-Overlay bleibt nutzbar, wenn seine Valve-signierte DLL aus dem Steam-Verzeichnis
+geladen wird. Im veröffentlichten NativeAOT-Build wurde das offizielle Overlay für x64 mit
+geladener `gameoverlayrenderer64.dll` und für x86 mit `GameOverlayRenderer.dll` (jeweils mit
+geöffneter Freundesliste) geprüft. Dabei lud Steam weitere Valve-signierte Module und hookte
+OpenGL, DirectInput und XInput; alle Schutzstatus blieben `clear` beziehungsweise `valid`, und
+`overlayEnabled`, `overlayRequested` sowie `overlayActive` waren `true`.
+
+Die Lizenzprüfung bleibt unabhängig davon bestehen. Die Steam-API-Bibliothek der jeweiligen
+Architektur muss ihren festgelegten SHA-256-Wert haben und wird zusätzlich mit `WinVerifyTrust`
+auf eine gültige Authenticode-Signatur geprüft (`steamApiSignature`). Eine abweichende oder
+ersetzte Steam-API setzt `steamApi` beziehungsweise `emulator`. Die Lizenz- und
+DLC-Entscheidungen beruhen weiterhin auf den lokalen Steam-API-Antworten und werden regelmäßig
+sowie bei Lizenzereignissen neu abgefragt.
+
+### Anti-Cracking und Grenzen
+
+Alle genannten Prüfungen laufen vor dem Steam-Start, nach der Initialisierung und während des
+Spielens etwa einmal pro Sekunde. Jeder Status außer `clear` beziehungsweise `valid` sperrt das
+Spiel; eine Laufzeitabweichung beendet die Lizenzsitzung sofort (`integrityFailed`, Exitcode 3).
+Fehlende Prüfmöglichkeiten werden nicht als sauber gewertet (fail-closed). Die Prüfungen sind
+werkzeugunabhängig und nennen keine konkreten Crack-Programme.
+
+Diese Maßnahmen sind Benutzer-Modus-Schutz. Sie können einen Kernel-, Hypervisor- oder
+Hardware-Angriff, einen vollständig ersetzten Build oder einen gezielt gepatchten Prüfer nicht
+verhindern. Inline-Hooks von Sicherheitssoftware an `ntdll.dll` oder `KernelBase.dll` können
+als `hooking` erkannt werden und das Spiel sperren. Die Demo ist kein Anti-Cheat-System und
+verifiziert keine Spielstände auf einem Server. Es erfolgt kein Upload von EXE, Bericht oder
+Spieldaten. Der [Steam-DRM-Wrapper](https://partner.steamgames.com/doc/features/drm) ist weiterhin
+nicht angewendet; Valve dokumentiert keine Unterstützung für .NET und keine gesonderte
+NativeAOT-Freigabe. Das Feld `steamDrmWrapper` bleibt deshalb `notApplied`.
+
+Die Offline-Tests decken die Statuspriorität, die Debugger-Signalauswertung, die
+Modulrichtlinie und die PE-Prüfung mit synthetischen, relokierten Testbildern für x86 und x64 ab.
+`Check-Publish.ps1` prüft die Laufzeitschutzfelder und die Architektur zusätzlich am
+veröffentlichten x64- und x86-Paket.

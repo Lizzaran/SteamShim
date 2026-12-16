@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 
 namespace SteamShim.Launcher.Library;
 
@@ -118,22 +119,31 @@ public static class GameAutoConfig
         };
 
         // Base text: the imported INI stays authoritative for everything the
-        // editor does not touch; otherwise a neutral default. The loader
-        // section is named [Loader]; legacy texts with [SteamShim] keep their
-        // section ( the loader honors it as a fallback ).
+        // editor does not touch; otherwise a neutral default. Section
+        // detection follows the loader's merge priority ( LoaderIni.
+        // GetLoaderSection ): [Loader] wins when both exist, a lone
+        // [SteamShim] keeps its legacy section. Only real header lines
+        // count - a section name inside a comment must not divert the
+        // correction.
         var iniText = existingIni ?? GameRunner.DefaultIni(record);
-        var loaderSection = iniText.Contains("[SteamShim]", StringComparison.OrdinalIgnoreCase)
-            ? "SteamShim"
-            : "Loader";
-        if (
-            !iniText.Contains("[Loader]", StringComparison.OrdinalIgnoreCase)
-            && !iniText.Contains("[SteamShim]", StringComparison.OrdinalIgnoreCase)
-        )
+        var textLines = iniText.Replace("\r\n", "\n").Split('\n');
+        bool HasHeader(string name) => textLines.Any(line => IsSectionHeader(line.Trim(), name));
+        var hasLoaderSection = HasHeader("Loader");
+        var hasSteamShimSection = HasHeader("SteamShim");
+        var loaderSection = hasLoaderSection || !hasSteamShimSection ? "Loader" : "SteamShim";
+        if (!hasLoaderSection && !hasSteamShimSection)
         {
             iniText += "\r\n[Loader]\r\nMethod=auto\r\nVerify=true\r\n";
         }
 
-        iniText = UpsertKey(iniText, loaderSection, "Exe", Path.GetFileName(best.Path));
+        // Preserve an existing 'Exe' that already denotes the detected
+        // executable; only a missing or stale value is (re)written, always
+        // as a path the loader resolves - a bare file name would break
+        // nested executables ( Binaries\Win64\Game.exe ).
+        if (!GameRunner.ExeValueMatches(GetKey(iniText, loaderSection, "Exe"), folder, best.Path))
+        {
+            iniText = UpsertKey(iniText, loaderSection, "Exe", GameRunner.LoaderExeValue(record));
+        }
         if (removeSteamAppId)
         {
             iniText = UpsertKey(iniText, loaderSection, "RemoveSteamAppId", "true");
@@ -174,9 +184,6 @@ public static class GameAutoConfig
             return new ProbeResult(false, [$"Bundle shim missing: '{dllPath}'."]);
         }
 
-        // The DLL reads the INI next to itself - mirror the per-game text.
-        File.WriteAllText(Path.Combine(bundleFolder, "SteamShim.ini"), game.IniText);
-
         // Only replace missing user files. Never overwrite an edit made during the test.
         var snapshots = new List<(string Path, byte[] Content)>();
         foreach (
@@ -188,30 +195,45 @@ public static class GameAutoConfig
 
         var tracePath = Path.Combine(Path.GetTempPath(), $"steamshim-probe-{Guid.NewGuid():N}.log");
         var gameProcessName = Path.GetFileNameWithoutExtension(game.Exe);
+        var bundleIni = Path.Combine(bundleFolder, "SteamShim.ini");
         Process? loader = null;
+        var console = new ProcessOutputPump();
         try
         {
-            var start = new ProcessStartInfo
+            loader = GameRunner.WithBundleIniLock(bundleFolder, () =>
             {
-                FileName = loaderPath,
-                // --minimize: the game starts minimized without stealing
-                // focus ( the desktop stays usable during test launches );
-                // --hidden: the loader console disappears right after the
-                // launch. Both are diagnostics-neutral - the probe verdicts
-                // come from the trace, not from windows.
-                Arguments = $"--exe=\"{game.Exe}\" --dll=\"{dllPath}\" --minimize --hidden",
-                WorkingDirectory = game.Folder,
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            };
-            start.Environment["SHIM_DEBUG_LOG"] = tracePath;
-            start.Environment["STEAMSHIM_QUIET"] = "1";
-            loader = Process.Start(start);
+                // The DLL reads the INI next to itself - mirror the per-game
+                // text under the bundle lock, then start the loader before a
+                // concurrent launch or probe can replace the file.
+                File.WriteAllText(bundleIni, game.IniText);
+                var start = new ProcessStartInfo
+                {
+                    FileName = loaderPath,
+                    // --minimize: the game starts minimized without stealing
+                    // focus ( the desktop stays usable during test launches );
+                    // --hidden: the loader console disappears right after the
+                    // launch. Both are diagnostics-neutral - the probe verdicts
+                    // come from the trace, not from windows.
+                    Arguments = $"--exe=\"{game.Exe}\" --dll=\"{dllPath}\" --minimize --hidden",
+                    WorkingDirectory = game.Folder,
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                };
+                start.Environment["SHIM_DEBUG_LOG"] = tracePath;
+                start.Environment["STEAMSHIM_QUIET"] = "1";
+                return Process.Start(start);
+            });
             if (loader is null)
             {
                 return new ProbeResult(false, ["The loader process did not start."]);
             }
+
+            // Drain the redirected pipes asynchronously: an unread full pipe
+            // could block the loader for the whole probe window. The buffered
+            // tail also surfaces early loader exits ( e.g. a bad command
+            // line ) in the evidence where the trace alone stays silent.
+            console.Attach(loader);
 
             var deadline = DateTime.UtcNow.AddSeconds(seconds);
             while (DateTime.UtcNow < deadline)
@@ -238,6 +260,7 @@ public static class GameAutoConfig
                 if (trace is null)
                 {
                     evidence.Add("Shim trace could not be read ( still locked ).");
+                    AddConsoleEvidence(evidence, console);
                     return new ProbeResult(false, evidence);
                 }
 
@@ -270,10 +293,16 @@ public static class GameAutoConfig
                 }
 
                 var passed = alive && attachOk && ciCount > 0 && !fatal;
+                if (!passed)
+                {
+                    AddConsoleEvidence(evidence, console);
+                }
+
                 return new ProbeResult(passed, evidence);
             }
 
             evidence.Add("No shim trace written - the DLL may not have been injected.");
+            AddConsoleEvidence(evidence, console);
             return new ProbeResult(false, evidence);
         }
         finally
@@ -313,6 +342,22 @@ public static class GameAutoConfig
     }
 
     private static Process? GetProcess(string name) => Process.GetProcessesByName(name).FirstOrDefault();
+
+    /// <summary>Appends the loader's console tail to the evidence when a probe fails.</summary>
+    private static void AddConsoleEvidence(List<string> evidence, ProcessOutputPump console)
+    {
+        var tail = console.Tail(8);
+        if (tail.Length == 0)
+        {
+            return;
+        }
+
+        evidence.Add("Loader console ( last lines ):");
+        foreach (var line in tail.Split('\n'))
+        {
+            evidence.Add($"  {line}");
+        }
+    }
 
     /// <summary>
     /// Shared-access trace reader: the shim keeps its debug log open while
@@ -413,49 +458,157 @@ public static class GameAutoConfig
     private static string GetUnityDataFolder(string folder, string exeName) =>
         Path.Combine(folder, exeName + "_Data");
 
+    /// <summary>Reads one key of a loader section from raw INI text ( null when absent ).</summary>
+    private static string? GetKey(string iniText, string section, string key)
+    {
+        string? value = null;
+        var inSection = false;
+        foreach (var line in iniText.Replace("\r\n", "\n").Split('\n'))
+        {
+            var trimmed = line.Trim();
+            if (trimmed.StartsWith('['))
+            {
+                inSection = IsSectionHeader(trimmed, section);
+                continue;
+            }
+
+            if (inSection && IsKeyLine(trimmed, key, out var separator))
+            {
+                // LAST occurrence wins - the same rule IniFile.Get / LoaderIni
+                // apply ( duplicate keys and duplicate same-named sections
+                // included ), so this check can never read a different value
+                // than the loader will later use.
+                value = trimmed[(separator + 1)..].Trim();
+            }
+        }
+
+        return value;
+    }
+
+    /// <summary>A section header line naming the given section ( inline comments tolerated ).</summary>
+    private static bool IsSectionHeader(string trimmed, string section)
+    {
+        if (!trimmed.StartsWith('['))
+        {
+            return false;
+        }
+
+        var end = trimmed.IndexOf(']');
+        return end > 1
+            && trimmed.AsSpan(1, end - 1).Trim().Equals(section, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Any section header line - the boundary that ends a key search.</summary>
+    private static bool IsAnySectionHeader(string trimmed) =>
+        trimmed.StartsWith('[') && trimmed.IndexOf(']') > 1;
+
+    /// <summary>A 'key=value' line whose key matches EXACTLY ( case-insensitive, spaces tolerated ).</summary>
+    private static bool IsKeyLine(string trimmed, string key, out int separator)
+    {
+        separator = trimmed.IndexOf('=');
+        return separator > 0
+            && trimmed.AsSpan(0, separator).Trim().Equals(key, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static string UpsertKey(string iniText, string section, string key, string value)
     {
         var lines = iniText.Replace("\r\n", "\n").Split('\n').ToList();
-        var sectionIndex = -1;
+        // Last occurrence wins in the loader ( IniFile.Get scans backwards ),
+        // so upsert the LAST matching key line / append to the LAST matching
+        // section: writing the first duplicate would leave the loader reading
+        // the later one.
+        var lastSection = -1;
+        var lastKey = -1;
         for (var i = 0; i < lines.Count; i++)
         {
-            var trimmed = lines[i].Trim();
-            if (trimmed.Equals($"[{section}]", StringComparison.OrdinalIgnoreCase))
+            if (!IsSectionHeader(lines[i].Trim(), section))
             {
-                sectionIndex = i;
-                break;
+                continue;
+            }
+
+            lastSection = i;
+            for (var j = i + 1; j < lines.Count && !IsAnySectionHeader(lines[j].Trim()); j++)
+            {
+                if (IsKeyLine(lines[j].Trim(), key, out _))
+                {
+                    lastKey = j;
+                }
             }
         }
 
-        if (sectionIndex < 0)
+        if (lastKey >= 0)
         {
-            if (lines.Count > 0 && lines[^1].Trim().Length > 0)
-            {
-                lines.Add("");
-            }
-
-            lines.Add($"[{section}]");
-            lines.Add($"{key}={value}");
+            lines[lastKey] = $"{key}={value}";
             return string.Join("\r\n", lines);
         }
 
-        for (var i = sectionIndex + 1; i < lines.Count; i++)
+        if (lastSection >= 0)
         {
-            var trimmed = lines[i].Trim();
-            if (trimmed.StartsWith('[') && trimmed.EndsWith(']'))
+            var insert = lastSection + 1;
+            while (insert < lines.Count && !IsAnySectionHeader(lines[insert].Trim()))
             {
-                lines.Insert(i, $"{key}={value}");
-                return string.Join("\r\n", lines);
+                insert++;
             }
 
-            if (trimmed.StartsWith(key, StringComparison.OrdinalIgnoreCase) && trimmed.Contains('='))
-            {
-                lines[i] = $"{key}={value}";
-                return string.Join("\r\n", lines);
-            }
+            lines.Insert(insert, $"{key}={value}");
+            return string.Join("\r\n", lines);
         }
 
+        if (lines.Count > 0 && lines[^1].Trim().Length > 0)
+        {
+            lines.Add("");
+        }
+
+        lines.Add($"[{section}]");
         lines.Add($"{key}={value}");
         return string.Join("\r\n", lines);
+    }
+}
+
+/// <summary>
+/// Asynchronously drains a process's redirected stdout/stderr pipes into a
+/// bounded tail buffer. Without the drain a chatty child blocks once the
+/// OS pipe buffer fills; the reader callbacks keep the pipes empty.
+/// </summary>
+internal sealed class ProcessOutputPump
+{
+    private const int BufferLimit = 64 * 1024;
+
+    private readonly object gate = new();
+    private readonly StringBuilder buffer = new();
+
+    public void Attach(Process process)
+    {
+        process.OutputDataReceived += (_, eventArgs) => Append(eventArgs.Data);
+        process.ErrorDataReceived += (_, eventArgs) => Append(eventArgs.Data);
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+    }
+
+    /// <summary>The buffered tail, oldest line first.</summary>
+    public string Tail(int maxLines)
+    {
+        lock (gate)
+        {
+            var lines = buffer.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            return string.Join("\n", lines.TakeLast(Math.Max(1, maxLines)));
+        }
+    }
+
+    private void Append(string? line)
+    {
+        if (line is null)
+        {
+            return; // End of stream.
+        }
+
+        lock (gate)
+        {
+            buffer.Append(line).Append('\n');
+            if (buffer.Length > BufferLimit)
+            {
+                buffer.Remove(0, buffer.Length - BufferLimit);
+            }
+        }
     }
 }

@@ -235,6 +235,11 @@ public static unsafe partial class Native
     /// </summary>
     private static int? ReadThunkSlot(byte* function)
     {
+        if (sizeof(nint) == 4)
+        {
+            return ReadThunkSlot32(function);
+        }
+
         if (function[0] != 0x48 || function[1] != 0x8B || function[2] != 0x01)
         {
             return null;
@@ -266,6 +271,222 @@ public static unsafe partial class Native
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Flat thunk patterns ( x86, verified against a shipped 32-bit
+    /// steam_api.dll - 856 of its 915 flat exports match ): the cdecl flat
+    /// export moves self into ECX ( thiscall ), loads the vtable and jumps
+    /// or calls the slot. Frame and frameless prologues both exist, argument
+    /// pushes and small stack scratch frames may sit between the stages, and
+    /// the slot reference is one of:
+    ///   55 8b ec 8b 4d 08 ...   push ebp; mov ebp,esp; mov ecx,[ebp+8]
+    ///   8b 4c 24 04 ...          mov ecx,[esp+4]
+    /// followed by the vtable load ( mov eax,[ecx] ) and
+    ///   jmp/call [eax] / [eax+disp8] / [eax+disp32]
+    ///   mov eax,[eax(+disp)]; jmp/call eax  ( register tail, incl. pop ebp )
+    /// Anything else ( x87 shuffles, real stack frames ) is not a plain
+    /// thunk: it stays unverified and passes through, the safe default.
+    /// </summary>
+    private static int? ReadThunkSlot32(byte* function)
+    {
+        int cursor = 0;
+        if (function[0] == 0x55 && function[1] == 0x8B && function[2] == 0xEC)
+        {
+            cursor = 3;
+        }
+
+        // self -> ECX: the cdecl flat argument becomes the thiscall this.
+        int i = cursor;
+        bool found = false;
+        for (int step = 0; step < 32; step++)
+        {
+            if (EndsThunk32(function[i]))
+            {
+                return null;
+            }
+
+            var skip = SkipsThunkStage32(function, i);
+            if (skip > 0)
+            {
+                i += skip;
+                continue;
+            }
+
+            if (function[i] == 0x8B && function[i + 1] == 0x4D && function[i + 2] == 0x08)
+            {
+                i += 3;
+                found = true;
+                break;
+            }
+
+            if (function[i] == 0x8B && function[i + 1] == 0x4C && function[i + 2] == 0x24)
+            {
+                i += 4;
+                found = true;
+                break;
+            }
+
+            return null;
+        }
+
+        if (!found)
+        {
+            return null;
+        }
+
+        // vtable load ( mov eax,[ecx] ).
+        found = false;
+        for (int step = 0; step < 32; step++)
+        {
+            if (EndsThunk32(function[i]))
+            {
+                return null;
+            }
+
+            var skip = SkipsThunkStage32(function, i);
+            if (skip > 0)
+            {
+                i += skip;
+                continue;
+            }
+
+            if (function[i] == 0x8B && function[i + 1] == 0x01)
+            {
+                i += 2;
+                found = true;
+                break;
+            }
+
+            return null;
+        }
+
+        if (!found)
+        {
+            return null;
+        }
+
+        // Slot reference behind the vtable load.
+        while (i + 5 < 64)
+        {
+            if (EndsThunk32(function[i]))
+            {
+                return null;
+            }
+
+            var skip = SkipsThunkStage32(function, i);
+            if (skip > 0)
+            {
+                i += skip;
+                continue;
+            }
+
+            if (function[i] == 0xFF)
+            {
+                var mode = function[i + 1];
+                if (mode == 0x20 || mode == 0x10)
+                {
+                    return 0;
+                }
+
+                if (mode == 0x60 || mode == 0x50)
+                {
+                    return Slot32(function[i + 2]);
+                }
+
+                if (mode == 0xA0 || mode == 0x90)
+                {
+                    return Slot32(*(uint*)(function + i + 2));
+                }
+
+                return null;
+            }
+
+            if (function[i] == 0x8B)
+            {
+                var mode = function[i + 1];
+                if (mode == 0x00)
+                {
+                    return EndsThunkWithRegisterTail32(function, i + 2) ? 0 : null;
+                }
+
+                if (mode == 0x40)
+                {
+                    return EndsThunkWithRegisterTail32(function, i + 3) ? Slot32(function[i + 2]) : null;
+                }
+
+                if (mode == 0x80)
+                {
+                    return EndsThunkWithRegisterTail32(function, i + 6)
+                        ? Slot32(*(uint*)(function + i + 2))
+                        : null;
+                }
+
+                return null;
+            }
+
+            return null;
+        }
+
+        return null;
+
+        static int? Slot32(uint displacement) =>
+            displacement % 4 == 0 && displacement < 0x200 ? (int)(displacement / 4) : null;
+
+        static bool EndsThunk32(byte opcode) => opcode is 0xC3 or 0xC2 or 0xCC;
+
+        /// <summary>
+        /// Byte lengths of the inter-stage filler the compiler emits between
+        /// the prologue, the vtable load and the slot reference: argument and
+        /// register pushes, pop ebp before a register tail jump, pops, and
+        /// the small lea/sub/add esp scratch frames. 0 = no filler matched.
+        /// </summary>
+        static int SkipsThunkStage32(byte* function, int i)
+        {
+            if (function[i] == 0xFF && function[i + 1] == 0x75)
+            {
+                return 3; // push [ebp+x]
+            }
+
+            if (function[i] is >= 0x50 and <= 0x57 or 0x5d)
+            {
+                return 1; // push reg / pop ebp ( tail sequences )
+            }
+
+            if (function[i] is 0x58 or 0x59 or 0x5a or 0x5b or 0x5e or 0x5f)
+            {
+                return 1; // pop reg
+            }
+
+            if (function[i] == 0x8D && function[i + 1] == 0x55)
+            {
+                return 3; // lea edx,[ebp-x]
+            }
+
+            if (function[i] == 0x83 && (function[i + 1] == 0xEC || function[i + 1] == 0xC4))
+            {
+                return 3; // sub/add esp,imm8
+            }
+
+            return 0;
+        }
+
+        static bool EndsThunkWithRegisterTail32(byte* function, int i)
+        {
+            // The register jump/call follows within a few bytes; only the
+            // pop ebp of the tail sequence may sit in between.
+            for (int k = i; k < i + 6; k++)
+            {
+                if (function[k] == 0x5d)
+                {
+                    continue;
+                }
+
+                return function[k] == 0xFF && (function[k + 1] == 0xE0 || function[k + 1] == 0xD0);
+            }
+
+            return false;
+        }
     }
 
     /// <summary>Bounded search for an ASCII string in the loaded module's data sections.</summary>

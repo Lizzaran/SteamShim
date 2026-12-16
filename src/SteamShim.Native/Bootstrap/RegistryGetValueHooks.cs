@@ -73,7 +73,7 @@ public static unsafe partial class Native
                 return 0;
             }
 
-            var path = result == 0 && capacity > 0 ? Marshal.PtrToStringUni(data) : null;
+            var path = result == 0 && capacity > 0 ? ReadBoundedRegistryUnicode(data, capacity) : null;
             if (result == 234)
             {
                 // ERROR_MORE_DATA: a retry with a bigger buffer follows - see
@@ -132,7 +132,7 @@ public static unsafe partial class Native
                 return 0;
             }
 
-            var path = result == 0 && capacity > 0 ? Marshal.PtrToStringAnsi(data) : null;
+            var path = result == 0 && capacity > 0 ? ReadBoundedRegistryAnsi(data, capacity) : null;
             if (result == 234)
             {
                 DebugLog("RegGetValueA: buffer too small - deferring client load to the retry.");

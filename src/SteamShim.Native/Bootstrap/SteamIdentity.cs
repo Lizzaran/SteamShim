@@ -67,25 +67,27 @@ public static unsafe partial class Native
             }
 
             var parts = line.Split('"');
-            if (parts.Length < 4)
+            if (parts.Length >= 4)
             {
-                continue;
+                var key = parts[1];
+                var value = parts[3];
+                if (key == "AccountName")
+                {
+                    currentAccount = value;
+                    firstAccount ??= value;
+                }
+                else if (key == "MostRecent" && value == "1")
+                {
+                    currentMostRecent = true;
+                }
             }
-
-            var key = parts[1];
-            var value = parts[3];
-            if (key == "AccountName")
+            else if (parts.Length == 3)
             {
-                currentAccount = value;
-                firstAccount ??= value;
-            }
-            else if (key == "MostRecent" && value == "1")
-            {
-                currentMostRecent = true;
-            }
-            else if (key == "SteamID")
-            {
-                // A new block starts: evaluate the previous one.
+                // A quoted id WITHOUT a value opens the next user block:
+                // close the previous one here. The old reader keyed the
+                // block boundary on a "SteamID" key/value pair, which never
+                // matches the real file layout - a MostRecent flag outside
+                // the LAST block was lost and the wrong account won.
                 if (currentMostRecent && !string.IsNullOrEmpty(currentAccount))
                 {
                     mostRecentAccount ??= currentAccount;

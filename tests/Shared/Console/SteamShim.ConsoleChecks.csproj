@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <IsPackable>false</IsPackable>
+    </PropertyGroup>
+    <ItemGroup>
+        <Compile Include="../CoreTestSupport.cs" Link="CoreTestSupport.cs" />
+        <InternalsVisibleTo Include="SteamShim.Core.Tests" />
+        <InternalsVisibleTo Include="SteamShim.Native.Tests" />
+    </ItemGroup>
+</Project>

@@ -1,9 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
+    <Import Project="../Shared/ConsoleTests.props" />
     <PropertyGroup>
-        <OutputType>Exe</OutputType>
+        <RuntimeIdentifiers>win-x86</RuntimeIdentifiers>
     </PropertyGroup>
     <ItemGroup>
         <ProjectReference Include="../../src/SteamShim.Core/SteamShim.Core.csproj" />
-        <Compile Include="../Shared/CoreTestSupport.cs" Link="CoreTestSupport.cs" />
     </ItemGroup>
 </Project>

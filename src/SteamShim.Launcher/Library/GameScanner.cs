@@ -171,7 +171,7 @@ public static class GameScanner
         try
         {
             var text = File.ReadAllText(Path.Combine(folder, "steam_appid.txt")).Trim();
-            if (uint.TryParse(text, out var appId) && appId > 0)
+            if (ProfileNumbers.TryId(text, out var appId))
                 return appId;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
@@ -188,7 +188,9 @@ public static class GameScanner
     }
 
     internal static long ReadAppId(string? ini) =>
-        ini != null && uint.TryParse(IniDocument.Parse(ini).Get("Main", "RealAppId"), out var id) ? id : 0;
+        ini != null && ProfileNumbers.TryId(IniDocument.Parse(ini).Get("Main", "RealAppId"), out var id)
+            ? id
+            : 0;
 
     /// <summary>Imports the game folder's existing SteamShim.ini ( lossless ), or returns null.</summary>
     public static string? ImportExistingIni(string folder)

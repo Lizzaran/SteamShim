@@ -14,5 +14,11 @@ public sealed partial class ShellTests : IsolatedTests
         new UTF32Encoding(true, true),
     ];
 
-    public static Task<int> Main() => RunAsync<ShellTests>();
+    public static Task<int> Main()
+    {
+        Console.WriteLine(
+            $"Test process architecture {System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}"
+        );
+        return RunAsync<ShellTests>();
+    }
 }

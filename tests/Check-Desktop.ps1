@@ -12,14 +12,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Push-Location -LiteralPath $root
 try {
-    & (Join-Path $PSScriptRoot 'Check-DesktopStages.ps1')
-    $options = @()
-    if ($NoRestore) {
-        $options += '--no-restore'
-    }
-    # Build shared dependencies once and allow the two isolated test hosts to overlap.
-    dotnet test tests/Desktop.slnf --configuration $Configuration --nologo @options
-    if ($LASTEXITCODE -ne 0) { throw 'Desktop tests failed.' }
+    & (Join-Path $PSScriptRoot 'Shared/RunTests.ps1') -Suite Desktop -Configuration $Configuration -NoRestore:$NoRestore
     if ($Quick) { return }
 
     . (Join-Path $root 'build/DesktopSupport.ps1')
@@ -29,9 +22,11 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Desktop benchmarks failed.' }
     }
     if ($CheckPackages) {
+        $options = @()
+        if ($NoRestore) { $options += '--no-restore' }
         $suites = (Get-Content -LiteralPath 'tests/Desktop.slnf' -Raw | ConvertFrom-Json).solution.projects |
             ForEach-Object { Join-Path $PSScriptRoot $_ }
-        $projects = @($desktopProjects.Project) + $suites + @('src/SteamShim.Shell/SteamShim.Shell.csproj','src/SteamShim.Common/SteamShim.Common.csproj')
+        $projects = @($desktopProjects.Project) + $suites + @('tests/Shared/Runner/SteamShim.TestRunner.csproj','src/SteamShim.Shell/SteamShim.Shell.csproj','src/SteamShim.Common/SteamShim.Common.csproj')
         foreach ($project in $projects) {
             # The pinned static graphics packages are published as prerelease versions.
             $channel = @()

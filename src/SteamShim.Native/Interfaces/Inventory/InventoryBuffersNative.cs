@@ -51,9 +51,19 @@ public static unsafe partial class Native
         }
 
         var ids = new int[checked((int)count)];
+        var source = (ulong*)idsPointer;
         for (int i = 0; i < ids.Length; i++)
         {
-            ids[i] = unchecked((int)((ulong*)idsPointer)[i]);
+            // SteamItemInstanceID_t is 64-bit. The local model keys items by
+            // their 32-bit definition id: reject ids that would not survive
+            // the narrowing losslessly instead of silently truncating a
+            // foreign instance id into a wrong definition.
+            if (source[i] > int.MaxValue)
+            {
+                return 0;
+            }
+
+            ids[i] = (int)source[i];
         }
 
         *(int*)resultPointer = inventory.Create(callbacks, ids);

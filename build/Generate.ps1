@@ -25,7 +25,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Unable to select the .NET SDK.' }
     $inputs = @(
         'build\Generate.ps1','build\BuildSupport.ps1','build\Format.ps1','Directory.Build.props','global.json',
-        'tools\generate.py','tools\generate_legacy.py','.editorconfig','.csharpierignore','.csharpierrc.json',
+        'tools\generate.py','tools\generate_legacy.py','tools\generate_flat_registry.py',
+        '.editorconfig','.csharpierignore','.csharpierrc.json',
         '.config\dotnet-tools.json'
     ) | ForEach-Object { Join-Path $taskRoot $_ }
     $inputs += @(Get-ChildItem -LiteralPath (Join-Path $taskRoot 'build\metadata') -File -Filter '*.json' | ForEach-Object FullName)
@@ -33,6 +34,8 @@ try {
     $names = Get-Content -LiteralPath (Join-Path $taskRoot 'build\metadata\steam-methods.json') -Raw | ConvertFrom-Json | Select-Object -ExpandProperty interface -Unique
     $outputs = @($names | ForEach-Object { Join-Path $taskRoot "src\SteamShim.Native\Generated\$_.g.cs" }) + @(
         (Join-Path $taskRoot 'src\SteamShim.Native\Generated\InterfaceRouting.g.cs'),
+        (Join-Path $taskRoot 'src\SteamShim.Native\Generated\InterfaceIndex.g.cs'),
+        (Join-Path $taskRoot 'src\SteamShim.Native\Generated\FlatSlotRegistry.g.cs'),
         (Join-Path $taskRoot 'src\SteamShim.Native\Generated\LegacyInterfaces.g.cs'),
         (Join-Path $reportDirectory 'implementation-coverage.json'),
         (Join-Path $reportDirectory 'msvc-overload-corrections.json'),
@@ -51,6 +54,19 @@ try {
     } else {
         Invoke-Checked python @((Join-Path $taskRoot 'tools\generate.py'))
         Invoke-Checked python @((Join-Path $taskRoot 'tools\generate_legacy.py'))
+        # Flat intercept-slot registry: merge the extracted steam_api64
+        # registries into FlatSlotRegistry.g.cs. The file is consumed by the
+        # runtime ( DynamicTables.cs ) and MUST be produced by this pipeline
+        # - previously nothing built or verified it.
+        $flatRegistries = @(Get-ChildItem -LiteralPath (Join-Path $taskRoot 'build\metadata') -File -Filter 'flat-registry-*.json' |
+            ForEach-Object FullName)
+        if ($flatRegistries.Count -eq 0) { throw 'No flat-registry-*.json found under build\metadata.' }
+        # Expression-mode concatenation keeps the argument list flat; a '+'
+        # in argument mode would be parsed as a literal token.
+        $emitFlatRegistry = @((Join-Path $taskRoot 'tools\generate_flat_registry.py'), '--emit-cs') +
+            $flatRegistries +
+            @((Join-Path $taskRoot 'src\SteamShim.Native\Generated\FlatSlotRegistry.g.cs'))
+        Invoke-Checked python $emitFlatRegistry
     }
     & (Join-Path $PSScriptRoot 'Format.ps1') -DotNetExecutable $DotNetExecutable -NoRestore:$NoRestore
     foreach ($path in $outputs) {

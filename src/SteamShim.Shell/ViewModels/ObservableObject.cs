@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
+using SteamShim.Shell.Desktop;
 
 namespace SteamShim.Shell.ViewModels;
 
@@ -42,36 +43,78 @@ public abstract class ObservableObject : INotifyPropertyChanged
 /// <summary>An Avalonia-friendly command (no WPF CommandManager required).</summary>
 public sealed class RelayCommand : ICommand
 {
-    private readonly Action? _execute;
-    private readonly Action<object?>? _executeWithParameter;
-    private readonly Func<bool>? _canExecute;
+    private readonly Action<object?>? execute;
+    private readonly Func<object?, Task>? runAsync;
+    private readonly Func<bool>? allowed;
+    private bool running;
 
     public RelayCommand(Action execute, Func<bool>? canExecute = null)
-    {
-        _execute = execute;
-        _canExecute = canExecute;
-    }
+        : this(_ => execute(), canExecute) { }
 
-    /// <summary>Parameter-aware overload ( the launcher's card commands ).</summary>
     public RelayCommand(Action<object?> execute, Func<bool>? canExecute = null)
     {
-        _executeWithParameter = execute;
-        _canExecute = canExecute;
+        this.execute = execute;
+        allowed = canExecute;
     }
+
+    private RelayCommand(Func<object?, Task> runAsync, Func<bool>? canExecute)
+    {
+        this.runAsync = runAsync;
+        allowed = canExecute;
+    }
+
+    public static RelayCommand Async(Func<Task> execute, Func<bool>? canExecute = null) =>
+        new(_ => execute(), canExecute);
+
+    public static RelayCommand Async(Func<object?, Task> execute, Func<bool>? canExecute = null) =>
+        new(execute, canExecute);
 
     public event EventHandler? CanExecuteChanged;
 
-    public bool CanExecute(object? parameter) => _canExecute?.Invoke() ?? true;
+    public bool CanExecute(object? parameter) => !running && (allowed?.Invoke() ?? true);
 
     public void Execute(object? parameter)
     {
-        if (_executeWithParameter is not null)
+        if (runAsync != null)
+            _ = ObserveAsync(parameter);
+        else if (CanExecute(parameter))
+            execute!(parameter);
+    }
+
+    // Only the ICommand boundary is fire-and-forget. Programmatic callers can
+    // await execution and observe cancellation or exceptions directly.
+    private async Task ObserveAsync(object? parameter)
+    {
+        try
         {
-            _executeWithParameter(parameter);
+            await ExecuteAsync(parameter);
         }
-        else
+        catch (Exception error)
         {
-            _execute?.Invoke();
+            DesktopInfo.Record("desktop-command", error);
+        }
+    }
+
+    internal async Task ExecuteAsync(object? parameter = null)
+    {
+        if (!CanExecute(parameter))
+            return;
+        if (runAsync == null)
+        {
+            execute!(parameter);
+            return;
+        }
+
+        running = true;
+        try
+        {
+            RaiseCanExecuteChanged();
+            await runAsync(parameter);
+        }
+        finally
+        {
+            running = false;
+            RaiseCanExecuteChanged();
         }
     }
 

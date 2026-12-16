@@ -31,9 +31,11 @@ RealAppId=5472080
 ; (before its first instruction, without tracking other processes).
 Exe=MyGame.exe
 
-; Launcher case only: the launched exe is a launcher; instead, the DLL is
-; injected into every new process with a matching name ('*' and '?' allowed,
-; multiple entries separated by ';').
+; Launcher case: the DLL is injected into every NEW process with a matching
+; name ('*' and '?' allowed, multiple entries separated by ';'). If a pattern
+; ALSO matches the started exe ( name or path pattern such as
+; Binaries\Win64\Game.exe ), the started exe is injected directly before its
+; first instruction AND the watcher keeps running for child processes.
 ;Inject=MyGame.exe
 
 Dll=SteamShim.dll
@@ -45,6 +47,9 @@ Bootstrap=SteamShim_Attach    ; export called in the target after loading
 ;Args=-novid
 ;Skip=crashpad*.exe
 ;Linger=5              ; seconds of follow-up after process exit
+;NoWait=true           ; exit right after the start - rejected when nothing
+                       ; would be injected (--debug, or an Inject pattern that
+                       ; does not match the started exe)
 ;Log=loader.log
 ```
 
@@ -178,11 +183,19 @@ downloads and without on-disk shellcode files:
 
 | Value     | Technique                                           | Notes |
 |-----------|-----------------------------------------------------|-------|
-| `auto`    | `loadlib`, on failure `nt`, `apc`, `hijack`         | Default |
+| `auto`    | `loadlib`, on method failure `nt`, `apc`, `hijack`  | Default; a definitive `LoadLibraryW` NULL in the target ( corrupt / wrong-bitness / dependency-missing DLL ) stops the chain at once and counts as failed injection |
 | `loadlib` | `CreateRemoteThread` + `LoadLibraryW`               | The classic; returns the HMODULE |
 | `nt`      | `NtCreateThreadEx` + `LoadLibraryW`                 | Also works when CreateRemoteThread is blocked |
 | `apc`     | `QueueUserAPC2` (special user APC) / `QueueUserAPC` | With the suspended startup thread the DLL runs before the first instruction |
-| `hijack`  | Thread-context hijack with a register-saving stub    | No new thread; the stub restores all registers/flags and jumps back |
+| `hijack`  | Thread-context hijack with a register-saving stub    | No new thread; the stub saves/restores GPRs, flags, XMM0-5 (x64) or XMM0-7 (x86) and the x87 control word, then jumps back; afterwards stub and path block are released in the target |
+
+`--method` (INI `Method`) is honored by the `--debug` loop as well: `loadlib`
+and `nt` run as a pending remote thread, `apc` and `hijack` use the stopped
+debug-event thread; `auto` walks the same fallback chain ( a definitive
+`LoadLibraryW` NULL also stops that chain immediately ). Before the first
+injection attempt the target's `SetErrorMode` is set to
+`SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX` so a modal "Bad Image"
+system dialog cannot block the remote `LoadLibraryW` thread.
 
 Not ported (deliberately): manual mapping, LdrLoadDll/LdrpLoadDll shellcode,
 SetWindowsHookEx, KernelCallback, FakeVEH — those require PDB symbol
@@ -222,20 +235,37 @@ SteamShim.Loader.exe <game.exe> [--inject <pattern>] [options]
 --inject <pattern>  Target exe(s) for the launcher case (INI: Inject)
 --method <name>     auto = loadlib, on failure nt, apc, hijack - or a fixed
                     loadlib|nt|apc|hijack (INI: Method)
+--bootstrap <name>  Export called in the target after the DLL is loaded
+                    (default SteamShim_Attach; 'off'/'aus' skips the call)
 --args <text>       Rest of the line goes 1:1 to the game (INI: Args)
 --debug             Intercept child processes before their first
                     instruction (INI: Debug)
 --verify            Verify the DLL load after injection (INI: Verify)
---skip <pattern>    Never inject (INI: Skip; default: UnityCrashHandler*, crashpad*, ...)
+--skip <pattern>    Never inject (INI: Skip; default: UnityCrashHandler*, crashpad*, ...);
+                    a pattern matching the STARTED exe keeps IT un-injected too
+--attach <pid>      Inject into an ALREADY RUNNING process (needs --dll;
+                    honors --verify and --remove-steam-appid)
+--workdir <dir>     Working directory for the game process (INI: WorkDir)
+--pollms <ms>       Watch poll interval, 10..5000 (INI: PollMs)
 --linger <sec>      Follow-up after process exit (INI: Linger; default 5)
 --no-wait           Exit immediately after launch + injection (INI: NoWait)
 --hidden            Hide the console window (INI: Hidden)
+--minimize          Start the game minimized without focus change (INI:
+                    Minimize)
 --log <file>        Additional logging (INI: Log)
 --verbose/--quiet   Detailed output / errors only
 ```
 
-Exit codes: 0 OK (or the exit code of the launched process) · 2 usage ·
-3 launch failed · 4 injection failed · 99 unexpected error.
+Without `--inject` the started exe itself receives the DLL before its first
+instruction. With `--inject` every new process matching the pattern receives
+it; if the pattern also matches the started exe (path patterns included), the
+root is injected directly and the watcher stays active for children - only
+otherwise is the started exe a pure launcher.
+
+Exit codes: 0 OK (or the exit code of the launched process) · 2 usage (also
+for invalid combinations such as `--no-wait` + `--debug`) · 3 launch failed ·
+4 injection failed (or a failed `--verify`; in watch/debug mode also when
+injection attempts happened and ALL of them failed) · 99 unexpected error.
 
 ## Tests
 
@@ -246,6 +276,15 @@ pwsh -File tests\SteamShim.Loader.Tests\run-loader-checks.ps1
 The loader suite is separate from the desktop and offline checks.
 It does not verify the full lifecycle of `steam_appid.txt`.
 A successful offline run provides no evidence of x86 runtime compatibility.
+
+For a live integration run against the signed Solar Run demo, use
+`tests\Check-Shim.ps1`. It starts the x64/x86 demo through this loader and covers the four
+x64 methods, x64-to-x86 delegation, direct x86 loadlib and hijack runs, `--verify`,
+`--no-wait`, `--attach`, `--bootstrap off`, plus a normal `--probe` run without `--shim-test` that must still reject the
+injected DLL as DLL injection. The script needs the `Build` and `Demo` artifacts and a running,
+signed-in Steam client; the deferred apc/hijack scenarios use a start delay so the demo does
+not initialize Steam before the pending bootstrap. See the
+[demo README](../SteamShim.Demo/README.md) for the full description.
 
 ## Stealth / robustness
 

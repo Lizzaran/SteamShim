@@ -51,7 +51,6 @@ internal sealed partial class Options
         }
         if (positional.Count > 1 && !o.Provided.Contains("dll"))
         {
-            o.DllPath = positional[1];
             AddDlls(o.DllFiles, positional[1]);
             o.Provided.Add("dll");
         }
@@ -78,9 +77,7 @@ internal sealed partial class Options
             case "--dll":
             {
                 // Can be given multiple times; each value may carry more DLLs via ';'.
-                // DllPath keeps the raw value of the last argument.
                 string value = TakeValue(argv, ref i, inline, name);
-                o.DllPath = value;
                 AddDlls(o.DllFiles, value);
                 o.Provided.Add("dll");
                 return TokenResult.Continue;
@@ -134,6 +131,15 @@ internal sealed partial class Options
                 o.Provided.Add("skip");
                 return TokenResult.Continue;
             case "--args":
+                if (inline != null)
+                {
+                    // '--args=<text>': the inline value IS the game command line
+                    // verbatim ( everything after '=' ); there is no rest to consume.
+                    o.GameArgs = inline;
+                    o.Provided.Add("args");
+                    return TokenResult.Continue;
+                }
+                goto case "--";
             case "--":
                 ConsumeRest(o, argv, i);
                 return TokenResult.Rest;

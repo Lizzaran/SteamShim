@@ -248,10 +248,11 @@ public sealed partial class LauncherTests
         using var http = new HttpClient(handler);
         CoverStore NewStore() => new(http, directory: dir, decodable: b => b[3] != 99, diskBudget: 20);
         var store = NewStore();
-        Check(
-            await store.LoadAsync("bad", true, default) == null && handler.Calls == 0,
-            "invalid IDs never start downloads"
-        );
+        foreach (var invalid in new[] { "bad", "42\0", "+42", "4294967296", "0" })
+            Check(
+                await store.LoadAsync(invalid, true, default) == null && handler.Calls == 0,
+                "invalid IDs never start downloads or use a cached image"
+            );
         var batch = await Task.WhenAll(
             Enumerable.Range(0, 20).Select(_ => store.LoadAsync("42", true, default))
         );

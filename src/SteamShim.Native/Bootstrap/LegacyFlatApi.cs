@@ -13,12 +13,22 @@ public static unsafe partial class Native
     // are forwarded to the original steamclient when it is loaded. All exports
     // are failure-tolerant: every error is logged, the return value is 0.
     private static nint flatClient;
+    private static bool flatSessionEnded;
 
     private static nint FlatClient()
     {
         if (flatClient != 0)
         {
             return flatClient;
+        }
+
+        // Steam usage after Steam_Shutdown is not supported: fail the flat
+        // calls CLEANLY ( every caller maps the exception to 0/false via
+        // RunFlat/ForwardFlat ) instead of touching wrappers the shutdown
+        // released or silently resurrecting the session the game just ended.
+        if (flatSessionEnded)
+        {
+            throw new InvalidOperationException("Steam flat API used after Steam_Shutdown");
         }
 
         EnsureSteamClient();
@@ -50,21 +60,28 @@ public static unsafe partial class Native
         nint c = 0,
         nint d = 0,
         nint e = 0,
-        nint f = 0
+        nint f = 0,
+        nint g = 0,
+        nint h = 0,
+        nint i = 0
     )
     {
         try
         {
+            // After Steam_Shutdown the original client's session is gone and
+            // the flat API is dead: forwarded calls must fail cleanly instead
+            // of invoking exports of the shut-down original ( the emulated
+            // core reports the same defined failure through FlatClient() ).
+            if (flatSessionEnded)
+            {
+                DebugLog($"Legacy flat forward '{name}' ignored: session ended (Steam_Shutdown).");
+                return 0;
+            }
             EnsureSteamClient();
             var export = NativeLibrary.GetExport(steamClientHandle, name);
-            return ((delegate* unmanaged[Cdecl]<nint, nint, nint, nint, nint, nint, int>)export)(
-                a,
-                b,
-                c,
-                d,
-                e,
-                f
-            );
+            return (
+                (delegate* unmanaged[Cdecl]<nint, nint, nint, nint, nint, nint, nint, nint, nint, int>)export
+            )(a, b, c, d, e, f, g, h, i);
         }
         catch (Exception error)
         {
@@ -80,6 +97,11 @@ public static unsafe partial class Native
     {
         try
         {
+            if (flatSessionEnded)
+            {
+                DebugLog($"Legacy flat forward '{name}' ignored: session ended (Steam_Shutdown).");
+                return 0;
+            }
             EnsureSteamClient();
             var export = NativeLibrary.GetExport(steamClientHandle, name);
             return ((delegate* unmanaged[Cdecl]<nint, nint, nint>)export)(a, b);
@@ -253,6 +275,12 @@ public static unsafe partial class Native
                     return 1;
                 }
 
+                if (flatSessionEnded)
+                {
+                    DebugLog($"Legacy: IsKnownInterface('{name}') -> 0 (session ended).");
+                    return 0;
+                }
+
                 // Ask the REAL client about versions unknown to us: its own
                 // IsKnownInterface flat API is the source of truth ( the
                 // CreateInterface factory does not hand out sub-interfaces
@@ -304,6 +332,51 @@ public static unsafe partial class Native
 
     // ---- Forwarding to the original steamclient ----
 
+    [UnmanagedCallersOnly(EntryPoint = "Steam_Shutdown", CallConvs = [typeof(CallConvCdecl)])]
+    internal static void LegacyShutdown() =>
+        RunFlat(
+            () =>
+            {
+                // Best-effort forward: newer original clients may no longer
+                // export the old flat shutdown - the wrapper release below
+                // is the part that matters for us.
+                if (
+                    steamClientHandle != 0
+                    && NativeLibrary.TryGetExport(steamClientHandle, "Steam_Shutdown", out var shutdown)
+                )
+                {
+                    ((delegate* unmanaged[Cdecl]<void>)shutdown)();
+                }
+
+                // The documented release path of the wrapper registry
+                // ( InterfaceWrapping ): every native wrapper allocation and
+                // its GCHandle built up over the session is freed here.
+                ReleaseAllInterfaceWrappers();
+                lock (SynchronizationRoot)
+                {
+                    // The wrapped flat client and the pipe/user session
+                    // context die WITH the released wrappers: reset them so
+                    // no consumer can hand a freed pointer to the original
+                    // client ( FlatClient throws afterwards, the
+                    // CreateInterface fallback and the anchor resolution
+                    // check LastWrappedClient/pipe and decline cleanly ).
+                    flatClient = 0;
+                    flatSessionEnded = true;
+                    LastSteamPipe = 0;
+                    LastSteamUser = 0;
+                    LastWrappedClient = 0;
+                }
+
+                // The cached catalog anchors are REAL client interfaces
+                // that may have died with the original's shutdown - a later
+                // anchor comparison must not dereference them.
+                InvalidateCatalogAnchors();
+                DebugLog("Legacy: Steam_Shutdown completed (wrappers released).");
+                return 0;
+            },
+            "Steam_Shutdown"
+        );
+
     [UnmanagedCallersOnly(EntryPoint = "Steam_BConnected", CallConvs = [typeof(CallConvCdecl)])]
     public static byte LegacyBConnected(int pipe, int user) =>
         (byte)ForwardFlat("Steam_BConnected", pipe, user);
@@ -339,7 +412,8 @@ public static unsafe partial class Native
         ForwardFlat("Steam_TerminateGameConnection", blob, length);
 
     [UnmanagedCallersOnly(EntryPoint = "Steam_GetGSHandle", CallConvs = [typeof(CallConvCdecl)])]
-    public static nint LegacyGetGSHandle(int pipe, int user) => ForwardFlat("Steam_GetGSHandle", pipe, user);
+    public static nint LegacyGetGSHandle(int pipe, int user) =>
+        ForwardFlatNint("Steam_GetGSHandle", pipe, user);
 
     [UnmanagedCallersOnly(EntryPoint = "Steam_GSBLoggedOn", CallConvs = [typeof(CallConvCdecl)])]
     public static byte LegacyGSBLoggedOn(int pipe, int user) =>
@@ -368,6 +442,11 @@ public static unsafe partial class Native
     {
         try
         {
+            if (flatSessionEnded)
+            {
+                DebugLog("Legacy flat API 'Steam_GSGetSteamID' ignored: session ended (Steam_Shutdown).");
+                return 0;
+            }
             EnsureSteamClient();
             var export = NativeLibrary.GetExport(steamClientHandle, "Steam_GSGetSteamID");
             return ((delegate* unmanaged[Cdecl]<nint, nint, nint, ulong>)export)(pipe, user, 0);
@@ -438,7 +517,19 @@ public static unsafe partial class Native
         nint spectator,
         nint gameData,
         int version
-    ) => ForwardFlat("Steam_GSSetServerType", pipe, user, appId, flags, gamePort, spectatorPort);
+    ) =>
+        ForwardFlat(
+            "Steam_GSSetServerType",
+            pipe,
+            user,
+            appId,
+            flags,
+            gamePort,
+            spectatorPort,
+            spectator,
+            gameData,
+            version
+        );
 
     [UnmanagedCallersOnly(EntryPoint = "Steam_GSSetSpawnCount", CallConvs = [typeof(CallConvCdecl)])]
     public static void LegacyGSSetSpawnCount(int pipe, int user, int spawnCount) =>

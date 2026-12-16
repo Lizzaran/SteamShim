@@ -7,6 +7,7 @@ using SteamShim.Launcher.Library;
 using SteamShim.Launcher.ViewModels;
 using SteamShim.Shell.Desktop;
 using SteamShim.Shell.Store;
+using SteamShim.Shell.ViewModels;
 
 namespace SteamShim.Launcher.Views;
 
@@ -189,15 +190,18 @@ public partial class MainWindow : Window
         var menu = new ContextMenu();
         void Item(string text, Func<Task> click, bool enabled = true)
         {
-            var item = new MenuItem { Header = text, IsEnabled = enabled };
-            item.Click += async (_, _) => await click();
+            var item = new MenuItem
+            {
+                Header = text,
+                IsEnabled = enabled,
+                Command = RelayCommand.Async(click),
+            };
             menu.Items.Add(item);
         }
         Item("Settings", () =>
         {
             model.Selected = card;
-            model.EditCommand.Execute(null);
-            return Task.CompletedTask;
+            return model.EditCommand.ExecuteAsync();
         });
         Item("Rename…", () => model.EditEntryAsync(card, false));
         Item("Change folder…", () => model.EditEntryAsync(card, true));

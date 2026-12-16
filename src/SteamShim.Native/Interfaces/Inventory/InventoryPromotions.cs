@@ -59,7 +59,11 @@ public static unsafe partial class Native
             || destroyedItemCount == 0
         )
         {
-            return 1;
+            // The SDK contract only writes a result handle on success:
+            // reporting success without one ( the recovered body's
+            // behavior ) left the game with an undefined handle. Fail
+            // cleanly instead, consistent with the sibling methods.
+            return 0;
         }
 
         return CreateAllInventoryItems(inventory, callbacks, resultHandlePointer);

@@ -15,6 +15,16 @@ public static unsafe partial class Native
                 return 0;
             }
 
+            // The old API slot forwards arbitrary modules without the
+            // CloakModule guard: the PEB walk behind HideModuleFromPeb is
+            // verified for x64 only ( PEB.Ldr at +0x18; on x86 that offset
+            // is ProcessHeap ). Refuse on x86 instead of corrupting memory.
+            if (!Environment.Is64BitProcess)
+            {
+                DebugLog("SteamShim API HideModule: PEB cloaking is x64-only - refused on x86.");
+                return 0;
+            }
+
             HideModuleFromPeb(module);
             return 1;
         }

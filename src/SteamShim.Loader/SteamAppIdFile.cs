@@ -29,6 +29,12 @@ internal static class SteamAppIdFile
             {
                 return false;
             }
+            // A leftover '.ofbak' ( crash, power loss, a previous run that could
+            // not restore ) must not block the new attempt: it is replaced.
+            if (File.Exists(path + ".ofbak"))
+            {
+                File.Delete(path + ".ofbak");
+            }
             File.Move(path, path + ".ofbak");
             log.Info(
                 $"Existing '{file}' moved aside (GoldSrc relaunch trap) - will be moved back after the game exits."

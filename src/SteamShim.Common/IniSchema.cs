@@ -8,7 +8,7 @@ public static class IniSchema
 {
     public static readonly string[] Methods = ["auto", "loadlib", "nt", "apc", "hijack"];
 
-    public static readonly string[] InterfaceKeys =
+    internal static readonly IReadOnlyList<string> SupportedInterfaces =
     [
         "Apps",
         "User",
@@ -20,6 +20,9 @@ public static class IniSchema
         "Inventory",
         "AppTicket",
     ];
+
+    // Retain the public array for callers without sharing its mutable storage with readers.
+    public static readonly string[] InterfaceKeys = [.. SupportedInterfaces];
 
     public static bool IsValidMethod(string? value) =>
         Methods.Contains(value, StringComparer.OrdinalIgnoreCase);
@@ -80,20 +83,23 @@ public static class IniSchema
             Add("--method", method);
         }
 
-        if (
-            !string.IsNullOrWhiteSpace(bootstrap)
-            && !bootstrap.Equals("off", StringComparison.OrdinalIgnoreCase)
-        )
+        // 'off' must stay explicit: the loader's defaults are active, so a
+        // preview without the flag would silently re-enable the option
+        // once the INI is not read next to it.
+        if (!string.IsNullOrWhiteSpace(bootstrap))
         {
-            Add("--bootstrap", bootstrap);
+            Add(
+                "--bootstrap",
+                bootstrap.Equals("off", StringComparison.OrdinalIgnoreCase) ? "off" : bootstrap
+            );
         }
 
-        if (
-            !string.IsNullOrWhiteSpace(spoofParent)
-            && !spoofParent.Equals("off", StringComparison.OrdinalIgnoreCase)
-        )
+        if (!string.IsNullOrWhiteSpace(spoofParent))
         {
-            Add("--spoof-parent", spoofParent);
+            Add(
+                "--spoof-parent",
+                spoofParent.Equals("off", StringComparison.OrdinalIgnoreCase) ? "off" : spoofParent
+            );
         }
 
         if (verify)

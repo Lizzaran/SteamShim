@@ -108,6 +108,9 @@
           "Facepunch.Steamworks.Native": "[1.65.1, )",
           "Raylib-cs": "[7.0.2, )"
         }
+      },
+      "steamshim.testrunner": {
+        "type": "Project"
       }
     },
     "net11.0-windows7.0/win-x64": {

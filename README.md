@@ -147,7 +147,10 @@ The editor asks whether to save, discard or cancel before switching files or clo
 - **Full pipeline** (`./build-release.ps1 Test`) runs generation → build → contracts →
   NativeAOT publish → PE finalization/verification → native smoke, the SDK
   lifetime probe and the protocol snapshot against the frozen contract.
-- **Live game testing** stays OUTSIDE this repository on purpose: the
+- **Live shim checks** (`tests/Check-Shim.ps1`) run the published x64/x86 demo through the
+  loader and the explicitly injected Core/Native checks. They need the `Build` and `Demo`
+  artifacts plus a running, signed-in Steam client.
+- **Live compatibility testing** against third-party games stays OUTSIDE this repository on purpose: the
   compatibility matrix runs against the local games folder of whoever is
   testing ( no game assets or machine-specific paths are committed ).
 

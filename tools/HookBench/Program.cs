@@ -11,6 +11,10 @@ using System.Runtime.InteropServices;
 // The harness prints one line per round so an outer runner can INTERLEAVE
 // ref/hook processes ( machine load drifts over minutes - only interleaved
 // rounds give honest overhead numbers ).
+//
+// Both modes run the SAME call sequence: LoadLibraryW followed by
+// FreeLibraryW ( a balanced pair keeps the module reference count stable
+// across the 170k calls - the hook-vs-ref delta stays honest ).
 
 internal static unsafe class Program
 {
@@ -31,8 +35,14 @@ internal static unsafe class Program
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
     private static extern int RegOpenKeyW(nint key, string subKey, out nint result);
 
+    [DllImport("advapi32.dll")]
+    private static extern int RegCloseKey(nint key);
+
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     private static extern nint LoadLibraryW(string name);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool FreeLibrary(nint module);
 
     [DllImport("kernel32.dll", CharSet = CharSet.Ansi, EntryPoint = "GetProcAddress")]
     private static extern nint GetProcAddress(nint module, string name);
@@ -51,6 +61,10 @@ internal static unsafe class Program
                 Environment.Exit(1);
             }
 
+            // The shim stays loaded for the rest of the process: it is a
+            // NativeAOT module with process-global hooks pointing into it -
+            // a FreeLibrary would unmap live hook targets. The process exits
+            // right after the measurement.
             var attach = GetProcAddress(shim, "SteamShim_Attach");
             if (attach != 0)
             {
@@ -70,7 +84,11 @@ internal static unsafe class Program
         for (var i = 0; i < 20_000; i++)
         {
             RegQueryValueExW(keyHandle, "SteamShimBenchName", 0, 0, 0, 0);
-            _ = LoadLibraryW("kernel32.dll");
+            var kernel32 = LoadLibraryW("kernel32.dll");
+            if (kernel32 != 0)
+            {
+                FreeLibrary(kernel32);
+            }
         }
 
         for (var round = 1; round <= Rounds; round++)
@@ -87,12 +105,18 @@ internal static unsafe class Program
             sw.Restart();
             for (var i = 0; i < LoadIterations; i++)
             {
-                _ = LoadLibraryW("kernel32.dll");
+                var kernel32 = LoadLibraryW("kernel32.dll");
+                if (kernel32 != 0)
+                {
+                    FreeLibrary(kernel32);
+                }
             }
 
             sw.Stop();
             var loadNs = sw.Elapsed.TotalNanoseconds / LoadIterations;
             Console.WriteLine($"ROUND {round} {mode} reg={regNs:F0} load={loadNs:F0}");
         }
+
+        _ = RegCloseKey(keyHandle);
     }
 }

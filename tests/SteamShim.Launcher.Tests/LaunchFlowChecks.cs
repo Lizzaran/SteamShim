@@ -1,0 +1,220 @@
+using System.Diagnostics;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using SteamShim.Launcher.Library;
+
+public sealed partial class LauncherTests
+{
+    [TestMethod]
+    public void CheckNestedLoaderExe()
+    {
+        var folder = root.CreateSubdirectory("nested-game").FullName;
+        var binaries = Path.Combine(folder, "Binaries", "Win64");
+        Directory.CreateDirectory(binaries);
+        // A real PE image ( the running test executable ) stands in for the
+        // game binary so the scanner and analyzer see a valid x64 target.
+        var exe = Path.Combine(binaries, "Game.exe");
+        File.Copy(Environment.ProcessPath!, exe);
+        var game = new GameRecord
+        {
+            Title = "Nested",
+            Folder = folder,
+            Exe = exe,
+            Arch = "x64",
+        };
+
+        var ini = GameRunner.DefaultIni(game);
+        Check(
+            ini.Contains("Exe=Binaries\\Win64\\Game.exe", StringComparison.Ordinal)
+                && !ini.Contains("Exe=Game.exe", StringComparison.Ordinal),
+            "the default INI keeps the loader-resolvable relative path for a nested exe"
+        );
+        Check(
+            GameRunner.LoaderExeValue(new GameRecord { Folder = folder, Exe = "" }) == "",
+            "an empty exe stays an empty value instead of crashing"
+        );
+        Check(
+            GameRunner.LoaderExeValue(new GameRecord { Folder = folder, Exe = "Game.exe" }) == "Game.exe"
+                && GameRunner.LoaderExeValue(new GameRecord { Folder = folder, Exe = @"bin\Game.exe" })
+                    == @"bin\Game.exe",
+            "a record-relative exe keeps its game-folder-relative path ( the launch CWD resolves it )"
+        );
+
+        // The loader section corrects a stale bare name in a tracked document.
+        var iniPath = Path.Combine(folder, "SteamShim.ini");
+        File.WriteAllText(iniPath, "[Loader]\r\nExe=Game.exe\r\n");
+        game.FileHashes = new() { [Path.GetFullPath(iniPath)] = FileOwnership.Fingerprint(iniPath) };
+        GameRunner.WriteLoaderSection(game, iniPath);
+        Check(
+            File.ReadAllText(iniPath).Contains("Exe=Binaries\\Win64\\Game.exe", StringComparison.Ordinal),
+            "the loader section corrects a stale bare name"
+        );
+
+        // An existing correct value is never rewritten, however it is spelled.
+        foreach (var good in new[] { "Exe=Binaries\\Win64\\Game.exe", $"Exe={exe}" })
+        {
+            File.WriteAllText(iniPath, $"[Loader]\r\n{good}\r\n");
+            game.FileHashes[Path.GetFullPath(iniPath)] = FileOwnership.Fingerprint(iniPath);
+            GameRunner.WriteLoaderSection(game, iniPath);
+            Check(
+                File.ReadAllText(iniPath).Contains(good, StringComparison.Ordinal),
+                $"a correct value is preserved verbatim ({good})"
+            );
+        }
+
+        // Auto-config keeps a correct Exe and repairs a stale bare name.
+        File.WriteAllText(iniPath, $"[Loader]\r\nExe={exe}\r\n");
+        var kept = GameAutoConfig.Analyze(folder);
+        Check(
+            kept.Record.IniText.Contains($"Exe={exe}", StringComparison.Ordinal),
+            "auto-config keeps an already correct Exe"
+        );
+
+        File.WriteAllText(iniPath, "[Loader]\r\nExe=Game.exe\r\n");
+        var repaired = GameAutoConfig.Analyze(folder);
+        Check(
+            repaired.Record.IniText.Contains("Exe=Binaries\\Win64\\Game.exe", StringComparison.Ordinal),
+            "auto-config repairs a bare name for a nested exe"
+        );
+
+        // Section priority mirrors LoaderIni: [Loader] wins over [SteamShim].
+        File.WriteAllText(iniPath, $"[SteamShim]\r\nExe={exe}\r\n[Loader]\r\nExe=Game.exe\r\n");
+        var prioritized = GameAutoConfig.Analyze(folder);
+        Check(
+            prioritized.Record.IniText.Contains(
+                "[Loader]\r\nExe=Binaries\\Win64\\Game.exe",
+                StringComparison.Ordinal
+            ) && prioritized.Record.IniText.Contains($"[SteamShim]\r\nExe={exe}", StringComparison.Ordinal),
+            "with both sections the correction targets [Loader] ( the loader honors it first )"
+        );
+
+        // A section name inside a comment must not divert the correction.
+        File.WriteAllText(
+            iniPath,
+            "; notes mentioning [SteamShim] in a comment\r\n[Loader]\r\nExe=Game.exe\r\n"
+        );
+        var commented = GameAutoConfig.Analyze(folder);
+        Check(
+            commented.Record.IniText.Contains(
+                "[Loader]\r\nExe=Binaries\\Win64\\Game.exe",
+                StringComparison.Ordinal
+            ) && !commented.Record.IniText.Contains("[SteamShim]\r\n", StringComparison.Ordinal),
+            "a section name inside a comment does not divert the Exe correction"
+        );
+
+        // An 'Exe' upsert never touches a longer key such as 'ExePath'.
+        File.WriteAllText(iniPath, "[Loader]\r\nExePath=keep\r\nExe=Game.exe\r\n");
+        var preserved = GameAutoConfig.Analyze(folder);
+        Check(
+            preserved.Record.IniText.Contains("ExePath=keep", StringComparison.Ordinal)
+                && preserved.Record.IniText.Contains(
+                    "Exe=Binaries\\Win64\\Game.exe",
+                    StringComparison.Ordinal
+                ),
+            "an Exe upsert never touches a longer key such as ExePath"
+        );
+
+        // A header with an inline comment is recognized ( no duplicate [Loader] ).
+        File.WriteAllText(iniPath, "[Loader] ; shipping header\r\nExe=Game.exe\r\n");
+        var inline = GameAutoConfig.Analyze(folder);
+        Check(
+            inline.Record.IniText.Split("[Loader", StringSplitOptions.None).Length == 2
+                && inline.Record.IniText.Contains("Exe=Binaries\\Win64\\Game.exe", StringComparison.Ordinal),
+            "a section header with an inline comment is recognized ( no duplicate [Loader] section )"
+        );
+
+        // Duplicate keys follow the loader's last-wins rule ( IniFile.Get scans
+        // backwards ): a stale FIRST Exe=... must not mask a correct LAST one,
+        // and a correction must land on the LAST duplicate - the line the
+        // loader actually reads.
+        File.WriteAllText(iniPath, $"[Loader]\r\nExe={exe}\r\nExe=Game.exe\r\n");
+        var duplicate = GameAutoConfig.Analyze(folder);
+        Check(
+            duplicate.Record.IniText.Contains("Exe=Binaries\\Win64\\Game.exe", StringComparison.Ordinal)
+                && duplicate.Record.IniText.IndexOf("Exe=Binaries\\Win64\\Game.exe", StringComparison.Ordinal)
+                    > duplicate.Record.IniText.IndexOf($"Exe={exe}", StringComparison.Ordinal),
+            "duplicate Exe keys: the correction updates the LAST duplicate ( loader's last-wins rule )"
+        );
+
+        File.WriteAllText(iniPath, $"[Loader]\r\nExe=Game.exe\r\nExe={exe}\r\n");
+        var duplicateKept = GameAutoConfig.Analyze(folder);
+        Check(
+            duplicateKept.Record.IniText.Contains("Exe=Game.exe", StringComparison.Ordinal)
+                && duplicateKept.Record.IniText.Contains($"Exe={exe}", StringComparison.Ordinal),
+            "duplicate Exe keys: a correct LAST value is left untouched ( no rewrite of the stale first one )"
+        );
+    }
+
+    [TestMethod]
+    public void CheckBundleIniLock()
+    {
+        var bundle = root.CreateSubdirectory("bundle-lock").FullName;
+        var gate = new object();
+        var active = 0;
+        var peak = 0;
+        void Critical()
+        {
+            GameRunner.WithBundleIniLock(bundle, () =>
+            {
+                lock (gate)
+                {
+                    active++;
+                    peak = Math.Max(peak, active);
+                }
+
+                Thread.Sleep(250);
+                lock (gate)
+                {
+                    active--;
+                }
+            });
+        }
+
+        // Two writers of the same bundle INI must never overlap - the named
+        // mutex serializes them exactly like two parallel managed launches.
+        void CriticalUpperCase()
+        {
+            // The same folder spelled in upper case must hit the SAME mutex.
+            GameRunner.WithBundleIniLock(bundle.ToUpperInvariant(), () =>
+            {
+                lock (gate)
+                {
+                    active++;
+                    peak = Math.Max(peak, active);
+                }
+
+                Thread.Sleep(250);
+                lock (gate)
+                {
+                    active--;
+                }
+            });
+        }
+
+        Parallel.Invoke(Critical, Critical, CriticalUpperCase);
+        Check(peak == 1, "concurrent bundle-INI writers are serialized ( case-variant paths included )");
+    }
+
+    [TestMethod]
+    public void CheckProbeOutputPump()
+    {
+        // A child that writes far more than an OS pipe holds must still
+        // finish while its output is captured: the asynchronous pump keeps
+        // the pipe from filling up and blocking the child - the probe's
+        // 25-second window depends on this for chatty loaders.
+        var start = new ProcessStartInfo
+        {
+            FileName = Path.Combine(Environment.SystemDirectory, "cmd.exe"),
+            Arguments =
+                "/d /c for /L %i in (1,1,20000) do @echo 0123456789abcdef0123456789abcdef0123456789abcdef",
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        using var process = Process.Start(start)!;
+        var pump = new ProcessOutputPump();
+        pump.Attach(process);
+        Check(process.WaitForExit(60_000), "a chatty child exits instead of blocking on a full pipe");
+        process.WaitForExit(); // Let the asynchronous readers finish.
+        Check(pump.Tail(100).Length > 0, "the pump captured the child's output");
+    }
+}

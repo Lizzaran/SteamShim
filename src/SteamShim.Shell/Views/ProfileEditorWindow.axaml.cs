@@ -17,7 +17,9 @@ public partial class ProfileEditorWindow : Window
         : this()
     {
         DataContext = editor;
-        editor.AttachDialogs(new EditorDialogs(this));
+        var dialogs = new EditorDialogs(this);
+        editor.AttachDialogs(dialogs);
+        Closed += (_, _) => editor.DetachDialogs(dialogs);
         UnsavedChanges.Guard(this, () => editor.IsDirty, () => editor.CanLeaveAsync(), () => Close());
     }
 }

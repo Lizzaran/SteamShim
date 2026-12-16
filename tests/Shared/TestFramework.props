@@ -1,0 +1,8 @@
+<Project>
+    <PropertyGroup>
+        <MSTestVersion>4.5.3</MSTestVersion>
+    </PropertyGroup>
+    <ItemGroup>
+        <PackageReference Include="MSTest.TestFramework" Version="$(MSTestVersion)" PrivateAssets="all" />
+    </ItemGroup>
+</Project>

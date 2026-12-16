@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace SteamShim.Overlay;
@@ -6,23 +7,30 @@ internal static class OverlayExports
 {
     private static readonly OverlaySession Session = new();
 
-    [UnmanagedCallersOnly(EntryPoint = "SteamShimOverlay_CheckInstallation")]
+    // Cdecl on BOTH architectures: the plain C header declares no convention
+    // ( C default = cdecl ) and OverlayHost casts the exports to cdecl. On
+    // x86 the UnmanagedCallersOnly default would be stdcall - a callee-pop
+    // mismatch that corrupts the stack for every argument-carrying export.
+    [UnmanagedCallersOnly(
+        EntryPoint = "SteamShimOverlay_CheckInstallation",
+        CallConvs = [typeof(CallConvCdecl)]
+    )]
     internal static int CheckInstallation() => Invoke(OverlayInstallation.Check, nameof(CheckInstallation));
 
-    [UnmanagedCallersOnly(EntryPoint = "SteamShimOverlay_StartRenderer")]
+    [UnmanagedCallersOnly(EntryPoint = "SteamShimOverlay_StartRenderer", CallConvs = [typeof(CallConvCdecl)])]
     internal static int StartRenderer() => Invoke(OverlayInstallation.StartRenderer, nameof(StartRenderer));
 
-    [UnmanagedCallersOnly(EntryPoint = "SteamShimOverlay_Initialize")]
+    [UnmanagedCallersOnly(EntryPoint = "SteamShimOverlay_Initialize", CallConvs = [typeof(CallConvCdecl)])]
     internal static int Initialize() => Invoke(StartSession, nameof(Initialize));
 
-    [UnmanagedCallersOnly(EntryPoint = "SteamShimOverlay_IsEnabled")]
+    [UnmanagedCallersOnly(EntryPoint = "SteamShimOverlay_IsEnabled", CallConvs = [typeof(CallConvCdecl)])]
     internal static int IsEnabled() =>
         Invoke(static () => Session.CheckOverlay(SteamClient.FromActiveApi), nameof(IsEnabled));
 
-    [UnmanagedCallersOnly(EntryPoint = "SteamShimOverlay_Shutdown")]
+    [UnmanagedCallersOnly(EntryPoint = "SteamShimOverlay_Shutdown", CallConvs = [typeof(CallConvCdecl)])]
     internal static int Shutdown() => Invoke(static () => Session.Stop(), nameof(Shutdown));
 
-    [UnmanagedCallersOnly(EntryPoint = "SteamShimOverlay_GetLastError")]
+    [UnmanagedCallersOnly(EntryPoint = "SteamShimOverlay_GetLastError", CallConvs = [typeof(CallConvCdecl)])]
     internal static int GetLastError(nint buffer, int capacity)
     {
         try

@@ -1,8 +1,7 @@
 <Project>
     <Import Project="MSTest.props" />
     <ItemGroup>
-        <Compile Include="$(MSBuildThisFileDirectory)IsolatedTests.cs" Link="IsolatedTests.cs" />
-        <Compile Include="$(MSBuildThisFileDirectory)StoreStub.cs" Link="StoreStub.cs" />
-        <Compile Include="$(MSBuildThisFileDirectory)FakeDialogs.cs" Link="FakeDialogs.cs" />
+        <ProjectReference Include="$(MSBuildThisFileDirectory)Runner/SteamShim.TestRunner.csproj" />
+        <ProjectReference Include="$(MSBuildThisFileDirectory)Desktop/SteamShim.DesktopDoubles.csproj" />
     </ItemGroup>
 </Project>

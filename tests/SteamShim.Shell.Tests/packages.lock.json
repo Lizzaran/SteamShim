@@ -134,6 +134,12 @@
           "SteamShim.Common": "[1.0.0, )"
         }
       },
+      "steamshim.desktopdoubles": {
+        "type": "Project",
+        "dependencies": {
+          "SteamShim.Shell": "[1.0.0, )"
+        }
+      },
       "steamshim.shell": {
         "type": "Project",
         "dependencies": {
@@ -141,7 +147,11 @@
           "Avalonia.Themes.Fluent": "[12.2.2, )",
           "SteamShim.Common": "[1.0.0, )"
         }
+      },
+      "steamshim.testrunner": {
+        "type": "Project"
       }
-    }
+    },
+    "net11.0/win-x86": {}
   }
 }

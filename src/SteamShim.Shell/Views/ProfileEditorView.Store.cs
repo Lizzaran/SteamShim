@@ -48,13 +48,18 @@ public partial class ProfileEditorView
             count == 1
                 ? "Remove the only DLC entry from this profile?"
                 : $"Remove all {count} DLC entries from this profile?";
-        var confirmed = await new EditorDialogs(owner).Confirm(
-            "Clear all DLC",
-            message + "\n\nChoose Undo to restore this list before saving or editing it again.",
-            "Clear all",
-            "Cancel"
+        var confirmed = await editor.ReadDraftDialogAsync(
+            () =>
+                new EditorDialogs(owner).Confirm(
+                    "Clear all DLC",
+                    message + "\n\nChoose Undo to restore this list before saving or editing it again.",
+                    "Clear all",
+                    "Cancel"
+                ),
+            false,
+            "Could not confirm removal"
         );
-        if (confirmed && DataContext == editor && editor.Dlcs == rows && rows.Count == count)
+        if (confirmed && host == owner && DataContext == editor && editor.Dlcs == rows && rows.Count == count)
             editor.ClearDlc();
     }
 
@@ -74,8 +79,12 @@ public partial class ProfileEditorView
         )
             return;
         var picker = new StorePicker(target, editor, StoreSearch.Default);
-        var results = await picker.ShowDialog<StoreItem[]?>(owner);
-        if (DataContext == editor)
+        var results = await editor.ReadDraftDialogAsync(
+            () => picker.ShowDialog<StoreItem[]?>(owner),
+            null,
+            "Could not open search"
+        );
+        if (host == owner && DataContext == editor)
             picker.ApplySelection(editor, results);
     }
 }

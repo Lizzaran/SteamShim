@@ -4,6 +4,12 @@ namespace SteamShim;
 
 public static unsafe partial class Native
 {
+    // A game that never calls FileReadAsyncComplete must not grow the
+    // per-context request table without bound: the dispatcher's handle
+    // space is the hard limit, this cap drops pending requests long before
+    // that - their completion then fails cleanly with 0, the game can retry.
+    private const int MaximumPendingAsyncReads = 1024;
+
     internal static ulong FileWriteAsync(nint name, nint data, uint length)
     {
         var written = Runtime.Storage.Write(
@@ -37,6 +43,20 @@ public static unsafe partial class Native
                 BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(12), offset);
                 BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(16), count);
                 // Register before publishing the event so a concurrent consumer sees the request.
+                if (reads.Count >= MaximumPendingAsyncReads)
+                {
+                    foreach (var stale in reads.Keys)
+                    {
+                        reads.TryRemove(stale, out _);
+                        if (reads.Count < MaximumPendingAsyncReads / 2)
+                        {
+                            break;
+                        }
+                    }
+
+                    DebugLog($"FileReadAsync: capped the pending async reads at {MaximumPendingAsyncReads}.");
+                }
+
                 reads[handle] = (path, offset, count);
                 return payload;
             }

@@ -4,6 +4,10 @@ internal sealed class Logger : IDisposable
 {
     private readonly StreamWriter? _file;
 
+    // Emit runs on the watch/debug loop AND on the background injection tasks
+    // since the async-injection rework - the log sink must not interleave.
+    private readonly object _sync = new();
+
     public Logger(bool verbose, bool quiet, string? logPath)
     {
         Verbose = verbose;
@@ -12,7 +16,16 @@ internal sealed class Logger : IDisposable
         {
             try
             {
-                _file = new StreamWriter(logPath, append: true) { AutoFlush = true };
+                // FileShare.ReadWrite: a delegated SIBLING loader logs into the
+                // SAME file ( --log travels along via the INI/CLI ) - with the
+                // default FileShare.Read the second open would fail silently.
+                // Lines interleave; every loader prefixes its own timestamp.
+                _file = new StreamWriter(
+                    new FileStream(logPath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite)
+                )
+                {
+                    AutoFlush = true,
+                };
             }
             catch (Exception ex)
             {
@@ -50,18 +63,21 @@ internal sealed class Logger : IDisposable
     private void Emit(string level, string msg)
     {
         string line = $"[SteamShim.Loader {DateTime.Now:HH:mm:ss}] {level, -6} {msg}";
-        if (ConsoleOut)
+        lock (_sync)
         {
-            try
+            if (ConsoleOut)
             {
-                Console.WriteLine(line);
+                try
+                {
+                    Console.WriteLine(line);
+                }
+                catch
+                {
+                    // The console may already be detached (--hidden).
+                }
             }
-            catch
-            {
-                // The console may already be detached (--hidden).
-            }
+            _file?.WriteLine(line);
         }
-        _file?.WriteLine(line);
     }
 
     public void Dispose() => _file?.Dispose();

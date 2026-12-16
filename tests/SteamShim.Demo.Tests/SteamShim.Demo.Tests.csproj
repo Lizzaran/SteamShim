@@ -7,6 +7,6 @@
     </PropertyGroup>
     <ItemGroup>
         <ProjectReference Include="../../src/SteamShim.Demo/SteamShim.Demo.csproj" />
-        <Compile Include="../Shared/IsolatedTests.cs" Link="IsolatedTests.cs" />
+        <ProjectReference Include="../Shared/Runner/SteamShim.TestRunner.csproj" />
     </ItemGroup>
 </Project>

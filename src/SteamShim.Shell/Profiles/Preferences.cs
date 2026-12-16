@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace SteamShim.Shell.Profiles;
 
 public sealed record AddOn(string Id, string Name);
@@ -98,12 +96,10 @@ public sealed record Preferences
     }
 
     internal static string? BuildError(string? value) =>
-        int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out _)
-            ? null
-            : "Enter a whole number from 0 to 2147483647.";
+        ProfileNumbers.TryNonNegativeInt(value, out _) ? null : "Enter a whole number from 0 to 2147483647.";
 
     internal static string? AppError(string value) =>
-        value.Length == 0 || Number(value, out var id) && id > 0
+        value.Length == 0 || ProfileNumbers.TryId(value, out _)
             ? null
             : "Enter a positive App ID or leave it blank.";
 
@@ -120,17 +116,14 @@ public sealed record Preferences
             : "Choose one of: " + string.Join(", ", LoaderMethods) + ".";
 
     internal static string? PollError(string? value) =>
-        int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var poll)
-        && poll >= 10
-        && poll <= 5000
+        ProfileNumbers.TryNonNegativeInt(value, out var poll) && poll >= 10 && poll <= 5000
             ? null
             : "Enter a whole number from 10 to 5000.";
 
     internal static string? LingerError(string? value) =>
-        int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var linger) && linger >= 0
+        ProfileNumbers.TryNonNegativeInt(value, out _)
             ? null
             : "Enter a whole number of seconds ( 0 or more ).";
 
-    internal static bool Number(string? text, out uint value) =>
-        uint.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out value);
+    internal static bool Number(string? text, out uint value) => ProfileNumbers.TryUInt32(text, out value);
 }

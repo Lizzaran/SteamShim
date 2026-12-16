@@ -22,11 +22,7 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           global-json-file: global.json
-      - name: Restore Core checks
-        run: dotnet restore tests/SteamShim.Core.Tests
-      - name: Restore desktop tests with pinned dependencies
-        run: dotnet restore tests/Desktop.slnf --locked-mode
-      - name: Restore demo tests with pinned dependencies
-        run: dotnet restore tests/SteamShim.Demo.Tests --locked-mode
-      - name: Check local storage, demo, desktop profiles and text fixtures
-        run: ./tests/Check-Offline.ps1 -NoRestore
+      - name: Restore offline checks with pinned dependencies
+        run: dotnet restore tests/Offline.slnf --locked-mode
+      - name: Check offline suites and run Core and Shell on x86
+        run: ./tests/Check-Offline.ps1 -NoRestore -CheckX86

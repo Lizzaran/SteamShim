@@ -10,7 +10,13 @@ internal static class GameWindow
     internal const int Height = 736;
     internal static readonly Rectangle Friends = new(813, 629, 294, 46);
 
-    public static bool Run(Options options, Integrity files, SteamSession steam, Flight flight)
+    public static bool Run(
+        Options options,
+        Integrity files,
+        SteamSession steam,
+        Flight flight,
+        ShimTestResult? shim = null
+    )
     {
         SetTraceLogLevel(TraceLogLevel.Error);
         SetConfigFlags(ConfigFlags.Msaa4xHint | ConfigFlags.AlwaysRunWindow);
@@ -22,9 +28,10 @@ internal static class GameWindow
         try
         {
             SetTargetFPS(60);
-            using var view = new Display();
+            using var view = new Display { Page = shim is null ? 0 : 2 };
             var start = GetTime();
             double reportAt = 0;
+            double protectAt = 0;
             bool captured = false;
             while (!WindowShouldClose())
             {
@@ -35,6 +42,13 @@ internal static class GameWindow
                     break;
                 }
                 double elapsed = GetTime() - start;
+                if (elapsed >= protectAt)
+                {
+                    files.Runtime?.Refresh();
+                    if (!files.Passed)
+                        steam.HaltIntegrity();
+                    protectAt = elapsed + 1;
+                }
                 if (options.OpenOverlay && elapsed >= 1 && !steam.OverlayRequested)
                     steam.OpenFriends();
                 paused = steam.OverlayActive || !IsWindowFocused();
@@ -48,7 +62,7 @@ internal static class GameWindow
                             && CheckCollisionPointRec(GetMousePosition(), Display.ProtectionButton)
                         )
                     )
-                        view.ShowProtection = !view.ShowProtection;
+                        view.NextPage(shim is not null);
                     if (IsKeyPressed(KeyboardKey.F2) || hovering && IsMouseButtonPressed(MouseButton.Left))
                         steam.OpenFriends();
                     if (IsKeyPressed(KeyboardKey.R))
@@ -70,12 +84,12 @@ internal static class GameWindow
                 );
 
                 BeginDrawing();
-                view.Draw(files, steam, flight, paused, hovering, (float)elapsed);
+                view.Draw(files, steam, flight, paused, hovering, (float)elapsed, shim);
                 EndDrawing();
 
                 if (options.Report != null && elapsed >= reportAt)
                 {
-                    Snapshot.Read(files, steam, flight, paused).Write(options.Report);
+                    Snapshot.Read(files, steam, flight, paused, shim).Write(options.Report);
                     reportAt = elapsed + 0.5;
                 }
                 if (!captured && options.Capture != null && elapsed >= 0.75)

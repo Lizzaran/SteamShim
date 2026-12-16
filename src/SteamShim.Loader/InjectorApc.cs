@@ -41,12 +41,14 @@ internal static unsafe partial class Injector
             {
                 // Not-yet-started (suspended) startup thread: the classic APC is
                 // delivered before the thread code starts running.
+                label = "LoadLibraryW via QueueUserAPC";
                 queued = Native.QueueUserAPC(loadLibraryW, hThread, remote);
             }
             else
             {
                 // Running process: prefer the special user APC (interrupts the thread),
                 // otherwise the classic APC (only on alertable waits - unreliable).
+                label = "LoadLibraryW via QueueUserAPC2 (special user APC)";
                 try
                 {
                     queued = Native.QueueUserAPC2(
@@ -58,6 +60,11 @@ internal static unsafe partial class Injector
                 }
                 catch (EntryPointNotFoundException)
                 {
+                    // Win7 fallback: the classic APC on a running thread only runs at
+                    // the next alertable wait - enqueueing succeeded, executing did
+                    // not ( yet ). The label marks the result as unconfirmed.
+                    label =
+                        "LoadLibraryW via classic QueueUserAPC (only queued, runs at the next alertable wait)";
                     queued = Native.QueueUserAPC(loadLibraryW, hThread, remote);
                 }
             }

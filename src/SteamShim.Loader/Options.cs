@@ -7,8 +7,14 @@ internal sealed partial class Options
 
     public string? TargetExe;
 
-    // Raw value of the last '--dll' argument (kept verbatim, e.g. for error messages).
-    public string? DllPath;
+    // Configuration file that was ACTUALLY read (set by ApplyIni; also handed to
+    // delegated sibling launches so they see the same settings).
+    public string? EffectiveIniPath;
+
+    // Problems found while applying the INI ( invalid booleans/numbers ): the
+    // logger does not exist yet at INI time, so Program prints these afterwards.
+    public List<string> IniWarnings { get; } = new();
+
     public string GameArgs = "";
     public string? WorkDir;
     public string? LogFile;
@@ -53,17 +59,53 @@ internal sealed partial class Options
     };
 
     /// <summary>
-    /// True if the started exe itself is injected (no '--inject' given, or the
-    /// started exe matches the inject pattern itself).
+    /// True if the started exe itself is injected (no '--inject' given, or an
+    /// inject pattern matches the started exe). Path patterns such as
+    /// 'Binaries\Win64\Game.exe' are also evaluated against the STARTED exe,
+    /// not only against child processes.
     /// </summary>
-    public bool InjectsStartedExe()
+    public bool InjectsStartedExe(string exeFullPath)
     {
         if (InjectNames.Count == 0)
         {
             return true;
         }
-        string startedName = Path.GetFileName(TargetExe ?? "");
-        return Wildcard.AnyMatch(InjectNames, startedName);
+        string startedName = Path.GetFileName(exeFullPath);
+        if (Wildcard.AnyMatch(InjectNames, startedName))
+        {
+            return true;
+        }
+        foreach (string pattern in InjectNames)
+        {
+            string rel = pattern.Replace('/', '\\');
+            if (rel.IndexOf('\\') < 0)
+            {
+                continue;
+            }
+            // Path pattern: match against the full exe path ...
+            if (Wildcard.Matches(rel, exeFullPath))
+            {
+                return true;
+            }
+            // ... and against its tail, so 'Binaries\Win64\Game.exe' also hits
+            // 'D:\Games\X\Binaries\Win64\Game.exe'.
+            if (!rel.StartsWith("\\") && Wildcard.Matches("*\\" + rel, exeFullPath))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// True if the started exe is on the skip list ( '--skip' or the built-in
+    /// defaults ) - it is then launched WITHOUT injection, exactly like the
+    /// launcher case; the watcher stays active for child processes.
+    /// </summary>
+    public bool SkipsStartedExe(string exeFullPath)
+    {
+        string name = Path.GetFileName(exeFullPath);
+        return Wildcard.AnyMatch(SkipNames, name) || Wildcard.AnyMatch(DefaultSkipPatterns, name);
     }
 
     public static string NormalizeMethodName(string raw)

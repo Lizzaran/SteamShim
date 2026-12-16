@@ -15,6 +15,10 @@ internal enum InjectionMethod
 
 internal static unsafe partial class Injector
 {
+    // Addresses to release in the target once the hijack stub has demonstrably
+    // run ( set by TryHijack on success; the caller owns the cleanup then ).
+    internal sealed record HijackCleanup(IntPtr StubMem, IntPtr PathMem, IntPtr FlagAddr);
+
     public static int Err() => Marshal.GetLastWin32Error();
 
     public static string Describe(int e, string what)
@@ -50,16 +54,18 @@ internal static unsafe partial class Injector
         string dllAbsPath,
         InjectionMethod method,
         Logger log,
-        out uint moduleBase,
+        out IntPtr moduleBase,
         out InjectionMethod usedMethod,
         out string? methodLabel,
-        out string? error
+        out string? error,
+        out HijackCleanup? hijackCleanup
     )
     {
-        moduleBase = 0;
+        moduleBase = IntPtr.Zero;
         usedMethod = InjectionMethod.Auto;
         methodLabel = null;
         error = null;
+        hijackCleanup = null;
 
         byte[] payload = Encoding.Unicode.GetBytes(dllAbsPath + "\0");
 
@@ -71,15 +77,23 @@ internal static unsafe partial class Injector
             return false;
         }
 
-        uint baseLocal = 0;
+        // Silence Windows' modal 'Bad Image' hard-error dialog in the target
+        // BEFORE anything is loaded remotely: otherwise a bad DLL blocks the
+        // remote LoadLibraryW thread ( and every later attempt, and the
+        // target's own threads ) until a human clicks the dialog.
+        QuietTargetHardErrors(hProcess);
+
+        IntPtr baseLocal = IntPtr.Zero;
         InjectionMethod usedLocal = InjectionMethod.Auto;
         string? labelLocal = null;
         string? lastError = null;
+        HijackCleanup? hijackLocal = null;
 
         bool Try(InjectionMethod m)
         {
-            baseLocal = 0;
+            baseLocal = IntPtr.Zero;
             labelLocal = null;
+            hijackLocal = null;
             string? err = null;
 
             // A fresh remote block per attempt: a failed stage already frees its
@@ -123,10 +137,28 @@ internal static unsafe partial class Injector
             switch (m)
             {
                 case InjectionMethod.LoadLib:
-                    ok = TryLoadLib(hProcess, loadLibraryW, remote, out baseLocal, out labelLocal, out err);
+                    ok = TryLoadLib(
+                        hProcess,
+                        pid,
+                        Path.GetFileName(dllAbsPath),
+                        loadLibraryW,
+                        remote,
+                        out baseLocal,
+                        out labelLocal,
+                        out err
+                    );
                     break;
                 case InjectionMethod.NtThread:
-                    ok = TryNtThread(hProcess, loadLibraryW, remote, out baseLocal, out labelLocal, out err);
+                    ok = TryNtThread(
+                        hProcess,
+                        pid,
+                        Path.GetFileName(dllAbsPath),
+                        loadLibraryW,
+                        remote,
+                        out baseLocal,
+                        out labelLocal,
+                        out err
+                    );
                     break;
                 case InjectionMethod.Apc:
                     ok = TryApc(hProcess, pid, knownThreadId, loadLibraryW, remote, out labelLocal, out err);
@@ -139,7 +171,8 @@ internal static unsafe partial class Injector
                         loadLibraryW,
                         remote,
                         out labelLocal,
-                        out err
+                        out err,
+                        out hijackLocal
                     );
                     break;
                 default:
@@ -177,6 +210,18 @@ internal static unsafe partial class Injector
                     usedLocal = chain[i];
                     break;
                 }
+                // Definitive verdict from LoadLibraryW inside the target: the
+                // DLL cannot be loaded with ANY technique. Falling through to
+                // apc/hijack would only queue the same failing load and report
+                // success at enqueue time - stop the chain and report failure.
+                if (lastError == LoadLibraryFailedError)
+                {
+                    log.Detail(
+                        $"Method {MethodToName(chain[i])} failed with a definitive DLL load failure - "
+                            + "no fallback method can load this file; stopping the auto chain."
+                    );
+                    break;
+                }
                 if (i + 1 < chain.Length)
                 {
                     log.Detail(
@@ -196,6 +241,7 @@ internal static unsafe partial class Injector
         usedMethod = usedLocal;
         methodLabel = labelLocal;
         error = success ? null : lastError;
+        hijackCleanup = hijackLocal;
         return success;
     }
 }

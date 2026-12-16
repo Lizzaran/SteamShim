@@ -7,7 +7,11 @@ namespace SteamShim.Loader;
 /// CREATE_PROCESS_DEBUG_EVENT (root + all child processes) delivers the process
 /// BEFORE its first instruction. Exactly what matches the inject pattern is
 /// injected (by default only the started exe itself, in the launcher case the
-/// named game exe).
+/// named game exe). The configured '--method' and the auto fallback chain are
+/// honored here as well ( loadlib/nt via a pending remote thread, apc/hijack
+/// via the stopped event thread ); all follow-up work ( sibling runs,
+/// bootstrap calls, completion checks ) runs as background tasks so the debug
+/// event loop stays responsive.
 /// </summary>
 internal sealed unsafe partial class DebugLoop
 {
@@ -16,20 +20,30 @@ internal sealed unsafe partial class DebugLoop
     private readonly InjectionService _inject;
     private readonly IReadOnlyList<string> _dllPaths;
     private readonly HashSet<string> _selfNames;
+    private readonly string _exePath;
     private readonly Dictionary<uint, string> _members = new();
     private readonly List<PendingInject> _pending = new();
-    private readonly List<(uint Pid, string Name)> _deferredSibling = new();
+    private readonly List<DeferredWork> _deferred = new();
     private bool _cancel;
     private bool _rootExited;
     private uint _rootExitCode;
     private uint _rootPid;
+
+    // Injection outcome ( maintained with Interlocked - deferred work runs as
+    // background tasks, the loop reads the counters at exit ):
+    // Exit 4 when injections were ATTEMPTED and ALL attempts failed ( L6 ).
+    private int _attempts;
+    private int _failures;
+    private int _completed;
+    private int _outstanding;
 
     public DebugLoop(
         Options o,
         Logger log,
         InjectionService inject,
         IReadOnlyList<string> dllAbsPaths,
-        HashSet<string> selfNames
+        HashSet<string> selfNames,
+        string exePath
     )
     {
         _o = o;
@@ -37,6 +51,7 @@ internal sealed unsafe partial class DebugLoop
         _inject = inject;
         _dllPaths = dllAbsPaths;
         _selfNames = selfNames;
+        _exePath = exePath;
     }
 
     public int Run(IntPtr rootProcessHandle, uint rootPid)
@@ -86,7 +101,24 @@ internal sealed unsafe partial class DebugLoop
             }
         }
 
-        return _cancel ? 0 : unchecked((int)_rootExitCode);
+        // Give background work still running a bounded chance to finish so the
+        // outcome can still be reflected in the exit code - the bound covers a
+        // sibling run that hits its 30 s timeout.
+        WaitForOutstanding(TimeSpan.FromSeconds(45));
+
+        if (_cancel)
+        {
+            return 0;
+        }
+        int attempts = Volatile.Read(ref _attempts);
+        int failures = Volatile.Read(ref _failures);
+        int completed = Volatile.Read(ref _completed);
+        if (attempts > 0 && completed == attempts && failures == attempts)
+        {
+            _log.Error($"All {attempts} injection attempt(s) failed - reporting exit code 4.");
+            return ExitCodes.InjectError;
+        }
+        return unchecked((int)_rootExitCode);
     }
 
     private void Dispatch(DebugEvent ev)
@@ -150,6 +182,10 @@ internal sealed unsafe partial class DebugLoop
         _members[pid] = name;
         Native.CloseHandle(ev.ReadPtr(0)); // hFile belongs to the debugger and is not needed.
         IntPtr hProcess = ev.ReadPtr(IntPtr.Size);
+        // hThread from the event belongs to the debugger as well - it is needed
+        // for apc/hijack below, and is closed on EVERY path ( previously it
+        // leaked per debugged process ).
+        IntPtr hThread = ev.ReadPtr(2 * IntPtr.Size);
 
         _log.Detail($"CREATE_PROCESS: '{name}' (PID {pid}).");
         HideDebuggerTraces(hProcess);
@@ -159,6 +195,7 @@ internal sealed unsafe partial class DebugLoop
         {
             _log.Detail($"- '{name}' (PID {pid}) is not an injection target.");
             Native.CloseHandle(hProcess);
+            Native.CloseHandle(hThread);
             return;
         }
 
@@ -169,9 +206,10 @@ internal sealed unsafe partial class DebugLoop
             );
         }
 
-        // Bitness filter per DLL: skip mismatched DLLs (warning), inject the rest
-        // either directly or - if the target bitness does not match our own -
-        // delegate the whole list to the sibling loader.
+        // Bitness filter per DLL: mismatched entries are filtered out with a
+        // warning ( mixed lists are legitimate ), the rest is injected either
+        // directly or - if the target bitness does not match our own -
+        // delegated to the sibling loader ( after ContinueDebugEvent ).
         PeMachine? targetArch = GetArchByPid(pid);
         var injectable = new List<string>(_dllPaths.Count);
         foreach (string dll in _dllPaths)
@@ -179,8 +217,10 @@ internal sealed unsafe partial class DebugLoop
             PeMachine? dllArch = PeInfo.TryReadMachine(dll);
             if (_inject.Decide(dllArch, targetArch) == InjectionService.InjectMode.SkipBitness)
             {
+                // Full path in the message: mixed lists regularly contain files
+                // with the SAME name from different folders.
                 _log.Warn(
-                    $"Skipping '{name}' (PID {pid}) for '{Path.GetFileName(dll)}': bitness mismatch "
+                    $"Filtering '{dll}' out for '{name}' (PID {pid}): bitness mismatch "
                         + $"({PeInfo.Describe(dllArch)} vs. {PeInfo.Describe(targetArch)})."
                 );
                 continue;
@@ -189,7 +229,12 @@ internal sealed unsafe partial class DebugLoop
         }
         if (injectable.Count == 0)
         {
+            _log.Warn(
+                $"No DLL with matching bitness for '{name}' (PID {pid}, target {PeInfo.Describe(targetArch)}) "
+                    + "remains in the list - nothing was injected."
+            );
             Native.CloseHandle(hProcess);
+            Native.CloseHandle(hThread);
             return;
         }
 
@@ -201,15 +246,25 @@ internal sealed unsafe partial class DebugLoop
         )
         {
             Native.CloseHandle(hProcess);
-            _deferredSibling.Add((pid, name));
+            Native.CloseHandle(hThread);
+            Interlocked.Increment(ref _attempts);
+            _deferred.Add(
+                new DeferredWork
+                {
+                    Kind = DeferredKind.Sibling,
+                    Pid = pid,
+                    Name = name,
+                }
+            );
             return;
         }
 
-        StartRemoteInjectNow(hProcess, pid, name, injectable); // takes over hProcess
+        StartRemoteInjectNow(hProcess, hThread, ev.dwThreadId, pid, name, injectable); // takes over both handles
     }
 
     // Injected: the started exe (if no inject pattern is set, or if it matches the
-    // pattern itself) plus child processes matching the inject pattern.
+    // pattern itself - path patterns included) plus child processes matching the
+    // inject pattern.
     private bool FilterOk(string name, bool isRoot)
     {
         if (_selfNames.Contains(name))
@@ -218,7 +273,10 @@ internal sealed unsafe partial class DebugLoop
         }
         if (isRoot)
         {
-            return _o.InjectsStartedExe();
+            // Root injection happens only if an inject pattern matches AND the
+            // root is not on the skip list ( '--skip' applies to the started
+            // exe as well - it is then debugged without being injected ).
+            return _o.InjectsStartedExe(_exePath) && !_o.SkipsStartedExe(_exePath);
         }
         if (_o.InjectNames.Count == 0)
         {
@@ -230,5 +288,14 @@ internal sealed unsafe partial class DebugLoop
         }
         return !Wildcard.AnyMatch(_o.SkipNames, name)
             && !Wildcard.AnyMatch(Options.DefaultSkipPatterns, name);
+    }
+
+    private void WaitForOutstanding(TimeSpan limit)
+    {
+        long deadline = DateTime.UtcNow.Add(limit).Ticks;
+        while (Volatile.Read(ref _outstanding) > 0 && DateTime.UtcNow.Ticks < deadline)
+        {
+            Thread.Sleep(50);
+        }
     }
 }

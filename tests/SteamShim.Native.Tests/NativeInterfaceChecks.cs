@@ -156,9 +156,63 @@ unsafe partial class Program
             ((delegate* unmanaged[Cdecl]<nint, int, int>)otherV[0])(otherInv, resultHandle) == 8,
             "inventory wrapper isolation"
         );
+        var updateHandle = ((delegate* unmanaged[Cdecl]<nint, ulong>)v[30])(inv);
+        Check(updateHandle != 0, "StartUpdateProperties returns an update handle");
+        Check(
+            ((delegate* unmanaged[Cdecl]<nint, ulong, ulong, nint, nint, byte>)v[35])(
+                inv,
+                updateHandle,
+                100,
+                Utf8("rarity"),
+                Utf8("gold")
+            ) == 1,
+            "SetProperty accepts the registered update handle"
+        );
+        int submitted = 0;
+        Check(
+            ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)v[36])(
+                inv,
+                updateHandle,
+                (nint)(&submitted)
+            ) == 1
+                && submitted == unchecked((int)updateHandle),
+            "SubmitUpdateProperties completes the registered update handle"
+        );
+        Check(
+            ((delegate* unmanaged[Cdecl]<nint, int, int>)otherV[0])(otherInv, submitted) == 8,
+            "the submitted update handle belongs to its wrapper context"
+        );
         var boards = new LocalLeaderboards(new());
         var boardCall = boards.Create("example", 2, 3);
         Check(boardCall == 1337, "leaderboard API handle allocation order");
         TestLegacyAndStorageInterfaces(root, (nint)original);
+
+        // Steam_Shutdown releases every registered wrapper and resets the
+        // session context: the contract afterwards is DEFINED failure, never
+        // freed memory - flat calls return 0, and wrapping registers fresh
+        // instances again. ( Steam usage after shutdown is not supported;
+        // this pins that it fails cleanly instead of corrupting. )
+        // Prime the session-context fields consumed by the CreateInterface
+        // fallback and the anchor resolution: without priming, the zero checks
+        // below would be trivially true even when shutdown forgot to clear them.
+        Native.LastWrappedClient = (nint)original;
+        Native.LastSteamPipe = 1;
+        Native.LastSteamUser = 1;
+        var shutdown = (delegate* unmanaged[Cdecl]<void>)&Native.LegacyShutdown;
+        shutdown();
+        Check(
+            ((delegate* unmanaged[Cdecl]<int>)&Native.LegacyCreateSteamPipe)() == 0,
+            "flat call after Steam_Shutdown fails cleanly"
+        );
+        Check(
+            Native.Wrap((nint)original, "STEAMAPPS_INTERFACE_VERSION009") != 0,
+            "wrapping after Steam_Shutdown allocates and registers a new wrapper"
+        );
+        Check(
+            Native.LastWrappedClient == 0 && Native.LastSteamPipe == 0 && Native.LastSteamUser == 0,
+            "Steam_Shutdown clears the wrapped-client session context"
+        );
+        var gsGetSteamId = (delegate* unmanaged[Cdecl]<int, int, ulong>)&Native.LegacyGSGetSteamID;
+        Check(gsGetSteamId(0, 0) == 0, "forwarded flat call after Steam_Shutdown fails cleanly");
     }
 }

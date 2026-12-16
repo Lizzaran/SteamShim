@@ -70,4 +70,35 @@ public sealed partial class DemoTests
         foreach (var args in invalid)
             Throws<ArgumentException>(() => Options.Parse(args), $"Accepted {string.Join(' ', args)}");
     }
+
+    [TestMethod]
+    public void ShimTestOptionsAreExplicitAndValidated()
+    {
+        Check(
+            Options.Parse(["--probe", "--shim-test", "--wait-shim", "1500"])
+                is { Probe: true, ShimTest: true, WaitShimMs: 1500, StartDelayMs: 0 },
+            "Probe accepts the shim test and a module wait"
+        );
+        Check(
+            Options.Parse(["--shim-test", "--start-delay", "2000"])
+                is { Probe: false, ShimTest: true, WaitShimMs: 0, StartDelayMs: 2000 },
+            "Window test accepts a startup delay"
+        );
+        Check(!Options.Parse([]).ShimTest, "Normal launches do not run the shim test");
+        string[][] invalid =
+        [
+            ["--wait-shim", "1500"],
+            ["--start-delay", "1500"],
+            ["--shim-test", "--wait-shim"],
+            ["--shim-test", "--wait-shim", "0"],
+            ["--shim-test", "--wait-shim", "60001"],
+            ["--shim-test", "--wait-shim", "1.5"],
+            ["--shim-test", "--start-delay"],
+            ["--shim-test", "--start-delay", "-1"],
+            ["--shim-test", "--start-delay", "60001"],
+            ["--probe", "--shim-test", "--wait-shim", "1", "--start-delay", "1", "--seconds", "1"],
+        ];
+        foreach (var args in invalid)
+            Throws<ArgumentException>(() => Options.Parse(args), $"Accepted {string.Join(' ', args)}");
+    }
 }

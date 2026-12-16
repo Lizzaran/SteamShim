@@ -10,6 +10,9 @@ partial class Program
                 var storage = new SteamShim.LocalStorage(Environment.CurrentDirectory);
                 return storage.Size("chunk") == 3 && storage.AvailableBytes() == 0 ? 0 : 1;
             }
+            Console.WriteLine(
+                $"Test process architecture {System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}"
+            );
             RunChecks();
             return 0;
         }

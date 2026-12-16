@@ -198,6 +198,14 @@ public static unsafe partial class Native
             }
 
             moduleCloaked = true;
+            if (!Environment.Is64BitProcess)
+            {
+                // CloakModule skips silently on x86 ( no verified PEB layout ):
+                // report the honest state instead of a false "engaged".
+                DebugLog("Module cloaking unavailable on x86 (x64-only PEB walk) - module stays visible.");
+                return;
+            }
+
             try
             {
                 CloakModule(moduleHandle);
@@ -214,18 +222,32 @@ public static unsafe partial class Native
     [UnmanagedCallersOnly(EntryPoint = "SteamShim_ResolveExport", CallConvs = [typeof(CallConvCdecl)])]
     public static nint ResolveExport(nint name)
     {
+        // Read the export name ONCE: a second ReadUtf8String inside the catch
+        // could itself throw ( hostile pointer ) and an exception escaping an
+        // UnmanagedCallersOnly entry point takes the process down.
+        var exportName = "";
         try
         {
+            exportName = ReadUtf8String(name);
             EnsureSteamClient();
-            return NativeLibrary.GetExport(steamClientHandle, ReadUtf8String(name));
+            return NativeLibrary.GetExport(steamClientHandle, exportName);
         }
         catch (Exception error)
         {
             RecordError(error);
-            // Auto-closing dialog: same rationale as the attach error path.
-            ShowAttachError(error.Message, "Steam export error");
-            ExitProcess(0);
-            return 0;
+            // The ABI forwarders ( tools/finalize_pe.py ) route only the
+            // OPTIONAL legacy flat exports through this resolver - today
+            // the Breakpad_* minidump helpers; none of them is required to
+            // start or run a game. A missing export therefore degrades to a
+            // clean no-op instead of killing the process: the forwarder
+            // tail-jumps to the returned address with the caller's argument
+            // registers intact, so a 0-returning cdecl stub keeps the ABI
+            // whole ( callers read it as "failed/invalid handle" ).
+            DebugLog($"ResolveExport: '{exportName}' unavailable ({error.Message}) - serving a no-op stub.");
+            return (nint)(delegate* unmanaged[Cdecl]<nint>)&MissingExportStub;
         }
     }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint MissingExportStub() => 0;
 }

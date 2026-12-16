@@ -212,7 +212,22 @@ internal sealed class DesktopWindow
         About(owner);
     }
 
-    internal static async void About(Window owner) => await CreateAbout(owner).ShowDialog(owner);
+    internal static async void About(Window owner)
+    {
+        try
+        {
+            await CreateAbout(owner).ShowDialog(owner);
+        }
+        catch (Exception error)
+        {
+            await DesktopInfo.ReportAsync(
+                new EditorDialogs(owner),
+                "about-dialog",
+                "Could not open About",
+                error
+            );
+        }
+    }
 
     internal static Window CreateAbout(Window owner)
     {

@@ -20,7 +20,6 @@ internal static unsafe partial class Native
     private const int OFF_X64_FLAGS = 0x30;
     private const int OFF_X64_RIP = 0xF8;
     private const int OFF_X64_RSP = 0x98;
-    private const int OFF_X64_RCX = 0x80;
     private const int OFF_X86_FLAGS = 0x00;
     private const int OFF_X86_EIP = 0xB8;
     private const int OFF_X86_ESP = 0xC4;
@@ -159,15 +158,6 @@ internal static unsafe partial class Native
         else
         {
             WriteU32(ctx, OFF_X86_ESP, unchecked((uint)v.ToInt32()));
-        }
-    }
-
-    public static void SetArgReg(IntPtr ctx, IntPtr v)
-    {
-        // x64: RCX (first parameter); x86: the parameter sits on the stack (see hijack stub).
-        if (sizeof(IntPtr) == 8)
-        {
-            WriteU64(ctx, OFF_X64_RCX, (ulong)v.ToInt64());
         }
     }
 

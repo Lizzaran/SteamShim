@@ -40,6 +40,7 @@ internal static unsafe partial class Native
     public const uint STATUS_BREAKPOINT = 0x80000003;
     public const uint STATUS_SINGLE_STEP = 0x80000004;
     public const uint WAIT_TIMEOUT = 0x00000102;
+    public const int ProcessWow64Information = 26;
 
     [DllImport("kernel32.dll", SetLastError = true)]
     public static extern unsafe bool WaitForDebugEvent(out DebugEvent debugEvent, uint milliseconds);
@@ -52,6 +53,9 @@ internal static unsafe partial class Native
 
     [DllImport("kernel32.dll", SetLastError = true)]
     public static extern bool DebugSetProcessKillOnExit(int killOnExit);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool IsWow64Process(IntPtr hProcess, out bool isWow64);
 
     [DllImport("ntdll.dll")]
     public static extern unsafe int NtQueryInformationProcess(
@@ -74,7 +78,7 @@ internal static unsafe partial class Native
     private static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
 
     [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    private static extern bool LookupPrivilegeValueW(string? systemName, string privilegeName, out long luid);
+    private static extern bool LookupPrivilegeValueW(string? systemName, string privilegeName, out Luid luid);
 
     [DllImport("advapi32.dll", SetLastError = true)]
     private static extern bool AdjustTokenPrivileges(
@@ -96,7 +100,7 @@ internal static unsafe partial class Native
             }
             try
             {
-                if (!LookupPrivilegeValueW(null, "SeDebugPrivilege", out long luid))
+                if (!LookupPrivilegeValueW(null, "SeDebugPrivilege", out Luid luid))
                 {
                     return;
                 }
@@ -106,10 +110,25 @@ internal static unsafe partial class Native
                     Luid = luid,
                     Attributes = SE_PRIVILEGE_ENABLED,
                 };
-                AdjustTokenPrivileges(tok, false, ref tp, 0, IntPtr.Zero, IntPtr.Zero);
-                if (Marshal.GetLastWin32Error() == 0)
+                // The return value says whether the call itself worked ( ERROR_NOT_ALL_ASSIGNED
+                // lands in LastWin32Error when the privilege is not held ) - both are checked.
+                bool adjusted = AdjustTokenPrivileges(
+                    tok,
+                    false,
+                    ref tp,
+                    (uint)sizeof(TokenPrivileges),
+                    IntPtr.Zero,
+                    IntPtr.Zero
+                );
+                if (adjusted && Marshal.GetLastWin32Error() == 0)
                 {
                     log?.Detail("SeDebugPrivilege enabled (process is running with admin rights).");
+                }
+                else
+                {
+                    log?.Detail(
+                        "SeDebugPrivilege could not be assigned (no admin rights?) - continuing without it."
+                    );
                 }
             }
             finally

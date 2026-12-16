@@ -65,8 +65,7 @@ internal sealed class StoreSearch(HttpClient http, TimeSpan? lifetime = null)
         return new StoreItem(id, name);
     }
 
-    internal static bool IsId(string query, out uint id) =>
-        uint.TryParse(query.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out id) && id > 0;
+    internal static bool IsId(string query, out uint id) => ProfileNumbers.TryId(query.Trim(), out id);
 
     internal static bool IsLookupError(Exception error) =>
         error
@@ -106,7 +105,7 @@ internal sealed class StoreSearch(HttpClient http, TimeSpan? lifetime = null)
         CancellationToken token
     )
     {
-        if (query.Length == 0 || query.All(char.IsAsciiDigit))
+        if (query.Length == 0 || query.Contains('\0') || query.All(char.IsAsciiDigit))
             return ([], null);
         var input = new JsonObject
         {

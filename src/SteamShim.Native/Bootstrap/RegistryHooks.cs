@@ -87,6 +87,48 @@ public static unsafe partial class Native
             : !valueName.EndsWith("64", StringComparison.Ordinal);
 
     /// <summary>
+    /// Bounded REG_SZ readers for the hook answers: a registry string is
+    /// only valid up to the caller-supplied capacity, and
+    /// Marshal.PtrToStringUni/Ansi would scan past the buffer whenever a
+    /// value is not NUL-terminated inside it.
+    /// </summary>
+    private static string? ReadBoundedRegistryUnicode(nint data, uint capacity)
+    {
+        if (data == 0 || capacity < sizeof(char))
+        {
+            return null;
+        }
+
+        var characters = (char*)data;
+        var limit = (int)Math.Min(capacity / sizeof(char), 4096);
+        var length = 0;
+        while (length < limit && characters[length] != '\0')
+        {
+            length++;
+        }
+
+        return new string(characters, 0, length);
+    }
+
+    private static string? ReadBoundedRegistryAnsi(nint data, uint capacity)
+    {
+        if (data == 0 || capacity == 0)
+        {
+            return null;
+        }
+
+        var bytes = (byte*)data;
+        var limit = (int)Math.Min(capacity, 4096);
+        var length = 0;
+        while (length < limit && bytes[length] != 0)
+        {
+            length++;
+        }
+
+        return AnsiEncoding().GetString(bytes, length);
+    }
+
+    /// <summary>
     /// Hot-path prefix check on RAW bytes ( zero allocations ): every
     /// RegQueryValueExW / RegGetValueW in the whole process passes this
     /// filter, so the common case ( unrelated name ) must not marshal a
@@ -198,7 +240,7 @@ public static unsafe partial class Native
             // The queried original path is only valid when the original call
             // succeeded; otherwise it is resolved through the SteamPath
             // fallback.
-            var path = result == 0 && capacity > 0 ? Marshal.PtrToStringUni(data) : null;
+            var path = result == 0 && capacity > 0 ? ReadBoundedRegistryUnicode(data, capacity) : null;
             DebugLog($"RegQueryW SteamClientDll64: result={result} capacity={capacity} path='{path}'");
             if (result == 234)
             {
@@ -260,7 +302,7 @@ public static unsafe partial class Native
                 return 0;
             }
 
-            var path = result == 0 && capacity > 0 ? Marshal.PtrToStringAnsi(data) : null;
+            var path = result == 0 && capacity > 0 ? ReadBoundedRegistryAnsi(data, capacity) : null;
             DebugLog($"RegQueryA SteamClientDll64: result={result} capacity={capacity} path='{path}'");
             if (result == 234)
             {

@@ -13,21 +13,43 @@ internal sealed partial class InjectionService
         public string DllFile = "";
     }
 
+    // Deferred hijack cleanup: the stub of a suspended startup thread runs only
+    // after ResumeThread - Program hands the cleanup over once the thread got
+    // started ( RunPendingHijackCleanup ).
+    private sealed class PendingHijack
+    {
+        public int Pid;
+        public Injector.HijackCleanup Cleanup = null!;
+    }
+
     private readonly Logger _log;
     private readonly IReadOnlyList<string> _dllPaths;
     private readonly string _bootstrapName;
+    private readonly string? _iniPath;
+    private readonly string? _logFile;
     private readonly List<PendingBootstrap> _pendingBootstrap = new();
+    private readonly List<PendingHijack> _pendingHijack = new();
+
+    // Pending lists are only appended for knownThreadId != 0 ( the suspended
+    // startup thread ) and consumed by Program after the fact - no practical
+    // race today, but watch/debug injections run on background tasks, so this
+    // cheap lock removes the latent hazard entirely.
+    private readonly object _pendingSync = new();
 
     public InjectionService(
         Logger log,
         IReadOnlyList<string> dllAbsPaths,
         InjectionMethod method,
-        string bootstrapName
+        string bootstrapName,
+        string? iniPath,
+        string? logFile = null
     )
     {
         _log = log;
         _dllPaths = dllAbsPaths;
         _bootstrapName = bootstrapName;
+        _iniPath = iniPath;
+        _logFile = logFile;
         Method = method;
     }
 
@@ -43,7 +65,28 @@ internal sealed partial class InjectionService
     public bool SelfIs32 => IntPtr.Size == 4;
 
     /// <summary>True if bootstrap calls have been deferred for the suspended start.</summary>
-    public bool HasPendingBootstrap => _pendingBootstrap.Count > 0;
+    public bool HasPendingBootstrap
+    {
+        get
+        {
+            lock (_pendingSync)
+            {
+                return _pendingBootstrap.Count > 0;
+            }
+        }
+    }
+
+    /// <summary>True if hijack stubs are waiting for the (suspended) start to run.</summary>
+    public bool HasPendingHijackCleanup
+    {
+        get
+        {
+            lock (_pendingSync)
+            {
+                return _pendingHijack.Count > 0;
+            }
+        }
+    }
 
     public InjectMode Decide(PeMachine? dllArch, PeMachine? targetArch)
     {
@@ -144,37 +187,50 @@ internal sealed partial class InjectionService
         {
             PeMachine? targetArch = GetArchByPid(pid);
 
-            // 1) Bitness filter per DLL: mismatched DLLs are skipped with a
-            //    warning, the rest is still attempted.
-            bool allOk = true;
+            // 1) Bitness filter per DLL: mismatched entries are FILTERED OUT
+            //    with a log hint - mixed x64/x86 lists are legitimate ( the
+            //    config even documents them ). Only when NOTHING remains does
+            //    this count as a failure.
             var injectable = new List<string>(_dllPaths.Count);
             foreach (string dllAbs in _dllPaths)
             {
                 PeMachine? dllArch = PeInfo.TryReadMachine(dllAbs);
                 if (Decide(dllArch, targetArch) == InjectMode.SkipBitness)
                 {
+                    // Full path in the message: mixed lists regularly contain
+                    // files with the SAME name from different folders.
                     _log.Warn(
-                        $"Skipping '{procName}' (PID {pid}) for '{Path.GetFileName(dllAbs)}': bitness mismatch "
+                        $"Filtering '{dllAbs}' out for '{procName}' (PID {pid}): bitness mismatch "
                             + $"({PeInfo.Describe(dllArch)} vs. {PeInfo.Describe(targetArch)})."
                     );
-                    allOk = false;
                     continue;
                 }
                 injectable.Add(dllAbs);
             }
+            if (injectable.Count == 0)
+            {
+                _log.Error(
+                    $"No DLL with matching bitness for '{procName}' (PID {pid}, target "
+                        + $"{PeInfo.Describe(targetArch)}) remains in the list - nothing was injected."
+                );
+                return false;
+            }
 
             // 2) Target bitness does not match our own: inject the whole (filtered)
             //    list through the sibling loader - which decides again, DLL by DLL.
+            //    The mixed-list case reaches this delegation now ( no 'allOk &&'
+            //    short-circuit anymore ).
             if (
                 injectable.Count > 0
                 && Decide(PeInfo.TryReadMachine(injectable[0]), targetArch) == InjectMode.Sibling
             )
             {
-                return allOk && TryInjectViaSibling(pid, procName, injectable, forX86: !SelfIs32, verify);
+                return TryInjectViaSibling(pid, procName, injectable, forX86: !SelfIs32, verify);
             }
 
             // 3) Direct injection: every DLL in turn; a single failure does not
             //    abort the rest, the result is true only if ALL of them worked.
+            bool allOk = true;
             foreach (string dllAbs in injectable)
             {
                 string dllFile = Path.GetFileName(dllAbs);
@@ -186,10 +242,11 @@ internal sealed partial class InjectionService
                         dllAbs,
                         Method,
                         _log,
-                        out uint hmod,
+                        out IntPtr moduleBase,
                         out InjectionMethod usedMethod,
                         out string? label,
-                        out string? err
+                        out string? err,
+                        out Injector.HijackCleanup? hijack
                     )
                 )
                 {
@@ -206,17 +263,20 @@ internal sealed partial class InjectionService
                     BootstrapEnabled()
                     && knownThreadId != 0
                     && (usedMethod == InjectionMethod.Apc || usedMethod == InjectionMethod.Hijack);
-                string basis = hmod != 0 ? $" (base 0x{hmod:X8})" : "";
+                string basis = moduleBase != IntPtr.Zero ? $" (base 0x{moduleBase:X})" : "";
                 if (deferBootstrap)
                 {
-                    _pendingBootstrap.Add(
-                        new PendingBootstrap
-                        {
-                            Pid = pid,
-                            DllAbsPath = dllAbs,
-                            DllFile = dllFile,
-                        }
-                    );
+                    lock (_pendingSync)
+                    {
+                        _pendingBootstrap.Add(
+                            new PendingBootstrap
+                            {
+                                Pid = pid,
+                                DllAbsPath = dllAbs,
+                                DllFile = dllFile,
+                            }
+                        );
+                    }
                     _log.Info(
                         $"Injected: '{procName}' (PID {pid}) -> {dllFile} via {label}{basis} "
                             + "- bootstrap pending until the thread starts."
@@ -237,9 +297,48 @@ internal sealed partial class InjectionService
                         $"Injected: '{procName}' (PID {pid}) -> {dllFile} via {label}{basis}{bootNote}."
                     );
                 }
-                if (verify)
+
+                // Hijack cleanup: once the stub has demonstrably run, stub region
+                // and path block are released in the target ( fixed leak ). For a
+                // suspended startup thread the stub has not run YET - Program
+                // hands the cleanup over after ResumeThread.
+                if (usedMethod == InjectionMethod.Hijack && hijack is not null)
                 {
-                    VerifyModule(pid, dllFile, attempts: 6);
+                    if (knownThreadId != 0)
+                    {
+                        lock (_pendingSync)
+                        {
+                            _pendingHijack.Add(new PendingHijack { Pid = pid, Cleanup = hijack });
+                        }
+                    }
+                    else
+                    {
+                        Injector.TryCompleteHijackCleanup(hProcess, hijack, _log, 2000);
+                    }
+                }
+
+                // Classic APC on a RUNNING thread reports success already at
+                // enqueueing - the call runs only at the next alertable wait.
+                // The result stays marked unconfirmed and is checked via the
+                // module list ( bounded, see VerifyModule ).
+                bool apcUncertain = usedMethod == InjectionMethod.Apc && knownThreadId == 0 && label != null;
+
+                if (apcUncertain)
+                {
+                    _log.Warn(
+                        $"The APC for '{procName}' (PID {pid}) was only QUEUED - its execution is "
+                            + "asynchronous and not guaranteed (see the verification result)."
+                    );
+                }
+
+                // Verify ( also forced for the unconfirmed classic-APC case ) -
+                // a verification failure makes the injection a FAILURE ( exit 4 ).
+                if ((verify || apcUncertain) && !deferBootstrap)
+                {
+                    if (!VerifyModule(pid, dllFile, attempts: 6))
+                    {
+                        allOk = false;
+                    }
                 }
             }
             return allOk;
@@ -261,15 +360,20 @@ internal sealed partial class InjectionService
     /// </summary>
     public void RunPendingBootstrap(IntPtr hProcess, int pid)
     {
-        for (int i = _pendingBootstrap.Count - 1; i >= 0; i--)
+        // Snapshot under the lock, then work on the copy - the ( blocking )
+        // bootstrap call itself stays outside the lock.
+        PendingBootstrap[] entries;
+        lock (_pendingSync)
         {
-            PendingBootstrap b = _pendingBootstrap[i];
-            if (b.Pid != pid)
+            entries = _pendingBootstrap.Where(b => b.Pid == pid).ToArray();
+            foreach (PendingBootstrap b in entries)
             {
-                continue;
+                _pendingBootstrap.Remove(b);
             }
-            _pendingBootstrap.RemoveAt(i);
+        }
 
+        foreach (PendingBootstrap b in entries)
+        {
             IntPtr baseAddress = IntPtr.Zero;
             for (
                 int waited = 0;
@@ -289,6 +393,32 @@ internal sealed partial class InjectionService
             }
             _log.Detail($"Bootstrap: '{b.DllFile}' is loaded in PID {pid} - running the bootstrap ...");
             Injector.TryCallBootstrap(hProcess, pid, b.DllAbsPath, b.DllFile, _bootstrapName, _log);
+        }
+    }
+
+    /// <summary>
+    /// Releases the hijack stub and the DLL path block of a suspended startup
+    /// thread: after ResumeThread the stub runs within milliseconds; the
+    /// completion flag is polled ( bounded ) and both blocks are freed.
+    /// Entries for other PIDs stay in the list.
+    /// </summary>
+    public void RunPendingHijackCleanup(IntPtr hProcess, int pid)
+    {
+        // Snapshot under the lock, then work on the copy - the ( polling )
+        // cleanup call itself stays outside the lock.
+        PendingHijack[] entries;
+        lock (_pendingSync)
+        {
+            entries = _pendingHijack.Where(h => h.Pid == pid).ToArray();
+            foreach (PendingHijack h in entries)
+            {
+                _pendingHijack.Remove(h);
+            }
+        }
+
+        foreach (PendingHijack h in entries)
+        {
+            Injector.TryCompleteHijackCleanup(hProcess, h.Cleanup, _log, 15000);
         }
     }
 

@@ -74,8 +74,7 @@ internal sealed class CoverStore(
     private static bool CacheName(FileInfo file) =>
         (file.Attributes & FileAttributes.ReparsePoint) == 0
         && file.Name.Split('.') is [var first, "cover" or "hero" or "icon", "jpg"]
-        && uint.TryParse(first, NumberStyles.None, CultureInfo.InvariantCulture, out var id)
-        && id > 0
+        && ProfileNumbers.TryId(first, out var id)
         && first == id.ToString(CultureInfo.InvariantCulture);
 
     private void KeepOnDisk(string path, byte[] bytes, bool refresh)
@@ -182,10 +181,7 @@ internal sealed class CoverStore(
         bool refresh = false
     )
     {
-        if (
-            !uint.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var number)
-            || number == 0
-        )
+        if (!ProfileNumbers.TryId(id, out var number))
             return null;
         var key = (number, kind);
         var lane = lanes[(number + (uint)kind) % (uint)lanes.Length];

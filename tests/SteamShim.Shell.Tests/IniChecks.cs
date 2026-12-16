@@ -173,4 +173,57 @@ public sealed partial class ShellTests
             "the accepted edit remains on disk"
         );
     }
+
+    [TestMethod]
+    public void CheckCliPreviewKeepsDisabledFlags()
+    {
+        // The loader's defaults are active ( Options.cs ); an INI value of
+        // 'off' disables them. The preview must keep the flag explicit so
+        // a command line run without the INI has the same semantics.
+        var disabled = IniSchema.BuildCli(
+            "SteamShim.Loader.exe",
+            "Game.exe",
+            dll: "",
+            inject: "",
+            method: "auto",
+            bootstrap: "off",
+            spoofParent: "off",
+            verify: false,
+            debug: false,
+            args: "",
+            skip: "",
+            linger: 5,
+            hidden: false,
+            noWait: false,
+            log: ""
+        );
+        Check(
+            disabled.Contains("--bootstrap=off", StringComparison.Ordinal)
+                && disabled.Contains("--spoof-parent=off", StringComparison.Ordinal),
+            "a disabled option stays explicit in the preview"
+        );
+
+        var active = IniSchema.BuildCli(
+            "SteamShim.Loader.exe",
+            "Game.exe",
+            dll: "",
+            inject: "",
+            method: "auto",
+            bootstrap: "SteamShim_Attach",
+            spoofParent: "explorer.exe",
+            verify: false,
+            debug: false,
+            args: "",
+            skip: "",
+            linger: 5,
+            hidden: false,
+            noWait: false,
+            log: ""
+        );
+        Check(
+            active.Contains("--bootstrap=SteamShim_Attach", StringComparison.Ordinal)
+                && active.Contains("--spoof-parent=explorer.exe", StringComparison.Ordinal),
+            "active values keep rendering"
+        );
+    }
 }

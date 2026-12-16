@@ -4,8 +4,8 @@ namespace SteamShim.Loader;
 /// Tolerant loader view over the shared INI parser ( SteamShim.Common ):
 /// values are quote-stripped and keys before the first section land in the
 /// section named "". The shared parser keeps every line verbatim; for
-/// duplicate keys the FIRST occurrence wins ( generated SteamShim.ini files
-/// never duplicate keys ).
+/// duplicate keys the LAST occurrence wins ( IniFile.Get scans backwards -
+/// generated SteamShim.ini files never duplicate keys ).
 /// </summary>
 internal static class LoaderIni
 {
@@ -28,26 +28,30 @@ internal static class LoaderIni
     }
 
     /// <summary>
-    /// Returns the '[Loader]' section ( the loader's own options - the name
-    /// matches the CONSUMER, not the product ). The historical name
-    /// '[SteamShim]' stays honored as a legacy fallback so INIs written by
-    /// earlier builds keep working; keys before the first section remain
-    /// the flat-INI fallback.
+    /// Returns the loader options as a KEY-WISE merge of all three homes, with
+    /// ascending precedence: keys before the first section ( flat-INI
+    /// fallback ) < '[SteamShim]' ( legacy name ) < '[Loader]' ( the
+    /// loader's own options - the name matches the CONSUMER, not the product ).
+    /// Merging instead of returning '[Loader]' wholesale keeps legacy values
+    /// alive when a generated file adds '[Loader] Exe=' to an older INI.
     /// </summary>
     public static Dictionary<string, string>? GetLoaderSection(
         Dictionary<string, Dictionary<string, string>> sections
     )
     {
-        if (sections.TryGetValue("Loader", out var loader))
+        Dictionary<string, string>? merged = null;
+        foreach (string sectionName in new[] { "", "SteamShim", "Loader" })
         {
-            return loader;
+            if (!sections.TryGetValue(sectionName, out var section))
+            {
+                continue;
+            }
+            merged ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (key, value) in section)
+            {
+                merged[key] = value;
+            }
         }
-
-        if (sections.TryGetValue("SteamShim", out var legacy))
-        {
-            return legacy;
-        }
-
-        return sections.TryGetValue("", out var top) ? top : null;
+        return merged;
     }
 }

@@ -61,17 +61,28 @@ public static unsafe partial class Native
     {
         if (moduleHandle == 0)
         {
-            GetModuleHandleExW(
-                ModuleHandleFromAddress | ModuleHandleUnchangedRefCount,
-                (nint)(delegate* unmanaged[Cdecl]<nint>)&SteamShimExport,
-                out moduleHandle
-            );
+            // Evaluate both return values: a silent zero handle would turn
+            // every later module query into a confusing follow-up error.
+            if (
+                !GetModuleHandleExW(
+                    ModuleHandleFromAddress | ModuleHandleUnchangedRefCount,
+                    (nint)(delegate* unmanaged[Cdecl]<nint>)&SteamShimExport,
+                    out moduleHandle
+                )
+            )
+            {
+                throw new IOException("Failed to resolve the shim module handle.");
+            }
         }
 
         if (moduleFilePath.Length == 0)
         {
             var buffer = new StringBuilder(ModulePathCapacity);
-            GetModuleFileNameW(moduleHandle, buffer, buffer.Capacity);
+            if (GetModuleFileNameW(moduleHandle, buffer, buffer.Capacity) == 0)
+            {
+                throw new IOException("Failed to resolve the shim module path.");
+            }
+
             moduleFilePath = buffer.ToString();
         }
     }

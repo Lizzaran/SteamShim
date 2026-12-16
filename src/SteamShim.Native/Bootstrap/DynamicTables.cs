@@ -61,6 +61,21 @@ public static unsafe partial class Native
     }
 
     /// <summary>
+    /// Drops the cached catalog anchors after Steam_Shutdown: they are REAL
+    /// client interfaces that may have been released with the original's
+    /// shutdown, and a later anchor comparison must never dereference them.
+    /// New resolutions simply find no anchor and fall back to the registry
+    /// or a pass-through thunk.
+    /// </summary>
+    internal static void InvalidateCatalogAnchors()
+    {
+        lock (SynchronizationRoot)
+        {
+            CatalogAnchors.Clear();
+        }
+    }
+
+    /// <summary>
     /// Dynamic vtable: the base table is derived slot by slot from the REAL
     /// vtable of the original client - every slot gets a pass-through thunk at
     /// the same slot position ( x64 and x86: the thunk in LegacyForwarding.cs

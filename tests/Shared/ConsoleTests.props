@@ -1,0 +1,9 @@
+<Project>
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+    </PropertyGroup>
+    <ItemGroup>
+        <ProjectReference Include="$(MSBuildThisFileDirectory)Console/SteamShim.ConsoleChecks.csproj" />
+        <Using Include="SteamShim.Testing.CoreTestSupport" Static="true" />
+    </ItemGroup>
+</Project>

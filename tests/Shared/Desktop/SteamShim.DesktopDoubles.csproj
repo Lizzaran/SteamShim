@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <IsPackable>false</IsPackable>
+    </PropertyGroup>
+    <ItemGroup>
+        <ProjectReference Include="../../../src/SteamShim.Shell/SteamShim.Shell.csproj" />
+        <Compile Include="../FakeDialogs.cs" Link="FakeDialogs.cs" />
+        <Compile Include="../StoreStub.cs" Link="StoreStub.cs" />
+        <InternalsVisibleTo Include="SteamShim.Launcher.Tests" />
+        <InternalsVisibleTo Include="SteamShim.Shell.Tests" />
+    </ItemGroup>
+</Project>

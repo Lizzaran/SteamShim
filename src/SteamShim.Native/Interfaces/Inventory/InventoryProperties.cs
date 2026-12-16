@@ -5,11 +5,20 @@ namespace SteamShim;
 public static unsafe partial class Native
 {
     // StartUpdateProperties; native slot 30.
-    private static ulong InventoryStartUpdateProperties(CallbackDispatcher callbacks)
+    private static ulong InventoryStartUpdateProperties(
+        LocalInventory inventory,
+        CallbackDispatcher callbacks
+    )
     {
-        // The recovered body allocates an update object but never appends
-        // it to the result list. Only existing result handles can update.
-        return callbacks.AllocateOpaque();
+        // The recovered body allocated an update object but never appended
+        // it to the result list, so SetProperty/SubmitUpdateProperties
+        // failed on the returned handle. Register the update handle as a
+        // REAL inventory result - the same registration the local test
+        // behavior relies on ( inventory.Create ): the property setters and
+        // the submit accept registered results only. The update result
+        // starts EMPTY; SetPropertyCore adds exactly the touched item ids,
+        // so a submitted update reports the items it actually changed.
+        return (ulong)inventory.Create(callbacks, []);
     }
 
     // RemoveProperty; native slot 31.

@@ -2,7 +2,17 @@
     <PropertyGroup>
         <OutputType>WinExe</OutputType>
         <TargetFramework>net11.0-windows</TargetFramework>
-        <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+        <!-- Local builds default to x64; publish and test commands override the RID. -->
+        <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and '$(RuntimeIdentifiers)' != ''"
+            >$(RuntimeIdentifiers)</RuntimeIdentifier>
+        <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+        <!-- A lock file tracks one RID set, so x86 has its own locked package file. -->
+        <NuGetLockFilePath
+            Condition="'$(RuntimeIdentifier)' == 'win-x86' or '$(RuntimeIdentifiers)' == 'win-x86'"
+            >packages.win-x86.lock.json</NuGetLockFilePath>
+        <DefineConstants
+            Condition="'$(RuntimeIdentifier)' == 'win-x86' or '$(RuntimeIdentifiers)' == 'win-x86'"
+            >$(DefineConstants);DEMO_X86</DefineConstants>
         <RuntimeFrameworkVersion>$(NativeRuntimeVersion)</RuntimeFrameworkVersion>
         <SelfContained>true</SelfContained>
         <PublishAot>true</PublishAot>
@@ -16,7 +26,7 @@
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <InvariantGlobalization>true</InvariantGlobalization>
         <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
-        <Description>Solar Run, a standalone Steamworks demo for Windows x64.</Description>
+        <Description>Solar Run, a standalone Steamworks demo for Windows x86 and x64.</Description>
         <SteamAppId Condition="'$(SteamAppId)' == ''">480</SteamAppId>
         <SteamDlcId Condition="'$(SteamDlcId)' == '' and '$(SteamAppId)' == '480'">110902</SteamDlcId>
     </PropertyGroup>
@@ -43,14 +53,14 @@
         <ItemGroup>
             <ResolvedFileToPublish
                 Remove="@(ResolvedFileToPublish)"
-                Condition="'%(Filename)%(Extension)' == 'steam_api64.lib'"
+                Condition="'%(Filename)%(Extension)' == 'steam_api64.lib' or '%(Filename)%(Extension)' == 'steam_api.lib'"
             />
         </ItemGroup>
     </Target>
     <Target Name="GenerateSteamIds" BeforeTargets="CoreCompile">
         <Error
-            Condition="'$(_IsPublishing)' == 'true' and ('$(PublishAot)' != 'true' or '$(RuntimeIdentifier)' != 'win-x64' or '$(ControlFlowGuard)' != 'Guard')"
-            Text="Solar Run requires NativeAOT for win-x64 with Control Flow Guard when published."
+            Condition="'$(_IsPublishing)' == 'true' and ('$(PublishAot)' != 'true' or ('$(RuntimeIdentifier)' != 'win-x64' and '$(RuntimeIdentifier)' != 'win-x86') or '$(ControlFlowGuard)' != 'Guard')"
+            Text="Solar Run requires NativeAOT for win-x64 or win-x86 with Control Flow Guard when published."
         />
         <Error
             Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(SteamAppId)', '^[1-9][0-9]*$')) or !$([System.Text.RegularExpressions.Regex]::IsMatch('$(SteamDlcId)', '^[1-9][0-9]*$')) or '$(SteamAppId)' == '$(SteamDlcId)'"

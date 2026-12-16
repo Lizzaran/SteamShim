@@ -257,6 +257,27 @@ public sealed partial class LauncherTests
     }
 
     [TestMethod]
+    public void CheckImportNumericAliases()
+    {
+        const string existing = "[Main]\nRealAppId=42\n[DLC]\n007=Existing";
+        DlcRecord[] selected = [new() { AppId = 7, Name = "Selected" }];
+        Throws<InvalidDataException>(
+            () => LibraryImport.ValidateChanges(existing, existing + "\n7=Selected", 42, selected),
+            "an import cannot give a second name to one numeric ID"
+        );
+        LibraryImport.ValidateChanges(existing, existing.Replace("Existing", "Selected"), 42, selected);
+        LibraryImport.ValidateChanges("", "[Main]\nRealAppId=0042\n[DLC]\n0007=Selected", 42, selected);
+        Throws<InvalidDataException>(
+            () => LibraryImport.ValidateChanges(existing, existing + "\n+7=Selected", 42, selected),
+            "numeric aliases do not include signed keys"
+        );
+        Throws<InvalidDataException>(
+            () => LibraryImport.ValidateChanges(existing, existing + "\n9=Selected", 42, selected),
+            "a different numeric ID is still an unrelated setting"
+        );
+    }
+
+    [TestMethod]
     public void CheckImport()
     {
         const string source = "[Main]\nRealAppId=1\nRealAppIdNote=keep\n[DLC]\n7=Old\n[Other]\n8=other";
@@ -313,6 +334,70 @@ public sealed partial class LauncherTests
         File.WriteAllText(file, "bad main");
         Throws<System.Text.Json.JsonException>(() => library.RestorePrevious(), "invalid backup rejected");
         Check(File.ReadAllText(file) == "bad main", "no destructive recovery from corrupt backup");
+    }
+
+    [TestMethod]
+    public void CheckLibraryNumberSyntax()
+    {
+        using var library = GameLibrary.CreateTemporary();
+        var game = new GameRecord { Folder = "one", IniText = "[DLC]\n0042=original" };
+        var id = library.Insert(game);
+        var saved = File.ReadAllBytes(library.LibraryPath);
+        foreach (var bad in new[] { "+42", "0", "42\0", "4294967296" })
+        {
+            var changed = library.LoadGames().Single();
+            changed.IniText = $"[DLC]\n{bad}=invalid";
+            Throws<InvalidDataException>(() => library.Update(changed), "invalid index key");
+            Check(!Profile.IsProfileKey("DLC", bad), "invalid IDs are not owned by the editor");
+        }
+        foreach (var bad in new long[] { -1, 0, (long)uint.MaxValue + 1 })
+        {
+            Throws<InvalidDataException>(
+                () => library.SaveDlc(id, [new() { AppId = bad }]),
+                "invalid catalog entry"
+            );
+            Throws<InvalidDataException>(
+                () =>
+                    LibraryImport.ValidateChanges(
+                        "",
+                        $"[DLC]\n{bad}=item",
+                        0,
+                        [new() { AppId = bad, Name = "item" }]
+                    ),
+                "invalid IDs are rejected before import"
+            );
+            if (bad == 0)
+                continue;
+            var changed = library.LoadGames().Single();
+            changed.AppId = bad;
+            Throws<InvalidDataException>(() => library.Update(changed), "invalid app ID on update");
+            Throws<InvalidDataException>(
+                () => library.Insert(new() { Folder = "other", AppId = bad }),
+                "invalid app ID on insert"
+            );
+            Throws<InvalidDataException>(
+                () => LibraryImport.ValidateChanges("", $"[Main]\nRealAppId={bad}", bad, []),
+                "invalid app ID on import"
+            );
+        }
+        Check(
+            saved.SequenceEqual(File.ReadAllBytes(library.LibraryPath))
+                && library.LoadDlc(id).Single() is { AppId: 42, Name: "original" },
+            "rejected entries leave the file and the in-memory view intact"
+        );
+        library.SaveDlc(id, [new() { AppId = uint.MaxValue }]);
+        Check(library.LoadDlc(id).Single().AppId == uint.MaxValue, "the upper limit is inclusive");
+    }
+
+    [TestMethod]
+    public void CheckScannerNumberSyntax()
+    {
+        var folder = root.CreateSubdirectory("id-syntax").FullName;
+        File.WriteAllText(Path.Combine(folder, "steam_appid.txt"), "+42");
+        File.WriteAllText(Path.Combine(folder, "SteamShim.ini"), "[Main]\nRealAppId=24");
+        Check(GameScanner.DetectAppId(folder) == 24, "invalid signed text falls back to the profile");
+        foreach (var value in new[] { "+4", "0", "-1", "23\0", "4294967296" })
+            Check(GameScanner.ReadAppId("[Main]\nRealAppId=" + value) == 0, "reject invalid profile ID");
     }
 
     [TestMethod]

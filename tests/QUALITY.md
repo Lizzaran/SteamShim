@@ -7,7 +7,10 @@ Run these commands from the repository root in PowerShell 7.
 | Command | Coverage |
 | --- | --- |
 | `./tests/Check-Offline.ps1 -NoRestore` | Check the storage example, Core, demo, both desktop suites, desktop staging and package assembly with temporary text files. Restore dependencies first or omit `-NoRestore`. |
+| `./tests/Check-Offline.ps1 -NoRestore -CheckX86` | Also build and run self-contained x86 versions of Core and Shell. Both must report X86 and pass. |
+| `./tests/Check-ManagedX86.ps1` | Restore locked dependencies and run just the two managed x86 suites. The x64 SDK builds both test hosts with the x86 runtime included. |
 | `dotnet test tests/SteamShim.Demo.Tests -c Release` | Test the standalone demo offline. See the [demo instructions](../src/SteamShim.Demo/README.md#automatische-tests) for NativeAOT and live overlay checks. |
+| `pwsh -File tests/Check-Shim.ps1` | Live x64/x86 checks of the published demo through `SteamShim.Loader.exe` plus the explicit Core/Native checks. Needs the `Build` and `Demo` artifacts and a running, signed-in Steam client; see the [demo instructions](../src/SteamShim.Demo/README.md). |
 | `./build-release.ps1 Test -Quick` | Launcher and Shell tests plus cleanup of temporary publish folders. No published EXEs or live services required. Add `-NoRestore` after restoring dependencies. |
 | `dotnet test tests/Desktop.slnf -c Release` | Both MSTest projects in one build. Use `--filter Name=CheckParallelIniSaves` to select an individual case. |
 | `./tests/Check-Desktop.ps1` | The quick checks, performance checks and isolated window tests. Publish both desktop applications first. |
@@ -29,15 +32,17 @@ Run `dotnet build tests/Quality.slnx -c Release` from the repository root to bui
 | `SteamShim.Overlay.Tests` | Overlay lifecycle and rendering | MSTest, console and native fixtures |
 | `SteamShim.Shell.Tests` | Shared editor, profiles, store search and persistence | MSTest and console |
 
-`Shared/CoreTestSupport.cs` contains helpers shared by Core and Native. The suites run different test cases. Reference snapshots live in `Shared/Contracts`. The two top-level desktop scripts test both applications.
+Core and Native import [ConsoleTests.props](Shared/ConsoleTests.props) and use the same ConsoleChecks library in separate processes. Reference snapshots live in `Shared/Contracts`.
 
-Demo, Launcher, Shell and Overlay use [Shared/MSTest.props](Shared/MSTest.props). The two desktop suites import it through [Shared/DesktopTests.props](Shared/DesktopTests.props), which also links their isolated test runner and local dialog and store substitutes. Change the test SDK and MSTest versions in the shared file, then restore all four projects to update their lock files. Run `dotnet restore tests/Quality.slnx --locked-mode` to verify the pinned dependencies. Test results default to `artifacts/managed/TestResults/<project>`.
+Demo, Launcher, Shell and Overlay use [MSTest.props](Shared/MSTest.props) for the test SDK and adapter. [TestFramework.props](Shared/TestFramework.props) pins the framework version used by MSTest and the shared console runner. Demo, Launcher and Shell reference TestRunner. [DesktopTests.props](Shared/DesktopTests.props) also references DesktopDoubles for the dialog and store substitutes. Each shared source file is compiled by a single project.
+
+After changing package versions, update the affected lock files, including the runner's. Run `dotnet restore tests/Offline.slnf --locked-mode` to verify the offline dependencies. Test results default to `artifacts/managed/TestResults/<project>`.
 
 ## Scope of the offline checks
 
-The [Windows workflow](../.github/workflows/offline.yml) uses this script on pushes, pull requests and manual runs in GitHub Actions. It restores the Core project and the locked desktop and demo test dependencies first. The workflow has read-only repository access. It does not publish any files.
+The [Windows workflow](../.github/workflows/offline.yml) uses this script on pushes, pull requests and manual runs in GitHub Actions. It restores [Offline.slnf](Offline.slnf) in locked mode. The script builds the x64 test graph once, then runs the Core console checks and MSTest with `--no-build`. The workflow has read-only repository access. It does not publish any files.
 
-The offline script runs on Windows x64 with the SDK selected by [global.json](../global.json). It stops at a failed check and needs no published desktop applications. It leaves out native integration, the loader, live games and release publishing. The package checks use substitute input files.
+The offline script runs on Windows x64 with the SDK selected by [global.json](../global.json). It stops at a failed check and needs no published desktop applications. It leaves out native integration, the loader, live games and release publishing. The package checks use substitute input files. CI requires `-CheckX86` for managed Core and Shell tests. The local offline command also accepts that switch. It reuses the already built shared libraries and builds two x86 test hosts, each with its own runtime. Launcher targets win-x64; Demo ships and verifies NativeAOT packages for win-x64 and win-x86.
 
 Core covers both transfer completion orders, polling and cancellation across a full handle range, and failed inventory writes followed by retries. Two storage instances compete for the last free megabyte. A separate copy of the Core test host measures the remaining quota while a flushed stream is still open. An over-quota first chunk and an empty stream leave an existing save intact. Statistics with ambiguous entries remain readable and require repair and a reload before they can be stored again. The editor tests compare the same INI text through both data models. They also check that clearing a storage override restores the per-user default even in a file with a legacy storage section. Further cases cover a failed encoding transition and reopening edited Windows-1252 files.
 

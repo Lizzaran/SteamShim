@@ -44,27 +44,34 @@ public sealed class FixConfiguration
             return IniSchema.FromIni(raw);
         }
 
-        uint ReadMainUInt32(string key, uint fallback = 0) =>
-            uint.Parse(
-                ini.Get("Main", key, fallback.ToString(CultureInfo.InvariantCulture)),
-                CultureInfo.InvariantCulture
-            );
-
-        var realAppId = ReadMainUInt32("RealAppId");
-        if (realAppId == 0)
-        {
-            throw new FormatException("RealAppId must be greater than zero");
-        }
+        if (!ProfileNumbers.TryId(ini.Get("Main", "RealAppId"), out var realAppId))
+            throw new FormatException("RealAppId must be a positive decimal ID.");
+        if (!ProfileNumbers.TryId(ini.Get("Main", "FakeAppId", "480"), out var fakeAppId))
+            throw new FormatException("FakeAppId must be a positive decimal ID.");
+        if (!ProfileNumbers.TryNonNegativeInt(ini.Get("Main", "BuildId", "0"), out var buildId))
+            throw new FormatException("BuildId must be a decimal number from 0 to 2147483647.");
 
         var installDirectory = ini.Get("Main", "InstallDir");
         var sourceDirectory = Path.GetDirectoryName(Path.GetFullPath(path))!;
+        var dlcs = new List<Dlc>();
+        foreach (var entry in ini.Section("DLC"))
+        {
+            // Same unsigned grammar as RealAppId/FakeAppId: a malformed DLC
+            // key must not abort the initialization with a raw parser error.
+            if (!ProfileNumbers.TryId(entry.Key, out var dlcId))
+                throw new FormatException(
+                    $"[DLC] invalid app id '{entry.Key}': must be a positive decimal ID."
+                );
+            dlcs.Add(new Dlc(dlcId, entry.Value));
+        }
+
         return new()
         {
             RealAppId = realAppId,
-            FakeAppId = ReadMainUInt32("FakeAppId", 480),
+            FakeAppId = fakeAppId,
             SourceIni = ini,
             Language = ini.Get("Main", "Language", "english"),
-            BuildId = int.Parse(ini.Get("Main", "BuildId", "0"), CultureInfo.InvariantCulture),
+            BuildId = buildId,
             InstallDir = string.IsNullOrWhiteSpace(installDirectory)
                 ? sourceDirectory
                 : Path.GetFullPath(installDirectory, sourceDirectory),
@@ -73,21 +80,8 @@ public sealed class FixConfiguration
             PhotonIntegration = ReadBoolean("Misc", "PhotonIntegration"),
             HideModule = ReadBoolean("Misc", "HideModule"),
             Overlay = ReadBoolean("Misc", "Overlay"),
-            Dlcs = ini.Section("DLC")
-                .Select(entry => new Dlc(uint.Parse(entry.Key, CultureInfo.InvariantCulture), entry.Value))
-                .ToArray(),
-            Interfaces = new[]
-            {
-                "Apps",
-                "User",
-                "Utils",
-                "Storage",
-                "UserStats",
-                "Friends",
-                "UGC",
-                "Inventory",
-                "AppTicket",
-            }.ToDictionary(
+            Dlcs = dlcs,
+            Interfaces = IniSchema.SupportedInterfaces.ToDictionary(
                 key => key,
                 key => ReadBoolean("Interfaces", key, true),
                 StringComparer.OrdinalIgnoreCase
@@ -131,6 +125,11 @@ public sealed class FixConfiguration
     }
 
     // The sample compares the app bits, then replaces the complete CGameID.
+    // CGameID packs the app id into its low 24 bits: mask the id into that
+    // field instead of letting a raw (ulong)(long)(int) cast spill app ids
+    // beyond 2^24 into the type/mod bits ( every real Steam app id fits -
+    // the conversion is unchanged for all of them, but can no longer produce
+    // a sign-extended garbage game id ).
     public ulong RewriteFriendGame(ulong gameId) =>
-        (gameId & 0xFFFFFF) == FakeAppId ? unchecked((ulong)(long)(int)RealAppId) : gameId;
+        (gameId & 0xFFFFFF) == FakeAppId ? RealAppId & 0xFFFFFF : gameId;
 }

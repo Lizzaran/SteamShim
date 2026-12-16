@@ -8,7 +8,6 @@ internal static unsafe partial class Native
     // CreateProcess
     public const uint CREATE_SUSPENDED = 0x00000004;
     public const uint DEBUG_PROCESS = 0x00000001;
-    public const uint CREATE_UNICODE_ENVIRONMENT = 0x00000400;
 
     // Process rights
     public const uint PROCESS_QUERY_INFORMATION = 0x0400;

@@ -8,9 +8,12 @@ public static unsafe partial class Native
     /// <summary>
     /// Resolves the original steamclient robustly across all installation
     /// styles:
-    /// 1. queried path or registry SteamClientDll64 ( x64/x86 view ),
-    /// 2. SteamPath from HKCU ( both views ),
-    /// 3. InstallPath from HKLM ( both views; even without HKCU keys ),
+    /// 1. queried path or registry value ( name follows the process
+    ///    bitness: SteamClientDll64 / SteamClientDll ),
+    /// 2. SteamPath from HKCU,
+    /// 3. InstallPath from HKLM ( both views - only HKLM is redirected
+    ///    under WOW64; the HKCU\Software view switch is a no-op kept for
+    ///    symmetry ),
     /// 4. default path ProgramFiles(x86)\Steam.
     /// Machines with a half-registered or entirely unregistered Steam keep
     /// working this way.
@@ -94,24 +97,30 @@ public static unsafe partial class Native
             yield break;
         }
 
+        // A steamclient of the wrong bitness can never load ( ERROR_BAD_EXE_FORMAT ):
+        // order the pair by the PROCESS bitness so the fallback prefers the
+        // loadable file even on machines that only carry one of them.
+        var preferred = Environment.Is64BitProcess ? "steamclient64.dll" : "steamclient.dll";
+        var secondary = Environment.Is64BitProcess ? "steamclient.dll" : "steamclient64.dll";
         if (!string.IsNullOrEmpty(steamPath))
         {
-            yield return Path.Combine(steamPath.Replace('/', '\\'), "steamclient64.dll");
-            yield return Path.Combine(steamPath.Replace('/', '\\'), "steamclient.dll");
+            yield return Path.Combine(steamPath.Replace('/', '\\'), preferred);
+            yield return Path.Combine(steamPath.Replace('/', '\\'), secondary);
         }
 
         // Default installation without any registry hint.
         var programFilesX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
         if (!string.IsNullOrEmpty(programFilesX86))
         {
-            yield return Path.Combine(programFilesX86, "Steam", "steamclient64.dll");
-            yield return Path.Combine(programFilesX86, "Steam", "steamclient.dll");
+            yield return Path.Combine(programFilesX86, "Steam", preferred);
+            yield return Path.Combine(programFilesX86, "Steam", secondary);
         }
 
         var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
         if (!string.IsNullOrEmpty(programFiles))
         {
-            yield return Path.Combine(programFiles, "Steam", "steamclient64.dll");
+            yield return Path.Combine(programFiles, "Steam", preferred);
+            yield return Path.Combine(programFiles, "Steam", secondary);
         }
     }
 
@@ -145,10 +154,15 @@ public static unsafe partial class Native
 
                 steamClientHandle = clientModule;
                 DebugLog("LoadSteamClient: original steamclient loaded.");
-                if (GetModuleHandleW("GameOverlayRenderer64.dll") == 0)
+                // Steam ships the overlay renderer per architecture side by
+                // side; a 32-bit process must preload the 32-bit renderer.
+                var rendererName = Environment.Is64BitProcess
+                    ? "GameOverlayRenderer64.dll"
+                    : "GameOverlayRenderer.dll";
+                if (GetModuleHandleW(rendererName) == 0)
                 {
                     LoadLibraryExW(
-                        Path.Combine(Path.GetDirectoryName(steamClientPath)!, "GameOverlayRenderer64.dll"),
+                        Path.Combine(Path.GetDirectoryName(steamClientPath)!, rendererName),
                         0,
                         LoadWithAlteredSearchPath
                     );
@@ -165,7 +179,7 @@ public static unsafe partial class Native
     {
         if (!OperatingSystem.IsWindows())
         {
-            throw new PlatformNotSupportedException("Windows x64 required");
+            throw new PlatformNotSupportedException("Windows (x64 or x86) required");
         }
 
         if (steamClientHandle != 0)
@@ -180,10 +194,22 @@ public static unsafe partial class Native
         try
         {
             string? queried;
-            using (var registry = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64))
+            // The VALUE NAME follows the process bitness - that is the
+            // effective part: an x86 process asks for the 32-bit client.
+            // ( HKCU\Software is not redirected under WOW64, so the view
+            // switch here is a no-op; kept for symmetry with the HKLM
+            // resolution below. )
+            using (
+                var registry = RegistryKey.OpenBaseKey(
+                    RegistryHive.CurrentUser,
+                    Environment.Is64BitProcess ? RegistryView.Registry64 : RegistryView.Registry32
+                )
+            )
             using (var steam = registry.OpenSubKey(@"Software\Valve\Steam"))
             {
-                queried = steam?.GetValue("SteamClientDll64") as string;
+                queried =
+                    steam?.GetValue(Environment.Is64BitProcess ? "SteamClientDll64" : "SteamClientDll")
+                    as string;
             }
 
             FixConfiguration.ApplyEnvironment(Runtime!.Configuration.ConnectedEnvironment());

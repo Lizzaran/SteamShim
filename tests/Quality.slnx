@@ -16,6 +16,9 @@
         <File Path="Check-Desktop.ps1" />
         <File Path="Check-DesktopStages.ps1" />
         <File Path="Desktop.slnf" />
+        <File Path="Offline.slnf" />
+        <File Path="Check-Offline.ps1" />
+        <File Path="Check-ManagedX86.ps1" />
         <File Path="QUALITY.md" />
         <Project Path="SteamShim.Core.Tests/SteamShim.Core.Tests.csproj" />
         <Project Path="SteamShim.Demo.Tests/SteamShim.Demo.Tests.csproj" />
@@ -25,8 +28,14 @@
         <Project Path="SteamShim.Shell.Tests/SteamShim.Shell.Tests.csproj" />
     </Folder>
     <Folder Name="/tests/Shared/">
+        <Project Path="Shared/Console/SteamShim.ConsoleChecks.csproj" />
+        <Project Path="Shared/Desktop/SteamShim.DesktopDoubles.csproj" />
+        <Project Path="Shared/Runner/SteamShim.TestRunner.csproj" />
+        <File Path="Shared/ConsoleTests.props" />
+        <File Path="Shared/TestFramework.props" />
         <File Path="Shared/DesktopTests.props" />
         <File Path="Shared/MSTest.props" />
+        <File Path="Shared/RunTests.ps1" />
     </Folder>
     <Folder Name="/tests/Shared/Contracts/">
         <File Path="Shared/Contracts/api-core.json" />

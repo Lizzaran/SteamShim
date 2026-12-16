@@ -164,33 +164,63 @@ internal static class Program
             Console.WriteLine($"SteamAPI_Init -> {ok}");
         }
 
-        // 4b) Inspect steam_api internals (offsets are valid for Pyramids'
-        //     steam_api64.dll): does the client cache hold our wrapper or the
-        //     raw original? BEFORE the persona test, since AVs are fatal.
+        // 4b) Inspect steam_api internals: does the client cache hold our
+        //     wrapper or the raw original? BEFORE the persona test, since
+        //     AVs are fatal. The offsets were derived from ONE build
+        //     ( Pyramids' steam_api64.dll ) and are NOT a stable contract:
+        //     the mapped module is validated first and a mismatching build
+        //     gets a clear message instead of a blind dereference of
+        //     whatever bytes happen to sit there.
         const long OffFactory = 0x49828;
         const long OffClientCache = 0x49820;
         const long OffPipe = 0x49830;
         const long OffUser = 0x49834;
         try
         {
-            var factory = ReadQword(steamApi + OffFactory);
-            var cachedClient = ReadQword(steamApi + OffClientCache);
-            var pipe = (int)ReadQword(steamApi + OffPipe);
-            var user = (int)ReadQword(steamApi + OffUser);
-            Console.WriteLine($"steam_api internals: pipe={pipe} user={user} factory=0x{factory:X}");
-            Console.WriteLine($"  cachedClient=0x{cachedClient:X}");
-            if (cachedClient != 0)
+            var imageSize = ReadImageSize(steamApi, out var headerReason);
+            if (imageSize == 0)
             {
-                var vtable = ReadQword(cachedClient);
-                var slot12 = ReadQword(vtable + 12 * 8);
-                var oursBase = (long)ours;
-                var realClient = (long)GetModuleHandleW("steamclient64.dll");
-                var owner =
-                    vtable >= oursBase && vtable < oursBase + 0x10000000 ? "OUR module"
-                    : realClient != 0 && vtable >= realClient && vtable < realClient + 0x10000000
-                        ? "REAL steamclient64"
-                    : "unknown";
-                Console.WriteLine($"  vtable=0x{vtable:X} slot12=0x{slot12:X} -> {owner}");
+                Console.WriteLine(
+                    $"steam_api internals skipped - module header unreadable ({headerReason})."
+                );
+            }
+            else if (OffUser + 8 > imageSize)
+            {
+                Console.WriteLine(
+                    "steam_api internals skipped - this steam_api64.dll is too small for the "
+                        + $"derived offsets ( image 0x{imageSize:X} < 0x{OffUser + 8:X} ); re-derive "
+                        + "them for this build before inspecting it."
+                );
+            }
+            else
+            {
+                var factory = ReadQwordChecked(steamApi + OffFactory, "factory pointer");
+                var cachedClient = ReadQwordChecked(steamApi + OffClientCache, "client cache");
+                var pipe = (int)ReadQwordChecked(steamApi + OffPipe, "pipe handle");
+                var user = (int)ReadQwordChecked(steamApi + OffUser, "user handle");
+                Console.WriteLine($"steam_api internals: pipe={pipe} user={user} factory=0x{factory:X}");
+                Console.WriteLine($"  cachedClient=0x{cachedClient:X}");
+                if (factory < (long)steamApi || factory >= (long)steamApi + imageSize)
+                {
+                    Console.WriteLine(
+                        "  NOTE: the factory pointer lies outside the module - these offsets "
+                            + "do not match this build, treat the values above as unreliable."
+                    );
+                }
+
+                if (cachedClient != 0)
+                {
+                    var vtable = ReadQwordChecked(cachedClient, "cached client vtable");
+                    var slot12 = ReadQwordChecked(vtable + 12 * 8, "cached client vtable slot 12");
+                    var oursBase = (long)ours;
+                    var realClient = (long)GetModuleHandleW("steamclient64.dll");
+                    var owner =
+                        vtable >= oursBase && vtable < oursBase + 0x10000000 ? "OUR module"
+                        : realClient != 0 && vtable >= realClient && vtable < realClient + 0x10000000
+                            ? "REAL steamclient64"
+                        : "unknown";
+                    Console.WriteLine($"  vtable=0x{vtable:X} slot12=0x{slot12:X} -> {owner}");
+                }
             }
         }
         catch (Exception error)
@@ -216,8 +246,8 @@ internal static class Program
             {
                 var oursBase = (long)ours;
                 var realClient = (long)GetModuleHandleW("steamclient64.dll");
-                var vtable = ReadQword(instance);
-                var slot0 = ReadQword(vtable);
+                var vtable = ReadQwordChecked(instance, "interface vtable");
+                var slot0 = ReadQwordChecked(vtable, "interface vtable slot 0");
                 var owner =
                     vtable >= oursBase && vtable < oursBase + 0x10000000 ? "module image"
                     : realClient != 0 && vtable >= realClient && vtable < realClient + 0x10000000
@@ -375,10 +405,64 @@ internal static class Program
             return false;
         }
 
-        return info.State == 0x1000; // MEM_COMMIT
+        if (info.State != 0x1000) // MEM_COMMIT
+        {
+            return false;
+        }
+
+        // The whole span must stay inside the one committed region.
+        return (ulong)(address.ToInt64() - info.BaseAddress) + (ulong)bytes <= info.RegionSize;
     }
 
-    private static unsafe long ReadQword(long address) => *(long*)address;
+    /// <summary>
+    /// Single guarded dereference: unreadable targets throw a named error
+    /// instead of taking the process down - foreign-build pointers are an
+    /// expected diagnostic outcome here, never an access violation.
+    /// </summary>
+    private static unsafe long ReadQwordChecked(long address, string what)
+    {
+        if (!IsReadable((nint)address, 8))
+        {
+            throw new InvalidOperationException($"unreadable {what} at 0x{address:X}");
+        }
+
+        return *(long*)address;
+    }
+
+    /// <summary>SizeOfImage straight from the mapped PE headers ( build check for the derived offsets ).</summary>
+    private static unsafe long ReadImageSize(nint module, out string reason)
+    {
+        reason = "";
+        if (!IsReadable(module, 0x40))
+        {
+            reason = "DOS header";
+            return 0;
+        }
+
+        var peOffset = *(int*)((long)module + 0x3C);
+        if (peOffset <= 0 || !IsReadable((nint)((long)module + peOffset), 24 + 56 + 8))
+        {
+            reason = "PE header";
+            return 0;
+        }
+
+        var pe = (long)module + peOffset;
+        if (*(int*)pe != 0x00004550)
+        {
+            reason = "PE signature";
+            return 0;
+        }
+
+        // Optional header ( PE32+ ): SizeOfImage sits at offset 56.
+        var size = *(int*)(pe + 24 + 56);
+        if (size <= 0)
+        {
+            reason = "SizeOfImage";
+            return 0;
+        }
+
+        return size;
+    }
 
     private static string ReasonName(int code) =>
         code switch

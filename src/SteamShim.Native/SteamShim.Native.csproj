@@ -32,6 +32,10 @@
     </PropertyGroup>
     <ItemGroup>
         <ProjectReference Include="../SteamShim.Core/SteamShim.Core.csproj" />
+        <!-- LegacyShutdown is the internal Steam_Shutdown hook: the native
+             test suite drives it directly to pin the post-shutdown contract
+             ( flat calls fail cleanly, wrapping registers again ). -->
+        <InternalsVisibleTo Include="SteamShim.Native.Tests" />
     </ItemGroup>
     <ItemGroup>
         <!-- MinHook is linked STATICALLY: the pinned v1.3.4 source compiled

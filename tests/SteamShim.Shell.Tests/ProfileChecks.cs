@@ -122,6 +122,37 @@ public sealed partial class ShellTests
     }
 
     [TestMethod]
+    public void CheckSharedNumericGrammar()
+    {
+        var path = Path.Combine(root.FullName, "numbers.ini");
+        foreach (var value in new[] { "-1", "+1", " 1", "1 ", "1\0", "2147483648", "" })
+        {
+            File.WriteAllText(path, $"[Main]\nRealAppId=42\nBuildId=\"{value}\"\n");
+            Throws<InvalidDataException>(() => Profile.Open(path), "invalid build ID in editor");
+            Throws<FormatException>(() => FixConfiguration.Load(path), "invalid build ID in Core");
+        }
+        foreach (var value in new[] { "0", "-1", "+1", " 1", "1 ", "42\0", "4294967296" })
+        {
+            File.WriteAllText(path, $"[Main]\nRealAppId=\"{value}\"\n");
+            Throws<InvalidDataException>(() => Profile.Open(path), "invalid ID in editor");
+            Throws<FormatException>(() => FixConfiguration.Load(path), "invalid ID in Core");
+        }
+        File.WriteAllText(path, "[Main]\nRealAppId=0042\nBuildId=0001");
+        Check(
+            Profile.Open(path).Saved.AppId == "0042" && FixConfiguration.Load(path).BuildId == 1,
+            "leading zeroes stay valid"
+        );
+        Throws<InvalidDataException>(
+            () => new Preferences { BuildId = "1\0" }.Validate(),
+            "reject a hidden NUL in JSON numbers"
+        );
+        Throws<InvalidDataException>(
+            () => new Preferences { AppId = "1\0" }.Validate(),
+            "reject a hidden NUL in JSON IDs"
+        );
+    }
+
+    [TestMethod]
     public void CheckDesktopProfile()
     {
         new Preferences { BuildId = "2147483647" }.Validate();

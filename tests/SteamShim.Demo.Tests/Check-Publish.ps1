@@ -2,15 +2,21 @@
 [CmdletBinding()]
 param(
     [string] $PublishDir = (Join-Path $PSScriptRoot '../../artifacts/demo'),
-    [string] $PublicKeyFile = (Join-Path $PSScriptRoot '../../artifacts/managed/obj/SteamShim.Demo/native-build/Release/net11.0-windows/win-x64/DemoSigningKey.pub'),
+    [string] $PublicKeyFile = '',
+    [ValidateSet('x64', 'x86')][string] $Architecture = 'x64',
     [switch] $LiveOverlay
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3.0
+$rid = if ($Architecture -eq 'x86') { 'win-x86' } else { 'win-x64' }
+if (!$PublicKeyFile) {
+    $PublicKeyFile = Join-Path $PSScriptRoot "../../artifacts/managed/obj/SteamShim.Demo/native-build/Release/net11.0-windows/$rid/DemoSigningKey.pub"
+}
+$apiName = if ($Architecture -eq 'x86') { 'steam_api.dll' } else { 'steam_api64.dll' }
 $root = (Resolve-Path -LiteralPath $PublishDir).Path
 $exe = Join-Path $root 'SteamShim.Demo.exe'
-$api = Join-Path $root 'steam_api64.dll'
+$api = Join-Path $root $apiName
 $signature = Get-AuthenticodeSignature -LiteralPath $api
 if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'CN=Valve Corp\.') {
     throw 'Expected the signed Valve redistributable.'
@@ -88,7 +94,8 @@ function Test-OfflineProbe {
     }
     $state = ConvertFrom-Json -InputObject $json
     $files = $state.integrity
-    if ($state.schemaVersion -ne 1 -or $state.exitCode -ne $code -or $state.status -cne $status -or
+    if ($state.schemaVersion -ne 1 -or $state.architecture -cne $Architecture -or
+        $state.exitCode -ne $code -or $state.status -cne $status -or
         $state.launch -cne 'notChecked' -or $null -ne $state.steam -or $state.playable -ne $false -or
         $state.dlcUnlocked -ne $false -or $state.overlayRequested -or $state.overlayEvents -ne 0 -or
         $state.licenseChecks -ne 0 -or $state.licenseEvents -ne 0) {
@@ -116,7 +123,7 @@ try {
         Copy-Item -LiteralPath (Join-Path $root $file) -Destination $fixture
     }
     $copy = Join-Path $fixture 'SteamShim.Demo.exe'
-    $sample = Join-Path $fixture 'steam_api64.dll'
+    $sample = Join-Path $fixture $apiName
     $graphics = Join-Path $fixture 'raylib.dll'
     $idFile = Join-Path $fixture 'steam_appid.txt'
     Set-Content -LiteralPath $idFile -Value 'invalid test data'
@@ -147,6 +154,13 @@ try {
     Copy-Item -LiteralPath "$exe.sig" -Destination "$copy.sig"
 
     $result = Test-OfflineProbe -InvalidAppFile -PassThru
+    $protection = $result.integrity
+    if ($protection.nativeDebugger -cne 'clear' -or $protection.hooking -cne 'clear' -or
+        $protection.dllInjection -cne 'clear' -or $protection.codeIntegrity -cne 'clear' -or
+        $protection.steamApiSignature -cne 'valid' -or $protection.emulator -cne 'clear' -or
+        $null -ne $protection.protectionFinding) {
+        throw "Runtime protection checks did not start clean: $($protection | ConvertTo-Json -Compress)"
+    }
     $appFile = Join-Path $root 'steam_appid.txt'
     if ($result.expectedAppId -le 0 -or $result.dlcAppId -le 0 -or $result.dlcAppId -eq $result.expectedAppId) {
         throw 'Expected distinct, positive game and DLC IDs.'
@@ -165,14 +179,14 @@ try {
     } elseif (Test-Path -LiteralPath $appFile) {
         throw 'Unexpected development app ID in partner package.'
     }
-    Write-Output 'PASS: Valve and EXE signatures, NativeAOT, Windows policies, startup checks, CLI and JSON reports'
+    Write-Output "PASS: $Architecture Valve and EXE signatures, NativeAOT, Windows policies, startup checks, CLI and JSON reports"
 
     if ($LiveOverlay) {
         $report = Join-Path $caller 'window.json'
         $capture = Join-Path $caller 'window.png'
         $null = Invoke-DemoProcess $exe @('--report', $report, '--capture', $capture, '--seconds', '8', '--open-overlay') 0
         $window = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
-        if ($window.status -cne 'ready' -or $window.exitCode -ne 0 -or !$window.playable -or
+        if ($window.architecture -cne $Architecture -or $window.status -cne 'ready' -or $window.exitCode -ne 0 -or !$window.playable -or
             !$window.steam.appLicensed -or $window.steam.appId -ne $result.expectedAppId -or
             $window.licenseChecks -lt 2 -or !$window.integrity.passed -or $null -ne $window.integrity.failure -or
             $window.steam.steamId -isnot [string] -or $window.steam.steamId -notmatch '^[1-9][0-9]*$') {
@@ -183,6 +197,13 @@ try {
         }
         if (!$window.overlayRequested -or $window.overlayEvents -lt 1) {
             throw 'Steam did not confirm opening the overlay.'
+        }
+        $live = $window.integrity
+        if ($live.nativeDebugger -cne 'clear' -or $live.hooking -cne 'clear' -or
+            $live.dllInjection -cne 'clear' -or $live.codeIntegrity -cne 'clear' -or
+            $live.steamApiSignature -cne 'valid' -or $live.emulator -cne 'clear' -or
+            $null -ne $live.protectionFinding) {
+            throw "Runtime protection checks did not stay clear in the game window: $($live | ConvertTo-Json -Compress)"
         }
         $png = [IO.File]::ReadAllBytes($capture)
         if ($png.Length -lt 33 -or [Convert]::ToHexString($png, 0, 8) -ne '89504E470D0A1A0A') {

@@ -8,13 +8,38 @@ $repo = Split-Path -Parent $PSScriptRoot
 $project = Join-Path $repo 'src/SteamShim.Demo'
 $tests = Join-Path $repo 'tests/SteamShim.Demo.Tests'
 $artifacts = Join-Path $repo 'artifacts'
-$dest = Join-Path $artifacts 'demo'
-$state = Join-Path $artifacts 'managed/obj/SteamShim.Demo/native-build/Release/net11.0-windows/win-x64'
-$key = Join-Path $state 'DemoSigningKey.pub'
-$stamp = Join-Path $state 'DemoPackage.inputs'
-$names = @('SteamShim.Demo.exe', 'SteamShim.Demo.exe.sha256', 'SteamShim.Demo.exe.sig',
-    'steam_api64.dll', 'raylib.dll', 'steam_appid.txt')
-$files = @($names | ForEach-Object { Join-Path $dest $_ })
+$targets = @(
+    [pscustomobject]@{
+        Architecture = 'x64'
+        Rid = 'win-x64'
+        Dest = Join-Path $artifacts 'demo'
+        State = Join-Path $artifacts 'managed/obj/SteamShim.Demo/native-build/Release/net11.0-windows/win-x64'
+        Names = @('SteamShim.Demo.exe', 'SteamShim.Demo.exe.sha256', 'SteamShim.Demo.exe.sig',
+            'steam_api64.dll', 'raylib.dll', 'steam_appid.txt')
+        Archive = 'SteamShim.Demo-win-x64.zip'
+        Key = $null
+        Stamp = $null
+        Files = @()
+    },
+    [pscustomobject]@{
+        Architecture = 'x86'
+        Rid = 'win-x86'
+        Dest = Join-Path $artifacts 'demo-x86'
+        State = Join-Path $artifacts 'managed/obj/SteamShim.Demo/native-build/Release/net11.0-windows/win-x86'
+        Names = @('SteamShim.Demo.exe', 'SteamShim.Demo.exe.sha256', 'SteamShim.Demo.exe.sig',
+            'steam_api.dll', 'raylib.dll', 'steam_appid.txt')
+        Archive = 'SteamShim.Demo-win-x86.zip'
+        Key = $null
+        Stamp = $null
+        Files = @()
+    }
+)
+foreach ($target in $targets) {
+    $target.Key = Join-Path $target.State 'DemoSigningKey.pub'
+    $target.Stamp = Join-Path $target.State 'DemoPackage.inputs'
+    $target.Files = @($target.Names | ForEach-Object { Join-Path $target.Dest $_ })
+}
+$stampLock = "$($targets[0].Stamp).lock"
 
 function Get-DemoInputs {
     $inputs = @(Get-ChildItem -LiteralPath $project -File -Recurse |
@@ -25,33 +50,46 @@ function Get-DemoInputs {
     Get-BuildFingerprint -Files $inputs -Settings @($sdk, $revision, $env:VCToolsVersion, $env:WindowsSDKVersion)
 }
 
-function Test-DemoPackage([string] $Folder, [string] $PublicKey) {
-    & (Join-Path $tests 'Check-Publish.ps1') -PublishDir $Folder -PublicKeyFile $PublicKey
-    if ($LASTEXITCODE -ne 0) { throw 'Demo verification failed.' }
+function Get-DemoPackageFingerprint([string] $SourceHash, $Targets) {
+    $files = [Collections.Generic.List[string]]::new()
+    foreach ($target in $Targets) {
+        foreach ($file in $target.Files) { $files.Add($file) }
+        $files.Add($target.Key)
+    }
+    Get-BuildFingerprint -Files $files.ToArray() -Settings @($SourceHash)
+}
+
+function Test-DemoPackage([string] $Folder, [string] $PublicKey, [string] $Architecture) {
+    & (Join-Path $tests 'Check-Publish.ps1') -PublishDir $Folder -PublicKeyFile $PublicKey -Architecture $Architecture
+    if ($LASTEXITCODE -ne 0) { throw "Demo verification failed for $Architecture." }
 }
 
 # Only replace outputs owned by this task. Leave local screenshots and reports in place.
-function Install-DemoPackage([string] $Stage) {
-    $backup = [IO.Directory]::CreateDirectory((Join-Path $work 'previous')).FullName
-    $targets = [ordered]@{}
-    foreach ($name in $names) { $targets[(Join-Path $dest $name)] = Join-Path $Stage $name }
-    $targets[$key] = Join-Path $work 'key.pub'
-    # Older releases included both these build products.
-    $targets[(Join-Path $dest 'SteamShim.Demo.pdb')] = $null
-    $targets[(Join-Path $dest 'steam_api64.lib')] = $null
-    $installed = @()
+function Install-DemoPackages([object[]] $Entries, [string] $BackupRoot) {
+    $installed = [Collections.Generic.List[object]]::new()
     try {
-        foreach ($path in $targets.Keys) {
-            $saved = Join-Path $backup (Split-Path -Leaf $path)
-            if ([IO.File]::Exists($path)) { [IO.File]::Move($path, $saved) }
-            $installed += $path
-            if ($targets[$path]) { [IO.File]::Move($targets[$path], $path) }
+        foreach ($entry in $Entries) {
+            $path = $entry.Path
+            $directory = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path))
+            $backupDirectory = [IO.Directory]::CreateDirectory((Join-Path $BackupRoot $entry.Architecture))
+            $saved = Join-Path $backupDirectory.FullName (Split-Path -Leaf $path)
+            $hadOld = [IO.File]::Exists($path)
+            if ($hadOld) { [IO.File]::Move($path, $saved) }
+            $installed.Add([pscustomobject]@{ Path = $path; Saved = $saved; HadOld = $hadOld })
+            if ($entry.Source) { [IO.File]::Move($entry.Source, $path) }
         }
     } catch {
-        foreach ($path in $installed) {
-            $saved = Join-Path $backup (Split-Path -Leaf $path)
-            if ([IO.File]::Exists($saved)) { [IO.File]::Move($saved, $path, $true) }
-            elseif ([IO.File]::Exists($path)) { [IO.File]::Delete($path) }
+        for ($i = $installed.Count - 1; $i -ge 0; $i--) {
+            $item = $installed[$i]
+            try {
+                if ($item.HadOld) {
+                    if ([IO.File]::Exists($item.Saved)) { [IO.File]::Move($item.Saved, $item.Path, $true) }
+                } elseif ([IO.File]::Exists($item.Path)) {
+                    [IO.File]::Delete($item.Path)
+                }
+            } catch {
+                # Continue restoring the remaining files before surfacing the original error.
+            }
         }
         throw
     }
@@ -61,19 +99,23 @@ Push-Location -LiteralPath $repo
 $lock = $null
 $work = $null
 try {
-    foreach ($path in $dest, $state) {
-        $directory = [IO.Directory]::CreateDirectory($path)
-        if ($directory.Attributes -band [IO.FileAttributes]::ReparsePoint) {
-            throw "Expected a regular directory at $path."
+    foreach ($target in $targets) {
+        foreach ($path in $target.Dest, $target.State) {
+            $directory = [IO.Directory]::CreateDirectory($path)
+            if ($directory.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                throw "Expected a regular directory at $path."
+            }
         }
     }
-    $lock = [IO.File]::Open("$stamp.lock", 'OpenOrCreate', 'ReadWrite', 'None')
+    $lock = [IO.File]::Open($stampLock, 'OpenOrCreate', 'ReadWrite', 'None')
     $sdk = dotnet --version
     if ($LASTEXITCODE -ne 0) { throw 'Cannot determine the .NET SDK.' }
     $revision = if (Test-Path -LiteralPath "$repo/.git") { git rev-parse HEAD }
     $sourceHash = Get-DemoInputs
-    $reuse = !$Clean -and [IO.File]::Exists($stamp) -and
-        [IO.File]::ReadAllText($stamp) -eq (Get-BuildFingerprint -Files ($files + $key) -Settings $sourceHash)
+    $fingerprint = Get-DemoPackageFingerprint $sourceHash $targets
+    $reuse = !$Clean -and @($targets | Where-Object {
+            [IO.File]::Exists($_.Stamp) -and [IO.File]::ReadAllText($_.Stamp) -eq $fingerprint
+        }).Count -eq $targets.Count
     if ($Check) {
         Invoke-Checked dotnet @('run', '--project', $tests, '-c', 'Release', '-p:RestoreLockedMode=true')
     }
@@ -81,31 +123,69 @@ try {
         $work = (New-Item -ItemType Directory -Path (Join-Path $artifacts ".demo-$([guid]::NewGuid().ToString('N'))")).FullName
     }
     if ($reuse) {
-        Write-Host 'Unchanged demo. Verifying the signed package.'
-        Test-DemoPackage $dest $key
-    } else {
-        $stage = Join-Path $work 'package'
-        $options = @('publish', $project, '-c', 'Release', '-r', 'win-x64', '-o', $stage,
-            '-p:SteamAppId=480', '-p:SteamDlcId=110902', '-p:RestoreLockedMode=true', "-p:DemoPublicKeyFile=$work/key.pub")
-        if ($Clean) { $options += "-p:ArtifactsRoot=$work/managed" }
-        Invoke-Checked dotnet $options
-        if (Compare-Object $names @((Get-ChildItem -LiteralPath $stage -Force).Name)) {
-            throw 'Unexpected files in the demo package.'
+        Write-Host 'Unchanged demo. Verifying the signed x64 and x86 packages.'
+        foreach ($target in $targets) {
+            Test-DemoPackage $target.Dest $target.Key $target.Architecture
         }
-        Test-DemoPackage $stage "$work/key.pub"
-        if ($sourceHash -ne (Get-DemoInputs)) { throw 'Demo inputs changed during publish. Run the build again.' }
-        Install-DemoPackage $stage
-        [IO.File]::WriteAllText($stamp, (Get-BuildFingerprint -Files ($files + $key) -Settings $sourceHash))
+    } else {
+        $staged = [Collections.Generic.List[object]]::new()
+        foreach ($target in $targets) {
+            $stage = Join-Path $work "package-$($target.Rid)"
+            $stageKey = Join-Path $work "key-$($target.Rid).pub"
+            $options = @('publish', $project, '-c', 'Release', '-r', $target.Rid, '-o', $stage,
+                '-p:SteamAppId=480', '-p:SteamDlcId=110902', '-p:RestoreLockedMode=true',
+                "-p:DemoPublicKeyFile=$stageKey")
+            if ($Clean) { $options += "-p:ArtifactsRoot=$work/managed" }
+            Invoke-Checked dotnet $options
+            if (Compare-Object $target.Names @((Get-ChildItem -LiteralPath $stage -Force).Name)) {
+                throw "Unexpected files in the $($target.Architecture) demo package."
+            }
+            Test-DemoPackage $stage $stageKey $target.Architecture
+            if ($sourceHash -ne (Get-DemoInputs)) { throw 'Demo inputs changed during publish. Run the build again.' }
+            $staged.Add([pscustomobject]@{ Target = $target; Stage = $stage; Key = $stageKey })
+        }
+        $entries = [Collections.Generic.List[object]]::new()
+        foreach ($item in $staged) {
+            $target = $item.Target
+            foreach ($name in $target.Names) {
+                $entries.Add([pscustomobject]@{
+                    Architecture = $target.Architecture
+                    Path = Join-Path $target.Dest $name
+                    Source = Join-Path $item.Stage $name
+                })
+            }
+            $entries.Add([pscustomobject]@{
+                Architecture = $target.Architecture
+                Path = $target.Key
+                Source = $item.Key
+            })
+            # Older releases and architecture import libraries are not package assets.
+            foreach ($stale in 'SteamShim.Demo.pdb', 'steam_api64.lib', 'steam_api.lib') {
+                $entries.Add([pscustomobject]@{
+                    Architecture = $target.Architecture
+                    Path = Join-Path $target.Dest $stale
+                    Source = $null
+                })
+            }
+        }
+        Install-DemoPackages $entries.ToArray() $work
+        $installedFingerprint = Get-DemoPackageFingerprint $sourceHash $targets
+        foreach ($target in $targets) {
+            [IO.File]::WriteAllText($target.Stamp, $installedFingerprint)
+        }
     }
     if ($Zip) {
-        $archive = Join-Path $artifacts 'SteamShim.Demo-win-x64.zip'
-        $candidate = Join-Path $work 'package.zip'
-        Compress-Archive -LiteralPath $files -DestinationPath $candidate
-        [IO.File]::Move($candidate, $archive, $true)
-        Write-Host "Archive: $archive"
+        foreach ($target in $targets) {
+            $archive = Join-Path $artifacts $target.Archive
+            $candidate = Join-Path $work "package-$($target.Rid).zip"
+            Compress-Archive -LiteralPath $target.Files -DestinationPath $candidate
+            [IO.File]::Move($candidate, $archive, $true)
+            Write-Host "Archive: $archive"
+        }
     }
-    $bytes = (Get-Item -LiteralPath $files | Measure-Object Length -Sum).Sum
-    Write-Host ('Demo ready in {0} ({1:N2} MiB)' -f $dest, ($bytes / 1MB))
+    $allFiles = @($targets | ForEach-Object { $_.Files })
+    $bytes = (Get-Item -LiteralPath $allFiles | Measure-Object Length -Sum).Sum
+    Write-Host ('Demo ready in {0} (x64) and {1} (x86) ({2:N2} MiB)' -f $targets[0].Dest, $targets[1].Dest, ($bytes / 1MB))
 } finally {
     if ($lock) { $lock.Dispose() }
     if ($work -and (Test-Path -LiteralPath $work)) {

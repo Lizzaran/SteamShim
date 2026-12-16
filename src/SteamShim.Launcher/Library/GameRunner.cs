@@ -106,33 +106,96 @@ public static class GameRunner
     /// ( the DLL reads the INI next to itself ) and starts the loader with
     /// explicit --exe and --dll arguments. Returns the spawned process.
     /// </summary>
-    public static Process LaunchManaged(GameRecord game, string bundleFolder)
-    {
-        WriteGameIni(game, Path.Combine(bundleFolder, "SteamShim.ini"));
-        var loaderPath = Path.Combine(bundleFolder, "SteamShim.Loader.exe");
-        if (!File.Exists(loaderPath))
+    public static Process LaunchManaged(GameRecord game, string bundleFolder) =>
+        WithBundleIniLock(bundleFolder, () =>
         {
-            throw new FileNotFoundException($"Bundle loader missing: '{loaderPath}'.", loaderPath);
-        }
-
-        // The x86 sibling handles 32-bit targets via bitness delegation; the
-        // DLL path is chosen by architecture so the loader does not need to.
-        var dllName = game.Arch == "x86" ? "x86\\SteamShim.dll" : "SteamShim.dll";
-        var dllPath = Path.Combine(bundleFolder, dllName);
-        if (!File.Exists(dllPath))
-        {
-            throw new FileNotFoundException($"Bundle shim missing: '{dllPath}'.", dllPath);
-        }
-
-        return Process.Start(
-            new ProcessStartInfo
+            WriteGameIni(game, Path.Combine(bundleFolder, "SteamShim.ini"));
+            var loaderPath = Path.Combine(bundleFolder, "SteamShim.Loader.exe");
+            if (!File.Exists(loaderPath))
             {
-                FileName = loaderPath,
-                Arguments = $"--exe=\"{game.Exe}\" --dll=\"{dllPath}\"",
-                WorkingDirectory = game.Folder,
-                UseShellExecute = false,
+                throw new FileNotFoundException($"Bundle loader missing: '{loaderPath}'.", loaderPath);
             }
-        ) ?? throw new InvalidOperationException("The loader process did not start.");
+
+            // The x86 sibling handles 32-bit targets via bitness delegation; the
+            // DLL path is chosen by architecture so the loader does not need to.
+            var dllName = game.Arch == "x86" ? "x86\\SteamShim.dll" : "SteamShim.dll";
+            var dllPath = Path.Combine(bundleFolder, dllName);
+            if (!File.Exists(dllPath))
+            {
+                throw new FileNotFoundException($"Bundle shim missing: '{dllPath}'.", dllPath);
+            }
+
+            return Process.Start(
+                new ProcessStartInfo
+                {
+                    FileName = loaderPath,
+                    Arguments = $"--exe=\"{game.Exe}\" --dll=\"{dllPath}\"",
+                    WorkingDirectory = game.Folder,
+                    UseShellExecute = false,
+                }
+            ) ?? throw new InvalidOperationException("The loader process did not start.");
+        });
+
+    private static readonly TimeSpan BundleIniLockTimeout = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Serializes every writer of a bundle's shared SteamShim.ini: managed
+    /// launches and auto-config probes of the same installation race their
+    /// per-game texts into one file. The lock spans the write and the
+    /// loader start so a queued writer cannot clobber the configuration
+    /// first.
+    /// </summary>
+    internal static T WithBundleIniLock<T>(string bundleFolder, Func<T> action)
+    {
+        using var mutex = new Mutex(
+            false,
+            @"Local\SteamShim-LaunchIni-"
+                + Convert.ToHexString(
+                    SHA256.HashData(Encoding.UTF8.GetBytes(NormalizeBundleFolder(bundleFolder)))
+                )
+        );
+        try
+        {
+            if (!mutex.WaitOne(BundleIniLockTimeout))
+            {
+                throw new IOException("Another launch or probe still holds the shared bundle configuration.");
+            }
+        }
+        catch (AbandonedMutexException)
+        {
+            // The previous holder crashed - the mutex is owned now.
+        }
+
+        try
+        {
+            return action();
+        }
+        finally
+        {
+            try
+            {
+                mutex.ReleaseMutex();
+            }
+            catch (ApplicationException)
+            {
+                // Ownership was never acquired - nothing to release.
+            }
+        }
+    }
+
+    internal static void WithBundleIniLock(string bundleFolder, Action action) =>
+        WithBundleIniLock<object?>(bundleFolder, () =>
+        {
+            action();
+            return null;
+        });
+
+    // Same normalization family as AtomicFile.AcquireWriter: on Windows the
+    // case of a path never splits the lock.
+    private static string NormalizeBundleFolder(string bundleFolder)
+    {
+        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(bundleFolder));
+        return OperatingSystem.IsWindows() ? full.ToUpperInvariant() : full;
     }
 
     /// <summary>Standalone launch: the loader next to the game exe handles everything via its own INI.</summary>
@@ -205,8 +268,83 @@ public static class GameRunner
     private static void WriteGameIni(GameRecord game, string path) =>
         File.WriteAllText(path, string.IsNullOrWhiteSpace(game.IniText) ? DefaultIni(game) : game.IniText);
 
-    // Only fill a missing value in an unchanged, tracked document. Preserve
-    // its original encoding, line endings and unrelated keys.
+    /// <summary>
+    /// The 'Exe' value the loader resolves for the record's executable. The
+    /// loader resolves relative values against the working directory and
+    /// its own folder ( ProgramCli.ResolveTargetExe ). Standalone INIs sit
+    /// next to the loader inside the game folder, managed launches run with
+    /// the game folder as CWD - so a game-folder-relative path resolves in
+    /// both flows while a nested executable must never collapse into a
+    /// bare file name.
+    /// </summary>
+    internal static string LoaderExeValue(GameRecord game)
+    {
+        if (string.IsNullOrWhiteSpace(game.Exe))
+        {
+            // Historical behavior: an empty Exe wrote an empty value, never a crash.
+            return "";
+        }
+
+        if (!Path.IsPathRooted(game.Exe))
+        {
+            // A record-relative exe is NOT absolutized against the launcher's
+            // CWD: the launch flows start with CWD = game folder, so the
+            // value stays game-folder-relative - including nested subfolders
+            // ( collapsing 'bin\Game.exe' to 'Game.exe' would lose the
+            // subfolder; the loader resolves the relative path under CWD ).
+            return game.Exe.Trim();
+        }
+
+        var exe = Path.GetFullPath(game.Exe);
+        if (string.IsNullOrWhiteSpace(game.Folder))
+        {
+            return Path.GetFileName(exe);
+        }
+
+        var folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(game.Folder));
+        if (string.Equals(Path.GetDirectoryName(exe), folder, StringComparison.OrdinalIgnoreCase))
+        {
+            return Path.GetFileName(exe);
+        }
+
+        var relative = Path.GetRelativePath(folder, exe);
+        if (!relative.StartsWith('.') && !Path.IsPathRooted(relative))
+        {
+            return relative;
+        }
+
+        // Outside the game folder only the absolute path resolves everywhere.
+        return exe;
+    }
+
+    /// <summary>True when an existing 'Exe' value already denotes the record's exe.</summary>
+    internal static bool ExeValueMatches(string? value, string baseFolder, string exe)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+
+        try
+        {
+            var raw = value.Trim().Trim('"');
+            var candidate = Path.IsPathRooted(raw) ? raw : Path.Combine(baseFolder, raw);
+            return string.Equals(
+                Path.GetFullPath(candidate),
+                Path.GetFullPath(exe),
+                StringComparison.OrdinalIgnoreCase
+            );
+        }
+        catch
+        {
+            // Invalid path text never blocks a correction.
+            return false;
+        }
+    }
+
+    // Fill a missing or stale 'Exe' value, but only in an unchanged, tracked
+    // document. Preserve its original encoding, line endings and unrelated
+    // keys - a value that already denotes the record's exe stays as written.
     internal static void WriteLoaderSection(GameRecord game, string iniPath)
     {
         var fullPath = Path.GetFullPath(iniPath);
@@ -214,8 +352,10 @@ public static class GameRunner
         var ini = IniFile.FromBytes(fullPath, original);
         ini.ValidateForEditing();
         var section = ini.HasSection("Loader") || !ini.HasSection("SteamShim") ? "Loader" : "SteamShim";
-        if (!string.IsNullOrWhiteSpace(ini.Get(section, "Exe")))
+        if (ExeValueMatches(ini.Get(section, "Exe"), game.Folder, game.Exe))
+        {
             return;
+        }
 
         if (
             !FileOwnership.IsUnchanged(game, fullPath)
@@ -223,7 +363,7 @@ public static class GameRunner
         )
             throw new IOException("Cannot change an untracked or modified settings file.");
 
-        ini.Set(section, "Exe", Path.GetFileName(game.Exe));
+        ini.Set(section, "Exe", LoaderExeValue(game));
         var updated = ini.ToBytes();
         AtomicFile.WriteIfUnchanged(fullPath, updated, original);
         game.FileHashes[fullPath] = Convert.ToHexString(SHA256.HashData(updated));
@@ -248,6 +388,6 @@ public static class GameRunner
         Friends=true
 
         [Loader]
-        Exe={Path.GetFileName(game.Exe)}
+        Exe={LoaderExeValue(game)}
         """;
 }

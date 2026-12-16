@@ -93,7 +93,7 @@ LOCAL_OPERATION_CALLS = {
     "InventoryGetNumItemsWithPrices": "InventoryGetNumItemsWithPrices(inventory)",
     "InventoryGetItemPrice": "InventoryGetItemPrice(inventory, p0, p1, p2)",
     "InventoryTradeItems": "InventoryTradeItems(inventory, callbacks, p0, p2, p3, p4, p5, p6, p7)",
-    "InventoryStartUpdateProperties": "InventoryStartUpdateProperties(callbacks)",
+    "InventoryStartUpdateProperties": "InventoryStartUpdateProperties(inventory, callbacks)",
     "InventoryRemoveProperty": "InventoryRemoveProperty(inventory, p0, p1, p2)",
     "InventorySetPropertyFloat": "InventorySetPropertyFloat(inventory, p0, p1, p2, p3)",
     "InventorySetPropertyInt64": "InventorySetPropertyInt64(inventory, p0, p1, p2, p3)",

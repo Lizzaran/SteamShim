@@ -1,11 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
+    <Import Project="../Shared/ConsoleTests.props" />
     <PropertyGroup>
-        <OutputType>Exe</OutputType>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     </PropertyGroup>
     <ItemGroup>
         <ProjectReference Include="../../src/SteamShim.Native/SteamShim.Native.csproj" />
-        <Compile Include="../Shared/CoreTestSupport.cs" Link="CoreTestSupport.cs" />
         <Content
             Include="../../build/metadata/interface-tables.json"
             Link="interface-tables.json"

@@ -66,6 +66,13 @@ internal sealed class SteamSession : IDisposable
     public string Status => licenses.Failure ?? Data?.LicenseStatus ?? status;
     public bool Playable => Status == "ready";
     public bool DlcUnlocked => Data?.DlcUnlocked == true;
+    internal bool SteamReady =>
+        initialized && pipe != 0 && apps != 0 && user != 0 && friends != 0 && utils != 0;
+    internal int Pipe => pipe;
+    internal nint Apps => apps;
+    internal nint User => user;
+    internal nint Friends => friends;
+    internal nint Utils => utils;
 
     public void Start(Integrity integrity, bool probe)
     {
@@ -174,6 +181,8 @@ internal sealed class SteamSession : IDisposable
         if (licenses.Failure != null)
             OverlayActive = false;
     }
+
+    public void HaltIntegrity() => licenses.Stop("integrityFailed");
 
     private SteamData ReadLicense()
     {

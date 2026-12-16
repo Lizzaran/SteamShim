@@ -20,6 +20,12 @@ public sealed partial class ShellTests
             (await store.SearchGamesAsync("4294967296", token)).Count == 0 && stub.Requests.Count == 0,
             "reject oversized numeric ID"
         );
+        Check(!StoreSearch.IsId("42\0", out _), "a trailing NUL cannot alias a catalog ID");
+        Check(StoreSearch.IsId(" 0042 ", out var id) && id == 42, "search accepts padded numeric text");
+        Check(
+            (await store.SearchGamesAsync("42\0", token)).Count == 0 && stub.Requests.Count == 0,
+            "malformed queries are not sent as titles or IDs"
+        );
         const string mixed = """
             {"response":{"store_items":[
               {"success":1,"visible":true,"item_type":0,"type":0,"appid":13,"name":"A & B"},

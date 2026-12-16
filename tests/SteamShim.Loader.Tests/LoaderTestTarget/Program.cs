@@ -21,7 +21,16 @@ internal static class Program
             Console.WriteLine($"[LoaderTestTarget] steam_appid.txt present: '{appId}'");
         }
 
-        Thread.Sleep(2500);
+        // '-waitlong' keeps the process alive long enough for --attach
+        // scenarios ( injection takes a moment to find the module list ).
+        if (Array.Exists(args, a => a.Equals("-waitlong", StringComparison.OrdinalIgnoreCase)))
+        {
+            Thread.Sleep(15000);
+        }
+        else
+        {
+            Thread.Sleep(2500);
+        }
         return 0;
     }
 }

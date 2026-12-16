@@ -7,6 +7,169 @@ using SteamShim.Shell.ViewModels;
 public sealed partial class ShellTests
 {
     [TestMethod]
+    public async Task CheckDraftDialogScope()
+    {
+        var editor = new ProfileEditorViewModel { Language = "first" };
+        var host = new FakeDialogs();
+        editor.AttachDialogs(host);
+        var pending = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var answer = editor.ReadDraftDialogAsync(() => pending.Task, false, "Confirm failed");
+        editor.Language = "other";
+        pending.SetResult(true);
+        Check(!await answer && editor.Language == "other", "an edit invalidates a delayed confirmation");
+
+        var oldHost = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var selection = editor.ReadDraftDialogAsync(() => oldHost.Task, null, "Search failed");
+        editor.AttachDialogs(new FakeDialogs());
+        oldHost.SetException(new IOException("old window closed"));
+        Check(
+            await selection == null && host.Error == null,
+            "a closed owner cannot report an obsolete error"
+        );
+        Check(
+            await editor.ReadDraftDialogAsync(() => Task.FromResult(true), false, "Confirm failed"),
+            "current answers apply normally"
+        );
+    }
+
+    [TestMethod]
+    public async Task CheckAsyncCommandRecovery()
+    {
+        var completions = new Queue<Task>([
+            Task.FromException(new IOException("dialog")),
+            Task.FromCanceled(new CancellationToken(true)),
+            Task.CompletedTask,
+        ]);
+        var command = RelayCommand.Async(_ => completions.Dequeue());
+        var states = new List<bool>();
+        command.CanExecuteChanged += (_, _) => states.Add(command.CanExecute(null));
+        await Assert.ThrowsExactlyAsync<IOException>(() => command.ExecuteAsync("test"));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => command.ExecuteAsync("test"));
+        await command.ExecuteAsync("test");
+        Check(
+            command.CanExecute(null) && states.SequenceEqual([false, true, false, true, false, true]),
+            "the command is reenabled after failure, cancellation and success"
+        );
+    }
+
+    [TestMethod]
+    public void CheckPendingSaveCommand()
+    {
+        var pending = new TaskCompletionSource<string?>();
+        int prompts = 0;
+        var editor = new ProfileEditorViewModel { Language = "draft" };
+        editor.AttachDialogs(
+            new FakeDialogs
+            {
+                SavePicker = () =>
+                {
+                    prompts++;
+                    return pending.Task;
+                },
+            }
+        );
+        var command = editor.SaveCommand;
+        command.Execute(null);
+        var busy = !command.CanExecute(null) && !editor.SaveAsCommand.CanExecute(null);
+        command.Execute(null);
+        editor.SaveAsCommand.Execute(null);
+        pending.SetResult(null);
+        Check(busy && prompts == 1, "an outstanding command cannot open a second save picker");
+        Check(command.CanExecute(null) && editor.IsDirty, "canceling reenables the save command");
+    }
+
+    [TestMethod]
+    public async Task CheckOverlappingDocumentDialogs()
+    {
+        var pick = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var path = Path.Combine(root.FullName, "unexpected.ini");
+        var host = new FakeDialogs { OpenPicker = () => pick.Task, SavePath = path };
+        var editor = new ProfileEditorViewModel { Language = "draft" };
+        editor.AttachDialogs(host);
+        var opening = editor.OpenAsync();
+        var blocked = !editor.SaveCommand.CanExecute(null) && !editor.SaveAsCommand.CanExecute(null);
+        var save = await editor.SaveAsync(true);
+        var leave = await editor.CanLeaveAsync();
+        pick.SetResult(null);
+        await opening;
+        Check(
+            blocked && !save && !leave && host.Prompts == 0 && !File.Exists(path),
+            "an open dialog excludes competing saves and close prompts"
+        );
+        Check(editor.IsDirty && editor.SaveCommand.CanExecute(null), "cancel releases the original draft");
+
+        var decision = new TaskCompletionSource<UnsavedChoice>(
+            TaskCreationOptions.RunContinuationsAsynchronously
+        );
+        host.UnsavedPrompt = () => decision.Task;
+        var first = editor.CanLeaveAsync();
+        var second = editor.CanLeaveAsync();
+        decision.SetResult(UnsavedChoice.Save);
+        Check(await first && !await second && host.Prompts == 1, "one close decision can save exactly once");
+        Check(!editor.IsDirty && Profile.Open(path).Saved.Language == "draft", "the approved save completed");
+    }
+
+    [TestMethod]
+    public async Task CheckLateOpenError()
+    {
+        var pick = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var host = new FakeDialogs { OpenPicker = () => pick.Task };
+        var editor = new ProfileEditorViewModel();
+        editor.AttachDialogs(host);
+        var opening = editor.OpenAsync();
+        editor.Load(new Profile());
+        pick.SetException(new IOException("old selection"));
+        await opening;
+        Check(
+            host.Error == null && editor.OpenCommand.CanExecute(null),
+            "a stale picker failure cannot report an error on the replacement document"
+        );
+    }
+
+    [TestMethod]
+    public async Task CheckFilePickerOwnerChange()
+    {
+        var path = Path.Combine(root.FullName, "old-window.ini");
+        var selection = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var editor = new ProfileEditorViewModel { Language = "draft" };
+        editor.AttachDialogs(new FakeDialogs { SavePicker = () => selection.Task });
+        var pending = editor.SaveAsync(true);
+        var second = editor.SaveAsync(false);
+        var closing = editor.CanLeaveAsync();
+        var replacement = new FakeDialogs { SavePath = path };
+        editor.AttachDialogs(replacement);
+        selection.SetResult(path);
+        Check(
+            !await pending && !await second && !await closing && !File.Exists(path) && editor.IsDirty,
+            "a stale save cannot write, prompt twice or release the unsaved draft"
+        );
+        Check(await editor.SaveAsync(true) && File.Exists(path), "the new owner can save normally");
+
+        var open = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        replacement.OpenPicker = () => open.Task;
+        var reading = editor.OpenAsync();
+        var current = new FakeDialogs();
+        editor.AttachDialogs(current);
+        open.SetException(new IOException("old window"));
+        await reading;
+        Check(
+            current.Error == null && replacement.Error == null,
+            "an old picker cannot report to another window"
+        );
+
+        var folder = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        current.DirectoryPicker = () => folder.Task;
+        var browse = editor.BrowseDataDirCommand.ExecuteAsync();
+        editor.DetachDialogs(current);
+        folder.SetResult(root.FullName);
+        await browse;
+        Check(
+            editor.DataDirectory == "" && !editor.IsDirty,
+            "the picker loses authority when its window closes"
+        );
+    }
+
+    [TestMethod]
     public async Task CheckEditor()
     {
         var file = Path.Combine(root.FullName, "editor.ini");
@@ -126,6 +289,47 @@ public sealed partial class ShellTests
                 "a decision on an earlier draft cannot authorize leaving a newer draft"
             );
         }
+    }
+
+    [TestMethod]
+    public async Task CheckFolderSelectionAfterUndo()
+    {
+        var response = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var host = new FakeDialogs { DirectoryPicker = () => response.Task };
+        var editor = new ProfileEditorViewModel();
+        editor.AttachDialogs(host);
+        var selection = editor.BrowseDataDirCommand.ExecuteAsync();
+        editor.DataDirectory = "edited";
+        editor.DataDirectory = "";
+        response.SetResult(root.FullName);
+        await selection;
+        Check(
+            editor.DataDirectory == "" && !editor.IsDirty,
+            "a dialog cannot overwrite an explicitly restored field"
+        );
+        host.DirectoryPicker = () => Task.FromResult<string?>(root.FullName);
+        await editor.BrowseDataDirCommand.ExecuteAsync();
+        Check(editor.DataDirectory == root.FullName, "a new selection still applies");
+    }
+
+    [TestMethod]
+    public async Task CheckSupersededFolderError()
+    {
+        var response = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var host = new FakeDialogs { DirectoryPicker = () => response.Task };
+        var editor = new ProfileEditorViewModel();
+        editor.AttachDialogs(host);
+        var selection = editor.BrowseInstallDirCommand.ExecuteAsync();
+        editor.InstallDir = root.FullName;
+        response.SetException(new IOException("old dialog"));
+        await selection;
+        Check(
+            host.Error == null && editor.InstallDir == root.FullName,
+            "ignore a delayed folder error when the field was already edited"
+        );
+        host.DirectoryPicker = () => Task.FromException<string?>(new IOException("new dialog"));
+        await editor.BrowseInstallDirCommand.ExecuteAsync();
+        Check(host.Error == "Selection failed", "still report a current error");
     }
 
     [TestMethod]

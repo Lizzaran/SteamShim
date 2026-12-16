@@ -127,9 +127,19 @@ internal struct ProcessBasicInformation
 }
 
 [StructLayout(LayoutKind.Sequential)]
+internal struct Luid
+{
+    // Split into LowPart/HighPart ( like the C LUID ): a 'long' field would
+    // drag its 8-byte alignment into the layout and grow TOKEN_PRIVILEGES to
+    // 24 bytes on x64 instead of the 16 bytes advapi32 expects.
+    public uint LowPart;
+    public uint HighPart;
+}
+
+[StructLayout(LayoutKind.Sequential)]
 internal struct TokenPrivileges
 {
     public uint PrivilegeCount;
-    public long Luid;
+    public Luid Luid;
     public uint Attributes;
 }

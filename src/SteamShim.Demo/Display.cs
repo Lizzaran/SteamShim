@@ -20,8 +20,18 @@ internal sealed class Display : IDisposable
     readonly Font bold = FontFrom("segoeuib.ttf", 36);
     readonly Font logo = FontFrom("seguibli.ttf", 48);
     readonly Font mono = FontFrom("consola.ttf", 26);
-    public bool ShowProtection { get; set; }
+    public int Page { get; set; }
     internal static readonly Rectangle ProtectionButton = new(568, 535, 182, 28);
+
+    public void NextPage(bool hasShim)
+    {
+        Page = Page switch
+        {
+            0 => 1,
+            1 => hasShim ? 2 : 0,
+            _ => 0,
+        };
+    }
 
     private static Font FontFrom(string file, int size)
     {
@@ -63,7 +73,8 @@ internal sealed class Display : IDisposable
         Flight flight,
         bool paused,
         bool hovering,
-        float time
+        float time,
+        ShimTestResult? shim = null
     )
     {
         ClearBackground(Ink);
@@ -79,7 +90,8 @@ internal sealed class Display : IDisposable
         Label(mono, $"Lizenzereignisse {steam.LicenseEvents}", 520, 46, 16, Soft, limit: 192);
         Label(
             mono,
-            files.NativeAot ? "NATIVE AOT  /  WIN-X64" : "DEVELOPMENT  /  WIN-X64",
+            (files.NativeAot ? "NATIVE AOT  /  WIN-" : "DEVELOPMENT  /  WIN-")
+                + (Environment.Is64BitProcess ? "X64" : "X86"),
             936,
             36,
             17,
@@ -111,11 +123,17 @@ internal sealed class Display : IDisposable
         if (!steam.Playable || flight.Finished || (paused && flight.Seconds > 0))
         {
             string headline =
-                !steam.Playable ? Failure(steam.Status)
+                !steam.Playable ? Failure(files.Failure ?? steam.Status)
                 : flight.Finished ? "Alle Kristalle gesammelt!"
                 : "Pause";
             string detail =
-                !steam.Playable ? steam.Error ?? "Prüfe die Diagnose und starte das Spiel erneut."
+                !steam.Playable
+                    ? steam.Error
+                        ?? (
+                            files.PackageFailure is null && files.ProtectionFinding is { } finding
+                                ? finding
+                                : "Prüfe die Diagnose und starte das Spiel erneut."
+                        )
                 : flight.Finished ? $"Zeit {flight.Seconds:0.00} s    /    R für einen neuen Flug"
                 : steam.OverlayActive ? "Steam-Overlay aktiv"
                 : "Zum Weiterspielen ins Fenster wechseln";
@@ -130,7 +148,7 @@ internal sealed class Display : IDisposable
         Key(200, "R", 33, "Neustart");
         Key(353, "TAB", 52, steam.DlcUnlocked ? "Strecke wechseln" : "DLC gesperrt");
         Key(603, "ESC", 50, "Beenden");
-        Diagnostics(files);
+        Diagnostics(files, shim);
         SteamPanel(steam, hovering);
     }
 
@@ -153,35 +171,86 @@ internal sealed class Display : IDisposable
             "wrongApp" => "Steam meldet eine andere App-ID",
             "invalidAppFile" => "Ungültige steam_appid.txt",
             "integrityFailed" => "Schutzprüfung fehlgeschlagen",
+            "buildType" => "Build-Typ nicht veröffentlicht",
+            "executable" => "EXE-Prüfsumme abweichend",
+            "signature" => "EXE-Signatur ungültig",
+            "dllRestrictions" => "DLL-Schutz unvollständig",
+            "controlFlowGuard" => "Control Flow Guard fehlt",
+            "raylib" => "raylib.dll abweichend",
+            "steamApi" => "Steam-API abweichend",
+            "debugger" => "Debugger erkannt",
+            "hooking" => "API-Hooks erkannt",
+            "dllInjection" => "DLL-Injection erkannt",
+            "codeIntegrity" => "Code-Manipulation erkannt",
+            "steamApiSignature" => "Steam-API-Signatur ungültig",
+            "emulator" => "Steam-API manipuliert",
             "apiLoadFailed" => "Steam-API konnte nicht geladen werden",
             _ => "Steam nicht verfügbar",
         };
 
-    private void Diagnostics(Integrity files)
+    private void Diagnostics(Integrity files, ShimTestResult? shim)
     {
         DrawRectangleRounded(new(28, 521, 744, 187), 0.12f, 8, Panel);
         var windows = files.Windows;
-        Label(bold, ShowProtection ? "Windows-Schutz" : "Diagnose", 50, 534, 25, White);
-        Label(
-            bold,
-            windows.DllRestrictionsActive ? "DLL-Ladeschutz aktiv" : "DLL-Schutz unvollständig",
-            382,
-            539,
-            18,
-            windows.DllRestrictionsActive ? Mint : Peach,
-            true
-        );
-        Label(
-            bold,
-            windows.ControlFlowGuard ? "CFG aktiv" : "CFG aus",
-            491,
-            539,
-            18,
-            windows.ControlFlowGuard ? Mint : Gold,
-            true
-        );
+        string title = Page switch
+        {
+            1 => "Windows-Schutz",
+            2 => "Shim-Test",
+            _ => "Diagnose",
+        };
+        string next = Page switch
+        {
+            0 => "F3    Windows-Details",
+            1 => shim is null ? "F3    Zur Diagnose" : "F3    Shim-Test",
+            _ => "F3    Zur Diagnose",
+        };
+        Label(bold, title, 50, 534, 25, White);
+        if (Page == 2)
+        {
+            Label(
+                bold,
+                $"{shim?.PassedCount ?? 0}/{shim?.Checks.Length ?? 0} bestanden",
+                398,
+                539,
+                18,
+                shim?.Passed == true ? Mint : Soft,
+                true
+            );
+            Label(
+                bold,
+                $"{shim?.FailedCount ?? 0} Fehler",
+                491,
+                539,
+                18,
+                shim is { FailedCount: 0, Passed: true } ? Mint
+                    : shim is null ? Soft
+                    : Peach,
+                true
+            );
+        }
+        else
+        {
+            Label(
+                bold,
+                windows.DllRestrictionsActive ? "DLL-Ladeschutz aktiv" : "DLL-Schutz unvollständig",
+                382,
+                539,
+                18,
+                windows.DllRestrictionsActive ? Mint : Peach,
+                true
+            );
+            Label(
+                bold,
+                windows.ControlFlowGuard ? "CFG aktiv" : "CFG aus",
+                491,
+                539,
+                18,
+                windows.ControlFlowGuard ? Mint : Gold,
+                true
+            );
+        }
         DrawRectangleRounded(ProtectionButton, 0.35f, 6, Edge);
-        Label(bold, ShowProtection ? "F3    Zur Diagnose" : "F3    Windows-Details", 582, 538, 18, Cyan);
+        Label(bold, next, 582, 538, 18, Cyan);
         DrawLine(50, 570, 750, 570, Edge);
 
         void Item(int column, int row, string label, string value)
@@ -199,6 +268,11 @@ internal sealed class Display : IDisposable
                 "missing" => ("Datei fehlt", Peach),
                 "unreadable" => ("Nicht lesbar", Peach),
                 "mismatch" => ("Abweichung", Peach),
+                "clear" => ("Nicht erkannt", Mint),
+                "detected" => ("Erkannt", Peach),
+                "unavailable" => ("Nicht verfügbar", Gold),
+                "passed" => ("Bestanden", Mint),
+                "failed" => ("Fehler", Peach),
                 "development" => ("Dev-Build", Soft),
                 "attached" => ("Verbunden", Gold),
                 "detached" => ("Nicht verbunden", Soft),
@@ -209,7 +283,50 @@ internal sealed class Display : IDisposable
             Label(bold, caption, x, y + 20, 20, color);
         }
 
-        if (ShowProtection)
+        if (Page == 2)
+        {
+            if (shim is null)
+            {
+                Label(text, "Für diesen Lauf nicht ausgeführt.", 50, 590, 20, Soft);
+                return;
+            }
+
+            string[] categories =
+            [
+                "setup",
+                "native",
+                "apps",
+                "storage",
+                "stats",
+                "inventory",
+                "workshop",
+                "callbacks",
+            ];
+            for (int index = 0; index < categories.Length; index++)
+            {
+                string category = categories[index];
+                var categoryChecks = shim.Checks.Where(check => check.Category == category).ToArray();
+                if (categoryChecks.Length == 0)
+                    continue;
+                int passed = categoryChecks.Count(check => check.Status == "passed");
+                string label = category switch
+                {
+                    "setup" => "Fixture",
+                    "native" => "Native-API",
+                    "stats" => "UserStats",
+                    _ => char.ToUpperInvariant(category[0]) + category[1..],
+                };
+                Item(
+                    index % 4,
+                    index / 4,
+                    $"{label}  {passed}/{categoryChecks.Length}",
+                    passed == categoryChecks.Length ? "passed" : "failed"
+                );
+            }
+            return;
+        }
+
+        if (Page == 1)
         {
             Item(0, 0, "EXE-Signatur (P-256)", files.Signature);
             Item(1, 0, "Control Flow Guard", windows.ControlFlowGuard ? "enabled" : "off");
@@ -218,21 +335,21 @@ internal sealed class Display : IDisposable
             Item(0, 1, "Netzwerk-DLLs", windows.BlockRemoteImages ? "blocked" : "off");
             Item(1, 1, "Niedrige Integrität", windows.BlockLowIntegrityImages ? "blocked" : "off");
             Item(2, 1, "System32 bevorzugt", windows.PreferSystem32 ? "enabled" : "off");
-            Item(3, 1, "EXE · SHA-256", files.Executable);
+            Item(3, 1, "Steam-API-Signatur", files.SteamApiSignature);
             return;
         }
 
         Item(0, 0, "EXE + Signatur", files.Executable == "match" ? files.Signature : files.Executable);
-        Item(1, 0, "steam_api64.dll", files.SteamApi);
+        Item(1, 0, SteamApi.Library, files.SteamApi);
         Item(2, 0, "raylib.dll", files.Raylib);
         if (files.NativeAot)
             Item(3, 0, "Nativer Debugger", files.NativeDebugger);
         else
             Item(3, 0, ".NET-Debugger", files.ManagedDebuggerAttached ? "attached" : "detached");
-        Item(0, 1, "DRM-Wrapper", files.SteamDrmWrapper);
+        Item(0, 1, "Code-Integrität", files.CodeIntegrity);
         Item(1, 1, "DLL-Injection", files.DllInjection);
         Item(2, 1, "Hooks", files.Hooking);
-        Item(3, 1, "Emulator / Goldberg", files.Emulator);
+        Item(3, 1, "Emulator / Ersatz-API", files.Emulator);
     }
 
     private void SteamPanel(SteamSession steam, bool hovering)

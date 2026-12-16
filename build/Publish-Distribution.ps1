@@ -290,6 +290,14 @@ try {
         else {
             Write-Host "x86 skipped: SteamShim.Overlay win-x86 failed." -ForegroundColor Yellow
         }
+        # The x86 shim reads SteamShim.ini from its own folder: without the
+        # template beside x86\SteamShim.dll a 32-bit game has no config ( the
+        # compatibility matrix adopts game INIs into this folder ).
+        Copy-Artifact $template $distFix86
+        $distIni86 = Join-Path $distFix86 'SteamShim.ini'
+        if ((Get-FileHash -LiteralPath $distIni86).Hash -ne (Get-FileHash -LiteralPath $template).Hash) {
+            throw 'x86 distribution INI does not match the template.'
+        }
     }
     else {
         Write-Host "x86 best-effort steps disabled via -SkipX86."
@@ -314,7 +322,7 @@ try {
         Copy-Artifact (Join-Path $pubOverlay64 'SteamShim.Overlay.dll') $distLauncherBundle
         # Only the current build may supply optional files. Retire the two known stale copies.
         $bundle86 = Join-Path $distLauncherBundle 'x86'
-        foreach ($name in 'SteamShim.dll', 'SteamShim.Overlay.dll') {
+        foreach ($name in 'SteamShim.dll', 'SteamShim.Overlay.dll', 'SteamShim.ini') {
             $source = Join-Path $distFix86 $name
             $target = Join-Path $bundle86 $name
             if (!$SkipX86 -and (Test-Path -LiteralPath $source -PathType Leaf)) {

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <Import Project="../TestFramework.props" />
+    <PropertyGroup>
+        <IsPackable>false</IsPackable>
+        <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    </PropertyGroup>
+    <ItemGroup>
+        <Compile Include="../IsolatedTests.cs" Link="IsolatedTests.cs" />
+    </ItemGroup>
+</Project>

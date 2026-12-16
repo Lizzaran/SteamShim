@@ -92,16 +92,16 @@ public sealed partial class LauncherViewModel : ObservableObject
         dialogs = new EditorDialogs(owner);
         ClearSearchCommand = new RelayCommand(() => SearchText = "");
         ClearFiltersCommand = new RelayCommand(ClearFilters);
-        RetryCommand = new RelayCommand(async () => await ReloadAsync());
-        RestoreCommand = new RelayCommand(async () => await RestoreAsync());
-        OpenEditorCommand = new RelayCommand(async () => await ShowEditor(null));
-        EditCommand = new RelayCommand(async () =>
+        RetryCommand = RelayCommand.Async(() => ReloadAsync());
+        RestoreCommand = RelayCommand.Async(RestoreAsync);
+        OpenEditorCommand = RelayCommand.Async(() => ShowEditor(null));
+        EditCommand = RelayCommand.Async(async () =>
         {
             if (Selected is { } card)
                 await ShowEditor(card);
         });
-        AddCommand = new RelayCommand(async () => await PickFolderAsync());
-        ChangeModeCommand = new RelayCommand(async choice =>
+        AddCommand = RelayCommand.Async(PickFolderAsync);
+        ChangeModeCommand = RelayCommand.Async(async choice =>
         {
             if (Selected is { } card && choice is string mode)
                 await ConfirmModeChangeAsync(card, mode);

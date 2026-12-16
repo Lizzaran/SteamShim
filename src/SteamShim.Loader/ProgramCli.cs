@@ -24,17 +24,16 @@ internal static unsafe partial class Program
         return path;
     }
 
-    private static List<string>? ResolveDll(Options o, string workDir, Logger log)
+    private static List<string>? ResolveDll(Options o, string workDir, string exeDir, Logger log)
     {
+        // One search order for the default DLL AND for '--dll' ( L7 ): game
+        // folder, folder of the started exe, current directory, loader folder.
+        string[] searchDirs = { workDir, exeDir, Environment.CurrentDirectory, AppContext.BaseDirectory };
         if (o.DllFiles.Count > 0)
         {
-            return ResolveDllList(
-                o.DllFiles,
-                new[] { workDir, Environment.CurrentDirectory, AppContext.BaseDirectory },
-                log
-            );
+            return ResolveDllList(o.DllFiles, searchDirs, log);
         }
-        string? def = ResolveExistingFile("SteamShim.dll", new[] { workDir, AppContext.BaseDirectory });
+        string? def = ResolveExistingFile("SteamShim.dll", searchDirs);
         if (def is null)
         {
             log.Error(
@@ -143,6 +142,9 @@ internal static unsafe partial class Program
         {
             return;
         }
+        // Remember which file was ACTUALLY read: delegated sibling launches get
+        // it passed as --ini so they see the very same configuration.
+        o.EffectiveIniPath = iniPath;
         var sections = LoaderIni.Load(iniPath);
         var loaderSection = LoaderIni.GetLoaderSection(sections);
         if (loaderSection is null)
@@ -162,7 +164,7 @@ internal static unsafe partial class Program
         return names;
     }
 
-    private static string RebuildChildCommandLine()
+    private static string RebuildChildCommandLine(Options o)
     {
         string[] argv = Environment.GetCommandLineArgs();
         var sb = new StringBuilder();
@@ -174,6 +176,17 @@ internal static unsafe partial class Program
             }
             sb.Append(QuoteIfNeeded(argv[i]));
         }
+        // L8: the auto-discovered configuration ( e.g. <loadername>.ini - a
+        // candidate the sibling would never find on its own ) travels along
+        // explicitly. A --ini from the original command line is already in argv.
+        if (o.IniPath is null && o.EffectiveIniPath is not null)
+        {
+            if (sb.Length > 0)
+            {
+                sb.Append(' ');
+            }
+            sb.Append($"--ini \"{o.EffectiveIniPath}\"");
+        }
         return sb.ToString();
     }
 
@@ -183,71 +196,118 @@ internal static unsafe partial class Program
         {
             return s;
         }
-        if (s.Contains(' ') && !(s.StartsWith('"') && s.EndsWith('"')))
+        // Quote when the value contains whitespace or a quote; inner quotes are
+        // doubled ( CommandLineToArgvW then yields them back ). A value that is
+        // already one pair of quotes WITHOUT inner quotes stays untouched.
+        bool needsQuote = s.Contains(' ') || s.Contains('\t') || s.Contains('"');
+        if (!needsQuote)
         {
-            return "\"" + s + "\"";
+            return s;
         }
-        return s;
+        if (s.StartsWith('"') && s.Length >= 2 && s.EndsWith('"') && s.IndexOf('"', 1, s.Length - 2) < 0)
+        {
+            return s;
+        }
+        return "\"" + s.Replace("\"", "\"\"") + "\"";
     }
 
     private static void PrintHelp()
     {
         Console.WriteLine(
             @"SteamShim.Loader 1.0 - universal launch loader with DLL injection (NativeAOT/.NET)
-=====================================================================================
+====================================================================================
 
 Starts a game exe and injects a DLL via LoadLibraryW while doing so - replaces
 proxy solutions such as a modified winmm.dll. Configurable through the
-SteamShim.ini ([Loader] section) or the command line.
+SteamShim.ini ([Loader] section, [SteamShim] as legacy fallback) or the
+command line.
 
 USAGE
   SteamShim.Loader.exe <GameExe> [options]
   SteamShim.Loader.exe --exe <GameExe> [--inject <TargetExe>] [options]
+  SteamShim.Loader.exe --attach <pid> --dll <Dll> [options]
 
 EXAMPLES
   SteamShim.Loader.exe ""C:\Games\MyGame\MyGame.exe""
   SteamShim.Loader.exe Launcher.exe --inject CrashHandler.exe
   SteamShim.Loader.exe Game.exe --args -novid -windowed
   SteamShim.Loader.exe Game.exe --method hijack --verify --log loader.log
+  SteamShim.Loader.exe --attach 4242 --dll LoaderTestDll.dll
 
 INJECTION TARGETS
   Without --inject : the started exe itself receives the DLL (before its first
-                     instruction).
-  With --inject    : the started exe is only the launcher; every new process
-                     whose name matches the pattern gets injected ('*' and '?'
-                     allowed, several separated by ';').
+                      instruction).
+  With --inject    : every NEW process matching the pattern gets the DLL
+                      ('*' and '?' allowed, several separated by ';'). If the
+                      pattern ALSO matches the started exe, that one is injected
+                      directly before its first instruction AND the watcher
+                      stays active for child processes; if not, the started exe
+                      is only the launcher. Path patterns
+                      (Binaries\Win64\Game.exe) are matched against the full
+                      exe path, so they hit the started exe as well.
 
 MAIN OPTIONS
   --exe <path>        Exe to start (default: INI key 'Exe')
   --dll <path(s)>     DLL(s) to inject: can be given multiple times and/or
                       separated by ';' (INI: Dll; default: SteamShim.dll in the
-                      game folder)
-  --inject <pattern>  Target exe(s) for the launcher case
+                      game folder). Mixed x64/x86 lists are allowed - wrong
+                      bitness is filtered per target with a log hint, only an
+                      empty remainder is an error.
+  --inject <pattern>  Target exe(s) for the launcher case (INI: Inject)
+  --skip <pattern>    Never inject processes with a matching name (also in
+                      watch mode; default: UnityCrashHandler*, crashpad*,
+                      steamerrorreporter*, conhost.exe). A pattern matching the
+                      STARTED exe keeps IT un-injected too: it launches like a
+                      launcher and only child processes are considered
   --method <name>     Injection method: auto (default) = loadlib, on failure
-                      nt, apc, hijack - or fixed: loadlib | nt | apc | hijack
+                      nt, apc, hijack - but a DEFINITIVE DLL load failure
+                      (LoadLibraryW returns NULL in the target, e.g. a corrupt,
+                      wrong-bitness or dependency-missing DLL) stops the chain
+                      immediately and reports a failed injection. Or fixed:
+                      loadlib | nt | apc | hijack (honored in the --debug loop
+                      as well)
   --spoof-parent <x>  Spoof the parent process (default explorer.exe; 'off'
                       disables)
+  --bootstrap <name>  Export the loader calls in the target after the DLL is
+                      loaded (default SteamShim_Attach; 'off'/'aus' skips the
+                      call)
   --args <text>       Everything after this is passed 1:1 to the game as its
-                      command line
-  --debug              Catch child processes before their first instruction
+                      command line ( '--args=<text>' passes the inline value
+                      verbatim )
+  --debug             Catch child processes before their first instruction
                       (debugger loop, earliest injection; omit for games with
                       anti-debug protection)
-  --verify             After injection, check whether the DLL was really loaded
-  --skip <pattern>     Never inject processes with a matching name
-  --no-wait            Exit right after the start (+ injection)
-  --hidden             Hide the console window after the start (keeps running)
+  --verify            After injection, check whether the DLL was really loaded
+                      (a failed verification counts as failed injection)
+  --attach <pid>      Inject into an ALREADY RUNNING process (requires --dll;
+                      with --remove-steam-appid a steam_appid.txt next to the
+                      target exe is guarded as well)
+  --workdir <dir>     Working directory for the game process (INI: WorkDir)
+  --no-wait           Exit right after the start (+ injection); rejected for
+                      --debug and whenever the inject pattern does NOT match
+                      the started exe ( nothing would be injected )
+  --minimize          Start the game minimized without stealing focus
+  --pollms <ms>       Watch poll interval in milliseconds, 10..5000 (INI:
+                      PollMs)
+  --linger <sec>      Seconds the loader stays after all processes exit (INI:
+                      Linger)
+  --hidden            Hide the console window after the start (keeps running)
   --remove-steam-appid Move an EXISTING steam_appid.txt aside while the game
                       runs (GoldSrc games otherwise trigger a Steam relaunch
                       without emulation) and move it back afterwards (default
                       off; INI: RemoveSteamAppId)
   --verbose            Detailed output
   --quiet              Only print errors
-  --log <file>         Additionally log to a file
-  --ini <file>         Configuration file (default: SteamShim.ini next to the
-                      loader)
+  --log <file>        Additionally log to a file
+  --ini <file>        Configuration file (default: SteamShim.ini next to the
+                      loader; the actually used file is passed on to sibling
+                      loaders)
 
-EXIT CODES: 0 ok (or the game's exit code), 2 usage, 3 launch failed,
-4 injection failed, 99 unexpected error."
+EXIT CODES: 0 ok (or the game's exit code), 2 usage (also for an
+unreadable configuration file - access denied or a broken INI - so a clean
+message replaces a crash before the logger exists), 3 launch failed,
+4 injection failed (or a failed verification; in watch/debug mode also when
+injection attempts happened and ALL of them failed), 99 unexpected error."
         );
     }
 }

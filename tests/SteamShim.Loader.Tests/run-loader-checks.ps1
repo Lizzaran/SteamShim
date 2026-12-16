@@ -15,6 +15,13 @@ $dist = Join-Path $repo "artifacts\loader-dist"
 $distTests64 = Join-Path $dist "tests\x64"
 $distTests86 = Join-Path $dist "tests\x86"
 $distTestsIni = Join-Path $dist "tests\ini"
+$distTestsLegacy = Join-Path $dist "tests\legacy"
+$distTestsSleep = Join-Path $dist "tests\siblingtimeout"
+$distTestsW = Join-Path $dist "tests\workdir"
+$distTestsW2 = Join-Path $dist "tests\workdir2"
+$distTestsIni86 = Join-Path $dist "tests\ini86"
+$distTestsAttach = Join-Path $dist "tests\attach"
+$distTestsAppId = Join-Path $dist "tests\attachappid"
 $markerDir = Join-Path $env:TEMP "SteamShim.Loader.Tests"
 
 # NativeAOT link environment: locate the classic VC.Tools component via vswhere; if
@@ -63,13 +70,14 @@ if (-not $SkipPublish) {
     Publish-Aot 'tests\SteamShim.Loader.Tests\LoaderTestDll' 'win-x64'
     Publish-Aot 'tests\SteamShim.Loader.Tests\LoaderTestDll' 'win-x86'
     Publish-Aot 'tests\SteamShim.Loader.Tests\AttributeRepro' 'win-x64'
+    Publish-Aot 'tests\SteamShim.Loader.Tests\LoaderTestSleep' 'win-x64'
 }
 
 function Get-PubDir([string]$ProjectName, [string]$Rid) {
     Join-Path $binMan "$ProjectName\$Configuration\$Tfm\$Rid\publish"
 }
 
-New-Item -ItemType Directory -Force -Path $dist, $distTests64, $distTests86, $distTestsIni | Out-Null
+New-Item -ItemType Directory -Force -Path $dist, $distTests64, $distTests86, $distTestsIni, $distTestsLegacy, (Join-Path $distTestsSleep 'x86'), $distTestsW, $distTestsW2, $distTestsIni86, $distTestsAttach, $distTestsAppId | Out-Null
 
 Copy-Item (Join-Path (Get-PubDir 'SteamShim.Loader' 'win-x86') 'SteamShim.Loader.exe') (Join-Path $dist 'SteamShim.Loader.x86.exe') -Force
 Copy-Item (Join-Path (Get-PubDir 'SteamShim.Loader' 'win-x64') 'SteamShim.Loader.exe') (Join-Path $dist 'SteamShim.Loader.exe') -Force
@@ -79,6 +87,7 @@ Copy-Item (Join-Path (Get-PubDir 'LoaderTestGui' 'win-x64') 'LoaderTestGui.exe')
 Copy-Item (Join-Path (Get-PubDir 'LoaderTestDll' 'win-x64') 'LoaderTestDll.dll') $distTests64 -Force
 Copy-Item (Join-Path (Get-PubDir 'LoaderTestTarget' 'win-x86') 'LoaderTestTarget.exe') $distTests86 -Force
 Copy-Item (Join-Path (Get-PubDir 'LoaderTestDll' 'win-x86') 'LoaderTestDll.dll') $distTests86 -Force
+Copy-Item (Join-Path (Get-PubDir 'LoaderTestSleep' 'win-x64') 'LoaderTestSleep.exe') (Join-Path $distTestsSleep 'x86\SteamShim.Loader.exe') -Force
 
 # INI scenario: loader + target + DLL + SteamShim.ini in one folder.
 Copy-Item (Join-Path $dist 'SteamShim.Loader.exe') $distTestsIni -Force
@@ -95,6 +104,63 @@ Verify=true
 Linger=1
 "@ | Set-Content (Join-Path $distTestsIni 'SteamShim.ini') -Encoding UTF8
 
+# Legacy-INI scenario ( L5 ): values in [SteamShim] must stay effective when a
+# generated file adds a [Loader] section with only Exe= ( key-wise merge ).
+Copy-Item (Join-Path $dist 'SteamShim.Loader.exe') $distTestsLegacy -Force
+Copy-Item (Join-Path $distTests64 'LoaderTestTarget.exe') $distTestsLegacy -Force
+Copy-Item (Join-Path $distTests64 'LoaderTestDll.dll') $distTestsLegacy -Force
+@"
+[Main]
+RealAppId=480
+
+[SteamShim]
+Exe=LoaderTestTarget.exe
+Dll=LoaderTestDll.dll
+Verify=true
+Linger=1
+
+[Loader]
+Exe=LoaderTestTarget.exe
+"@ | Set-Content (Join-Path $distTestsLegacy 'SteamShim.ini') -Encoding UTF8
+
+# Sibling-timeout scenario: a fake x86 sibling ( sleeps, injects nothing ) in
+# the x86\ subfolder - the watch path delegates the x86 child to it and must
+# TERMINATE it after the 30 s timeout instead of leaving it running.
+Copy-Item (Join-Path $dist 'SteamShim.Loader.exe') $distTestsSleep -Force
+Copy-Item (Join-Path $distTests64 'LoaderTestLauncher.exe') $distTestsSleep -Force
+Copy-Item (Join-Path $distTests86 'LoaderTestTarget.exe') $distTestsSleep -Force
+
+# --workdir scenarios ( L7 ): W holds the DLL ( workDir resolution wins ),
+# W2 stays EMPTY ( the DLL must then come from the folder of the started exe ).
+Copy-Item (Join-Path $distTests64 'LoaderTestDll.dll') $distTestsW -Force
+
+# Bitness-delegation-with-INI scenario ( L8 ): the x64 loader delegates the
+# ENTIRE launch of the x86 target to the x86 sibling and passes the actually
+# read --ini path along. The config file is named after the X64 loader
+# ( SteamShim.Loader.ini ) - neither the sibling's own name candidates nor a
+# SteamShim.ini in its folder/CWD match, so ONLY an --ini hand-over makes the
+# INI-only key Verify=true reach the sibling ( it logs 'Verified:' ).
+Remove-Item (Join-Path $distTestsIni86 'SteamShim.ini') -ErrorAction SilentlyContinue
+Copy-Item (Join-Path $dist 'SteamShim.Loader.exe') $distTestsIni86 -Force
+Copy-Item (Join-Path $dist 'SteamShim.Loader.x86.exe') (Join-Path $distTestsIni86 'SteamShim.Loader.x86.exe') -Force
+Copy-Item (Join-Path $distTests86 'LoaderTestTarget.exe') $distTestsIni86 -Force
+Copy-Item (Join-Path $distTests86 'LoaderTestDll.dll') $distTestsIni86 -Force
+@"
+[Loader]
+Exe=LoaderTestTarget.exe
+Dll=LoaderTestDll.dll
+Verify=true
+Linger=1
+"@ | Set-Content (Join-Path $distTestsIni86 'SteamShim.Loader.ini') -Encoding UTF8
+
+# --attach scenarios: a NOT-A-PE 'DLL' ( deterministic LoadLibraryW failure )
+# and a folder with a steam_appid.txt for the RemoveSteamAppId defense.
+Copy-Item (Join-Path $distTests64 'LoaderTestTarget.exe') $distTestsAttach -Force
+Copy-Item (Join-Path $distTests64 'LoaderTestDll.dll') $distTestsAttach -Force
+Set-Content (Join-Path $distTestsAttach 'NotAPe.dll') 'this is not a PE image'
+Copy-Item (Join-Path $distTests64 'LoaderTestTarget.exe') $distTestsAppId -Force
+Copy-Item (Join-Path $distTests64 'LoaderTestDll.dll') $distTestsAppId -Force
+
 $loader = Join-Path $dist 'SteamShim.Loader.exe'
 $loader86 = Join-Path $dist 'SteamShim.Loader.x86.exe'
 $script:Failed = 0
@@ -110,6 +176,8 @@ function Invoke-Scenario {
         [scriptblock]$Body,
         [string[]]$ExpectInOutput = @(),
         [string[]]$ExpectMarkers = @(),
+        [string[]]$ExpectAbsentInOutput = @(),
+        [string[]]$ExpectAbsentMarkers = @(),
         [int]$MinInjects = 0,
         [int]$MaxInjects = -1,
         [int]$ExpectExitCode = 0
@@ -127,9 +195,21 @@ function Invoke-Scenario {
             $ok = $false
         }
     }
+    foreach ($e in $ExpectAbsentInOutput) {
+        if ($out -match [regex]::Escape($e)) {
+            Write-Host "  FAIL: output unexpectedly contains '$e'" -ForegroundColor Red
+            $ok = $false
+        }
+    }
     foreach ($m in $ExpectMarkers) {
         if (-not (Get-ChildItem $markerDir -Filter $m -ErrorAction SilentlyContinue)) {
             Write-Host "  FAIL: missing marker '$m'" -ForegroundColor Red
+            $ok = $false
+        }
+    }
+    foreach ($m in $ExpectAbsentMarkers) {
+        if (Get-ChildItem $markerDir -Filter $m -ErrorAction SilentlyContinue) {
+            Write-Host "  FAIL: unexpected marker '$m'" -ForegroundColor Red
             $ok = $false
         }
     }
@@ -181,6 +261,12 @@ Invoke-Scenario 'E: x86 loader directly on an x86 target' {
     & $loader86 "--exe=$(Join-Path $distTests86 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTests86 'LoaderTestDll.dll')" '--linger=1'
 } -ExpectInOutput @('Injected:') -ExpectMarkers @('target_*.txt') -MaxInjects 1
 
+# E2: x86 hijack - the x86 stub saves XMM0-7 + the x87 control word around the
+# call and releases stub + path block via the completion flag afterwards.
+Invoke-Scenario 'E2: x86 loader, --method=hijack (XMM/x87-saving stub)' {
+    & $loader86 "--exe=$(Join-Path $distTests86 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTests86 'LoaderTestDll.dll')" '--method=hijack' '--verify' '--linger=1' '--verbose'
+} -ExpectInOutput @('via Thread-Hijack', 'Verified:', 'Hijack stub and DLL path block were released') -ExpectMarkers @('target_*.txt') -MaxInjects 1
+
 # F/G/H: alternative injection methods on a direct start
 Invoke-Scenario 'F: --method nt (NtCreateThreadEx)' {
     & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--linger=1' '--verify' '--method=nt'
@@ -205,6 +291,148 @@ Invoke-Scenario 'I: zero-args start via SteamShim.ini' {
 Invoke-Scenario 'J: GUI target with default parent spoofing' {
     & $loader "--exe=$(Join-Path $distTests64 'LoaderTestGui.exe')" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--linger=1' '--verbose'
 } -ExpectInOutput @('Parent process spoofed as') -ExpectMarkers @('gui_*.txt')
+
+# K: --skip in the WATCH path: pattern LoaderTest*.exe matches the started
+# launcher (direct root injection), the child LoaderTestTarget.exe matches the
+# pattern too but is on the skip list - the skip decision is traced POSITIVELY
+# ('Skip target detected') and no watch injection may happen. ( A pattern like
+# *.exe would drag unrelated system processes into the run. )
+Invoke-Scenario 'K: --skip is honored in the watch path' {
+    & $loader "--exe=$(Join-Path $distTests64 'LoaderTestLauncher.exe')" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--inject=LoaderTest*.exe' '--skip=LoaderTestTarget.exe' '--linger=1' '--verbose'
+} -ExpectInOutput @('Target started:', 'Injected:', "Skip target detected: 'LoaderTestTarget.exe'") -ExpectAbsentInOutput @('Injection target detected') -ExpectMarkers @('launcher_*.txt', 'target_*.txt') -MinInjects 1 -MaxInjects 1
+
+# K2: --skip on the STARTED exe suppresses the direct root injection: the
+# skip list wins over the inject pattern, nothing is injected at all ( the
+# target still runs and the watched exit path is taken ).
+Invoke-Scenario 'K2: --skip on the started exe suppresses the direct root injection' {
+    & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--inject=LoaderTestTarget.exe' '--skip=LoaderTestTarget.exe' '--linger=1' '--verbose'
+} -ExpectInOutput @('matches the skip list', 'All processes exited') -ExpectAbsentInOutput @('Injected:', 'Injection target detected') -ExpectMarkers @('target_*.txt') -MaxInjects 0
+
+# L: --no-wait + watch pattern that does NOT match the started exe: nothing would
+# be injected before the loader exits - must be rejected with exit code 2.
+Invoke-Scenario 'L: --no-wait + --inject (pattern misses the started exe) is rejected' {
+    & $loader "--exe=$(Join-Path $distTests64 'LoaderTestLauncher.exe')" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--inject=SomeOtherGame.exe' '--no-wait'
+} -ExpectInOutput @('--no-wait') -ExpectExitCode 2
+
+# L2: --no-wait + --debug: the debug loop would never run - rejected with exit 2.
+Invoke-Scenario 'L2: --no-wait + --debug is rejected' {
+    & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--debug' '--no-wait'
+} -ExpectInOutput @('--no-wait', '--debug') -ExpectExitCode 2
+
+# M: mixed DLL list (x64 + x86 DLL): the wrong bitness is FILTERED OUT with a
+# log hint instead of being fatal; the matching DLL is injected.
+Invoke-Scenario 'M: mixed x64/x86 DLL list - wrong bitness filtered, not fatal' {
+    & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll');$(Join-Path $distTests86 'LoaderTestDll.dll')" '--linger=1' '--verbose'
+} -ExpectInOutput @('bitness mismatch', 'Injected:') -ExpectMarkers @('target_*.txt') -MaxInjects 1
+
+# N: '--args=<text>' inline form: the value after '=' is the game command line
+# verbatim ( previously the inline value was silently dropped ).
+Invoke-Scenario 'N: --args= inline value reaches the game' {
+    & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--args=-hello world' '--linger=1'
+} -ExpectInOutput @("args='-hello|world'") -ExpectMarkers @('target_*.txt')
+
+# C2: --debug with --method=nt: the debug loop honors the configured method
+# ( previously it always used CreateRemoteThread ).
+Invoke-Scenario 'C2: --debug with --method=nt' {
+    & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--debug' '--method=nt' '--linger=1'
+} -ExpectInOutput @('via NtCreateThreadEx', 'Injected:') -ExpectMarkers @('target_*.txt') -MaxInjects 1
+
+# C3: --debug with --method=apc ( special user APC on the stopped event thread,
+# completion checked via the module list ).
+Invoke-Scenario 'C3: --debug with --method=apc' {
+    & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--debug' '--method=apc' '--linger=1'
+} -ExpectInOutput @('via QueueUserAPC (debug loop)', 'Injected:') -ExpectMarkers @('target_*.txt') -MaxInjects 1
+
+# C4: --debug with --method=hijack ( context hijack of the stopped event thread;
+# the completion flag releases stub + path block in the target afterwards ).
+Invoke-Scenario 'C4: --debug with --method=hijack' {
+    & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--debug' '--method=hijack' '--linger=1' '--verbose'
+} -ExpectInOutput @('via Thread-Hijack (debug loop)', 'Hijack stub and DLL path block were released') -ExpectMarkers @('target_*.txt') -MaxInjects 1
+
+# O: debug loop initializes foreign DLLs through the BOOTSTRAP EXPORT:
+# LoaderTestDll exports LoaderTestBootstrap which writes a marker in the target.
+Invoke-Scenario 'O: --debug calls the bootstrap export of the injected DLL' {
+    & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--debug' '--bootstrap=LoaderTestBootstrap' '--linger=1'
+} -ExpectInOutput @('Injected:', "Bootstrap: 'LoaderTestBootstrap' executed") -ExpectMarkers @('target_*.txt', 'bootstrap_*.txt') -MaxInjects 1
+
+# P: --attach into an already running process ( long-lived target via -waitlong ),
+# WITH --verify: the attach path must honor the option and log 'Verified:'.
+Invoke-Scenario 'P: --attach into a running process' {
+    $p = Start-Process -FilePath (Join-Path $distTests64 'LoaderTestTarget.exe') -ArgumentList '-waitlong' -PassThru -WindowStyle Hidden
+    Start-Sleep -Milliseconds 600
+    & $loader "--attach=$($p.Id)" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--verify'
+    $attachExit = $LASTEXITCODE
+    try { if (-not $p.WaitForExit(20000)) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } } catch {}
+    $attachExit
+} -ExpectInOutput @('Injected:', 'Verified:') -ExpectMarkers @('target_*.txt') -MaxInjects 1
+
+# P2: --attach with a DLL that exists but is NOT a PE image: LoadLibraryW fails
+# in the target - the attach path reports the failure as exit code 4.
+Invoke-Scenario 'P2: --attach with a broken DLL reports exit code 4' {
+    $p = Start-Process -FilePath (Join-Path $distTestsAttach 'LoaderTestTarget.exe') -ArgumentList '-waitlong' -PassThru -WindowStyle Hidden
+    Start-Sleep -Milliseconds 600
+    & $loader "--attach=$($p.Id)" "--dll=$(Join-Path $distTestsAttach 'NotAPe.dll')"
+    $attachExit = $LASTEXITCODE
+    try { if (-not $p.WaitForExit(20000)) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } } catch {}
+    $attachExit
+} -ExpectInOutput @('returned NULL in the target') -ExpectExitCode 4
+
+# P3: --attach + --remove-steam-appid: the steam_appid.txt next to the TARGET
+# exe is moved aside for the run and restored when the loader exits - the file
+# checks prove the round trip ( no leftover .ofbak ).
+Invoke-Scenario 'P3: --attach guards steam_appid.txt next to the target exe' {
+    Set-Content (Join-Path $distTestsAppId 'steam_appid.txt') '480'
+    $p = Start-Process -FilePath (Join-Path $distTestsAppId 'LoaderTestTarget.exe') -ArgumentList '-waitlong' -PassThru -WindowStyle Hidden
+    Start-Sleep -Milliseconds 600
+    & $loader "--attach=$($p.Id)" "--dll=$(Join-Path $distTestsAppId 'LoaderTestDll.dll')" '--remove-steam-appid' '--verify'
+    $attachExit = $LASTEXITCODE
+    try { if (-not $p.WaitForExit(20000)) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } } catch {}
+    Write-Output "appid-restored=$(Test-Path (Join-Path $distTestsAppId 'steam_appid.txt'))"
+    Write-Output "ofbak-gone=$(-not (Test-Path (Join-Path $distTestsAppId 'steam_appid.txt.ofbak')))"
+    $attachExit
+} -ExpectInOutput @('moved aside', 'restored after the game exited', 'Injected:', 'appid-restored=True', 'ofbak-gone=True') -ExpectMarkers @('target_*.txt', 'appid_*.txt') -MaxInjects 1
+
+# Q: legacy INI - [SteamShim] values survive a generated [Loader] section
+# ( key-wise merge, [Loader] wins only on conflicts ).
+Invoke-Scenario 'Q: zero-args start with legacy [SteamShim] + generated [Loader]' {
+    Push-Location $distTestsLegacy
+    try { & (Join-Path $distTestsLegacy 'SteamShim.Loader.exe') }
+    finally { Pop-Location }
+} -ExpectInOutput @('Injected:', 'Verified:') -ExpectMarkers @('target_*.txt') -MaxInjects 1
+
+# R: sibling timeout kill - the fake x86 sibling never finishes; after 30 s it
+# is terminated and the failed attempt is reflected in the exit code ( 4 ).
+Invoke-Scenario 'R: stuck sibling loader is terminated after the timeout' {
+    & (Join-Path $distTestsSleep 'SteamShim.Loader.exe') "--exe=$(Join-Path $distTestsSleep 'LoaderTestLauncher.exe')" "--dll=$(Join-Path $distTests86 'LoaderTestDll.dll')" '--inject=LoaderTestTarget.exe' '--linger=1' '--verbose'
+} -ExpectInOutput @('did not finish within 30 s', 'terminated') -ExpectExitCode 4
+
+# S: DIRECT path with a DLL that exists but is not a PE image: the injection
+# into the main process fails and the direct path reports exit code 4 ( and
+# terminates the half-started process so nothing stays behind ).
+Invoke-Scenario 'S: direct start with a broken DLL reports exit code 4' {
+    & $loader "--exe=$(Join-Path $distTestsAttach 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTestsAttach 'NotAPe.dll')" '--linger=1'
+} -ExpectInOutput @('returned NULL in the target', 'Injection into the main process failed') -ExpectAbsentMarkers @('target_*.txt') -ExpectExitCode 4
+
+# W1: --workdir points to a folder that holds the DLL ( NOT the exe folder,
+# not CWD, not the loader folder ) - the resolution must pick workDir first.
+Invoke-Scenario 'W1: --workdir resolves the DLL from the work directory' {
+    & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" '--dll=LoaderTestDll.dll' "--workdir=$distTestsW" '--linger=1' '--verbose'
+} -ExpectInOutput @('tests\workdir\LoaderTestDll.dll', 'Injected:') -ExpectMarkers @('target_*.txt') -MaxInjects 1
+
+# W2: --workdir set but EMPTY: the DLL next to the started exe ( exe folder )
+# must still be found - the search does not stop at the work directory.
+Invoke-Scenario 'W2: DLL beside the exe is found although --workdir is set' {
+    & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" '--dll=LoaderTestDll.dll' "--workdir=$distTestsW2" '--linger=1' '--verbose'
+} -ExpectInOutput @('tests\x64\LoaderTestDll.dll', 'Injected:') -ExpectMarkers @('target_*.txt') -MaxInjects 1
+
+# I86: entire-launch bitness delegation WITH --ini: the x64 loader hands the
+# launch ( and the actual configuration path ) to the x86 sibling; the INI-only
+# key Verify=true must reach the sibling - it logs 'Verified:'.
+Invoke-Scenario 'I86: bitness delegation passes --ini ( INI-only Verify reaches the sibling )' {
+    Push-Location $distTestsIni86
+    try { & (Join-Path $distTestsIni86 'SteamShim.Loader.exe') }
+    finally { Pop-Location }
+} -ExpectInOutput @('delegating the entire launch to SteamShim.Loader.x86.exe', 'Injected:', 'Verified:') -ExpectMarkers @('target_*.txt') -MaxInjects 1
 
 Write-Host ""
 if ($script:Failed -gt 0) {

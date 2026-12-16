@@ -53,8 +53,18 @@ public sealed partial class DemoTests
         var integrity = json.GetProperty("integrity");
         Check(!integrity.GetProperty("passed").GetBoolean(), "Report failed check");
         Check(integrity.GetProperty("failure").GetString() == "steamApi", "Report failed component");
-        foreach (var name in new[] { "nativeDebugger", "dllInjection", "hooking", "emulator" })
-            Check(integrity.GetProperty(name).GetString() == "notChecked", $"Unmeasured {name}");
+        foreach (
+            var name in new[]
+            {
+                "nativeDebugger",
+                "dllInjection",
+                "hooking",
+                "codeIntegrity",
+                "steamApiSignature",
+                "emulator",
+            }
+        )
+            Check(integrity.GetProperty(name).GetString() == "unavailable", $"Unmeasured {name}");
     }
 
     [TestMethod]
@@ -64,6 +74,10 @@ public sealed partial class DemoTests
         using var doc = JsonDocument.Parse(report.Json());
         var json = doc.RootElement;
         Check(json.GetProperty("schemaVersion").GetInt32() == 1, "Report version");
+        Check(
+            json.GetProperty("architecture").GetString() == (Environment.Is64BitProcess ? "x64" : "x86"),
+            "Process architecture"
+        );
         Check(json.GetProperty("capturedUtc").GetDateTime().Kind == DateTimeKind.Utc, "UTC timestamp");
         Check(json.GetProperty("expectedAppId").GetUInt32() == Product.AppId, "App ID");
         Check(json.GetProperty("dlcAppId").GetUInt32() == Product.DlcId, "DLC ID");
@@ -178,5 +192,53 @@ public sealed partial class DemoTests
         ExampleReport().Write(path);
         Check(File.Exists(unrelated) && File.ReadAllText(unrelated) == "unrelated", "Preserve existing file");
         Check(root.GetFiles().Length == 2, "Only the report and the original file should remain");
+    }
+
+    [TestMethod]
+    public void ShimTestReportIsSerializedAndFailsARunWithFailedChecks()
+    {
+        var shim = new ShimTestResult(
+            @"C:\Game\SteamShim.dll",
+            @"C:\Data",
+            [
+                new ShimCheck("native", "native.vtable", "passed", "All slots"),
+                new ShimCheck("stats", "stats.store", "failed", "No stats file"),
+            ]
+        );
+        Check(!shim.Passed && shim.PassedCount == 1 && shim.FailedCount == 1, "Summary counts");
+        var report = ExampleReport() with { Shim = shim };
+        Check(report.ExitCode == ShimTest.FailureExitCode, "A failed shim test changes the ready exit code");
+
+        using var document = JsonDocument.Parse(report.Json());
+        var json = document.RootElement.GetProperty("shim");
+        Check(json.GetProperty("module").GetString() == shim.Module, "Module path");
+        Check(json.GetProperty("dataDirectory").GetString() == shim.DataDirectory, "Data directory");
+        Check(!json.GetProperty("passed").GetBoolean(), "Failed result");
+        Check(
+            json.GetProperty("passedCount").GetInt32() == 1
+                && json.GetProperty("failedCount").GetInt32() == 1,
+            "Serialized counts"
+        );
+        var checks = json.GetProperty("checks");
+        Check(checks.GetArrayLength() == 2, "Serialized checks");
+        Check(
+            checks[0].GetProperty("category").GetString() == "native"
+                && checks[0].GetProperty("name").GetString() == "native.vtable"
+                && checks[0].GetProperty("status").GetString() == "passed",
+            "First check"
+        );
+        Check(checks[1].GetProperty("detail").GetString() == "No stats file", "Failure detail");
+
+        var withoutShim = ExampleReport();
+        using var plain = JsonDocument.Parse(withoutShim.Json());
+        Check(
+            withoutShim.ExitCode == 0
+                && plain.RootElement.GetProperty("shim").ValueKind == JsonValueKind.Null,
+            "Normal reports have a null shim section"
+        );
+        Check(
+            (ExampleReport() with { Shim = shim, Status = "integrityFailed" }).ExitCode == 3,
+            "A failed integrity status keeps priority over the shim test exit code"
+        );
     }
 }

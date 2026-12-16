@@ -10,12 +10,25 @@ internal sealed partial class Options
     {
         bool Has(string key) => ini.TryGetValue(key, out string? v) && v.Trim().Length > 0;
         string Get(string key) => ini[key].Trim().Trim('"');
+        // Bools: an invalid value is NOT silently false - it is reported to the
+        // user via IniWarnings once the logger exists ( see Program.Run ).
+        bool Bool(string key, string iniName)
+        {
+            string raw = Get(key);
+            if (!IsBoolValue(raw))
+            {
+                IniWarnings.Add(
+                    $"INI key '{iniName}': invalid boolean value '{raw}' - counted as false "
+                        + "(allowed: true/false, 1/0, yes/no, on/off, ja)."
+                );
+            }
+            return ParseBool(raw);
+        }
 
         if (!Provided.Contains("exe") && Has("exe"))
             TargetExe = Get("exe");
         if (!Provided.Contains("dll") && Has("dll"))
         {
-            DllPath = Get("dll");
             AddDlls(DllFiles, Get("dll"));
         }
         if (!Provided.Contains("args") && Has("args"))
@@ -35,30 +48,48 @@ internal sealed partial class Options
         if (!Provided.Contains("skip") && Has("skip"))
             AddPatterns(SkipNames, Get("skip"));
         if (!Provided.Contains("debug") && Has("debug"))
-            DebugFollow = ParseBool(Get("debug"));
+            DebugFollow = Bool("debug", "Debug");
         if (!Provided.Contains("verify") && Has("verify"))
-            Verify = ParseBool(Get("verify"));
+            Verify = Bool("verify", "Verify");
         if (!Provided.Contains("verbose") && Has("verbose"))
-            Verbose = ParseBool(Get("verbose"));
+            Verbose = Bool("verbose", "Verbose");
         if (!Provided.Contains("quiet") && Has("quiet"))
-            Quiet = ParseBool(Get("quiet"));
+            Quiet = Bool("quiet", "Quiet");
         if (!Provided.Contains("hidden") && Has("hidden"))
-            Hidden = ParseBool(Get("hidden"));
+            Hidden = Bool("hidden", "Hidden");
         if (!Provided.Contains("minimize") && Has("minimize"))
-            Minimize = ParseBool(Get("minimize"));
+            Minimize = Bool("minimize", "Minimize");
         if (!Provided.Contains("nowait") && Has("nowait"))
-            NoWait = ParseBool(Get("nowait"));
+            NoWait = Bool("nowait", "NoWait");
         if (!Provided.Contains("removesteamappid") && Has("removesteamappid"))
         {
-            RemoveSteamAppId = ParseBool(Get("removesteamappid"));
+            RemoveSteamAppId = Bool("removesteamappid", "RemoveSteamAppId");
         }
-        if (!Provided.Contains("pollms") && Has("pollms") && int.TryParse(Get("pollms"), out int pm))
+        if (!Provided.Contains("pollms") && Has("pollms"))
         {
-            PollMs = Math.Clamp(pm, 10, 5000);
+            if (int.TryParse(Get("pollms"), out int pm))
+            {
+                PollMs = Math.Clamp(pm, 10, 5000);
+            }
+            else
+            {
+                IniWarnings.Add(
+                    $"INI key 'PollMs': invalid number '{Get("pollms")}' - default {PollMs} stays."
+                );
+            }
         }
-        if (!Provided.Contains("linger") && Has("linger") && int.TryParse(Get("linger"), out int lg))
+        if (!Provided.Contains("linger") && Has("linger"))
         {
-            LingerSec = Math.Clamp(lg, 0, 3600);
+            if (int.TryParse(Get("linger"), out int lg))
+            {
+                LingerSec = Math.Clamp(lg, 0, 3600);
+            }
+            else
+            {
+                IniWarnings.Add(
+                    $"INI key 'Linger': invalid number '{Get("linger")}' - default {LingerSec} stays."
+                );
+            }
         }
     }
 
@@ -79,6 +110,15 @@ internal sealed partial class Options
         || v.Equals("ja", StringComparison.OrdinalIgnoreCase)
         || v.Equals("yes", StringComparison.OrdinalIgnoreCase)
         || v.Equals("on", StringComparison.OrdinalIgnoreCase);
+
+    // Every value the INI grammar accepts as a boolean ( truthy OR falsy ).
+    internal static bool IsBoolValue(string v) =>
+        ParseBool(v)
+        || v.Equals("false", StringComparison.OrdinalIgnoreCase)
+        || v.Equals("0", StringComparison.OrdinalIgnoreCase)
+        || v.Equals("no", StringComparison.OrdinalIgnoreCase)
+        || v.Equals("off", StringComparison.OrdinalIgnoreCase)
+        || v.Equals("aus", StringComparison.OrdinalIgnoreCase);
 
     internal static void AddPatterns(List<string> list, string value)
     {

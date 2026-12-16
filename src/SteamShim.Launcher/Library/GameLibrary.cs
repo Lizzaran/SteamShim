@@ -375,6 +375,7 @@ public sealed class GameLibrary : IDisposable
     public long Insert(GameRecord game, IEnumerable<DlcRecord>? entries = null)
     {
         var copy = game.Copy();
+        LibraryImport.ValidateGameId(copy.AppId);
         Change(
             doc =>
             {
@@ -432,6 +433,9 @@ public sealed class GameLibrary : IDisposable
                     throw new IOException("This game has changed since editing began. Reopen its settings.");
                 }
                 var copy = game.Copy();
+                // Preserve unknown legacy values on unrelated edits. Check all new values.
+                if (old.AppId != copy.AppId)
+                    LibraryImport.ValidateGameId(copy.AppId);
                 CheckFolder(doc, copy.Folder, old);
                 copy.Extra = old.Extra;
                 copy.LastPlayed = old.LastPlayed;
@@ -515,16 +519,7 @@ public sealed class GameLibrary : IDisposable
         }
 
         ini.ValidateForEditing();
-        var records = new List<DlcRecord>();
-        foreach (var (key, name) in ini.Section("DLC"))
-        {
-            if (!uint.TryParse(key, out var appId))
-            {
-                throw new InvalidDataException($"Invalid [DLC] entry '{key}'.");
-            }
-            records.Add(new DlcRecord { AppId = appId, Name = name });
-        }
-        ReplaceDlc(doc, game.Id, records);
+        ReplaceDlc(doc, game.Id, LibraryImport.ReadCatalog(ini).Values);
     }
 
     private static void ReplaceDlc(LibraryDocument doc, long id, IEnumerable<DlcRecord> entries)
@@ -534,6 +529,7 @@ public sealed class GameLibrary : IDisposable
         doc.Dlc.RemoveAll(d => d.GameId == id);
         foreach (var entry in entries)
         {
+            LibraryImport.ValidateEntry(entry);
             if (!seen.Add(entry.AppId) || previous[entry.AppId].Skip(1).Any())
             {
                 throw new InvalidDataException($"Duplicate [DLC] entry '{entry.AppId}'.");

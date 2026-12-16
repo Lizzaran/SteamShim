@@ -1,8 +1,10 @@
-partial class Program
-{
-    static int checks;
+namespace SteamShim.Testing;
 
-    static void Check(bool condition, string name)
+internal static class CoreTestSupport
+{
+    internal static int checks { get; private set; }
+
+    internal static void Check(bool condition, string name)
     {
         if (!condition)
         {
@@ -12,7 +14,7 @@ partial class Program
         checks++;
     }
 
-    static void ExpectException<T>(Action action, string description)
+    internal static void ExpectException<T>(Action action, string description)
         where T : Exception
     {
         var thrown = false;
@@ -28,7 +30,7 @@ partial class Program
         Check(thrown, description);
     }
 
-    static void WriteLocalFixtures(string root)
+    internal static void WriteLocalFixtures(string root)
     {
         Directory.CreateDirectory(root);
         File.WriteAllText(

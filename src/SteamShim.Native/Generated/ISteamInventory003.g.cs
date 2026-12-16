@@ -821,7 +821,7 @@ public static unsafe partial class Native
             {
                 var inventory = GetInterfaceContext(self).Inventory;
                 var callbacks = Runtime.Callbacks;
-                return InventoryStartUpdateProperties(callbacks);
+                return InventoryStartUpdateProperties(inventory, callbacks);
             }
         }
         catch (Exception error)
@@ -1924,7 +1924,7 @@ public static unsafe partial class Native
             {
                 var inventory = GetInterfaceContext(self).Inventory;
                 var callbacks = Runtime.Callbacks;
-                return InventoryStartUpdateProperties(callbacks);
+                return InventoryStartUpdateProperties(inventory, callbacks);
             }
         }
         catch (Exception error)

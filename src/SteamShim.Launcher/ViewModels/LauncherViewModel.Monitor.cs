@@ -54,6 +54,10 @@ public sealed partial class LauncherViewModel
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            DesktopInfo.Record("monitor", error);
+        }
     }
 
     internal async Task RefreshDetailsAsync(CancellationToken token)

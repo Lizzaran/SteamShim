@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using SteamShim.Shell.Desktop;
 using SteamShim.Shell.Profiles;
 
@@ -10,6 +11,7 @@ public sealed partial class ProfileEditorViewModel : ObservableObject
     private Profile profile;
     private Preferences draft = new();
     private bool updatingInterfaces;
+    private bool documentBusy;
 
     // Dialogs can finish after the editor has switched documents, even when
     // the same Profile instance is loaded a second time.
@@ -25,55 +27,108 @@ public sealed partial class ProfileEditorViewModel : ObservableObject
         ResetCommand = new RelayCommand(key => Reset(key as string));
         BrowseInstallDirCommand = Browse(
             d => d.PickDirectory("Installation directory"),
-            () => InstallDir,
+            nameof(InstallDir),
             p => InstallDir = p
         );
         BrowseDataDirCommand = Browse(
             d => d.PickDirectory("Data directory"),
-            () => DataDirectory,
+            nameof(DataDirectory),
             p => DataDirectory = p
         );
         BrowseFolderCommand = Browse(
             d => d.PickDirectory("Working directory"),
-            () => WorkingFolder,
+            nameof(WorkingFolder),
             p => WorkingFolder = p
         );
         BrowseGameCommand = Browse(
             d => d.PickOpenFile("Select game file", "Application", "*.exe"),
-            () => Executable,
+            nameof(Executable),
             p => Executable = p
         );
-        OpenCommand = new RelayCommand(async () => await OpenAsync());
-        SaveCommand = new RelayCommand(async () => await SaveAsync(false), () => IsDirty);
-        SaveAsCommand = new RelayCommand(async () => await SaveAsync(true));
+        OpenCommand = RelayCommand.Async(OpenAsync, () => !documentBusy);
+        SaveCommand = RelayCommand.Async(() => SaveAsync(false), () => IsDirty && !documentBusy);
+        SaveAsCommand = RelayCommand.Async(() => SaveAsync(true), () => !documentBusy);
         AddOns = new AddOnEditor(() => AppId, Changed);
         Load(source);
     }
 
-    private RelayCommand Browse(
-        Func<IDialogs, Task<string?>> pick,
-        Func<string> current,
-        Action<string> assign
-    ) =>
-        new(async () =>
+    private RelayCommand Browse(Func<IDialogs, Task<string?>> pick, string property, Action<string> assign) =>
+        RelayCommand.Async(async () =>
         {
             if (dialogs is not { } host)
                 return;
             var version = documentVersion;
-            var original = current();
+            // A user may edit the field and then restore its original value.
+            // Observe that field only so unrelated edits can still coexist.
+            var edited = false;
+            void FieldChanged(object? sender, PropertyChangedEventArgs args)
+            {
+                if (args.PropertyName == property)
+                    edited = true;
+            }
+
+            string? path;
+            PropertyChanged += FieldChanged;
             try
             {
-                if (await pick(host) is { } path && version == documentVersion && current() == original)
-                    assign(path);
+                path = await pick(host);
             }
             catch (Exception error)
             {
-                if (version == documentVersion)
+                if (!edited && version == documentVersion)
                     await DesktopInfo.ReportAsync(host, "profile-browse", "Selection failed", error);
+                return;
             }
+            finally
+            {
+                PropertyChanged -= FieldChanged;
+            }
+            if (path != null && !edited && version == documentVersion)
+                assign(path);
         });
 
-    public void AttachDialogs(IDialogs d) => dialogs = d;
+    public void AttachDialogs(IDialogs d)
+    {
+        if (ReferenceEquals(dialogs, d))
+            return;
+        dialogs = d;
+        documentVersion++;
+        draftVersion++;
+    }
+
+    internal void DetachDialogs(IDialogs owner)
+    {
+        if (!ReferenceEquals(dialogs, owner))
+            return;
+        dialogs = null;
+        documentVersion++;
+        draftVersion++;
+    }
+
+    // Opening, saving and closing all own the same document. Only the active
+    // decision may request a nested save before switching or closing a profile.
+    private async Task<bool> RunDocumentActionAsync(Func<Task<bool>> action)
+    {
+        if (documentBusy)
+            return false;
+        try
+        {
+            SetDocumentBusy(true);
+            return await action();
+        }
+        finally
+        {
+            SetDocumentBusy(false);
+        }
+    }
+
+    private void SetDocumentBusy(bool value)
+    {
+        documentBusy = value;
+        OpenCommand.RaiseCanExecuteChanged();
+        SaveCommand.RaiseCanExecuteChanged();
+        SaveAsCommand.RaiseCanExecuteChanged();
+    }
 
     public RelayCommand OpenCommand { get; }
     public RelayCommand SaveCommand { get; }
@@ -306,9 +361,7 @@ public sealed partial class ProfileEditorViewModel : ObservableObject
     public string FilePath => profile.Path ?? "";
 
     public string DefaultDataDirectory =>
-        uint.TryParse(AppId, System.Globalization.CultureInfo.InvariantCulture, out var appId) && appId != 0
-            ? DataDirectoryPath.Default(appId)
-            : "";
+        ProfileNumbers.TryId(AppId, out var appId) ? DataDirectoryPath.Default(appId) : "";
 
     public string DataPath
     {
@@ -368,29 +421,41 @@ public sealed partial class ProfileEditorViewModel : ObservableObject
         SaveCommand.RaiseCanExecuteChanged();
     }
 
-    public async Task<bool> CanLeaveAsync()
+    // A response belongs to the exact draft shown to the user. Checking only the
+    // number of rows would miss edits and replacements of equal-length lists.
+    internal async Task<T> ReadDraftDialogAsync<T>(Func<Task<T>> show, T canceled, string errorTitle)
+    {
+        var version = draftVersion;
+        var host = dialogs;
+        try
+        {
+            var result = await show();
+            return version == draftVersion && ReferenceEquals(host, dialogs) ? result : canceled;
+        }
+        catch (Exception error)
+        {
+            if (version == draftVersion && host != null && ReferenceEquals(host, dialogs))
+                await DesktopInfo.ReportAsync(host, "profile-prompt", errorTitle, error);
+            return canceled;
+        }
+    }
+
+    public Task<bool> CanLeaveAsync() => RunDocumentActionAsync(ConfirmLeaveAsync);
+
+    private async Task<bool> ConfirmLeaveAsync()
     {
         if (!IsDirty)
             return true;
         if (dialogs is not { } host)
             return false;
-        var version = draftVersion;
-        UnsavedChoice choice;
-        try
-        {
-            choice = await host.AskUnsavedAsync();
-        }
-        catch (Exception error)
-        {
-            if (version == draftVersion)
-                await DesktopInfo.ReportAsync(host, "profile-prompt", "Could not confirm changes", error);
-            return false;
-        }
-        if (version != draftVersion)
-            return false;
+        var choice = await ReadDraftDialogAsync(
+            host.AskUnsavedAsync,
+            UnsavedChoice.Cancel,
+            "Could not confirm changes"
+        );
         return choice switch
         {
-            UnsavedChoice.Save => await SaveAsync(false) && !IsDirty,
+            UnsavedChoice.Save => await SaveCoreAsync(false) && !IsDirty,
             UnsavedChoice.Discard => true,
             _ => false,
         };
@@ -420,27 +485,35 @@ public sealed partial class ProfileEditorViewModel : ObservableObject
         SaveCommand.RaiseCanExecuteChanged();
     }
 
-    public async Task OpenAsync()
+    public Task OpenAsync() => RunDocumentActionAsync(OpenCoreAsync);
+
+    private async Task<bool> OpenCoreAsync()
     {
-        if (dialogs == null)
-            return;
+        if (dialogs is not { } host)
+            return false;
+        var version = documentVersion;
         try
         {
-            var version = documentVersion;
             var active = profile;
-            var path = await dialogs.PickOpenFile("Open profile", "Profiles", "*.ini", "*.json");
+            var path = await host.PickOpenFile("Open profile", "Profiles", "*.ini", "*.json");
             if (
                 path == null
                 || version != documentVersion
-                || !await CanLeaveAsync()
+                || !await ConfirmLeaveAsync()
+                || !ReferenceEquals(host, dialogs)
                 || !ReferenceEquals(active, profile)
             )
-                return;
+                return false;
+            // A save approved in the unsaved-changes prompt advances the version.
+            version = documentVersion;
             Load(Profile.Open(path));
+            return true;
         }
         catch (Exception e)
         {
-            await DesktopInfo.ReportAsync(dialogs, "profile-open", "Open failed", e);
+            if (version == documentVersion && ReferenceEquals(host, dialogs))
+                await DesktopInfo.ReportAsync(host, "profile-open", "Open failed", e);
+            return false;
         }
     }
 
@@ -451,10 +524,13 @@ public sealed partial class ProfileEditorViewModel : ObservableObject
             Dlc = Dlcs.Select(x => x.Value).ToArray(),
         };
 
-    public async Task<bool> SaveAsync(bool saveAs)
+    public Task<bool> SaveAsync(bool saveAs) => RunDocumentActionAsync(() => SaveCoreAsync(saveAs));
+
+    private async Task<bool> SaveCoreAsync(bool saveAs)
     {
-        if (dialogs == null)
+        if (dialogs is not { } host)
             return false;
+        var version = documentVersion;
         void ValidatePaths()
         {
             if (InvalidEditedPath is { } field)
@@ -465,13 +541,12 @@ public sealed partial class ProfileEditorViewModel : ObservableObject
         try
         {
             ValidatePaths();
-            var version = documentVersion;
             var path = profile.Path;
             if (saveAs || path == null)
             {
                 // Report input errors before asking for a destination or confirming an overwrite.
                 CurrentValues().Validate();
-                path = await dialogs.PickSaveFile(
+                path = await host.PickSaveFile(
                     "Save profile",
                     "Preferences.ini",
                     "Profiles",
@@ -498,13 +573,13 @@ public sealed partial class ProfileEditorViewModel : ObservableObject
             IsDirty = false;
             UpdateFields();
             RaiseAll();
-            SaveCommand.RaiseCanExecuteChanged();
             SavedSuccessfully?.Invoke();
             return true;
         }
         catch (Exception e)
         {
-            await DesktopInfo.ReportAsync(dialogs, "profile-save", "Save failed", e);
+            if (version == documentVersion && ReferenceEquals(host, dialogs))
+                await DesktopInfo.ReportAsync(host, "profile-save", "Save failed", e);
             return false;
         }
     }

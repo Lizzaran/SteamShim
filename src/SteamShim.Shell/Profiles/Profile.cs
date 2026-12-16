@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -16,18 +15,7 @@ internal sealed partial class ProfileJsonContext : JsonSerializerContext;
 // Keep catalog notes and UI preferences separate from runtime configuration.
 internal sealed class Profile
 {
-    public static readonly string[] InterfaceNames =
-    [
-        "Apps",
-        "User",
-        "Utils",
-        "Storage",
-        "UserStats",
-        "Friends",
-        "UGC",
-        "Inventory",
-        "AppTicket",
-    ];
+    public static readonly string[] InterfaceNames = [.. IniSchema.SupportedInterfaces];
 
     // The profile format uses ONLY the runtime sections of the documented
     // template: the game start data lives in [Loader] ( Exe/Args/WorkDir ),
@@ -86,7 +74,7 @@ internal sealed class Profile
         if (section.Equals("Interfaces", StringComparison.OrdinalIgnoreCase))
             return InterfaceNames.Contains(key, StringComparer.OrdinalIgnoreCase);
         if (section.Equals("DLC", StringComparison.OrdinalIgnoreCase))
-            return uint.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0;
+            return ProfileNumbers.TryId(key, out _);
         return ProfileFields.TryGetValue(section, out var fields)
             && fields.Contains(key, StringComparer.OrdinalIgnoreCase);
     }

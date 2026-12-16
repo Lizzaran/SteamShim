@@ -103,7 +103,7 @@ var ini = game.IniText;
 Check(
     ini.Contains($"RealAppId={importedAppId}", StringComparison.Ordinal)
         && ini.Contains("[Loader]", StringComparison.Ordinal)
-        && ini.Contains($"Exe={Path.GetFileName(game.Exe)}", StringComparison.Ordinal),
+        && ini.Contains($"Exe={GameRunner.LoaderExeValue(game)}", StringComparison.Ordinal),
     "default INI carries AppID, section and Exe"
 );
 

@@ -10,7 +10,13 @@ internal static partial class OverlayInstallation
     private const string ClientPathValue = "SteamClientDll";
     private const string ClientFileName = "steamclient.dll";
     private const string ClientFileName64 = "steamclient64.dll";
-    private const string RendererName = "GameOverlayRenderer64.dll";
+
+    // Steam ships the overlay renderer per architecture side by side
+    // ( GameOverlayRenderer64.dll / GameOverlayRenderer.dll ). A 32-bit
+    // process must load the 32-bit renderer - requesting the 64-bit one
+    // fails at load time and leaves the x86 overlay unusable.
+    private static string RendererName =>
+        Environment.Is64BitProcess ? "GameOverlayRenderer64.dll" : "GameOverlayRenderer.dll";
 
     private const string InstallKey = @"SOFTWARE\Valve\Steam";
     private const uint SearchDllLoadDir = 0x100;
