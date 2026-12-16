@@ -1,22 +1,36 @@
-# Build outputs
+# Repository build outputs and local SDK
 /artifacts/
-**/bin/
-**/obj/
-**/__pycache__/
-**/TestResults/
-*.log
+/release/
+/.dotnet
 
-# Local toolchain and IDE state
-/.dotnet/
+# .NET and Visual Studio build outputs at any project depth
+bin/
+obj/
+TestResults/
+*.binlog
+*.log
+*.pdb
+*.dmp
+*.trx
+*.coverage
+*.coveragexml
+
+# Per-user IDE settings
 .vs/
 .vscode/
 .idea/
 *.user
+*.rsuser
 *.suo
-*.binlog
+*.sln.docstates
 
-# Diagnostics symbols and OS noise
-*.pdb
-Thumbs.db
+# Python tools and tests
+.venv/
+__pycache__/
+*.py[co]
+.pytest_cache/
+
+# OS metadata
 .DS_Store
-TestResults/
+Desktop.ini
+Thumbs.db

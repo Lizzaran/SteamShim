@@ -2,14 +2,20 @@ root = true
 
 [*]
 charset = utf-8
-end_of_line = crlf
+end_of_line = lf
 insert_final_newline = true
 trim_trailing_whitespace = true
-
-[*.cs]
 indent_style = space
 indent_size = 4
-tab_width = 4
+
+# Keep editor defaults in sync with .csharpierrc.json and .gitattributes.
+[*.{cs,csx,axaml,xaml,csproj,props,targets,slnx,config,xml}]
+end_of_line = crlf
+max_line_length = 110
+
+[*.{cs,csx}]
+dotnet_sort_system_directives_first = true
+dotnet_separate_import_directive_groups = false
 csharp_new_line_before_open_brace = all
 csharp_new_line_before_else = true
 csharp_new_line_before_catch = true
@@ -23,6 +29,28 @@ csharp_space_around_binary_operators = before_and_after
 csharp_preserve_single_line_blocks = true
 csharp_preserve_single_line_statements = false
 
-[*.{py,json,yml,yaml}]
-end_of_line = lf
-indent_size = 4
+# The classic Visual Studio solution uses a BOM and tabs.
+[*.sln]
+charset = utf-8-bom
+indent_style = tab
+indent_size = tab
+tab_width = 4
+
+[*.{json,jsonc,yaml,yml,svg}]
+indent_size = 2
+
+# Match the files produced by NuGet restore on Windows.
+[packages.lock.json]
+end_of_line = crlf
+insert_final_newline = false
+
+# Preserve the original license encoding and exact test fixture contents.
+[dependencies/**/LICENSE.txt]
+charset = unset
+
+[tests/**/Sample/steam_appid.txt]
+insert_final_newline = false
+
+# Two trailing spaces can indicate a Markdown line break.
+[*.md]
+trim_trailing_whitespace = false

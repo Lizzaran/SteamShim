@@ -1,0 +1,31 @@
+# Normalize text in Git and use LF for scripts, documentation and data.
+* text=auto eol=lf
+
+# Match CSharpier and EditorConfig in the working tree.
+*.cs      text eol=crlf diff=csharp
+*.csx     text eol=crlf diff=csharp
+*.axaml   text eol=crlf
+*.xaml    text eol=crlf
+*.csproj  text eol=crlf
+*.props   text eol=crlf
+*.targets text eol=crlf
+*.slnx    text eol=crlf
+*.config  text eol=crlf
+*.xml     text eol=crlf
+
+# NuGet writes these files on Windows.
+packages.lock.json text eol=crlf
+
+# Use language-specific context in Git diffs.
+*.c   diff=cpp
+*.cpp diff=cpp
+*.h   diff=cpp
+*.py  diff=python
+*.md  diff=markdown
+
+# Preserve binary assets and native dependencies byte for byte.
+*.ico binary
+*.png binary
+*.lib binary
+*.dll binary
+*.exe binary
