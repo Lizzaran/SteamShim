@@ -69,10 +69,7 @@ public sealed partial class LauncherViewModel : ObservableObject
             ? "A previous version is available. Check the game count before restoring. Any damaged file will be kept."
             : "Resolve the issue below, then try again. Your saved library has been left unchanged.";
     public string Status =>
-        IsLoading
-            ? "Loading library…"
-            : loadError
-                ?? "Library changes are saved automatically. Game launch and installation are unavailable.";
+        IsLoading ? "Loading library…" : loadError ?? "Library changes are saved automatically.";
     public RelayCommand ClearSearchCommand { get; }
     public RelayCommand ClearFiltersCommand { get; }
     public RelayCommand OpenEditorCommand { get; }
@@ -80,6 +77,7 @@ public sealed partial class LauncherViewModel : ObservableObject
     public RelayCommand RestoreCommand { get; }
     public RelayCommand AddCommand { get; }
     public RelayCommand EditCommand { get; }
+    public RelayCommand PlayCommand { get; }
     public RelayCommand ChangeModeCommand { get; }
 
     public LauncherViewModel(Window window, GameLibrary library)
@@ -99,6 +97,11 @@ public sealed partial class LauncherViewModel : ObservableObject
         {
             if (Selected is { } card)
                 await ShowEditor(card);
+        });
+        PlayCommand = RelayCommand.Async(async () =>
+        {
+            if (Selected is { } card)
+                await PlayAsync(card);
         });
         AddCommand = RelayCommand.Async(PickFolderAsync);
         ChangeModeCommand = RelayCommand.Async(async choice =>
@@ -124,12 +127,13 @@ public sealed partial class LauncherViewModel : ObservableObject
         try
         {
             var toStandalone = mode == "Standalone";
+            var bundleFolder = GameRunner.DefaultBundleFolder();
             var applyMove = await ReadAsync(() =>
-                GameProfiles.PrepareMove(library, card.Record, toStandalone)
+                GameProfiles.PrepareMove(library, card.Record, toStandalone, bundleFolder)
             );
             var details = toStandalone
-                ? "The profile will move from library.json to SteamShim.ini in the game folder. Any existing INI will be backed up and replaced."
-                : "SteamShim.ini will be backed up. After the profile has been saved and verified in library.json, the INI will be removed from the game folder.";
+                ? "The profile will move from library.json to SteamShim.ini in the game folder. The SteamShim runtime files (loader, shim, overlay and configurator) will be copied there as well. Any existing INI will be backed up and replaced."
+                : "SteamShim.ini will be backed up. After the profile has been saved and verified in library.json, the INI and the SteamShim runtime files (loader, shim, overlay and configurator) will be removed from the game folder.";
             if (
                 !await dialogs.Confirm(
                     "Change settings mode",

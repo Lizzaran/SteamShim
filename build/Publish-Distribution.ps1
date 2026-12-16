@@ -305,10 +305,12 @@ try {
 
     # A release build publishes the applications itself so it can exclude a failed pair.
     $launcherExe = $null
+    $configuratorExe = $null
     if (!$ForRelease -and !$SkipGui) {
         try {
             $apps = & (Join-Path $PSScriptRoot 'Publish-Desktop.ps1') -Configuration $Configuration -PassThru
             $launcherExe = ($apps | Where-Object Application -eq 'Launcher').Executable
+            $configuratorExe = ($apps | Where-Object Application -eq 'Configurator').Executable
         } catch {
             Write-Warning "Skipping the GUI applications. $($_.Exception.Message)"
         }
@@ -320,6 +322,11 @@ try {
         Copy-Artifact (Join-Path $pubLoader86 'SteamShim.Loader.exe') $distLauncherBundle -DestinationName 'SteamShim.Loader.x86.exe'
         Copy-Artifact (Join-Path $pubNative64 'SteamShim.dll') $distLauncherBundle
         Copy-Artifact (Join-Path $pubOverlay64 'SteamShim.Overlay.dll') $distLauncherBundle
+        # Standalone deployments copy the configurator beside the game so the
+        # game folder keeps its own profile editor.
+        if ($configuratorExe) {
+            Copy-Artifact $configuratorExe $distLauncherBundle -DestinationName 'SteamShim.Configurator.exe'
+        }
         # Only the current build may supply optional files. Retire the two known stale copies.
         $bundle86 = Join-Path $distLauncherBundle 'x86'
         foreach ($name in 'SteamShim.dll', 'SteamShim.Overlay.dll', 'SteamShim.ini') {

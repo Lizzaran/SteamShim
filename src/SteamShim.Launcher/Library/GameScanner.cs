@@ -92,6 +92,38 @@ public static class GameScanner
             .ToList();
     }
 
+    /// <summary>PE machine architecture of one executable, or an empty string when unreadable.</summary>
+    internal static string ReadArchitecture(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return "";
+        try
+        {
+            using var stream = File.OpenRead(path);
+            using var pe = new PEReader(stream, PEStreamOptions.LeaveOpen);
+            var headers = pe.PEHeaders;
+            if (headers.PEHeader == null || headers.IsDll)
+                return "";
+            return headers.CoffHeader.Machine switch
+            {
+                Machine.Amd64 => "x64",
+                Machine.I386 => "x86",
+                _ => "",
+            };
+        }
+        catch (Exception error)
+            when (error
+                    is IOException
+                        or BadImageFormatException
+                        or UnauthorizedAccessException
+                        or ArgumentException
+                        or NotSupportedException
+            )
+        {
+            return "";
+        }
+    }
+
     /// <summary>RT_ICON presence check: an icon resource usually marks the real game executable.</summary>
     private static bool HasIcon(FileStream stream, PEHeaders headers)
     {

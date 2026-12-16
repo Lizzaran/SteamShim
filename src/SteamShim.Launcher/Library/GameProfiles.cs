@@ -107,6 +107,82 @@ internal static partial class GameProfiles
         );
     }
 
+    /// <summary>
+    /// Builds the record a launch should use. Managed profiles keep their
+    /// authoritative values in library.json, so the runtime INI is rendered
+    /// from the current profile instead of the possibly stale embedded text.
+    /// Standalone profiles already live in the game folder and only supply a
+    /// current executable name for the loader section.
+    /// </summary>
+    internal static GameRecord ForLaunch(GameRecord game, GameLibrary library)
+    {
+        var values = ForGame(game, library).Saved;
+        values.Validate();
+        var launch = game.Copy();
+        if (UsesGameIni(game))
+        {
+            if (!string.IsNullOrWhiteSpace(values.Executable))
+                launch.Exe = values.Executable;
+            return launch;
+        }
+
+        var executable = values.Executable;
+        if (string.IsNullOrWhiteSpace(executable))
+            executable = game.Exe;
+        if (string.IsNullOrWhiteSpace(executable))
+        {
+            var best = GameScanner.ScanExecutables(game.Folder).FirstOrDefault();
+            if (best != null)
+            {
+                executable = best.Path;
+                launch.Arch = best.Arch;
+            }
+        }
+        if (string.IsNullOrWhiteSpace(launch.Arch))
+        {
+            var arch = GameScanner.ReadArchitecture(
+                string.IsNullOrWhiteSpace(executable) || Path.IsPathRooted(executable)
+                    ? executable
+                    : Path.Combine(game.Folder, executable)
+            );
+            if (arch.Length > 0)
+                launch.Arch = arch;
+        }
+
+        Profile document;
+        try
+        {
+            document =
+                game.IniText.Length == 0
+                    ? Profile.FromIniText(GameRunner.DefaultIni(game))
+                    : Profile.FromIniText(game.IniText);
+        }
+        catch (Exception error) when (error is InvalidDataException or FormatException or ArgumentException)
+        {
+            // The library profile is authoritative for managed games. A
+            // damaged legacy seed must not prevent a launch with valid settings.
+            document = Profile.FromIniText(GameRunner.DefaultIni(game));
+        }
+        var appId = values.AppId;
+        if (string.IsNullOrWhiteSpace(appId) && game.AppId > 0)
+            appId = game.AppId.ToString(CultureInfo.InvariantCulture);
+        if (string.IsNullOrWhiteSpace(appId))
+            appId = document.Saved.AppId;
+        if (string.IsNullOrWhiteSpace(appId))
+            appId = "480";
+        var effective = values with
+        {
+            Executable = executable,
+            AppId = appId,
+            InstallDir = string.IsNullOrWhiteSpace(values.InstallDir) ? game.Folder : values.InstallDir,
+        };
+        launch.IniText = document.ComposeIni(effective).ToString();
+        launch.Exe = executable;
+        if (ProfileNumbers.TryId(appId, out var parsedId))
+            launch.AppId = parsedId;
+        return launch;
+    }
+
     internal static string LegacyProfilePath(GameLibrary library, GameRecord game) =>
         FilePath.Combine(LibraryFolder(library), "Profiles", $"{game.Id}.ini");
 
@@ -141,6 +217,9 @@ internal static partial class GameProfiles
                 InstallDir = game.Folder,
                 Executable = game.Exe,
                 AppId = fallbackId,
+                // A missing [Interfaces] section enables every family in the
+                // runtime. The editor model represents that as all names.
+                Interfaces = [.. Profile.InterfaceNames],
             };
         var doc = IniFile.Parse(game.IniText);
         doc.ValidateForEditing();
@@ -239,6 +318,8 @@ internal static partial class GameProfiles
         var entry = check.LoadGames().Single(g => g.Id == next.Id);
         if (
             entry.ProfileMode != next.ProfileMode
+            || entry.Standalone != next.Standalone
+            || !SameReceipts(entry.FileHashes, next.FileHashes)
             || (
                 settings == null
                     ? entry.GuiSettings != null
@@ -247,6 +328,13 @@ internal static partial class GameProfiles
         )
             throw new IOException("Could not verify the saved library settings.");
     }
+
+    internal static bool SameReceipts(Dictionary<string, string>? left, Dictionary<string, string>? right) =>
+        left is null
+            ? right is null
+            : right is not null
+                && left.Count == right.Count
+                && left.All(pair => right.TryGetValue(pair.Key, out var hash) && hash == pair.Value);
 
     internal static void EditEntry(GameLibrary library, GameRecord game, string title, string folder)
     {
@@ -322,21 +410,34 @@ internal static partial class GameProfiles
 
     // A native confirmation dialog must not hold any file locks. Save only
     // fingerprints and verify them under the normal document locks afterwards.
-    internal static Action PrepareMove(GameLibrary library, GameRecord game, bool toStandalone)
-    {
-        var entry = game.Copy();
-        var files = ObserveMoveFiles(library, entry, ReadExisting(GameIni(entry)));
-        return () => MoveSettings(library, entry, toStandalone, files);
-    }
-
-    public static void MoveSettings(GameLibrary library, GameRecord game, bool toStandalone) =>
-        MoveSettings(library, game, toStandalone, null);
-
-    private static void MoveSettings(
+    internal static Action PrepareMove(
         GameLibrary library,
         GameRecord game,
         bool toStandalone,
-        MoveFiles? confirmed
+        string? bundleFolder = null
+    )
+    {
+        var entry = game.Copy();
+        var files = ObserveMoveFiles(library, entry, ReadExisting(GameIni(entry)));
+        return () => MoveSettingsConfirmed(library, entry, toStandalone, files, bundleFolder);
+    }
+
+    public static void MoveSettings(GameLibrary library, GameRecord game, bool toStandalone) =>
+        MoveSettingsConfirmed(library, game, toStandalone, null, null);
+
+    public static void MoveSettings(
+        GameLibrary library,
+        GameRecord game,
+        bool toStandalone,
+        string bundleFolder
+    ) => MoveSettingsConfirmed(library, game, toStandalone, null, bundleFolder);
+
+    private static void MoveSettingsConfirmed(
+        GameLibrary library,
+        GameRecord game,
+        bool toStandalone,
+        MoveFiles? confirmed,
+        string? bundleFolder
     )
     {
         if (UsesGameIni(game) == toStandalone)
@@ -372,68 +473,161 @@ internal static partial class GameProfiles
         if (exported != null)
             next.IniText = WithoutExportedValues(game.IniText);
 
-        using var journal = BeginMove(library, game, values, old, exported, out var heldPath);
-        bool held = false;
-        bool created = false;
-        bool committed = false;
-        void HoldOriginal()
+        // A mode switch also installs or removes our runtime files. A fresh
+        // standalone deployment owns exactly the files it creates right now.
+        GameRecord? deployedRuntime = null;
+        if (toStandalone && bundleFolder != null)
         {
-            File.Move(path, heldPath);
-            held = true;
-            VerifyFile(heldPath, old!);
+            // Clear leftovers from an earlier deployment ( or an older launcher
+            // that removed only the INI ). Only receipts authorize a removal;
+            // modified or foreign files still block the deployment below.
+            if (game.FileHashes is { } oldReceipts)
+            {
+                var stale = game.Copy();
+                stale.FileHashes = new Dictionary<string, string>(
+                    oldReceipts,
+                    StringComparer.OrdinalIgnoreCase
+                );
+                stale.FileHashes.Remove(Path.GetFullPath(path));
+                if (stale.FileHashes.Count > 0)
+                    GameRunner.RevertStandalone(stale);
+            }
+            next.FileHashes = null;
+            var runtime = next.Copy();
+            GameRunner.DeployRuntime(runtime, bundleFolder);
+            deployedRuntime = runtime;
+            next.FileHashes = runtime.FileHashes;
+            next.Standalone = true;
+        }
+        else if (!toStandalone && bundleFolder != null)
+        {
+            next.Standalone = false;
+        }
+
+        bool completed = false;
+        try
+        {
+            using var journal = BeginMove(library, game, values, old, exported, out var heldPath);
+            bool held = false;
+            bool created = false;
+            bool committed = false;
+            void HoldOriginal()
+            {
+                File.Move(path, heldPath);
+                held = true;
+                VerifyFile(heldPath, old!);
+            }
+            try
+            {
+                if (exported != null)
+                {
+                    if (old != null)
+                        HoldOriginal();
+                    AtomicFile.Create(path, exported);
+                    created = true;
+                    VerifyFile(path, exported);
+                    if (toStandalone && bundleFolder != null)
+                    {
+                        next.FileHashes ??= new(StringComparer.OrdinalIgnoreCase);
+                        next.FileHashes[Path.GetFullPath(path)] = Fingerprint(exported);
+                    }
+                }
+                library.UpdateDesktopProfile(next, journal);
+                committed = true;
+                VerifyLibrary(library, next, toStandalone ? null : values);
+                if (!toStandalone)
+                    HoldOriginal();
+                if (created)
+                    VerifyFile(path, exported!);
+                if (held)
+                {
+                    EnsureBackup(journal.BackupPath, old!);
+                    VerifyFile(heldPath, old!);
+                    File.Delete(heldPath);
+                }
+            }
+            catch (Exception error)
+            {
+                try
+                {
+                    if (committed)
+                    {
+                        var previous = game.Copy();
+                        previous.EditStamp = next.EditStamp;
+                        library.UpdateDesktopProfile(previous, journal);
+                    }
+                    if (created)
+                    {
+                        VerifyFile(path, exported!);
+                        File.Delete(path);
+                    }
+                    if (held)
+                        File.Move(heldPath, path);
+                    File.Delete(journal.Name);
+                }
+                catch (Exception rollback)
+                {
+                    throw new IOException(
+                        $"Could not fully restore the previous settings. Check the library and game folder.\n\n{error.Message}\n{rollback.Message}",
+                        rollback
+                    );
+                }
+                throw;
+            }
+            completed = true;
+            File.Delete(journal.Name);
+        }
+        catch
+        {
+            if (deployedRuntime != null && !completed)
+            {
+                try
+                {
+                    GameRunner.RevertStandalone(deployedRuntime);
+                }
+                catch (Exception) { }
+            }
+            throw;
+        }
+
+        // The managed profile is committed before the runtime files are
+        // retired, so a locked deployment file can be retried without
+        // reverting the imported settings.
+        if (!toStandalone && bundleFolder != null)
+            RemoveRuntimeAfterMove(library, game.Id);
+    }
+
+    private static void RemoveRuntimeAfterMove(GameLibrary library, long gameId)
+    {
+        var current = library.LoadGames().FirstOrDefault(game => game.Id == gameId);
+        if (current?.FileHashes is null)
+            return;
+        Exception? failure = null;
+        try
+        {
+            GameRunner.RevertStandalone(current);
+        }
+        catch (Exception error)
+        {
+            failure = error;
         }
         try
         {
-            if (exported != null)
+            var fresh = library.LoadGames().FirstOrDefault(game => game.Id == gameId);
+            if (fresh != null)
             {
-                if (old != null)
-                    HoldOriginal();
-                AtomicFile.Create(path, exported);
-                created = true;
-                VerifyFile(path, exported);
-            }
-            library.UpdateDesktopProfile(next, journal);
-            committed = true;
-            VerifyLibrary(library, next, toStandalone ? null : values);
-            if (!toStandalone)
-                HoldOriginal();
-            if (created)
-                VerifyFile(path, exported!);
-            if (held)
-            {
-                EnsureBackup(journal.BackupPath, old!);
-                VerifyFile(heldPath, old!);
-                File.Delete(heldPath);
+                fresh.FileHashes = current.FileHashes is null
+                    ? null
+                    : new Dictionary<string, string>(current.FileHashes, StringComparer.OrdinalIgnoreCase);
+                fresh.Standalone = false;
+                library.Update(fresh);
             }
         }
         catch (Exception error)
         {
-            try
-            {
-                if (committed)
-                {
-                    var previous = game.Copy();
-                    previous.EditStamp = next.EditStamp;
-                    library.UpdateDesktopProfile(previous, journal);
-                }
-                if (created)
-                {
-                    VerifyFile(path, exported!);
-                    File.Delete(path);
-                }
-                if (held)
-                    File.Move(heldPath, path);
-                File.Delete(journal.Name);
-            }
-            catch (Exception rollback)
-            {
-                throw new IOException(
-                    $"Could not fully restore the previous settings. Check the library and game folder.\n\n{error.Message}\n{rollback.Message}",
-                    rollback
-                );
-            }
-            throw;
+            failure ??= error;
         }
-        File.Delete(journal.Name);
+        if (failure != null)
+            throw failure;
     }
 }

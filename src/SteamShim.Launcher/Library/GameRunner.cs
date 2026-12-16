@@ -6,56 +6,94 @@ namespace SteamShim.Launcher.Library;
 
 /// <summary>
 /// Deploys the standalone bundle into a game folder ( loader, shim, overlay,
-/// MinHook, per-game SteamShim.ini ) and starts
+/// configurator, per-game SteamShim.ini ) and starts
 /// games either standalone ( via the deployed loader ) or managed ( the
 /// launcher copies the per-game INI into its own dist bundle and starts the
 /// loader from there ).
 /// </summary>
 public static class GameRunner
 {
-    /// <summary>The launcher's dist bundle ( must contain the x64 loader, both shim architectures and the overlay ).</summary>
-    public static string DefaultBundleFolder() => Path.Combine(AppContext.BaseDirectory, "bundle");
-
-    /// <summary>Files of the shared runtime set copied into a game folder for standalone mode ( MinHook is linked statically into SteamShim.dll ).</summary>
-    private static readonly (string Source, string? X86Relative)[] RuntimeSet =
-    [
-        ("SteamShim.Loader.exe", null),
-        ("SteamShim.Loader.x86.exe", null),
-        ("SteamShim.dll", null),
-        ("SteamShim.Overlay.dll", null),
-        ("x86\\SteamShim.dll", "x86"),
-        ("x86\\SteamShim.Overlay.dll", "x86"),
-    ];
+    /// <summary>
+    /// The launcher's runtime folder. Development builds keep the runtime set
+    /// in a "bundle" folder beside the application, while the flat release
+    /// layout places the loader and libraries directly beside the launcher.
+    /// </summary>
+    public static string DefaultBundleFolder()
+    {
+        var applicationFolder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(AppContext.BaseDirectory));
+        var bundleFolder = Path.Combine(applicationFolder, "bundle");
+        if (File.Exists(Path.Combine(bundleFolder, "SteamShim.Loader.exe")))
+            return bundleFolder;
+        return File.Exists(Path.Combine(applicationFolder, "SteamShim.Loader.exe"))
+            ? applicationFolder
+            : bundleFolder;
+    }
 
     /// <summary>
-    /// Converts a game to standalone: copies the runtime set plus the
-    /// per-game SteamShim.ini into the
-    /// game folder. After this, SteamShim.Loader.exe in the folder launches
-    /// the game without the launcher.
+    /// Files of the shared runtime set copied into a game folder for standalone mode
+    /// ( MinHook is linked statically into SteamShim.dll ). The configurator
+    /// accompanies the binaries when the bundle supplies it.
     /// </summary>
-    public static void DeployStandalone(GameRecord game, string bundleFolder)
+    private static readonly (string Source, string Target, bool Required)[] RuntimeSet =
+    [
+        ("SteamShim.Loader.exe", "SteamShim.Loader.exe", true),
+        ("SteamShim.Loader.x86.exe", "SteamShim.Loader.x86.exe", true),
+        ("SteamShim.dll", "SteamShim.dll", true),
+        ("SteamShim.Overlay.dll", "SteamShim.Overlay.dll", true),
+        (Path.Combine("x86", "SteamShim.dll"), Path.Combine("x86", "SteamShim.dll"), true),
+        (Path.Combine("x86", "SteamShim.Overlay.dll"), Path.Combine("x86", "SteamShim.Overlay.dll"), true),
+        ("SteamShim.Configurator.exe", "SteamShim.Configurator.exe", false),
+    ];
+
+    private static string? ResolveRuntimeSource(string bundleFolder, string source, bool required)
+    {
+        var primary = Path.Combine(bundleFolder, source);
+        if (File.Exists(primary))
+            return primary;
+        if (required)
+            throw new FileNotFoundException($"Bundle file missing: '{primary}'.", primary);
+
+        // The flat release layout keeps the configurator beside the launcher,
+        // while a development bundle has its own folder. Accept either place
+        // for the optional companion files.
+        var applicationFolder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(AppContext.BaseDirectory));
+        var fallback = Path.Combine(applicationFolder, source);
+        return File.Exists(fallback) ? fallback : null;
+    }
+
+    // Files deployed by earlier launcher builds. They are only removed when a
+    // matching ownership receipt exists; a plain current deployment never
+    // requires or copies them.
+    private static readonly string[] LegacyRuntimeTargets =
+    [
+        "SteamShimLoader.exe",
+        "SteamShimLoader.x86.exe",
+        "SteamOverlay.dll",
+        "SteamShimConfigurator.exe",
+        "MinHook-LICENSE.txt",
+        Path.Combine("x86", "SteamOverlay.dll"),
+    ];
+
+    private static IEnumerable<string> RuntimeTargets() =>
+        RuntimeSet.Select(file => file.Target).Concat(LegacyRuntimeTargets).Append("SteamShim.ini");
+
+    /// <summary>
+    /// Copies the runtime files ( everything except SteamShim.ini ) into the game
+    /// folder and records a hash receipt for each created file. The caller owns
+    /// the library commit that persists those receipts.
+    /// </summary>
+    internal static void DeployRuntime(GameRecord game, string bundleFolder)
     {
         var files = new List<(string Source, string Target)>();
-        foreach (var (source, x86Relative) in RuntimeSet)
+        foreach (var (source, target, required) in RuntimeSet)
         {
-            var relative = x86Relative is null
-                ? Path.GetFileName(source)
-                : Path.Combine(x86Relative, Path.GetFileName(source));
-            files.Add((Path.Combine(bundleFolder, source), Path.Combine(game.Folder, relative)));
+            if (ResolveRuntimeSource(bundleFolder, source, required) is { } resolved)
+                files.Add((resolved, Path.Combine(game.Folder, target)));
         }
 
         // A conflicting destination cancels the entire operation before any write.
-        var iniPath = Path.Combine(game.Folder, "SteamShim.ini");
-        FileOwnership.RequireAbsent(iniPath);
-        foreach (var (source, target) in files)
-        {
-            if (!File.Exists(source))
-            {
-                throw new FileNotFoundException($"Bundle file missing: '{source}'.", source);
-            }
-
+        foreach (var (_, target) in files)
             FileOwnership.RequireAbsent(target);
-        }
 
         var prior = game.FileHashes;
         var created = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -71,9 +109,6 @@ public static class GameRunner
         {
             foreach (var (source, target) in files)
                 WriteNew(target, File.ReadAllBytes(source));
-
-            var text = string.IsNullOrWhiteSpace(game.IniText) ? DefaultIni(game) : game.IniText;
-            WriteNew(iniPath, Encoding.UTF8.GetBytes(text));
             if (prior != null)
             {
                 foreach (var (path, hash) in prior)
@@ -96,6 +131,57 @@ public static class GameRunner
                 game.FileHashes = prior;
                 foreach (var (path, hash) in created)
                     (game.FileHashes ??= [])[path] = hash;
+            }
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Converts a game to standalone: copies the runtime set plus the
+    /// per-game SteamShim.ini into the
+    /// game folder. After this, SteamShim.Loader.exe in the folder launches
+    /// the game without the launcher.
+    /// </summary>
+    public static void DeployStandalone(GameRecord game, string bundleFolder)
+    {
+        // A conflicting destination cancels the entire operation before any write.
+        var iniPath = Path.Combine(game.Folder, "SteamShim.ini");
+        FileOwnership.RequireAbsent(iniPath);
+        var before = game.FileHashes;
+        DeployRuntime(game, bundleFolder);
+        try
+        {
+            var text = string.IsNullOrWhiteSpace(game.IniText) ? DefaultIni(game) : game.IniText;
+            var bytes = Encoding.UTF8.GetBytes(text);
+            AtomicFile.Create(iniPath, bytes);
+            game.FileHashes ??= new(StringComparer.OrdinalIgnoreCase);
+            game.FileHashes[Path.GetFullPath(iniPath)] = Convert.ToHexString(SHA256.HashData(bytes));
+        }
+        catch
+        {
+            var deployed = game.Copy();
+            var added = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (deployed.FileHashes != null)
+            {
+                foreach (var (path, hash) in deployed.FileHashes)
+                {
+                    if (before == null || !before.ContainsKey(path))
+                        added[path] = hash;
+                }
+            }
+            deployed.FileHashes = added;
+            try
+            {
+                RevertStandalone(deployed);
+            }
+            finally
+            {
+                game.FileHashes = before;
+                if (deployed.FileHashes != null)
+                {
+                    foreach (var (path, hash) in deployed.FileHashes)
+                        (game.FileHashes ??= [])[path] = hash;
+                }
             }
             throw;
         }
@@ -211,8 +297,10 @@ public static class GameRunner
         }
 
         // The loader resolves the INI key 'Exe' relative to its own folder, so
-        // a relative name is the robust standalone contract.
-        WriteLoaderSection(game, Path.Combine(game.Folder, "SteamShim.ini"));
+        // a relative name is the robust standalone contract. An empty record
+        // exe must not erase an Exe value that is already present in the INI.
+        if (!string.IsNullOrWhiteSpace(game.Exe))
+            WriteLoaderSection(game, Path.Combine(game.Folder, "SteamShim.ini"));
         return Process.Start(
             new ProcessStartInfo
             {
@@ -230,7 +318,7 @@ public static class GameRunner
             return;
 
         List<Exception> failures = [];
-        foreach (var name in RuntimeSet.Select(file => file.Source).Append("SteamShim.ini"))
+        foreach (var name in RuntimeTargets())
         {
             var target = Path.GetFullPath(Path.Combine(game.Folder, name));
             if (!hashes.ContainsKey(target))
@@ -257,6 +345,22 @@ public static class GameRunner
         }
         if (hashes.Count == 0)
             game.FileHashes = null;
+        if (failures.Count == 0)
+        {
+            foreach (var relative in RuntimeSet.Select(file => file.Target))
+            {
+                var directory = Path.GetDirectoryName(relative);
+                if (string.IsNullOrEmpty(directory))
+                    continue;
+                try
+                {
+                    var target = Path.Combine(game.Folder, directory);
+                    if (Directory.Exists(target) && !Directory.EnumerateFileSystemEntries(target).Any())
+                        Directory.Delete(target);
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+            }
+        }
         if (failures.Count > 0)
             throw new IOException(
                 "Some files could not be removed. Their fingerprints were retained.",

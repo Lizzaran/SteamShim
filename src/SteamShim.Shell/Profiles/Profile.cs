@@ -152,6 +152,20 @@ internal sealed class Profile
         return profile;
     }
 
+    // Build a profile over an existing runtime INI without touching a file.
+    // Managed launches update only the values this editor owns and keep
+    // unrelated runtime keys from the embedded document.
+    internal static Profile FromIniText(string text)
+    {
+        var profile = new Profile();
+        var doc = IniFile.Parse(text);
+        doc.ValidateForEditing();
+        profile.Saved = ReadIni(doc);
+        profile.Saved.Validate();
+        profile.ini = new(doc, profile.Saved);
+        return profile;
+    }
+
     internal static Preferences ReadIni(IniFile doc) =>
         new Preferences
         {

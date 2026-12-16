@@ -198,6 +198,11 @@ public partial class MainWindow : Window
             };
             menu.Items.Add(item);
         }
+        Item("Play", () =>
+        {
+            model.Selected = card;
+            return model.PlayAsync(card);
+        });
         Item("Settings", () =>
         {
             model.Selected = card;

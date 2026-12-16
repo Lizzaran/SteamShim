@@ -7,6 +7,54 @@ namespace SteamShim.Launcher.ViewModels;
 
 public sealed partial class LauncherViewModel
 {
+    internal async Task PlayAsync(GameCardViewModel card)
+    {
+        if (confirming || IsLoading || !Games.Contains(card))
+            return;
+        try
+        {
+            var launched = await WriteAsync(() =>
+            {
+                var game = library.LoadGames().FirstOrDefault(entry => entry.Id == card.Record.Id)
+                    ?? throw new InvalidOperationException("This game is no longer in the library.");
+                if (!Directory.Exists(game.Folder))
+                    throw new DirectoryNotFoundException($"The game folder is missing.\n\n{game.Folder}");
+
+                var standalone = GameProfiles.UsesGameIni(game);
+                var launch = GameProfiles.ForLaunch(game, library);
+                if (!standalone && string.IsNullOrWhiteSpace(launch.Exe))
+                    throw new InvalidOperationException(
+                        "No game executable is configured. Choose the executable in the Configurator first."
+                    );
+
+                // The loader may correct the standalone [Loader] Exe value and
+                // thereby change the receipt of the game INI. Persist that
+                // change while the write operation still owns the library.
+                using var process = standalone
+                    ? GameRunner.LaunchStandalone(launch)
+                    : GameRunner.LaunchManaged(launch, GameRunner.DefaultBundleFolder());
+                if (standalone && !GameProfiles.SameReceipts(launch.FileHashes, game.FileHashes))
+                {
+                    game.FileHashes = launch.FileHashes is null
+                        ? null
+                        : new Dictionary<string, string>(launch.FileHashes, StringComparer.OrdinalIgnoreCase);
+                    library.Update(game);
+                }
+                library.MarkPlayed(game.Id);
+                return process.Id;
+            });
+            await ReloadAsync(card.Record.Id);
+            Success($"Game launched · PID {launched}");
+        }
+        catch (Exception error)
+        {
+            if (session.Stopping)
+                return;
+            await ReloadAsync(card.Record.Id);
+            await DesktopInfo.ReportAsync(dialogs, "game-launch", "Cannot launch game", error, session.Token);
+        }
+    }
+
     internal async Task<bool> SaveQuickAsync(GameCardViewModel card, QuickValues before, QuickValues after)
     {
         if (session.Stopping || IsLoading || !Games.Contains(card))

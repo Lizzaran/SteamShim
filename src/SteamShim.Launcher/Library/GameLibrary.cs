@@ -418,6 +418,10 @@ public sealed class GameLibrary : IDisposable
                 existing.GuiSettings = game.GuiSettings;
                 existing.PreferredMode = game.PreferredMode;
                 existing.IniText = game.IniText;
+                existing.Standalone = game.Standalone;
+                existing.FileHashes = game.FileHashes is null
+                    ? null
+                    : new Dictionary<string, string>(game.FileHashes, StringComparer.OrdinalIgnoreCase);
             },
             edited: game,
             move: move

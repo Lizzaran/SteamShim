@@ -351,7 +351,21 @@
                                     />
                                     <StackPanel Orientation="Horizontal" Spacing="9" Margin="0,8,0,0">
                                         <Button
+                                            Name="Play"
                                             Classes="primary"
+                                            Command="{Binding PlayCommand}"
+                                            ToolTip.Tip="Launch game"
+                                            AutomationProperties.Name="Play"
+                                        >
+                                            <StackPanel Orientation="Horizontal" Spacing="9">
+                                                <PathIcon
+                                                    Classes="small"
+                                                    Data="{DynamicResource PlayIcon}"
+                                                />
+                                                <TextBlock Text="Play" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button
                                             Command="{Binding EditCommand}"
                                             ToolTip.Tip="Edit game settings (Enter)"
                                         >

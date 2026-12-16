@@ -1,9 +1,251 @@
 using System.Diagnostics;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using SteamShim;
 using SteamShim.Launcher.Library;
 
 public sealed partial class LauncherTests
 {
+    private string CreateRuntimeBundle(string name, bool configurator = true)
+    {
+        var bundle = root.CreateSubdirectory(name).FullName;
+        foreach (
+            var file in new[]
+            {
+                "SteamShim.Loader.exe",
+                "SteamShim.Loader.x86.exe",
+                "SteamShim.dll",
+                "SteamShim.Overlay.dll",
+                Path.Combine("x86", "SteamShim.dll"),
+                Path.Combine("x86", "SteamShim.Overlay.dll"),
+                "SteamShim.Configurator.exe",
+                "MinHook-LICENSE.txt",
+            }
+        )
+        {
+            var path = Path.Combine(bundle, file);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, "placeholder");
+        }
+        if (!configurator)
+        {
+            File.Delete(Path.Combine(bundle, "SteamShim.Configurator.exe"));
+            File.Delete(Path.Combine(bundle, "MinHook-LICENSE.txt"));
+        }
+        return bundle;
+    }
+
+    [TestMethod]
+    public void CheckStandaloneDeploysConfiguratorWithoutLicense()
+    {
+        var bundle = CreateRuntimeBundle("standalone-configurator-bundle");
+        var folder = root.CreateSubdirectory("standalone-configurator-game").FullName;
+        var game = new GameRecord
+        {
+            Folder = folder,
+            Exe = "Game.exe",
+            AppId = 70,
+            IniText = "[Main]\nRealAppId=70\n[Loader]\nExe=Game.exe\n",
+        };
+
+        GameRunner.DeployStandalone(game, bundle);
+        var configurator = Path.Combine(folder, "SteamShim.Configurator.exe");
+        var notice = Path.Combine(folder, "MinHook-LICENSE.txt");
+        Check(
+            File.Exists(configurator) && !File.Exists(notice),
+            "standalone copies the configurator but not the MinHook license"
+        );
+        Check(
+            game.FileHashes!.ContainsKey(Path.GetFullPath(configurator))
+                && !game.FileHashes.ContainsKey(Path.GetFullPath(notice)),
+            "only the copied configurator receives an ownership receipt"
+        );
+
+        // A license copied by an earlier launcher build is still cleaned up
+        // through its receipt, but it is never deployed again.
+        File.WriteAllText(notice, "license");
+        game.FileHashes[Path.GetFullPath(notice)] = FileOwnership.Fingerprint(notice);
+        GameRunner.RevertStandalone(game);
+        Check(
+            !File.Exists(configurator)
+                && !File.Exists(notice)
+                && !Directory.Exists(Path.Combine(folder, "x86"))
+                && game.FileHashes == null,
+            "revert removes the complete runtime set including empty x86 folders"
+        );
+    }
+
+    [TestMethod]
+    public void CheckModeSwitchDeploysAndRemovesRuntimeFiles()
+    {
+        var bundle = CreateRuntimeBundle("mode-switch-bundle");
+        var folder = root.CreateSubdirectory("mode-switch-game").FullName;
+        using var library = GameLibrary.CreateTemporary();
+        library.Insert(
+            new GameRecord
+            {
+                Title = "Mode switch",
+                Folder = folder,
+                Exe = "Game.exe",
+                AppId = 70,
+                IniText = "[Main]\nRealAppId=70\n[Loader]\nExe=Game.exe\n",
+            }
+        );
+
+        var game = library.LoadGames().Single();
+        GameProfiles.MoveSettings(library, game, true, bundle);
+        var standalone = library.LoadGames().Single();
+        Check(
+            GameProfiles.UsesGameIni(standalone)
+                && standalone.Standalone
+                && standalone.FileHashes is not null
+                && File.Exists(Path.Combine(folder, "SteamShim.Loader.exe"))
+                && File.Exists(Path.Combine(folder, "SteamShim.Configurator.exe"))
+                && File.Exists(Path.Combine(folder, "x86", "SteamShim.dll"))
+                && File.Exists(Path.Combine(folder, "SteamShim.ini")),
+            "managed to standalone copies the runtime set and records receipts"
+        );
+
+        using (var reopened = new GameLibrary(Path.GetDirectoryName(library.LibraryPath)!))
+        {
+            var saved = reopened.LoadGames().Single();
+            Check(
+                saved.Standalone
+                    && saved.FileHashes!.ContainsKey(
+                        Path.GetFullPath(Path.Combine(folder, "SteamShim.Loader.exe"))
+                    )
+                    && saved.FileHashes.ContainsKey(Path.GetFullPath(Path.Combine(folder, "SteamShim.ini"))),
+                "receipts are persisted with the library entry"
+            );
+        }
+
+        GameProfiles.MoveSettings(library, library.LoadGames().Single(), false, bundle);
+        using (var reopened = new GameLibrary(Path.GetDirectoryName(library.LibraryPath)!))
+        {
+            var managed = reopened.LoadGames().Single();
+            Check(
+                !GameProfiles.UsesGameIni(managed)
+                    && !managed.Standalone
+                    && managed.FileHashes == null
+                    && !File.Exists(Path.Combine(folder, "SteamShim.ini"))
+                    && !File.Exists(Path.Combine(folder, "SteamShim.Loader.exe"))
+                    && !File.Exists(Path.Combine(folder, "SteamShim.Configurator.exe"))
+                    && !File.Exists(Path.Combine(folder, "SteamShim.dll"))
+                    && !File.Exists(Path.Combine(folder, "x86", "SteamShim.dll"))
+                    && !Directory.Exists(Path.Combine(folder, "x86")),
+                "standalone to managed removes the settings file and the deployed runtime set"
+            );
+        }
+    }
+
+    [TestMethod]
+    public void CheckManagedLaunchRendersCurrentProfile()
+    {
+        var folder = root.CreateSubdirectory("launch-profile").FullName;
+        using var library = GameLibrary.CreateTemporary();
+        library.Insert(
+            new GameRecord
+            {
+                Title = "Launch profile",
+                Folder = folder,
+                Exe = "old.exe",
+                AppId = 70,
+                IniText = "[Main]\nRealAppId=70\n[Other]\nKeep=yes\n",
+            }
+        );
+        var game = library.LoadGames().Single();
+        var profile = GameProfiles.ForGame(game, library);
+        var values = profile.Saved with
+        {
+            AppId = "1234",
+            Executable = "current.exe",
+            Arguments = "-windowed",
+        };
+        profile.Save(profile.Path!, values);
+
+        var launch = GameProfiles.ForLaunch(library.LoadGames().Single(), library);
+        var ini = IniFile.Parse(launch.IniText);
+        Check(
+            ini.Get("Main", "RealAppId") == "1234"
+                && ini.Get("Loader", "Exe") == "current.exe"
+                && ini.Get("Loader", "Args") == "-windowed"
+                && launch.Exe == "current.exe",
+            "managed launch uses the current library profile instead of stale record data"
+        );
+        Check(
+            ini.Get("Other", "Keep") == "yes",
+            "managed launch preserves unrelated runtime keys from the embedded INI"
+        );
+    }
+
+    [TestMethod]
+    public void CheckModeSwitchRollsBackRuntimeWhenTheLibraryCannotCommit()
+    {
+        var bundle = CreateRuntimeBundle("mode-switch-rollback-bundle");
+        var folder = root.CreateSubdirectory("mode-switch-rollback-game").FullName;
+        using var library = GameLibrary.CreateTemporary();
+        library.Insert(
+            new GameRecord
+            {
+                Title = "Rollback",
+                Folder = folder,
+                Exe = "Game.exe",
+                AppId = 70,
+                IniText = "[Main]\nRealAppId=70\n[Loader]\nExe=Game.exe\n",
+            }
+        );
+        var game = library.LoadGames().Single();
+        using (
+            File.Open(
+                library.LibraryPath + ".lock",
+                FileMode.OpenOrCreate,
+                FileAccess.ReadWrite,
+                FileShare.None
+            )
+        )
+            Throws<IOException>(
+                () => GameProfiles.MoveSettings(library, game, true, bundle),
+                "a blocked library commit fails the mode change"
+            );
+        Check(
+            !GameProfiles.UsesGameIni(library.LoadGames().Single())
+                && !Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Any(),
+            "a failed mode change removes the runtime files it already copied"
+        );
+    }
+
+    [TestMethod]
+    public void CheckModeSwitchReplacesTrackedPreviousDeployment()
+    {
+        var bundle = CreateRuntimeBundle("mode-switch-replacement-bundle");
+        var folder = root.CreateSubdirectory("mode-switch-replacement-game").FullName;
+        using var library = GameLibrary.CreateTemporary();
+        library.Insert(
+            new GameRecord
+            {
+                Title = "Replacement",
+                Folder = folder,
+                Exe = "Game.exe",
+                AppId = 70,
+                IniText = "[Main]\nRealAppId=70\n[Loader]\nExe=Game.exe\n",
+            }
+        );
+        var deployed = library.LoadGames().Single();
+        GameRunner.DeployStandalone(deployed, bundle);
+        File.Delete(Path.Combine(folder, "SteamShim.ini"));
+        deployed.FileHashes!.Remove(Path.GetFullPath(Path.Combine(folder, "SteamShim.ini")));
+        var game = library.LoadGames().Single();
+        game.FileHashes = deployed.FileHashes;
+        library.Update(game);
+
+        GameProfiles.MoveSettings(library, library.LoadGames().Single(), true, bundle);
+        Check(
+            GameProfiles.UsesGameIni(library.LoadGames().Single())
+                && File.Exists(Path.Combine(folder, "SteamShim.Loader.exe"))
+                && File.Exists(Path.Combine(folder, "SteamShim.ini")),
+            "leftover runtime files from an earlier deployment do not block the switch"
+        );
+    }
+
     [TestMethod]
     public void CheckNestedLoaderExe()
     {
