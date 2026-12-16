@@ -1,3 +1,5 @@
+using SteamShim.Shell.Profiles;
+
 namespace SteamShim.Shell.ViewModels;
 
 public enum UnsavedChoice
@@ -8,7 +10,7 @@ public enum UnsavedChoice
 }
 
 /// <summary>
-/// Dialog contract shared by both profile editors and the isolated tests.
+/// Dialog contract shared by the profile editor, launcher and isolated tests.
 /// </summary>
 public interface IDialogs
 {

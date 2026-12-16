@@ -1,6 +1,6 @@
 #requires -Version 7.0
 $ErrorActionPreference = 'Stop'
-. (Join-Path (Split-Path -Parent $PSScriptRoot) 'tools/DesktopUI/DesktopStage.ps1')
+. (Join-Path (Split-Path -Parent $PSScriptRoot) 'build/DesktopStage.ps1')
 
 $root = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) "SteamShim-Stages-$([Guid]::NewGuid().ToString('N'))")
 $other = New-Item -ItemType Directory -Path (Join-Path $root.FullName ".desktop-$([Guid]::NewGuid().ToString('N'))")

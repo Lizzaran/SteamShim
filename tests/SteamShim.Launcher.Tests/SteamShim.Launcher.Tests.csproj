@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <Import Project="../Shared/DesktopTests.props" />
+    <PropertyGroup>
+        <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+        <SelfContained>true</SelfContained>
+        <Description>Launcher library, profile integration, artwork and folder tests.</Description>
+    </PropertyGroup>
+    <ItemGroup>
+        <ProjectReference Include="../../src/SteamShim.Launcher/SteamShim.Launcher.csproj" />
+    </ItemGroup>
+</Project>

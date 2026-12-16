@@ -16,9 +16,9 @@ try {
     if (!$NoRestore) {
         Invoke-Checked $DotNetExecutable @('tool','restore','--tool-manifest',(Join-Path $taskRoot '.config\dotnet-tools.json'))
     }
-    if ($Check) {
-        Invoke-Checked $DotNetExecutable @('tool','run','csharpier','check','src','tests','tools','Directory.Build.props','--include-generated')
-    } else {
-        Invoke-Checked $DotNetExecutable @('tool','run','csharpier','format','src','tests','tools','Directory.Build.props','--include-generated')
-    }
+    $action = if ($Check) { 'check' } else { 'format' }
+    Invoke-Checked $DotNetExecutable @(
+        'tool','run','csharpier',$action,'src','tests','tools','Directory.Build.props',
+        'build/Desktop.props','build/Desktop.targets','--include-generated'
+    )
 } finally { Pop-Location }

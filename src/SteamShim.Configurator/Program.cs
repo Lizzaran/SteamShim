@@ -1,26 +1,29 @@
 using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using SteamShim.Shell.Desktop;
+using SteamShim.Shell.ViewModels;
+using SteamShim.Shell.Views;
 
 namespace SteamShim.Configurator;
 
 internal static class Program
 {
-    /// <summary>INI passed as a command-line argument - opened directly at startup.</summary>
-    internal static string? StartupIniPath;
-
     [STAThread]
-    public static void Main(string[] args)
+    public static int Main(string[] args) =>
+        DesktopSession.Run(
+            DesktopApplication.Configure(CreateMainWindow).UsePlatformDetect().WithInterFont(),
+            args,
+            DesktopBuildInfo.Version,
+            DesktopBuildInfo.Id
+        );
+
+    private static Window CreateMainWindow(IClassicDesktopStyleApplicationLifetime life)
     {
-        foreach (string arg in args)
-        {
-            if (arg.EndsWith(".ini", StringComparison.OrdinalIgnoreCase))
-            {
-                StartupIniPath = arg;
-            }
-        }
-
-        BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        var model = new ProfileEditorViewModel();
+        var main = new ProfileEditorWindow(model);
+        if (DesktopSession.IsCheck)
+            DesktopSession.CheckWindow(life, main, () => WindowChecks.VerifyAsync(main, model));
+        return main;
     }
-
-    public static AppBuilder BuildAvaloniaApp() =>
-        AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().LogToTrace();
 }

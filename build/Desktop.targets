@@ -1,0 +1,58 @@
+<Project>
+    <!-- Keep the staged NativeAOT executable separate from the SDK apphost in win-x64/. -->
+    <PropertyGroup>
+        <DesktopReleaseDirectory>$(BaseOutputPath)$(Configuration)/$(TargetFramework)</DesktopReleaseDirectory>
+    </PropertyGroup>
+    <Target Name="DesktopFingerprint" BeforeTargets="PrepareForBuild">
+        <MakeDir Directories="$(IntermediateOutputPath)" />
+        <ItemGroup>
+            <_DesktopInput Include="@(Compile);@(AvaloniaXaml);$(MSBuildProjectFullPath);$(MSBuildThisFileFullPath);$(MSBuildThisFileDirectory)Desktop.props;../../Directory.Build.props;../../global.json" />
+            <_DesktopInput Include="$(ApplicationIcon);@(AvaloniaResource);../../assets/icons/Configurator.png" />
+            <_DesktopInput
+                Include="../SteamShim.Shell/SteamShim.Shell.csproj;../SteamShim.Shell/**/*.cs;../SteamShim.Shell/**/*.axaml;../SteamShim.Common/SteamShim.Common.csproj;../SteamShim.Common/**/*.cs"
+                Exclude="../SteamShim.Shell/obj/**;../SteamShim.Shell/bin/**;../SteamShim.Common/obj/**;../SteamShim.Common/bin/**"
+            />
+        </ItemGroup>
+        <GetFileHash Files="@(_DesktopInput->Distinct())" Algorithm="SHA256">
+            <Output TaskParameter="Items" ItemName="_DesktopDigest" />
+        </GetFileHash>
+        <PropertyGroup>
+            <_Manifest>$(IntermediateOutputPath)Desktop.$(AssemblyName).inputs</_Manifest>
+        </PropertyGroup>
+        <WriteLinesToFile
+            File="$(_Manifest)"
+            Lines="$(AssemblyName);$(NETCoreSdkVersion);$(Version);@(_DesktopDigest->'%(FileHash)')"
+            Overwrite="true"
+            WriteOnlyWhenDifferent="true"
+        />
+        <GetFileHash Files="$(_Manifest)" Algorithm="SHA256">
+            <Output TaskParameter="Hash" PropertyName="DesktopFingerprint" />
+        </GetFileHash>
+        <PropertyGroup>
+            <InformationalVersion>$(Version)+$(DesktopFingerprint)</InformationalVersion>
+            <_VersionFile>$(IntermediateOutputPath)Desktop.$(AssemblyName).g.cs</_VersionFile>
+        </PropertyGroup>
+        <WriteLinesToFile
+            File="$(_VersionFile)"
+            Lines="namespace $(RootNamespace) {internal static class DesktopBuildInfo {internal const string Version = &quot;$(Version)&quot;%3B internal const string Id = &quot;$(DesktopFingerprint)&quot;%3B}}"
+            Overwrite="true"
+            WriteOnlyWhenDifferent="true"
+        />
+        <ItemGroup>
+            <Compile Include="$(_VersionFile)" />
+        </ItemGroup>
+    </Target>
+    <!-- Native rendering is statically linked. Keep build inputs out of the published GUI. -->
+    <Target
+        Name="ExcludeLinkedGraphicsFiles"
+        AfterTargets="ComputeFilesToPublish"
+        Condition="'$(PublishAot)' == 'true'"
+    >
+        <ItemGroup>
+            <ResolvedFileToPublish
+                Remove="@(ResolvedFileToPublish)"
+                Condition="'%(Extension)' == '.lib' Or '%(Extension)' == '.pdb' Or '%(Filename)%(Extension)' == 'av_libglesv2.dll' Or '%(Filename)%(Extension)' == 'libHarfBuzzSharp.dll' Or '%(Filename)%(Extension)' == 'libSkiaSharp.dll'"
+            />
+        </ItemGroup>
+    </Target>
+</Project>

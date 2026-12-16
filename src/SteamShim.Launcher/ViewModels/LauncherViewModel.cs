@@ -1,555 +1,467 @@
-using System.Collections.ObjectModel;
-using System.Diagnostics;
-using System.Globalization;
-using System.IO;
-using Avalonia.Media;
-using SteamShim.Shell.Library;
+using Avalonia.Controls;
+using SteamShim.Launcher.Library;
+using SteamShim.Shell.Desktop;
 using SteamShim.Shell.ViewModels;
+using SteamShim.Shell.Views;
 
 namespace SteamShim.Launcher.ViewModels;
 
-/// <summary>Card-shaped view of one library game.</summary>
-public sealed class GameCardViewModel : ObservableObject
+public sealed partial class LauncherViewModel : ObservableObject
 {
-    private readonly LauncherViewModel owner;
-
-    public GameCardViewModel(LauncherViewModel owner, GameRecord record)
-    {
-        this.owner = owner;
-        Record = record;
-    }
-
-    public GameRecord Record { get; private set; }
-
-    public void Refresh(GameRecord record)
-    {
-        Record = record;
-        RaiseAll();
-    }
-
-    public string Title => Record.Title;
-
-    public string Initial =>
-        string.IsNullOrWhiteSpace(Title)
-            ? "?"
-            : StringInfo.GetNextTextElement(Title.TrimStart()).ToUpperInvariant();
-
-    public int ArtworkVariant => (int)((Record.Id - 1) % 6);
-
-    private static readonly IBrush[] TileBrushes =
-    [
-        Brush.Parse("#51418D"),
-        Brush.Parse("#23586B"),
-        Brush.Parse("#814664"),
-        Brush.Parse("#484C80"),
-        Brush.Parse("#2D665C"),
-        Brush.Parse("#804830"),
-    ];
-
-    public IBrush TileBrush => TileBrushes[Math.Max(0, ArtworkVariant)];
-
-    public string ModeName => Standalone ? "Standalone" : "Managed";
-
-    public string AppIdText => AppId > 0 ? AppId.ToString() : "Not set";
-
-    public string Arch => Record.Arch;
-
-    public long AppId => Record.AppId;
-
-    public bool Standalone => Record.Standalone;
-
-    public string ExeName => Path.GetFileName(Record.Exe);
-
-    public string LastPlayedText =>
-        Record.LastPlayed is { } played
-            ? "Last played   "
-                + played.ToLocalTime().ToString("d MMM yyyy, HH:mm", CultureInfo.InvariantCulture)
-            : "Never played";
-
-    /// <summary>True while the launched game process is alive.</summary>
-    public bool IsRunning => running is not null && !running.HasExited;
-
-    /// <summary>Play button label: reflects the running state.</summary>
-    public string PlayLabel => IsRunning ? "Running…" : (Standalone ? "Play ( standalone )" : "Play");
-
-    private Process? running;
-
-    public RelayCommand PlayCommand => owner.PlayCommand;
-
-    public void RaiseChanged() => RaiseAll();
-
-    /// <summary>
-    /// Registers the launched process and flips the card back to idle when
-    /// the game exits ( background watch, no modal dialogs involved ).
-    /// </summary>
-    public void AttachProcess(Process process)
-    {
-        running = process;
-        RaiseAll();
-        process.Exited += (_, _) =>
-            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-            {
-                if (ReferenceEquals(running, process))
-                {
-                    running = null;
-                    RaiseAll();
-                }
-                process.Dispose();
-            });
-        process.EnableRaisingEvents = true;
-    }
-}
-
-/// <summary>
-/// Root view model: loads the JSON library, exposes add / play /
-/// standalone / revert / remove actions and owns the dialogs.
-/// </summary>
-public sealed class LauncherViewModel : ObservableObject
-{
+    private readonly Window owner;
     private readonly GameLibrary library;
-    private bool recoveryAvailable;
+    private readonly EditorDialogs dialogs;
+    private readonly LibrarySession session;
+    private string search = "";
+    private CancellationTokenSource? activeSearch;
+    private bool applyingSearchResults;
+    internal Task SearchCompletion { get; private set; } = Task.CompletedTask;
     private GameCardViewModel? selected;
-    private long? lastSelection;
-    private bool loadFailed;
 
-    public bool LoadFailed
+    // An empty search result temporarily clears the ListBox selection.
+    private long? lastSelectedId;
+    private string? loadError;
+    private bool canRestore;
+    private bool confirming;
+    private bool loading;
+    public Task InitialLoad { get; }
+    public bool IsLoading
     {
-        get => loadFailed;
-        private set => Set(ref loadFailed, value);
-    }
-
-    public RelayCommand RetryCommand { get; }
-
-    public ObservableCollection<GameCardViewModel> Games { get; } = [];
-
-    public IReadOnlyList<GameCardViewModel> VisibleGames { get; private set; } = [];
-    public bool HasGames => Games.Count != 0;
-    public bool NoMatches => HasGames && VisibleGames.Count == 0;
-    public bool HasSearch => searchText.Length != 0;
-    private string searchText = "";
-
-    public string SearchText
-    {
-        get => searchText;
-        set
-        {
-            if (Set(ref searchText, value ?? ""))
+        get => loading;
+        private set => Set(ref loading, value, () =>
             {
-                Raise(nameof(HasSearch));
-                FilterLibrary(Selected?.Record.Id);
-            }
-        }
+                Raise(nameof(Status));
+                Raise(nameof(ShowWelcome));
+            });
     }
+    public bool ShowWelcome => !IsLoading && !LoadFailed;
 
-    public RelayCommand ClearSearchCommand { get; }
-
-    private void FilterLibrary(long? selection)
-    {
-        var term = searchText.Trim();
-        VisibleGames = Games
-            .Where(card =>
-                card.Title.Contains(term, StringComparison.OrdinalIgnoreCase)
-                || card.ExeName.Contains(term, StringComparison.OrdinalIgnoreCase)
-                || card.AppIdText.Contains(term, StringComparison.OrdinalIgnoreCase)
-            )
-            .ToArray();
-        Raise(nameof(VisibleGames));
-        Raise(nameof(HasGames));
-        Raise(nameof(NoMatches));
-        Selected = VisibleGames.FirstOrDefault(card => card.Record.Id == (selection ?? lastSelection))
-            ?? VisibleGames.FirstOrDefault();
-    }
-
+    public IReadOnlyList<GameCardViewModel> Games { get; private set; } = [];
+    public IReadOnlyList<GameCardViewModel> VisibleGames { get; private set; } = [];
     public GameCardViewModel? Selected
     {
         get => selected;
-        set
-        {
-            if (Set(ref selected, value))
+        set => Set(ref selected, value, () =>
             {
-                if (value is not null)
-                {
-                    lastSelection = value.Record.Id;
-                }
+                if (value != null)
+                    lastSelectedId = value.Record.Id;
                 Raise(nameof(HasSelection));
-            }
-        }
+                _ = session.SelectAsync(applyingSearchResults ? null : value);
+            });
     }
-
-    public bool HasSelection => Selected is not null;
-
-    /// <summary>Transient feedback line in the main window ( never modal ).</summary>
-    public string Status
+    public string SearchText
     {
-        get => status;
-        private set => Set(ref status, value);
+        get => search;
+        set => Set(ref search, value ?? "", () => Filter(Selected));
     }
-
-    private string status = "";
-
+    public bool HasGames => Games.Count > 0;
+    public bool HasSearch => search.Length > 0;
+    public bool NoMatches => HasGames && VisibleGames.Count == 0;
+    public string EmptySearchText =>
+        activeSearch == null ? "No matching games" : "Searching standalone profiles…";
+    public bool HasSelection => Selected != null;
+    public bool LoadFailed => loadError != null;
+    public bool CanRestore => canRestore;
+    public string RecoveryHint =>
+        canRestore
+            ? "A previous version is available. Check the game count before restoring. Any damaged file will be kept."
+            : "Resolve the issue below, then try again. Your saved library has been left unchanged.";
+    public string Status =>
+        IsLoading
+            ? "Loading library…"
+            : loadError
+                ?? "Library changes are saved automatically. Game launch and installation are unavailable.";
+    public RelayCommand ClearSearchCommand { get; }
+    public RelayCommand ClearFiltersCommand { get; }
+    public RelayCommand OpenEditorCommand { get; }
+    public RelayCommand RetryCommand { get; }
+    public RelayCommand RestoreCommand { get; }
     public RelayCommand AddCommand { get; }
-    public RelayCommand SelectCommand { get; }
-    public RelayCommand PlayCommand { get; }
     public RelayCommand EditCommand { get; }
-    public RelayCommand StandaloneCommand { get; }
-    public RelayCommand RevertCommand { get; }
-    public RelayCommand RemoveCommand { get; }
-    public RelayCommand BrowseBundleCommand { get; }
+    public RelayCommand ChangeModeCommand { get; }
 
-    /// <summary>Dialog surface supplied by the window ( folder pickers, errors ).</summary>
-    public interface ILauncherDialogs
+    public LauncherViewModel(Window window, GameLibrary library)
     {
-        Task<string?> PickFolder(string title);
-
-        Task ShowError(string title, string message);
-
-        Task ShowInfo(string title, string message);
-
-        Task<bool> Confirm(string title, string message);
-
-        Task<GameCandidate?> AddGame();
-
-        Task<bool> EditGame(GameRecord game, Action<GameRecord> save);
-    }
-
-    public ILauncherDialogs? Dialogs { get; set; }
-
-    public LauncherViewModel()
-        : this(new GameLibrary()) { }
-
-    internal LauncherViewModel(GameLibrary library)
-    {
+        owner = window;
         this.library = library;
-        RetryCommand = new RelayCommand(async () =>
-        {
-            Reload();
-            await OfferRecoveryAsync();
-        });
+        session = new LibrarySession(owner, library);
+        owner.Closed += StopMonitoring;
+        dialogs = new EditorDialogs(owner);
         ClearSearchCommand = new RelayCommand(() => SearchText = "");
-        AddCommand = new RelayCommand(() => _ = AddGame());
-        PlayCommand = new RelayCommand(card => _ = PlayAsync(card as GameCardViewModel));
-        EditCommand = new RelayCommand(card => _ = EditAsync(card as GameCardViewModel));
-        SelectCommand = new RelayCommand(card => Selected = card as GameCardViewModel);
-        StandaloneCommand = new RelayCommand(card => _ = DeployStandaloneAsync(card as GameCardViewModel));
-        RevertCommand = new RelayCommand(card => _ = RevertStandaloneAsync(card as GameCardViewModel));
-        RemoveCommand = new RelayCommand(card => _ = RemoveAsync(card as GameCardViewModel));
-        BrowseBundleCommand = new RelayCommand(() => _ = BrowseBundle());
-        Reload();
+        ClearFiltersCommand = new RelayCommand(ClearFilters);
+        RetryCommand = new RelayCommand(async () => await ReloadAsync());
+        RestoreCommand = new RelayCommand(async () => await RestoreAsync());
+        OpenEditorCommand = new RelayCommand(async () => await ShowEditor(null));
+        EditCommand = new RelayCommand(async () =>
+        {
+            if (Selected is { } card)
+                await ShowEditor(card);
+        });
+        AddCommand = new RelayCommand(async () => await PickFolderAsync());
+        ChangeModeCommand = new RelayCommand(async choice =>
+        {
+            if (Selected is { } card && choice is string mode)
+                await ConfirmModeChangeAsync(card, mode);
+        });
+        var placement = new DesktopWindow(window, "launcher", () => lastSelectedId);
+        lastSelectedId = placement.SelectedId;
+        InitialLoad = ReloadAsync(lastSelectedId);
+        _ = MonitorAsync(session.Token);
     }
 
-    public string BundleFolder
+    private async Task ConfirmModeChangeAsync(GameCardViewModel card, string mode)
     {
-        get => GameRunner.DefaultBundleFolder();
-        private set { }
-    }
-
-    internal void Reload()
-    {
-        recoveryAvailable = false;
-        try
-        {
-            var selectedId = Selected?.Record.Id;
-            var records = library.LoadGames();
-            if (LoadFailed)
-            {
-                Status = "Library loaded.";
-                LoadFailed = false;
-            }
-            var cards = Games.ToDictionary(card => card.Record.Id);
-            Games.Clear();
-            foreach (var game in records)
-            {
-                if (cards.TryGetValue(game.Id, out var card))
-                {
-                    card.Refresh(game);
-                    Games.Add(card);
-                }
-                else
-                {
-                    Games.Add(new GameCardViewModel(this, game));
-                }
-            }
-
-            FilterLibrary(selectedId);
-            if (Games.Count == 0 && library.HasLegacyDatabase)
-            {
-                Status = "Legacy database found and left intact. See Library recovery in README.md.";
-            }
-        }
-        catch (Exception error)
-        {
-            LoadFailed = true;
-            recoveryAvailable = error is InvalidDataException && library.HasBackup;
-            Status = error.Message;
-        }
-    }
-
-    public async Task OfferRecoveryAsync()
-    {
-        if (!recoveryAvailable || Dialogs is null)
-        {
-            return;
-        }
-
         if (
-            await Dialogs.Confirm(
-                "Cannot read the game library",
-                "Restore the previous saved version? If a damaged file exists, a separate copy will be kept."
-            )
+            confirming
+            || mode is not ("Managed" or "Standalone")
+            || card.IsStandalone == (mode == "Standalone")
         )
-        {
-            try
-            {
-                var copy = library.RestorePrevious();
-                Reload();
-                if (LoadFailed)
-                {
-                    return;
-                }
-                Status = copy is null
-                    ? "Missing library restored from the previous version."
-                    : $"Library restored. Damaged file preserved at {copy}";
-            }
-            catch (Exception error)
-            {
-                await Dialogs.ShowError("Library recovery failed", error.Message);
-            }
-        }
-    }
-
-    private async Task AddGame()
-    {
-        if (Dialogs is null)
-        {
             return;
-        }
-
-        var candidate = await Dialogs.AddGame();
-        if (candidate is null)
-        {
-            return;
-        }
-
+        confirming = true;
         try
         {
-            var record = new GameRecord
-            {
-                Title = candidate.Title,
-                Folder = candidate.Folder,
-                Exe = candidate.Exe,
-                Arch = candidate.Arch,
-                AppId = candidate.AppId,
-                IniText = candidate.IniText,
-            };
-            library.Insert(record, candidate.Dlc);
-            SearchText = "";
-            Reload();
-            var added = Games.FirstOrDefault(g => g.Record.Id == record.Id);
-            if (added is not null)
-            {
-                Selected = added;
-            }
-
-            Status =
-                $"'{record.Title}' added"
-                + (
-                    record.AppId > 0
-                        ? $" - AppID {record.AppId} applied."
-                        : " - no AppID yet, open the settings and use the AppID search."
-                );
-        }
-        catch (Exception error)
-        {
-            Reload();
-            await Dialogs.ShowError("Could not add the game", error.Message);
-        }
-    }
-
-    private async Task PlayAsync(GameCardViewModel? card)
-    {
-        if (card is null || Dialogs is null)
-        {
-            return;
-        }
-
-        if (card.IsRunning)
-        {
-            Status = $"'{card.Title}' is already running.";
-            return;
-        }
-
-        try
-        {
-            var process = card.Record.Standalone
-                ? GameRunner.LaunchStandalone(card.Record)
-                : GameRunner.LaunchManaged(card.Record, BundleFolder);
-            card.AttachProcess(process);
-            try
-            {
-                card.Record.LastPlayed = library.MarkPlayed(card.Record.Id);
-                card.RaiseChanged();
-            }
-            catch (Exception error)
-            {
-                await Dialogs.ShowError("Could not save play history", error.Message);
+            var toStandalone = mode == "Standalone";
+            var details = toStandalone
+                ? "The profile will move from library.json to SteamShim.ini in the game folder. Any existing INI will be backed up and replaced."
+                : "SteamShim.ini will be backed up. After the profile has been saved and verified in library.json, the INI will be removed from the game folder.";
+            if (
+                !await dialogs.Confirm(
+                    "Change settings mode",
+                    $"Switch “{card.Title}” to {mode}?\n\n{details}",
+                    "Change",
+                    "Cancel"
+                )
+            )
                 return;
-            }
-            Status =
-                $"'{card.Title}' launched ( PID {process.Id}, "
-                + (card.Record.Standalone ? "standalone" : "managed")
-                + " ).";
-        }
-        catch (Exception error)
-        {
-            await Dialogs.ShowError("Launch failed", error.Message);
-        }
-    }
 
-    private async Task EditAsync(GameCardViewModel? card)
-    {
-        if (card is null || Dialogs is null)
-        {
-            return;
-        }
-
-        try
-        {
-            var edited = card.Record.Copy();
-            if (await Dialogs.EditGame(edited, saved =>
-                {
-                    SynchronizeAppId(saved);
-                    library.Update(saved);
-                }))
+            await WriteAsync(() =>
             {
-                Status = $"Settings of '{edited.Title}' saved.";
-                Reload();
+                GameProfiles.MoveSettings(library, card.Record, toStandalone);
+                return true;
+            });
+            session.Index.Forget(card.Record.Folder);
+            ModeFilter = 0;
+            await ReloadAsync(card.Record.Id);
+            Success("Settings moved to " + mode);
+        }
+        catch (Exception e)
+        {
+            await ReloadAsync(card.Record.Id);
+            await DesktopInfo.ReportAsync(
+                dialogs,
+                "profile-move",
+                "Could not change settings mode",
+                e,
+                session.Token
+            );
+        }
+        finally
+        {
+            confirming = false;
+        }
+    }
+
+    internal async Task<GameCardViewModel?> ReloadAsync(long? preferredId = null)
+    {
+        if (session.Stopping || IsLoading)
+            return null;
+        CancelSearch();
+        _ = session.SelectAsync(null);
+        canRestore = false;
+        try
+        {
+            Games = await BusyAsync(session.LoadAsync);
+            loadError = null;
+        }
+        catch (Exception e)
+        {
+            if (session.Stopping)
+                return null;
+            DesktopInfo.Record("library-load", e);
+            Games = [];
+            loadError = e.Message;
+            canRestore = e is InvalidDataException && library.HasBackup;
+        }
+        Raise(nameof(ShowWelcome));
+        Raise(nameof(Games));
+        Raise(nameof(HasGames));
+        Raise(nameof(LoadFailed));
+        Raise(nameof(CanRestore));
+        Raise(nameof(RecoveryHint));
+        Raise(nameof(Status));
+        if (!LoadFailed && lastSelectedId.HasValue && !Games.Any(g => g.Record.Id == lastSelectedId))
+            lastSelectedId = null;
+        var preferred = Games.FirstOrDefault(g => g.Record.Id == (preferredId ?? lastSelectedId));
+        Filter(preferred);
+        return preferred;
+    }
+
+    private Task<T> WriteAsync<T>(Func<T> work) => BusyAsync(() => session.WriteAsync(work));
+
+    private Task<T> ReadAsync<T>(Func<T> work) => BusyAsync(() => session.ReadAsync(work));
+
+    private async Task<T> BusyAsync<T>(Func<Task<T>> work)
+    {
+        IsLoading = true;
+        try
+        {
+            var result = await work();
+            session.Token.ThrowIfCancellationRequested();
+            return result;
+        }
+        finally
+        {
+            if (!session.Stopping)
+                IsLoading = false;
+        }
+    }
+
+    private async Task RestoreAsync()
+    {
+        if (!CanRestore || confirming)
+            return;
+        confirming = true;
+        try
+        {
+            var backup = await ReadAsync(library.PreviewPrevious);
+            var count = backup.Count == 1 ? "1 game" : $"{backup.Count} games";
+            if (
+                !await dialogs.Confirm(
+                    "Restore library",
+                    $"Restore {count} from the previous library.json?\n\nAny damaged library will be kept as a separate file. Changes after the backup will not appear in the restored library.",
+                    "Restore",
+                    "Cancel"
+                )
+            )
+                return;
+            await WriteAsync(() => library.RestorePrevious(backup));
+            ClearFilters();
+            await ReloadAsync();
+        }
+        catch (Exception e)
+        {
+            await ReloadAsync();
+            await DesktopInfo.ReportAsync(
+                dialogs,
+                "library-restore",
+                "Cannot restore library",
+                e,
+                session.Token
+            );
+        }
+        finally
+        {
+            confirming = false;
+        }
+    }
+
+    private async Task PickFolderAsync()
+    {
+        try
+        {
+            if (await dialogs.PickDirectory("Choose a game folder") is string folder)
+                await AddFolderAsync(folder);
+        }
+        catch (Exception e)
+        {
+            await ReloadAsync(Selected?.Record.Id);
+            await DesktopInfo.ReportAsync(dialogs, "library-add", "Cannot add game", e, session.Token);
+        }
+    }
+
+    private (long Id, bool Added) AddOrSelect(DirectoryInfo folder, bool refresh)
+    {
+        var path = Path.TrimEndingDirectorySeparator(folder.FullName);
+        if (library.FindByFolder(path, refresh) is { } known)
+            return (known.Id, false);
+        var id = library.Insert(
+            new GameRecord
+            {
+                Title = folder.Name,
+                Folder = path,
+                Arch = "",
+            }
+        );
+        return (id, true);
+    }
+
+    internal async Task AddFolderAsync(string path)
+    {
+        var folder = new DirectoryInfo(Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)));
+        var (id, _) = await WriteAsync(() => AddOrSelect(folder, refresh: true));
+        ClearFilters();
+        if (await ReloadAsync(id) != null)
+            Success("Game selected");
+    }
+
+    internal async Task RemoveAsync(GameCardViewModel card)
+    {
+        if (confirming || !Games.Contains(card))
+            return;
+        confirming = true;
+        try
+        {
+            if (
+                !await dialogs.Confirm(
+                    "Remove from library",
+                    $"Remove “{card.Title}” from the library?\n\nThe game folder and its files will stay on this computer.",
+                    "Remove",
+                    "Cancel"
+                )
+            )
+                return;
+            await WriteAsync(() =>
+            {
+                library.Delete(card.Record.Id);
+                return true;
+            });
+            await ReloadAsync();
+            if (!HasGames)
+                ClearFilters();
+            Success("Removed from library");
+        }
+        catch (Exception e)
+        {
+            await ReloadAsync(card.Record.Id);
+            await DesktopInfo.ReportAsync(dialogs, "library-remove", "Cannot remove game", e, session.Token);
+        }
+        finally
+        {
+            confirming = false;
+        }
+    }
+
+    private void Filter(GameCardViewModel? preferred)
+    {
+        CancelSearch();
+        if (session.Stopping)
+            return;
+        var term = search.Trim();
+        if (ModeFilter != 1 && term.Length > 0 && Games.Any(g => g.IsStandalone))
+            activeSearch = CancellationTokenSource.CreateLinkedTokenSource(session.Token);
+        Raise(nameof(EmptySearchText));
+        ShowMatches(preferred, term);
+        if (activeSearch is { } request)
+            SearchCompletion = SearchProfilesAsync(Games, term, request, preferred);
+    }
+
+    private void CancelSearch()
+    {
+        activeSearch?.Cancel();
+        activeSearch = null;
+        SearchCompletion = Task.CompletedTask;
+    }
+
+    // Show title and folder matches immediately. Read INIs only after the user pauses typing.
+    private async Task SearchProfilesAsync(
+        IReadOnlyList<GameCardViewModel> cards,
+        string term,
+        CancellationTokenSource request,
+        GameCardViewModel? preferred
+    )
+    {
+        var token = request.Token;
+        var initial = Selected;
+        try
+        {
+            await Task.Delay(180, token);
+            var results = await Task.Run(
+                () =>
+                {
+                    var rows = new List<(GameCardViewModel Card, CardDetails Details)>();
+                    foreach (var card in cards)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        if (card.IsStandalone)
+                            rows.Add((card, session.Index.Read(library, card.Record)));
+                    }
+                    return rows;
+                },
+                token
+            );
+            if (token.IsCancellationRequested)
+                return;
+            foreach (var row in results)
+                row.Card.ApplyDetails(row.Details);
+            // Automatic selection already has fresh details from this pass.
+            applyingSearchResults = true;
+            // A reload cannot match a standalone executable until its INI has been read.
+            // Keep a newer user selection if they picked a different item in the meantime.
+            ShowMatches(Selected == initial ? preferred ?? Selected : Selected, term);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        finally
+        {
+            applyingSearchResults = false;
+            if (activeSearch == request && !session.Stopping)
+            {
+                activeSearch = null;
+                Raise(nameof(EmptySearchText));
+            }
+            request.Dispose();
+        }
+    }
+
+    private void ShowMatches(GameCardViewModel? preferred, string term)
+    {
+        var matches =
+            term.Length == 0 && ModeFilter == 0
+                ? Games
+                : Games
+                    .Where(g =>
+                        (ModeFilter == 0 || g.IsStandalone == (ModeFilter == 2))
+                        && (
+                            g.Title.Contains(term, StringComparison.OrdinalIgnoreCase)
+                            || g.Record.Folder.Contains(term, StringComparison.OrdinalIgnoreCase)
+                            || g.ExeName.Contains(term, StringComparison.OrdinalIgnoreCase)
+                            || g.AppIdText.Contains(term, StringComparison.OrdinalIgnoreCase)
+                        )
+                    )
+                    .ToArray();
+        if (!VisibleGames.SequenceEqual(matches))
+        {
+            VisibleGames = matches;
+            Raise(nameof(VisibleGames));
+        }
+        Raise(nameof(ResultCount));
+        Raise(nameof(HasSearch));
+        Raise(nameof(NoMatches));
+        if (preferred == null && lastSelectedId.HasValue)
+            preferred = VisibleGames.FirstOrDefault(g => g.Record.Id == lastSelectedId);
+        Selected =
+            preferred != null && VisibleGames.Contains(preferred) ? preferred : VisibleGames.FirstOrDefault();
+    }
+
+    private async Task ShowEditor(GameCardViewModel? card)
+    {
+        try
+        {
+            if (card != null)
+            {
+                // Refresh the mode and folder, but never open the next game if this one was removed.
+                card = await ReloadAsync(card.Record.Id);
+                if (LoadFailed)
+                    return;
+                if (card == null)
+                    throw new InvalidOperationException("This game is no longer in the library.");
+            }
+            var editor =
+                card == null
+                    ? new ProfileEditorViewModel()
+                    : new ProfileEditorViewModel(
+                        await ReadAsync(() => GameProfiles.ForGame(card.Record, library))
+                    );
+            await new ProfileEditorWindow(editor).ShowDialog(owner);
+            if (card != null)
+            {
+                if (card.IsStandalone)
+                    session.Index.Forget(card.Record.Folder);
+                await ReloadAsync(card.Record.Id);
             }
         }
-        catch (Exception error)
+        catch (Exception e)
         {
-            Reload();
-            await Dialogs.ShowError("Could not save settings", error.Message);
+            await DesktopInfo.ReportAsync(dialogs, "profile-edit", "Cannot open settings", e, session.Token);
         }
     }
-
-    /// <summary>Keeps the display AppId in sync with the INI's RealAppId.</summary>
-    private static void SynchronizeAppId(GameRecord record)
-    {
-        var value = IniFile.Parse(record.IniText).Get("Main", "RealAppId");
-        record.AppId = uint.TryParse(value, out var appId) ? appId : 0;
-    }
-
-    private async Task DeployStandaloneAsync(GameCardViewModel? card)
-    {
-        if (card is null || Dialogs is null)
-        {
-            return;
-        }
-
-        try
-        {
-            GameRunner.DeployStandalone(card.Record, BundleFolder, includeConfigurator: true);
-            card.Record.Standalone = true;
-            library.Update(card.Record);
-            card.RaiseChanged();
-            await Dialogs.ShowInfo(
-                "Standalone ready",
-                $"The bundle was deployed into '{card.Record.Folder}'.\n"
-                    + "SteamShimLoader.exe in that folder starts the game without the launcher."
-            );
-        }
-        catch (Exception error)
-        {
-            await Dialogs.ShowError("Standalone deployment failed", error.Message);
-        }
-    }
-
-    private async Task RevertStandaloneAsync(GameCardViewModel? card)
-    {
-        if (card is null || Dialogs is null)
-        {
-            return;
-        }
-
-        try
-        {
-            GameRunner.RevertStandalone(card.Record, removeConfigurator: true);
-            card.Record.Standalone = false;
-            library.Update(card.Record);
-            card.RaiseChanged();
-            await Dialogs.ShowInfo(
-                "Back to managed",
-                "Only unchanged files recorded by this installation were eligible for removal. Other files were kept."
-            );
-        }
-        catch (Exception error)
-        {
-            await Dialogs.ShowError("Revert failed", error.Message);
-        }
-    }
-
-    private async Task RemoveAsync(GameCardViewModel? card)
-    {
-        if (card is null || Dialogs is null)
-        {
-            return;
-        }
-
-        if (card.IsRunning)
-        {
-            Status = "Stop the game before removing it from the library.";
-            return;
-        }
-
-        var question = $"Remove '{card.Title}' from the library? Game files will be kept.";
-        if (card.Record.Standalone)
-        {
-            question += " To remove recorded files, cancel and use Revert first.";
-        }
-        if (!await Dialogs.Confirm("Remove game", question))
-        {
-            return;
-        }
-
-        // Removing a library entry must never delete files from a game folder.
-        // The explicit Revert action is separate and checks file ownership.
-
-        try
-        {
-            library.Delete(card.Record.Id);
-            Status = $"'{card.Title}' removed.";
-        }
-        catch (Exception error)
-        {
-            await Dialogs.ShowError("Could not remove the game", error.Message);
-        }
-
-        Reload();
-    }
-
-    private async Task BrowseBundle()
-    {
-        if (Dialogs is null)
-        {
-            return;
-        }
-
-        await Dialogs.ShowInfo(
-            "Bundle folder",
-            $"The launcher expects its runtime bundle at:\n{BundleFolder}\n\n"
-                + "Copy artifacts\\loader-dist and artifacts\\steamshim-dist there, or place a "
-                + "full bundle next to the launcher exe."
-        );
-    }
-
-    /// <summary>Data carrier between the AddGame dialog and the library.</summary>
-    public sealed record GameCandidate(
-        string Title,
-        string Folder,
-        string Exe,
-        string Arch,
-        long AppId,
-        string IniText,
-        IList<DlcRecord> Dlc
-    );
 }

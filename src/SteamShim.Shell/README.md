@@ -1,0 +1,89 @@
+# SteamShim desktop applications
+
+The Windows x64 desktop applications manage local profiles and the game library. Both applications include their runtime and graphics libraries. Copy `SteamShim.Launcher.exe` or `SteamShim.Configurator.exe` to run it on its own.
+
+| Application | Minimum | Default | Maximum |
+| --- | --- | --- | --- |
+| Launcher | 880 × 580 | 1120 × 754 | 1440 × 960 |
+| Configurator | 880 × 600 | 1040 × 744 | 1280 × 960 |
+
+Dimensions are in logical units. Windows display scaling affects the actual pixel size. If the work area is smaller than the minimum, the window adapts to fit. Resize with the window edges. The maximize button stays visible and disabled.
+
+The launcher allows one window per Windows user and session. A second launch signals the existing window, which restores itself if minimized and requests focus. The separate configurator can run in multiple windows. Select the information icon or press **F1** for the version and full build ID. The two applications use the same version from [Desktop.props](../../build/Desktop.props).
+
+The launcher loads the library in the background. It reuses the parsed document while the file remains byte-identical and hands out separate copies for editing. On a storage error, refresh the library before trying another change.
+
+Closing the launcher cancels queued work and discards late results from reads already in progress. A running library write or recovery operation finishes before the window closes. Changing the selected game cancels the previous details request.
+
+Use **Ctrl+F** to search by title, folder, executable or App ID. After a short pause, the launcher checks standalone profiles in the background, including games you have never selected. The **Managed** filter skips this search of standalone INIs. Clearing or changing the query cancels the previous search.
+
+The **×** button and **Esc** in the search box keep the mode filter. **Clear filters** resets both the text and mode. An empty result preserves the last selected game for when you clear the search or restart the launcher.
+
+Position and size are saved separately in `%LOCALAPPDATA%\SteamShim\desktop-launcher.json` and `desktop-configurator.json`. The launcher also remembers the selected entry ID. Window sizes use logical units and positions use screen pixels. If a monitor disappears, the window returns to an available display.
+
+## Library actions and artwork
+
+- Drag one or more local folders into the launcher or press **Ctrl+O**. The launcher checks the current library before adding folders. A folder already in the library is selected without creating a duplicate. If another window removed the game, you can add its folder again immediately.
+- Filter by storage mode or use **Ctrl+F**. Press **Enter** for settings, **F2** to rename and **Delete** in the list to request removal. Removing an entry requires confirmation.
+- Right-click an entry or use the three-dot menu to rename, relink a moved folder, copy a path, open Explorer or refresh artwork. Relinking leaves files in place. In a saved managed profile, absolute paths below the previous game folder follow the new folder. External paths keep their values. Standalone profiles are read from the new location.
+- Every five seconds the active launcher checks the library and profile files. It detects external library repairs even while displaying a load error. It checks the library and recently changed profiles by content because rapid writes can share both timestamps. For settled INIs on NTFS, the launcher checks metadata between periodic content checks. Unchanged INIs reuse their parsed details. Press **F5** to clear that cache and refresh the library.
+- A yellow warning triangle and a message in the list and details identify missing game folders and missing, unreadable or damaged standalone profiles. Repair the file or relink the folder to clear the warning on refresh.
+- Visible entries use the executable's local Windows icon when available. The selected game uses a cover and banner. When artwork is missing the launcher requests JPEGs from `shared.fastly.steamstatic.com` by numeric App ID. No local paths, account credentials or Steam client cache are used. Missing artwork falls back to the built-in illustration and initials.
+- The launcher caches compressed images in memory (96 entries, 24 MiB) and stores JPEGs in `%LOCALAPPDATA%\SteamShim\Artwork`. **Refresh artwork** updates existing images manually. F5 leaves them alone. A failed download keeps the last usable image. An image placed in the folder during an automatic download takes priority.
+- When trimming the disk cache to 192 MiB, the launcher removes the oldest downloads first. Each candidate must have a matching SHA-256 record under `Artwork\.steamshim-artwork-v1`. Older images without a record remain usable until refreshed. Untracked or manually replaced files may leave the folder above the target size.
+
+## Configurator
+
+The header shows the selected game or file. The footer shows the storage mode, file path and unsaved changes. Use **Ctrl+F** and type a setting name. Choose a result with **↑** or **↓** and press **Enter** to focus it. Press **Esc** or click outside the results to dismiss the search.
+
+The language list keeps existing custom language values. Amber markers identify edited fields and sections. Invalid IDs and duplicate DLC rows show an inline message. The curved arrow restores an individual default. Copy and folder buttons act on the displayed path. **Ctrl+O** opens a profile, **Ctrl+S** saves and **Ctrl+Shift+S** saves a copy.
+
+Hover over an interface switch for a description. Its reset button turns just that switch off. The arrow on a DLC row restores its ID and name to the last saved values. A new row uses the values it had when added. Resetting a row leaves the other entries in place.
+
+## Profiles
+
+- **Managed** saves the profile in the game's entry in `%LOCALAPPDATA%\SteamShim\library.json`. The library and editor read the saved GUI settings first. For older entries without those settings, they check `Profiles\<id>.ini` before using the embedded INI and library metadata. Search and artwork use the same App ID and executable shown by the editor.
+- **Standalone** reads and saves `SteamShim.ini` in the selected folder. The library retains the entry and storage mode. When selecting a game, the launcher reads the profile details in the background.
+- When saving a legacy Managed profile for the first time, the editor checks whether its `Profiles\<id>.ini` appeared, changed or disappeared while editing. Reopen the profile to see external changes. If another editor is saving this INI, retry a folder or mode change once the save finishes. New games skip IDs already associated with a legacy INI.
+- Resetting the last supported Standalone value leaves a default language setting so the launcher can still read the profile. For a game opened from the library, **Open in Explorer** resolves relative paths against the game folder when there is no absolute installation directory. Copy keeps the displayed value.
+- Switching modes requires confirmation. Before a file is replaced or removed, the editor saves a copy in `%LOCALAPPDATA%\SteamShim\ProfileBackups`. Only fields supported by this editor move into the managed profile. Original comments and other INI fields remain available in the backup.
+- **Restore backup** is available when the library is missing or damaged and a previous snapshot exists. Review the game count before confirming. A successful restore clears the query and mode filter so all restored games are visible. See [library recovery](../../README.md#library-recovery).
+- The library and recovery preview both reject unknown profile modes. Correct an unsupported mode before editing. Older records with no mode retain their previous behavior.
+- When two windows edit the same INI or `.gui.json` profile, saving an outdated copy shows a conflict. Use **Save as** to keep your edits in a separate file before reopening the original.
+- When you omit the extension, the Configurator appends `.ini`. If that creates a different destination that already exists, select the full filename explicitly to replace it.
+- If an INI section header is incomplete, fix the square brackets before editing or changing modes. The warning protects settings that would otherwise be read under the wrong section.
+- A mode switch records a temporary `library.json.profile-move` journal. After an interruption the launcher compares the saved mode and the file fingerprints. It finishes a committed move or rolls back an unfinished move. If the files have changed independently, it stops and keeps the journal for a retry. Existing backup retention is unchanged.
+
+## Catalog and editing
+
+Under **Steam Fix**, both **Steam App ID** and **Fake App ID** have a **Find App ID** button. The search starts with that field’s current value. Search by game title or ID. A selection updates only the field named in the dialog title. Cancel leaves both fields unchanged.
+
+**Find DLC** accepts a DLC name, a game title or an ID. An exact game title or a game ID opens its add-on list. Public Steam searches send the query or ID and regional country code. Results depend on the catalog available in that region.
+
+Identical requests share an in-flight lookup. Canceling the last waiting request stops the transfer. Public results are cached in memory for two minutes with limits of 32 responses and 8 MiB of response data. Transient errors allow one short retry within the original timeout. A server rate limit or an explicit retry delay prevents the automatic retry.
+
+**Find DLC** keeps your selections as you filter. **Select visible** selects only the current results. Entries already in your profile are disabled. **Add selected** appends the new entries.
+
+**Add all DLC** replaces the list with the public catalog for the App ID entered under **Steam Fix**. Saving preserves the new order. **Clear all** requires confirmation. **Undo** restores the previous list before the next list edit or save. **All interfaces** changes the selection for the entire profile. Use **Save** to keep changes. These operations only edit profile data. They do not install content, modify licenses or launch games.
+
+## Project layout
+
+[Configurator](../SteamShim.Configurator/) opens the shared [profile editor](Views/ProfileEditorWindow.axaml) directly. [Launcher](../SteamShim.Launcher/) opens the same window for a selected library entry. Both programs use the same [view model](ViewModels/ProfileEditorViewModel.cs), [profile format](Profiles/), [store search](Store/), [window controls](Desktop/Controls/) and [styles](Themes/).
+
+Launcher owns its [views](../SteamShim.Launcher/Views/), [view models](../SteamShim.Launcher/ViewModels/) and [library services](../SteamShim.Launcher/Library/). [GameProfiles](../SteamShim.Launcher/Library/GameProfiles.cs) supplies the editor with a profile and, for managed entries, a save callback. Shell has no project reference to either application.
+
+The [Launcher entry point](../SteamShim.Launcher/Program.cs) and [Configurator entry point](../SteamShim.Configurator/Program.cs) each create their own main window. The [shared Avalonia application](Desktop/DesktopApplication.axaml) loads the theme for both. Each project builds one Windows x64 executable. Build both with `dotnet build SteamShim.sln -c Release`. Use the publish script below for the standalone files.
+
+## Local checks
+
+Use the SDK selected by [global.json](../../global.json). A system SDK can be used without the optional local `.dotnet` directory. The directory can be a junction pointing outside the checkout.
+
+Run `pwsh -File build/Publish-Desktop.ps1` from the repository root to publish both self-contained applications. Use `-Application Launcher` or `-Application Configurator` to build one. The script stages each executable next to its release path, checks the build ID and a hidden test window, and replaces the previous executable after the checks pass. Exit the running application before publishing.
+
+[DesktopSupport.ps1](../../build/DesktopSupport.ps1) resolves the output paths through MSBuild and runs the same version and window checks during publishing and isolated testing. If desktop publishing fails, `build-release.ps1` skips both GUI files and reports a warning.
+
+The publisher holds an exclusive `.desktop-<id>.owner` file while it uses the matching folder. It cleans its temporary output on success or failure. After an abrupt termination, the next publish for that application retries cleanup. Active, unmarked and linked directories are left alone. SDK compilation intermediates remain reusable. Release builds fold identical methods and omit managed stack trace data to reduce executable size. Use Debug builds for stack traces.
+
+Run the [desktop checks](../../tests/QUALITY.md#desktop-applications) after publishing. The checks use temporary data and compare the build IDs to the current source files.
+
+Normal desktop sessions record diagnostic codes in `%LOCALAPPDATA%\SteamShim\desktop.log`. Library, folder and artwork failures share the same format. Entries contain a UTC timestamp, build label, operation, exception type and error code. Paths, search terms, profile contents and normal cancellations stay out of the log. The file restarts when it exceeds 256 KiB.

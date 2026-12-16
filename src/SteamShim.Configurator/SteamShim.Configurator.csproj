@@ -1,56 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
-        <OutputType>WinExe</OutputType>
-        <AssemblyName>SteamShimConfigurator</AssemblyName>
-        <RootNamespace>SteamShim.Configurator</RootNamespace>
-        <TargetFramework>net11.0</TargetFramework>
-        <Nullable>enable</Nullable>
-        <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
-        <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
-        <!-- The XAML code generator does not follow the repo's strict rules;
-             configurator warnings are deliberately not promoted to errors. -->
-        <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
-        <Description>Avalonia configurator for SteamShim.ini (loader and fix sections)</Description>
-        <!-- TRUE single-file NativeAOT: the 2ndLAB static libraries link
-             SkiaSharp / ANGLE / HarfBuzz INTO the exe ( DirectPInvoke redirects
-             the P/Invokes onto the static symbols ); no DLLs ship at all.
-             The Skia 3.119 line pairs with Avalonia 12.2.1. -->
-        <PublishAot>true</PublishAot>
-        <StaticExecutable>true</StaticExecutable>
-        <TrimMode>full</TrimMode>
-        <!-- Size optimization: same rationale as the launcher - plain ASCII
-             English UI, ordinal/invariant parsing, no debugger/hot-reload
-             support and no framework resource keys needed in production. -->
-        <InvariantGlobalization>true</InvariantGlobalization>
-        <MetadataUpdaterSupport>false</MetadataUpdaterSupport>
-        <UseSystemResourceKeys>true</UseSystemResourceKeys>
-        <EventSourceSupport>false</EventSourceSupport>
-        <!-- Both desktop projects use the Avalonia version in Directory.Build.props. -->
-        <PublishTrimmed>true</PublishTrimmed>
-        <NoWarn>$(NoWarn);NU1903</NoWarn>
+        <DesktopApp>Configurator</DesktopApp>
+        <Description>Windows editor for SteamShim INI and JSON profiles.</Description>
     </PropertyGroup>
-    <ItemGroup>
-        <PackageReference Include="Avalonia" Version="$(AvaloniaVersion)" />
-        <PackageReference Include="Avalonia.Desktop" Version="$(AvaloniaVersion)" />
-        <PackageReference Include="Avalonia.Themes.Fluent" Version="$(AvaloniaVersion)" />
-        <PackageReference Include="Avalonia.Fonts.Inter" Version="$(AvaloniaVersion)" />
-        <PackageReference Include="2ndLAB.SkiaSharp.Static" Version="3.119.0-10.0.26100.0-1.1c7d845" />
-        <PackageReference Include="2ndLAB.ANGLE.Static" Version="7151.0.0-10.0.26100.0-1.79e529b" />
-    </ItemGroup>
-    <ItemGroup Condition="'$(RuntimeIdentifier)' == 'win-x64'">
-        <!-- The P/Invokes of the static stack are redirected onto the linked
-             symbols; the Windows system libs they need are linked directly. -->
-        <DirectPInvoke Include="libHarfBuzzSharp" />
-        <DirectPInvoke Include="libSkiaSharp" />
-        <DirectPInvoke Include="av_libglesv2" />
-        <LinkerArg Include="d3d9.lib;dxguid.lib" />
-        <LinkerArg Include="dxgi.lib" />
-        <LinkerArg Include="Gdi32.lib;User32.lib" />
-        <LinkerArg Include="synchronization.lib" />
-        <LinkerArg Include="fontsub.lib;Ole32.lib;USP10.lib" />
-        <LinkerArg Include="d3d12.lib;d3dcompiler.lib" />
-    </ItemGroup>
+    <Import Project="../../build/Desktop.props" />
     <ItemGroup>
         <ProjectReference Include="../SteamShim.Shell/SteamShim.Shell.csproj" />
     </ItemGroup>
+    <Import Project="../../build/Desktop.targets" />
 </Project>

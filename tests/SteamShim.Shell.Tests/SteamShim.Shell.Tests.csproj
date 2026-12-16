@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <Import Project="../Shared/DesktopTests.props" />
+    <ItemGroup>
+        <ProjectReference Include="../../src/SteamShim.Core/SteamShim.Core.csproj" />
+        <ProjectReference Include="../../src/SteamShim.Shell/SteamShim.Shell.csproj" />
+    </ItemGroup>
+</Project>

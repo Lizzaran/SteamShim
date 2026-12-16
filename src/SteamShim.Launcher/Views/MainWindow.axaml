@@ -1,5 +1,6 @@
 <Window
     xmlns="https://github.com/avaloniaui"
+    xmlns:desktop="clr-namespace:SteamShim.Shell.Desktop;assembly=SteamShim.Shell"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:vm="clr-namespace:SteamShim.Launcher.ViewModels"
     xmlns:views="clr-namespace:SteamShim.Launcher.Views"
@@ -7,6 +8,7 @@
     x:Class="SteamShim.Launcher.Views.MainWindow"
     x:DataType="vm:LauncherViewModel"
     Title="SteamShim Launcher"
+    Icon="/Icons/Launcher.png"
     Width="1120"
     Height="754"
     MinWidth="880"
@@ -16,19 +18,25 @@
     CanMaximize="False"
     WindowStartupLocation="CenterScreen"
 >
-    <Grid RowDefinitions="Auto,*,Auto">
+    <Grid Background="{DynamicResource CanvasBrush}" RowDefinitions="Auto,*,Auto">
         <shell:WindowHeader>
-            <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto" IsEnabled="{Binding !IsLoading}">
                 <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                    <PathIcon Classes="mark" />
+                    <Image
+                        Width="30"
+                        Height="30"
+                        Source="/Icons/Launcher.png"
+                        RenderOptions.BitmapInterpolationMode="HighQuality"
+                    />
                     <TextBlock Text="SteamShim" Classes="heading" FontWeight="Bold" />
                     <Border Background="#404154" Width="1" Height="21" Margin="4,0" />
                     <TextBlock Text="Launcher" Classes="subtle" FontSize="15" />
+                    <desktop:AboutButton />
                 </StackPanel>
-                <Button Grid.Column="2" Classes="flat" Command="{Binding BrowseBundleCommand}">
+                <Button Grid.Column="2" Classes="flat" Command="{Binding OpenEditorCommand}">
                     <StackPanel Orientation="Horizontal" Spacing="9">
-                        <PathIcon Classes="small" Data="{DynamicResource FolderIcon}" />
-                        <TextBlock Text="Bundle folder" />
+                        <PathIcon Classes="small" Data="{DynamicResource SettingsIcon}" />
+                        <TextBlock Text="Configurator" />
                     </StackPanel>
                 </Button>
                 <Button
@@ -45,10 +53,10 @@
                 </Button>
             </Grid>
         </shell:WindowHeader>
-        <Grid Grid.Row="1" IsVisible="{Binding !HasGames}">
+        <Grid Grid.Row="1" IsEnabled="{Binding !IsLoading}" IsVisible="{Binding !HasGames}">
             <views:LibraryArtwork IsHitTestVisible="False" />
             <Grid ColumnDefinitions="56*,44*" Margin="64,0">
-                <StackPanel VerticalAlignment="Center" Spacing="16" IsVisible="{Binding !LoadFailed}">
+                <StackPanel VerticalAlignment="Center" Spacing="16" IsVisible="{Binding ShowWelcome}">
                     <TextBlock
                         Classes="eyebrow"
                         Text="GAME LIBRARY"
@@ -62,7 +70,7 @@
                         TextWrapping="Wrap"
                     />
                     <TextBlock
-                        Text="Choose a game folder to start your library. Each game keeps its own settings and play history."
+                        Text="Drag a game folder here or choose one below. Your files stay where they are."
                         MaxWidth="382"
                         HorizontalAlignment="Left"
                         Foreground="#C5C6D9"
@@ -95,7 +103,7 @@
                         TextWrapping="Wrap"
                     />
                     <TextBlock
-                        Text="Your files have been left in place. Retry loading the library to check for a backup."
+                        Text="{Binding RecoveryHint}"
                         MaxWidth="382"
                         HorizontalAlignment="Left"
                         Foreground="#C5C6D9"
@@ -103,27 +111,37 @@
                         LineHeight="25"
                         TextWrapping="Wrap"
                     />
-                    <Button
-                        Command="{Binding RetryCommand}"
-                        Content="Retry loading"
-                        Classes="primary"
-                        Padding="21,13"
-                    />
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <Button Command="{Binding RetryCommand}" Content="Retry loading" Padding="18,12" />
+                        <Button
+                            Name="RestoreLibrary"
+                            Command="{Binding RestoreCommand}"
+                            Content="Restore backup"
+                            Classes="primary"
+                            Padding="18,12"
+                            IsVisible="{Binding CanRestore}"
+                        />
+                    </StackPanel>
                 </StackPanel>
             </Grid>
         </Grid>
-        <Grid Grid.Row="1" ColumnDefinitions="270,*" IsVisible="{Binding HasGames}">
+        <Grid
+            Grid.Row="1"
+            IsEnabled="{Binding !IsLoading}"
+            ColumnDefinitions="270,*"
+            IsVisible="{Binding HasGames}"
+        >
             <Border
                 Background="{DynamicResource PaneBrush}"
                 BorderBrush="{DynamicResource EdgeBrush}"
                 BorderThickness="0,0,1,0"
             >
-                <Grid RowDefinitions="Auto,Auto,*" Margin="16,25,16,12">
+                <Grid RowDefinitions="Auto,Auto,Auto,*" Margin="14,19,14,12">
                     <Grid ColumnDefinitions="*,Auto" Margin="5,0,5,17">
                         <TextBlock Text="Library" Classes="heading" />
                         <Border Grid.Column="1" Background="#2A2B3C" CornerRadius="12" Padding="9,3">
                             <TextBlock
-                                Text="{Binding Games.Count}"
+                                Text="{Binding ResultCount}"
                                 Foreground="#CCCEE2"
                                 FontSize="12"
                                 FontWeight="SemiBold"
@@ -136,7 +154,7 @@
                             Text="{Binding SearchText, Mode=TwoWay}"
                             PlaceholderText="Search games"
                             AutomationProperties.Name="Search library"
-                            ToolTip.Tip="Search games (Ctrl+F)"
+                            ToolTip.Tip="Search by game, folder, executable or App ID (Ctrl+F)"
                             Padding="36,9,30,9"
                         />
                         <PathIcon
@@ -162,8 +180,19 @@
                             <PathIcon Width="11" Height="11" Data="{DynamicResource CloseIcon}" />
                         </Button>
                     </Grid>
-                    <ListBox
+                    <ComboBox
                         Grid.Row="2"
+                        Margin="0,0,0,12"
+                        SelectedIndex="{Binding ModeFilter,Mode=TwoWay}"
+                        AutomationProperties.Name="Filter library by mode"
+                    >
+                        <ComboBoxItem Content="All games" />
+                        <ComboBoxItem Content="Managed" />
+                        <ComboBoxItem Content="Standalone" />
+                    </ComboBox>
+                    <ListBox
+                        Name="GameList"
+                        Grid.Row="3"
                         Classes="library"
                         Background="Transparent"
                         Padding="0"
@@ -172,30 +201,46 @@
                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                         AutoScrollToSelectedItem="True"
                     >
+                        <ListBox.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <VirtualizingStackPanel />
+                            </ItemsPanelTemplate>
+                        </ListBox.ItemsPanel>
                         <ListBox.ItemTemplate>
                             <DataTemplate x:DataType="vm:GameCardViewModel">
                                 <Grid
-                                    ColumnDefinitions="40,*,Auto"
+                                    ColumnDefinitions="40,*"
                                     ColumnSpacing="12"
-                                    DoubleTapped="OnPlayCard"
+                                    DoubleTapped="OnEditCard"
                                     Background="Transparent"
-                                    ToolTip.Tip="{Binding Title}"
+                                    ToolTip.Tip="{Binding Record.Folder}"
                                     AutomationProperties.Name="{Binding Title}"
                                 >
                                     <Border
                                         Background="{Binding TileBrush}"
+                                        ClipToBounds="True"
                                         Width="40"
                                         Height="40"
                                         CornerRadius="10"
                                     >
-                                        <TextBlock
-                                            Text="{Binding Initial}"
-                                            FontSize="18"
-                                            FontWeight="Bold"
-                                            Foreground="White"
-                                            HorizontalAlignment="Center"
-                                            VerticalAlignment="Center"
-                                        />
+                                        <Grid ClipToBounds="True">
+                                            <TextBlock
+                                                Text="{Binding Initial}"
+                                                FontSize="17"
+                                                HorizontalAlignment="Center"
+                                                FontWeight="Bold"
+                                                Foreground="White"
+                                                VerticalAlignment="Center"
+                                                IsVisible="{Binding !#TileArt.HasArt}"
+                                            />
+                                            <views:GameImage
+                                                Name="TileArt"
+                                                Width="40"
+                                                Height="40"
+                                                Stretch="UniformToFill"
+                                                Icon="True"
+                                            />
+                                        </Grid>
                                     </Border>
                                     <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
                                         <TextBlock
@@ -203,21 +248,36 @@
                                             FontWeight="SemiBold"
                                             TextTrimming="CharacterEllipsis"
                                         />
+                                        <Grid
+                                            ColumnDefinitions="Auto,*"
+                                            ColumnSpacing="5"
+                                            IsVisible="{Binding HasWarning}"
+                                            ToolTip.Tip="{Binding Warning}"
+                                        >
+                                            <PathIcon
+                                                Name="EntryWarning"
+                                                Data="{DynamicResource ProfileWarningIcon}"
+                                                Foreground="{DynamicResource ProfileWarningBrush}"
+                                                Width="13"
+                                                Height="13"
+                                                VerticalAlignment="Center"
+                                            />
+                                            <TextBlock
+                                                Grid.Column="1"
+                                                Text="{Binding Warning}"
+                                                Foreground="{DynamicResource ProfileWarningBrush}"
+                                                FontSize="12"
+                                                TextTrimming="CharacterEllipsis"
+                                            />
+                                        </Grid>
                                         <TextBlock
-                                            Text="{Binding ExeName}"
+                                            IsVisible="{Binding !HasWarning}"
+                                            Text="{Binding Subtitle}"
                                             Classes="subtle"
                                             FontSize="12"
                                             TextTrimming="CharacterEllipsis"
                                         />
                                     </StackPanel>
-                                    <Ellipse
-                                        Grid.Column="2"
-                                        Width="8"
-                                        Height="8"
-                                        Fill="#6EEAC4"
-                                        IsVisible="{Binding IsRunning}"
-                                        ToolTip.Tip="Running"
-                                    />
                                 </Grid>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
@@ -237,10 +297,10 @@
                     Foreground="{DynamicResource AccentText}"
                     Data="{DynamicResource SearchIcon}"
                 />
-                <TextBlock Classes="heading" Text="No matching games" />
+                <TextBlock Classes="heading" Text="{Binding EmptySearchText}" />
                 <Button
-                    Content="Clear search"
-                    Command="{Binding ClearSearchCommand}"
+                    Content="Clear filters"
+                    Command="{Binding ClearFiltersCommand}"
                     HorizontalAlignment="Center"
                 />
             </StackPanel>
@@ -249,36 +309,38 @@
                 IsVisible="{Binding HasSelection}"
                 HorizontalScrollBarVisibility="Disabled"
             >
-                <StackPanel Margin="28,26,28,24" MaxWidth="1120" Spacing="20">
-                    <Border CornerRadius="17" ClipToBounds="True">
+                <StackPanel Margin="22,20,22,18" MaxWidth="1120" Spacing="15">
+                    <Border Name="Banner" Height="224" CornerRadius="16" ClipToBounds="True">
                         <Grid>
                             <views:LibraryArtwork
                                 Variant="{Binding Selected.ArtworkVariant}"
                                 IsHitTestVisible="False"
                             />
-                            <Grid MinHeight="214" ColumnDefinitions="65*,35*" Margin="30,25">
-                                <StackPanel VerticalAlignment="Center" Spacing="9">
+                            <views:GameImage
+                                Hero="True"
+                                DataContext="{Binding Selected}"
+                                Stretch="UniformToFill"
+                                IsHitTestVisible="False"
+                            />
+                            <Border IsHitTestVisible="False">
+                                <Border.Background>
+                                    <LinearGradientBrush StartPoint="0%,50%" EndPoint="100%,50%">
+                                        <GradientStop Color="#F018162A" Offset="0" />
+                                        <GradientStop Color="#C1121125" Offset="0.42" />
+                                        <GradientStop Color="#3A181728" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Border.Background>
+                            </Border>
+                            <Grid Margin="24,16" ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                                <StackPanel Spacing="6" VerticalAlignment="Center">
+                                    <TextBlock Classes="eyebrow" Text="GAME LIBRARY" Foreground="#D3CCFF" />
                                     <TextBlock
-                                        Classes="eyebrow"
-                                        Text="IN LIBRARY"
-                                        Foreground="#CBC4FF"
-                                        IsVisible="{Binding !Selected.IsRunning}"
-                                    />
-                                    <TextBlock
-                                        Classes="eyebrow"
-                                        Text="RUNNING"
-                                        Foreground="#70F3C4"
-                                        IsVisible="{Binding Selected.IsRunning}"
-                                    />
-                                    <TextBlock
+                                        Name="HeroTitle"
                                         Text="{Binding Selected.Title}"
                                         ToolTip.Tip="{Binding Selected.Title}"
-                                        FontSize="34"
-                                        LineHeight="42"
+                                        FontSize="32"
                                         FontWeight="Bold"
                                         TextTrimming="CharacterEllipsis"
-                                        TextWrapping="Wrap"
-                                        MaxLines="2"
                                         Foreground="White"
                                     />
                                     <TextBlock
@@ -286,31 +348,11 @@
                                         Foreground="#D1D1E5"
                                         FontSize="13"
                                     />
-                                    <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,15,0,0">
+                                    <StackPanel Orientation="Horizontal" Spacing="9" Margin="0,8,0,0">
                                         <Button
                                             Classes="primary"
-                                            Command="{Binding PlayCommand}"
-                                            CommandParameter="{Binding Selected}"
-                                            MinWidth="108"
-                                            Padding="19,11"
-                                            IsEnabled="{Binding !Selected.IsRunning}"
-                                        >
-                                            <StackPanel Orientation="Horizontal" Spacing="9">
-                                                <PathIcon Data="M3,2 L19,12 3,22 Z" Width="12" Height="14" />
-                                                <TextBlock
-                                                    Text="Play"
-                                                    IsVisible="{Binding !Selected.IsRunning}"
-                                                />
-                                                <TextBlock
-                                                    Text="Running"
-                                                    IsVisible="{Binding Selected.IsRunning}"
-                                                />
-                                            </StackPanel>
-                                        </Button>
-                                        <Button
-                                            Padding="15,11"
                                             Command="{Binding EditCommand}"
-                                            CommandParameter="{Binding Selected}"
+                                            ToolTip.Tip="Edit game settings (Enter)"
                                         >
                                             <StackPanel Orientation="Horizontal" Spacing="9">
                                                 <PathIcon
@@ -320,97 +362,152 @@
                                                 <TextBlock Text="Settings" />
                                             </StackPanel>
                                         </Button>
+                                        <Button
+                                            Name="More"
+                                            Click="MoreActions"
+                                            Padding="12,7"
+                                            ToolTip.Tip="More actions"
+                                            AutomationProperties.Name="More actions"
+                                        >
+                                            <PathIcon Classes="small" Data="{DynamicResource MoreIcon}" />
+                                        </Button>
                                     </StackPanel>
                                 </StackPanel>
+                                <Border
+                                    Grid.Column="1"
+                                    CornerRadius="9"
+                                    ClipToBounds="True"
+                                    VerticalAlignment="Center"
+                                >
+                                    <views:GameImage
+                                        DataContext="{Binding Selected}"
+                                        Width="110"
+                                        MaxHeight="178"
+                                        Stretch="Uniform"
+                                        IsHitTestVisible="False"
+                                    />
+                                </Border>
                             </Grid>
                         </Grid>
                     </Border>
-                    <TextBlock Text="Game details" Classes="heading" Margin="0,4,0,-5" />
-                    <Border Classes="panel" Padding="22,20">
-                        <Grid RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="17">
-                            <Grid ColumnDefinitions="*,*,*">
-                                <StackPanel Spacing="6">
+                    <Border Classes="panel" Padding="18,16">
+                        <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="12">
+                            <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="8">
+                                <StackPanel Spacing="4" VerticalAlignment="Center">
                                     <TextBlock Classes="subtle" Text="App ID" />
-                                    <TextBlock Text="{Binding Selected.AppIdText}" FontWeight="SemiBold" />
+                                    <SelectableTextBlock
+                                        Text="{Binding Selected.AppIdText}"
+                                        FontWeight="SemiBold"
+                                    />
                                 </StackPanel>
-                                <StackPanel Grid.Column="1" Spacing="6">
+                                <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
                                     <TextBlock Classes="subtle" Text="Architecture" />
                                     <TextBlock Text="{Binding Selected.Arch}" FontWeight="SemiBold" />
                                 </StackPanel>
-                                <StackPanel Grid.Column="2" Spacing="6">
-                                    <TextBlock Classes="subtle" Text="Mode" />
-                                    <TextBlock Text="{Binding Selected.ModeName}" FontWeight="SemiBold" />
-                                </StackPanel>
+                                <Border
+                                    Grid.Column="2"
+                                    Background="{DynamicResource FieldBrush}"
+                                    BorderBrush="{DynamicResource EdgeBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="10"
+                                    Padding="4"
+                                    ToolTip.Tip="{Binding Selected.ModeHint}"
+                                >
+                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="4">
+                                        <views:ModeOption
+                                            Classes="mode"
+                                            Content="Managed"
+                                            GroupName="SettingsStorage"
+                                            AutomationProperties.Name="Store settings in library.json"
+                                            IsChecked="{Binding Selected.IsManaged, Mode=OneWay}"
+                                            Command="{Binding ChangeModeCommand}"
+                                            CommandParameter="Managed"
+                                        />
+                                        <views:ModeOption
+                                            Grid.Column="1"
+                                            Classes="mode"
+                                            Content="Standalone"
+                                            GroupName="SettingsStorage"
+                                            AutomationProperties.Name="Store settings in the game folder"
+                                            IsChecked="{Binding Selected.IsStandalone, Mode=OneWay}"
+                                            Command="{Binding ChangeModeCommand}"
+                                            CommandParameter="Standalone"
+                                        />
+                                    </Grid>
+                                </Border>
                             </Grid>
                             <Border Grid.Row="1" Classes="divider" />
-                            <Grid Grid.Row="2" ColumnDefinitions="116,*">
+                            <Grid Grid.Row="2" ColumnDefinitions="96,*,Auto,Auto" ColumnSpacing="6">
                                 <TextBlock Classes="subtle" Text="Game folder" />
                                 <SelectableTextBlock
                                     Grid.Column="1"
                                     Text="{Binding Selected.Record.Folder}"
-                                    TextWrapping="Wrap"
+                                    TextTrimming="CharacterEllipsis"
+                                    VerticalAlignment="Center"
                                     ToolTip.Tip="{Binding Selected.Record.Folder}"
                                 />
+                                <Button
+                                    Classes="flat mini"
+                                    Grid.Column="2"
+                                    Tag="copy"
+                                    Click="FolderAction"
+                                    ToolTip.Tip="Copy folder path"
+                                    AutomationProperties.Name="Copy folder path"
+                                >
+                                    <PathIcon Classes="small" Data="{DynamicResource CopyIcon}" />
+                                </Button>
+                                <Button
+                                    Classes="flat mini"
+                                    Grid.Column="3"
+                                    Click="FolderAction"
+                                    ToolTip.Tip="Open in Explorer"
+                                    AutomationProperties.Name="Open game folder"
+                                >
+                                    <PathIcon Classes="small" Data="{DynamicResource FolderIcon}" />
+                                </Button>
                             </Grid>
-                            <Grid Grid.Row="3" ColumnDefinitions="116,*">
+                            <Grid Grid.Row="3" ColumnDefinitions="102,*">
                                 <TextBlock Classes="subtle" Text="Executable" />
                                 <SelectableTextBlock
                                     Grid.Column="1"
-                                    Text="{Binding Selected.ExeName}"
-                                    TextWrapping="Wrap"
-                                    ToolTip.Tip="{Binding Selected.Record.Exe}"
+                                    Text="{Binding Selected.DisplayExe}"
+                                    ToolTip.Tip="{Binding Selected.Executable}"
+                                    TextTrimming="CharacterEllipsis"
                                 />
                             </Grid>
+                            <Border
+                                Grid.Row="4"
+                                IsVisible="{Binding Selected.HasWarning}"
+                                Background="#32282F"
+                                Padding="12,8"
+                                CornerRadius="8"
+                            >
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9">
+                                    <PathIcon
+                                        Name="DetailWarning"
+                                        Data="{DynamicResource ProfileWarningIcon}"
+                                        Foreground="{DynamicResource ProfileWarningBrush}"
+                                        Width="17"
+                                        Height="17"
+                                        VerticalAlignment="Center"
+                                    />
+                                    <TextBlock
+                                        Grid.Column="1"
+                                        Text="{Binding Selected.Warning}"
+                                        TextWrapping="Wrap"
+                                        VerticalAlignment="Center"
+                                        Foreground="{DynamicResource ProfileWarningBrush}"
+                                    />
+                                    <Button
+                                        Grid.Column="2"
+                                        Content="Change folder…"
+                                        Classes="flat"
+                                        Click="LocateSelected"
+                                    />
+                                </Grid>
+                            </Border>
                         </Grid>
                     </Border>
-                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="12">
-                        <ToggleButton
-                            x:Name="Options"
-                            Classes="disclosure"
-                            IsChecked="False"
-                            HorizontalAlignment="Left"
-                        >
-                            <StackPanel Orientation="Horizontal" Spacing="12">
-                                <TextBlock Text="Installation options" />
-                                <PathIcon Width="11" Height="7" Data="M0,0 L6,5 12,0 12,3 6,8 0,3 Z" />
-                            </StackPanel>
-                        </ToggleButton>
-                        <Border
-                            Grid.Row="1"
-                            Grid.ColumnSpan="2"
-                            Classes="panel"
-                            IsVisible="{Binding #Options.IsChecked}"
-                        >
-                            <StackPanel Spacing="10">
-                                <TextBlock
-                                    Text="Changing the mode can add or remove files in the game folder."
-                                    TextWrapping="Wrap"
-                                />
-                                <WrapPanel>
-                                    <Button
-                                        Content="Make standalone"
-                                        Command="{Binding StandaloneCommand}"
-                                        CommandParameter="{Binding Selected}"
-                                        Margin="0,0,8,6"
-                                    />
-                                    <Button
-                                        Content="Back to managed"
-                                        Command="{Binding RevertCommand}"
-                                        CommandParameter="{Binding Selected}"
-                                        Margin="0,0,0,6"
-                                    />
-                                </WrapPanel>
-                            </StackPanel>
-                        </Border>
-                        <Button
-                            Grid.Column="1"
-                            VerticalAlignment="Top"
-                            Content="Remove from library"
-                            Classes="danger"
-                            Command="{Binding RemoveCommand}"
-                            CommandParameter="{Binding Selected}"
-                        />
-                    </Grid>
                 </StackPanel>
             </ScrollViewer>
         </Grid>
@@ -419,15 +516,58 @@
             Background="{DynamicResource PaneBrush}"
             BorderBrush="{DynamicResource EdgeBrush}"
             BorderThickness="0,1,0,0"
-            Padding="22,11"
+            Padding="19,8"
             IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
         >
             <ScrollViewer MaxHeight="86">
-                <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Foreground="#D7D5ED" FontSize="13" />
+                <TextBlock Text="{Binding Status}" FontSize="12" TextWrapping="Wrap" Foreground="#D7D5ED" />
             </ScrollViewer>
         </Border>
+        <desktop:Notice Grid.RowSpan="3" />
     </Grid>
     <Window.Styles>
+        <Style Selector="views|GameImage">
+            <Setter Property="Transitions">
+                <Transitions>
+                    <DoubleTransition Property="Opacity" Duration="0:0:0.22" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="ListBox.library ListBoxItem /template/ Border#Tile">
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.14" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="RadioButton.mode">
+            <Setter Property="Width" Value="108" />
+            <Setter Property="MinHeight" Value="33" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Foreground" Value="{DynamicResource SubText}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="{TemplateBinding Background}" CornerRadius="7">
+                        <ContentPresenter
+                            Name="PART_ContentPresenter"
+                            Content="{TemplateBinding Content}"
+                            HorizontalContentAlignment="Center"
+                            VerticalContentAlignment="Center"
+                        />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="RadioButton.mode:pointerover">
+            <Setter Property="Background" Value="#292B3B" />
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+        <Style Selector="RadioButton.mode:checked">
+            <Setter Property="Background" Value="#6955DE" />
+            <Setter Property="Foreground" Value="White" />
+        </Style>
         <Style Selector="ListBox.library ListBoxItem">
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="Padding" Value="10,10" />

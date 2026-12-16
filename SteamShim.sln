@@ -15,7 +15,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ContractVerifier", "tools\C
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SteamShim.Core.Tests", "tests\SteamShim.Core.Tests\SteamShim.Core.Tests.csproj", "{7FDA193F-122C-451C-97A4-9491A1E3EB21}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DataChecks", "tests\DataChecks\DataChecks.csproj", "{D847EE10-B311-4D47-91AD-8F665D156262}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SteamShim.Shell.Tests", "tests\SteamShim.Shell.Tests\SteamShim.Shell.Tests.csproj", "{D847EE10-B311-4D47-91AD-8F665D156262}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SteamShim.Overlay", "src\SteamShim.Overlay\SteamShim.Overlay.csproj", "{EB7D0F36-F264-45E0-94AF-45CDEB76D0F2}"
 EndProject
@@ -28,19 +28,53 @@ EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{A59777DB-72E7-4ABB-8E52-AFF29CDBBC7E}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{EA5DF221-D9DC-4056-8BFD-E6502FB8A998}"
+	ProjectSection(SolutionItems) = preProject
+		tests\Check-Desktop.ps1 = tests\Check-Desktop.ps1
+		tests\Check-DesktopStages.ps1 = tests\Check-DesktopStages.ps1
+		tests\QUALITY.md = tests\QUALITY.md
+		tests\Quality.slnx = tests\Quality.slnx
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Shared", "Shared", "{76F21D28-2B2C-4DAD-B107-A6456C27870A}"
+	ProjectSection(SolutionItems) = preProject
+		tests\Shared\DesktopTests.props = tests\Shared\DesktopTests.props
+		tests\Shared\MSTest.props = tests\Shared\MSTest.props
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Contracts", "Contracts", "{E226B88C-75E1-48CC-8B1C-4802ED338754}"
+	ProjectSection(SolutionItems) = preProject
+		tests\Shared\Contracts\api-core.json = tests\Shared\Contracts\api-core.json
+		tests\Shared\Contracts\api-native.json = tests\Shared\Contracts\api-native.json
+		tests\Shared\Contracts\native-protocol.json = tests\Shared\Contracts\native-protocol.json
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "build", "build", "{9C1D1116-AC66-42A2-8A43-A8481C879CDF}"
+	ProjectSection(SolutionItems) = preProject
+		Directory.Build.props = Directory.Build.props
+		build\Build.ps1 = build\Build.ps1
+		build\BuildSupport.ps1 = build\BuildSupport.ps1
+		build\Desktop.props = build\Desktop.props
+		build\Desktop.targets = build\Desktop.targets
+		build\DesktopStage.ps1 = build\DesktopStage.ps1
+		build\DesktopSupport.ps1 = build\DesktopSupport.ps1
+		build\Format.ps1 = build\Format.ps1
+		build\Generate.ps1 = build\Generate.ps1
+		build\Publish-Desktop.ps1 = build\Publish-Desktop.ps1
+	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "dependencies", "dependencies", "{9B529F38-3746-4F9B-B997-56B38E2F78AB}"
 	ProjectSection(SolutionItems) = preProject
 		dependencies\MinHook\dependency.json = dependencies\MinHook\dependency.json
 		dependencies\MinHook\LICENSE.txt = dependencies\MinHook\LICENSE.txt
-		dependencies\MinHook\MinHook.x64.dll = dependencies\MinHook\MinHook.x64.dll
+		dependencies\MinHook\MinHook.x64s.lib = dependencies\MinHook\MinHook.x64s.lib
+		dependencies\MinHook\MinHook.x86s.lib = dependencies\MinHook\MinHook.x86s.lib
 	EndProjectSection
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SteamShim.Shell", "src\SteamShim.Shell\SteamShim.Shell.csproj", "{27B84706-D17F-48D8-B304-5C41F28BD6F0}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SteamShim.Launcher", "src\SteamShim.Launcher\SteamShim.Launcher.csproj", "{D8098AB2-F5D1-43E6-BB56-FD837462DBCB}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LauncherSmoke", "tools\LauncherSmoke\LauncherSmoke.csproj", "{33A4E8BF-C583-4F79-8F62-52927EBEB643}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SteamShim.Launcher.Tests", "tests\SteamShim.Launcher.Tests\SteamShim.Launcher.Tests.csproj", "{33A4E8BF-C583-4F79-8F62-52927EBEB643}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SteamShim.Common", "src\SteamShim.Common\SteamShim.Common.csproj", "{4DB15DCF-B115-45C4-8725-A168C4E09121}"
 EndProject
@@ -227,6 +261,8 @@ Global
 		HideSolutionNode = FALSE
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
+		{76F21D28-2B2C-4DAD-B107-A6456C27870A} = {EA5DF221-D9DC-4056-8BFD-E6502FB8A998}
+		{E226B88C-75E1-48CC-8B1C-4802ED338754} = {76F21D28-2B2C-4DAD-B107-A6456C27870A}
 		{169A456D-6407-4B20-A4DF-F6B06EB9384B} = {A59777DB-72E7-4ABB-8E52-AFF29CDBBC7E}
 		{8999DB03-B3BA-45EF-A875-1C56242E1A68} = {A59777DB-72E7-4ABB-8E52-AFF29CDBBC7E}
 		{2BDF00C4-B2A0-4BF2-A4F1-4BC6E2C880B4} = {EA5DF221-D9DC-4056-8BFD-E6502FB8A998}
@@ -239,7 +275,7 @@ Global
 		{8C85B9CC-A8D4-42E9-ADCF-78F4FE5499D5} = {EA5DF221-D9DC-4056-8BFD-E6502FB8A998}
 		{27B84706-D17F-48D8-B304-5C41F28BD6F0} = {A59777DB-72E7-4ABB-8E52-AFF29CDBBC7E}
 		{D8098AB2-F5D1-43E6-BB56-FD837462DBCB} = {A59777DB-72E7-4ABB-8E52-AFF29CDBBC7E}
-		{33A4E8BF-C583-4F79-8F62-52927EBEB643} = {07C2787E-EAC7-C090-1BA3-A61EC2A24D84}
+		{33A4E8BF-C583-4F79-8F62-52927EBEB643} = {EA5DF221-D9DC-4056-8BFD-E6502FB8A998}
 		{4DB15DCF-B115-45C4-8725-A168C4E09121} = {A59777DB-72E7-4ABB-8E52-AFF29CDBBC7E}
 	EndGlobalSection
 EndGlobal

@@ -1,0 +1,40 @@
+<Project>
+    <PropertyGroup>
+        <OutputType>WinExe</OutputType>
+        <ApplicationIcon>../../assets/icons/$(DesktopApp).ico</ApplicationIcon>
+        <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
+        <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+        <PublishAot>true</PublishAot>
+        <StaticExecutable>true</StaticExecutable>
+        <TrimMode>full</TrimMode>
+        <PublishTrimmed>true</PublishTrimmed>
+        <MetadataUpdaterSupport>false</MetadataUpdaterSupport>
+        <NoWarn>$(NoWarn);NU1903</NoWarn>
+        <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+        <SelfContained>true</SelfContained>
+        <OptimizationPreference>Size</OptimizationPreference>
+        <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
+        <Product>SteamShim Desktop GUI</Product>
+        <Version>1.1.0</Version>
+        <IlcFoldIdenticalMethodBodies>true</IlcFoldIdenticalMethodBodies>
+        <StackTraceSupport Condition="'$(Configuration)' == 'Release'">false</StackTraceSupport>
+        <DebuggerSupport Condition="'$(Configuration)' == 'Release'">false</DebuggerSupport>
+        <InvariantGlobalization>false</InvariantGlobalization>
+        <UseSystemResourceKeys>false</UseSystemResourceKeys>
+        <EventSourceSupport>true</EventSourceSupport>
+    </PropertyGroup>
+    <ItemGroup>
+        <PackageReference Include="Avalonia" Version="$(AvaloniaVersion)" />
+        <PackageReference Include="Avalonia.Desktop" Version="$(AvaloniaVersion)" />
+        <PackageReference Include="Avalonia.Fonts.Inter" Version="$(AvaloniaVersion)" />
+        <PackageReference Include="2ndLAB.SkiaSharp.Static" Version="3.119.0-10.0.26100.0-1.1c7d845" />
+        <PackageReference Include="2ndLAB.ANGLE.Static" Version="7151.0.0-10.0.26100.0-1.79e529b" />
+    </ItemGroup>
+    <!-- Both Windows applications statically link the graphics libraries. -->
+    <ItemGroup Condition="'$(RuntimeIdentifier)' == 'win-x64'">
+        <LinkerArg Include="/LTCG" />
+        <DirectPInvoke Include="libHarfBuzzSharp;libSkiaSharp;av_libglesv2" />
+        <LinkerArg Include="d3d9.lib;dxguid.lib;dxgi.lib;Gdi32.lib;User32.lib;synchronization.lib" />
+        <LinkerArg Include="fontsub.lib;Ole32.lib;USP10.lib;d3d12.lib;d3dcompiler.lib" />
+    </ItemGroup>
+</Project>

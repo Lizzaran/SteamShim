@@ -1,16 +1,20 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
         <RootNamespace>SteamShim.Shell</RootNamespace>
-        <!-- NativeAOT compatibility contract for the shared layer ( referenced
-             by the AOT-published GUI apps ). -->
         <IsAotCompatible>true</IsAotCompatible>
         <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
-        <Description>Shared GUI layer between SteamShim.Configurator and SteamShim.Launcher: the configuration editor ( view model and view ), the JSON game library, Steam catalog lookups, game folder scanning, standalone deployment and loader interop. INI primitives live in SteamShim.Common.</Description>
+        <Description>Shared Avalonia controls, profile editor, store search and desktop window management.</Description>
     </PropertyGroup>
     <ItemGroup>
         <PackageReference Include="Avalonia" Version="$(AvaloniaVersion)" />
+        <PackageReference Include="Avalonia.Themes.Fluent" Version="$(AvaloniaVersion)" />
     </ItemGroup>
     <ItemGroup>
         <ProjectReference Include="..\SteamShim.Common\SteamShim.Common.csproj" />
+        <AvaloniaResource Include="../../assets/icons/Configurator.png" Link="Icons/Configurator.png" />
+        <InternalsVisibleTo Include="SteamShim.Launcher" />
+        <InternalsVisibleTo Include="SteamShim.Launcher.Tests" />
+        <InternalsVisibleTo Include="SteamShim.Configurator" />
+        <InternalsVisibleTo Include="SteamShim.Shell.Tests" />
     </ItemGroup>
 </Project>

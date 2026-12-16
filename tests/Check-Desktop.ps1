@@ -3,24 +3,30 @@ param([switch] $NoRestore, [switch] $CheckPackages, [switch] $SkipBenchmarks)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+. (Join-Path $root 'build/DesktopSupport.ps1')
 Push-Location -LiteralPath $root
 try {
     & (Join-Path $PSScriptRoot 'Check-DesktopStages.ps1')
+    $desktopProjects = @(Get-DesktopProject)
     $options = @()
     if ($NoRestore) {
         $options += '--no-restore'
     }
-    dotnet test tests/DataChecks/DataChecks.csproj --configuration Release --nologo @options
-    if ($LASTEXITCODE -ne 0) { throw 'Data checks failed.' }
+    $suites = 'tests/SteamShim.Shell.Tests/SteamShim.Shell.Tests.csproj', 'tests/SteamShim.Launcher.Tests/SteamShim.Launcher.Tests.csproj'
+    foreach ($suite in $suites) {
+        dotnet test $suite --configuration Release --nologo @options
+        if ($LASTEXITCODE -ne 0) { throw "Desktop tests failed in $suite." }
+    }
     if (!$SkipBenchmarks) {
-        dotnet run --no-build --no-restore -c Release --project tests/DataChecks -- --benchmark
-        if ($LASTEXITCODE -ne 0) { throw 'Data performance checks failed.' }
+        dotnet run --no-build --no-restore -c Release --project tests/SteamShim.Launcher.Tests -- --benchmark
+        if ($LASTEXITCODE -ne 0) { throw 'Desktop benchmarks failed.' }
     }
     if ($CheckPackages) {
-        foreach ($project in 'tools/DesktopUI/DesktopUI.csproj','tests/DataChecks/DataChecks.csproj','src/SteamShim.Common/SteamShim.Common.csproj') {
+        $projects = @($desktopProjects.Project) + $suites + @('src/SteamShim.Shell/SteamShim.Shell.csproj','src/SteamShim.Common/SteamShim.Common.csproj')
+        foreach ($project in $projects) {
             # The pinned static graphics packages are published as prerelease versions.
             $channel = @()
-            if ($project -like 'tools/DesktopUI/*') {
+            if ($project -in $desktopProjects.Project) {
                 $channel += '--include-prerelease'
             }
             dotnet package list --project $project --outdated @channel @options
@@ -28,9 +34,10 @@ try {
         }
     }
 
-    foreach ($app in 'Launcher', 'Configurator') {
-        $name = "SteamShim$app.GUI.exe"
-        $source = Join-Path $root "artifacts/managed/bin/SteamShim.$app/Release/net11.0/$name"
+    foreach ($desktop in $desktopProjects) {
+        $app = $desktop.Application
+        $source = $desktop.Executable
+        $name = Split-Path -Leaf $source
         if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
             throw "Publish the $app desktop application first. Missing $source"
         }
@@ -39,22 +46,8 @@ try {
         $file = Join-Path $scratch.FullName $name
         try {
             Copy-Item -LiteralPath $source -Destination $file
-            $digest = dotnet msbuild tools/DesktopUI/DesktopUI.csproj -t:DesktopFingerprint -getProperty:DesktopFingerprint "-p:UiMode=$app" -p:Configuration=Release -nologo
-            if ($LASTEXITCODE -ne 0 -or $digest -notmatch '^[A-F0-9]{64}$') { throw 'Cannot fingerprint desktop inputs.' }
-            $start = [System.Diagnostics.ProcessStartInfo]::new($file,'--ui-check')
-            $start.WorkingDirectory = $scratch.FullName
-            $start.WindowStyle = [System.Diagnostics.ProcessWindowStyle]::Hidden
-            $start.UseShellExecute = $false
-            $start.Environment['STEAMSHIM_TEST_BUILD'] = $digest
-            $process = [System.Diagnostics.Process]::Start($start)
-            try {
-                if (-not $process.WaitForExit(30000)) { throw "$app did not finish its window check." }
-                if ($process.ExitCode -in 0,43) { throw "$app is outdated. Publish the current sources." }
-                if ($process.ExitCode -ne 44) { throw "$app failed its window check with code $($process.ExitCode)." }
-                Write-Output "$name matched $($digest.Substring(0,8)) and passed the isolated window check."
-            } finally {
-                $process.Dispose()
-            }
+            $digest = Invoke-DesktopWindowCheck -Project $desktop.Project -Executable $file
+            Write-Output "$name matched $($digest.Substring(0,8)) and passed the isolated window check."
             if ($app -eq 'Launcher') {
                 $instance = [guid]::NewGuid().ToString('N')
                 $arguments = @('--ui-check-instance', $instance)

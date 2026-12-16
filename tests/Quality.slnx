@@ -1,18 +1,40 @@
 <Solution>
     <Folder Name="/src/">
-        <Project Path="../src/SteamShim.Overlay/SteamShim.Overlay.csproj" />
+        <Project Path="../src/SteamShim.Common/SteamShim.Common.csproj" />
+        <Project Path="../src/SteamShim.Configurator/SteamShim.Configurator.csproj" />
+        <Project Path="../src/SteamShim.Core/SteamShim.Core.csproj" />
+        <Project Path="../src/SteamShim.Launcher/SteamShim.Launcher.csproj" />
         <Project Path="../src/SteamShim.Loader/SteamShim.Loader.csproj" />
+        <Project Path="../src/SteamShim.Native/SteamShim.Native.csproj" />
+        <Project Path="../src/SteamShim.Overlay/SteamShim.Overlay.csproj" />
+        <Project Path="../src/SteamShim.Shell/SteamShim.Shell.csproj" />
     </Folder>
     <Folder Name="/tests/">
-        <Project Path="DataChecks/DataChecks.csproj" />
+        <File Path="Check-Desktop.ps1" />
+        <File Path="Check-DesktopStages.ps1" />
+        <File Path="QUALITY.md" />
+        <Project Path="SteamShim.Core.Tests/SteamShim.Core.Tests.csproj" />
+        <Project Path="SteamShim.Launcher.Tests/SteamShim.Launcher.Tests.csproj" />
+        <Project Path="SteamShim.Native.Tests/SteamShim.Native.Tests.csproj" />
         <Project Path="SteamShim.Overlay.Tests/SteamShim.Overlay.Tests.csproj" />
+        <Project Path="SteamShim.Shell.Tests/SteamShim.Shell.Tests.csproj" />
+    </Folder>
+    <Folder Name="/tests/Shared/">
+        <File Path="Shared/DesktopTests.props" />
+        <File Path="Shared/MSTest.props" />
+    </Folder>
+    <Folder Name="/tests/Shared/Contracts/">
+        <File Path="Shared/Contracts/api-core.json" />
+        <File Path="Shared/Contracts/api-native.json" />
+        <File Path="Shared/Contracts/native-protocol.json" />
     </Folder>
     <Folder Name="/tests/SteamShim.Loader.Tests/">
-        <Project Path="SteamShim.Loader.Tests/LoaderTestTarget/LoaderTestTarget.csproj" />
-        <Project Path="SteamShim.Loader.Tests/LoaderTestLauncher/LoaderTestLauncher.csproj" />
+        <File Path="SteamShim.Loader.Tests/run-loader-checks.ps1" />
+        <Project Path="SteamShim.Loader.Tests/AttributeRepro/AttributeRepro.csproj" />
         <Project Path="SteamShim.Loader.Tests/LoaderTestDll/LoaderTestDll.csproj" />
         <Project Path="SteamShim.Loader.Tests/LoaderTestGui/LoaderTestGui.csproj" />
-        <Project Path="SteamShim.Loader.Tests/AttributeRepro/AttributeRepro.csproj" />
+        <Project Path="SteamShim.Loader.Tests/LoaderTestLauncher/LoaderTestLauncher.csproj" />
+        <Project Path="SteamShim.Loader.Tests/LoaderTestTarget/LoaderTestTarget.csproj" />
     </Folder>
     <Folder Name="/tools/">
         <Project Path="../tools/ContractVerifier/ContractVerifier.csproj" />
