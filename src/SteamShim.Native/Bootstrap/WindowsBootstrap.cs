@@ -193,7 +193,12 @@ public static unsafe partial class Native
                 "SteamShim",
                 config.RealAppId.ToString()
             );
-            var dataOverride = config.SourceIni.Get("Reconstruction", "DataDirectory");
+            // [Storage] is the section name since the debrand; profiles written
+            // by earlier builds keep the legacy [Reconstruction] name.
+            var dataOverride =
+                config.SourceIni.Get("Storage", "DataDirectory").Length > 0
+                    ? config.SourceIni.Get("Storage", "DataDirectory")
+                    : config.SourceIni.Get("Reconstruction", "DataDirectory");
             if (dataOverride.Length > 0)
             {
                 data = Path.GetFullPath(dataOverride, config.SourceDirectory);

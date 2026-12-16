@@ -83,7 +83,9 @@ partial class Program
         var schema = Path.Combine(root, "runtime-schema.json");
         File.WriteAllText(schema, "{}");
         var ini = new IniDocument();
-        ini.Set("Reconstruction", "SchemaCache", schema);
+        // [Storage] is the current section name; the other two schema-cache
+        // checks keep [Reconstruction] to prove the legacy fallback path.
+        ini.Set("Storage", "SchemaCache", schema);
         var configuration = new FixConfiguration { SourceDirectory = root, SourceIni = ini };
         var originalDirectory = Environment.CurrentDirectory;
         FixRuntime runtime;

@@ -17,7 +17,12 @@ public sealed partial class SchemaCatalog
     // polling callers can use TryGetSnapshot without blocking.
     public SchemaCatalog(FixConfiguration configuration)
     {
-        var cache = configuration.SourceIni.Get("Reconstruction", "SchemaCache");
+        // [Storage] is the section name since the debrand; profiles written by
+        // earlier builds keep the legacy [Reconstruction] name - both are read.
+        var cache =
+            configuration.SourceIni.Get("Storage", "SchemaCache").Length != 0
+                ? configuration.SourceIni.Get("Storage", "SchemaCache")
+                : configuration.SourceIni.Get("Reconstruction", "SchemaCache");
         if (cache.Length != 0)
         {
             try
