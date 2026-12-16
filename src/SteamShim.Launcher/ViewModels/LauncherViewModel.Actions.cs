@@ -7,6 +7,36 @@ namespace SteamShim.Launcher.ViewModels;
 
 public sealed partial class LauncherViewModel
 {
+    internal async Task<bool> SaveQuickAsync(GameCardViewModel card, QuickValues before, QuickValues after)
+    {
+        if (session.Stopping || IsLoading || !Games.Contains(card))
+            return false;
+        try
+        {
+            await WriteAsync(() =>
+            {
+                GameProfiles.SaveQuick(library, card.Record, before, after);
+                return true;
+            });
+            if (card.IsStandalone)
+                session.Index.Forget(card.Record.Folder);
+            await ReloadAsync(Selected?.Record.Id);
+            return true;
+        }
+        catch (Exception error)
+        {
+            await ReloadAsync(Selected?.Record.Id);
+            await DesktopInfo.ReportAsync(
+                dialogs,
+                "quick-settings",
+                "Cannot save quick settings",
+                error,
+                session.Token
+            );
+            return false;
+        }
+    }
+
     internal async Task EditEntryAsync(GameCardViewModel card, bool folder)
     {
         if (confirming || IsLoading || !Games.Contains(card))
@@ -71,37 +101,55 @@ public sealed partial class LauncherViewModel
         }
     }
 
-    internal async Task UpdatePicturesAsync(GameCardViewModel card)
+    private readonly HashSet<uint> refreshing = [];
+
+    internal async Task RefreshMetadataAsync(GameCardViewModel card)
     {
-        if (!DesktopInfo.LogToDisk || !StoreSearch.IsId(card.AppIdText, out _))
+        if (!DesktopInfo.LogToDisk || !StoreSearch.IsId(card.AppIdText, out var key) || !refreshing.Add(key))
             return;
         var id = card.AppIdText;
         var token = session.Token;
-        Success("Refreshing artwork…");
+        Success("Refreshing metadata…");
         try
         {
-            var count = await Task.Run(
+            var details = About.RefreshAsync(key);
+            var artwork = Task.Run(
                 async () =>
                 {
                     int updated = 0;
-                    foreach (var hero in new[] { true, false })
-                        if (await GameImage.Covers.LoadAsync(id, hero, token, true) != null)
-                            updated++;
+                    foreach (var kind in Enum.GetValues<ArtworkKind>())
+                    {
+                        try
+                        {
+                            if (await GameImage.Covers.LoadAsync(id, kind, token, refresh: true) != null)
+                                updated++;
+                        }
+                        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                        {
+                            DesktopInfo.Record("artwork-refresh", e);
+                        }
+                    }
                     return updated;
                 },
                 token
             );
+            await Task.WhenAll(details, artwork);
             if (token.IsCancellationRequested)
                 return;
-            if (count > 0)
-                foreach (var entry in Games.Where(g => g.AppIdText == id))
+            var images = await artwork;
+            if (images > 0)
+                foreach (
+                    var entry in Games.Where(g =>
+                        StoreSearch.IsId(g.AppIdText, out var other) && other == key
+                    )
+                )
                     entry.RefreshArtwork();
             Success(
-                count switch
+                (images + await details) switch
                 {
-                    2 => "Artwork updated",
-                    1 => "One image updated · other image unchanged",
-                    _ => "Artwork unavailable · cached images kept",
+                    5 => "Metadata updated",
+                    0 => "Metadata unavailable · cached data kept",
+                    _ => "Metadata partially updated · other data kept",
                 }
             );
         }
@@ -110,11 +158,15 @@ public sealed partial class LauncherViewModel
         {
             await DesktopInfo.ReportAsync(
                 dialogs,
-                "artwork-refresh",
-                "Cannot refresh artwork",
+                "metadata-refresh",
+                "Cannot refresh metadata",
                 error,
                 session.Token
             );
+        }
+        finally
+        {
+            refreshing.Remove(key);
         }
     }
 

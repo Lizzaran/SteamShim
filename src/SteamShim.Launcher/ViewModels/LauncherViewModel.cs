@@ -38,6 +38,7 @@ public sealed partial class LauncherViewModel : ObservableObject
 
     public IReadOnlyList<GameCardViewModel> Games { get; private set; } = [];
     public IReadOnlyList<GameCardViewModel> VisibleGames { get; private set; } = [];
+    public GameAbout About { get; }
     public GameCardViewModel? Selected
     {
         get => selected;
@@ -46,6 +47,7 @@ public sealed partial class LauncherViewModel : ObservableObject
                 if (value != null)
                     lastSelectedId = value.Record.Id;
                 Raise(nameof(HasSelection));
+                About.Select(value);
                 _ = session.SelectAsync(applyingSearchResults ? null : value);
             });
     }
@@ -85,6 +87,7 @@ public sealed partial class LauncherViewModel : ObservableObject
         owner = window;
         this.library = library;
         session = new LibrarySession(owner, library);
+        About = new GameAbout(session.Token, DesktopInfo.LogToDisk ? GameAbout.Store : null);
         owner.Closed += StopMonitoring;
         dialogs = new EditorDialogs(owner);
         ClearSearchCommand = new RelayCommand(() => SearchText = "");

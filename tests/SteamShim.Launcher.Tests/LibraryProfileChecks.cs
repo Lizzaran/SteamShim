@@ -383,7 +383,13 @@ public sealed partial class LauncherTests
             var profile = GameProfiles.ForGame(game, library).Saved;
             var card = index.Read(library, game);
             Check(
-                card == new CardDetails(profile.AppId, profile.Executable, null),
+                card
+                    == new CardDetails(
+                        profile.AppId,
+                        profile.Executable,
+                        null,
+                        new QuickValues(profile.Language, profile.Overlay, profile.Arguments)
+                    ),
                 "card and editor agree on managed source"
             );
         }

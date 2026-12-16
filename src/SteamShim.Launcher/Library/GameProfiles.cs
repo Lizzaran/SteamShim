@@ -73,6 +73,40 @@ internal static partial class GameProfiles
         return managed;
     }
 
+    internal static void SaveQuick(
+        GameLibrary library,
+        GameRecord game,
+        QuickValues before,
+        QuickValues after
+    )
+    {
+        if (before == after)
+            return;
+        // A standalone profile is independent of library.json. Check the entry still
+        // points to the same file before editing, even if the INI hasn't changed.
+        if (UsesGameIni(game))
+        {
+            var current = library.LoadGames().FirstOrDefault(entry => entry.Id == game.Id);
+            if (game.EditStamp == null || !ReferenceEquals(current?.EditStamp, game.EditStamp))
+                throw new AtomicFile.DocumentChangedException();
+        }
+        var profile = ForGame(game, library);
+        if (
+            (profile.IsStandaloneIni && !profile.HasProfileValues)
+            || CardDetails.From(profile.Saved).Quick != before
+        )
+            throw new AtomicFile.DocumentChangedException();
+        profile.Save(
+            profile.Path!,
+            profile.Saved with
+            {
+                Language = after.Language,
+                Overlay = after.Overlay,
+                Arguments = after.Arguments,
+            }
+        );
+    }
+
     internal static string LegacyProfilePath(GameLibrary library, GameRecord game) =>
         FilePath.Combine(LibraryFolder(library), "Profiles", $"{game.Id}.ini");
 

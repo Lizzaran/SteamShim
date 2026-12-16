@@ -1,8 +1,10 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Media.Imaging;
 using Avalonia.VisualTree;
 using SteamShim.Launcher.Library;
 using SteamShim.Launcher.ViewModels;
+using SteamShim.Launcher.Views;
 using SteamShim.Shell.Desktop;
 using SteamShim.Shell.ViewModels;
 using SteamShim.Shell.Views;
@@ -132,7 +134,90 @@ internal static class WindowChecks
             return false;
         File.Delete(journal);
         await model.RefreshDetailsAsync(default);
-        return !model.LoadFailed && model.Selected?.Record.Folder == folder;
+        return !model.LoadFailed
+            && model.Selected?.Record.Folder == folder
+            && await CheckGameIconsAsync(folder)
+            && await CheckGameDetailsAsync((MainWindow)main, model, temporary, folder);
+    }
+
+    private static async Task<bool> CheckGameIconsAsync(string folder)
+    {
+        var cache = Directory.CreateDirectory(Path.Combine(folder, "Artwork")).FullName;
+        using (var icon = new RenderTargetBitmap(new PixelSize(32, 32)))
+            icon.Save(Path.Combine(cache, "70.icon.jpg"), JpegBitmapEncoderOptions.Default);
+        using (var cover = new RenderTargetBitmap(new PixelSize(100, 150)))
+            cover.Save(Path.Combine(cache, "71.cover.jpg"), JpegBitmapEncoderOptions.Default);
+        File.WriteAllBytes(Path.Combine(cache, "71.icon.jpg"), []);
+
+        // All artwork is local. The launcher's own icon stands in for a game's executable.
+        using var http = new HttpClient(new OfflineHandler());
+        var store = new CoverStore(http, directory: cache);
+        var file = Environment.ProcessPath!;
+        using var steam = await GameImage.LoadTileAsync(store, "70", folder, file, default);
+        using var local = await GameImage.LoadTileAsync(store, "71", folder, file, default);
+        using var fallback = await GameImage.LoadTileAsync(store, "71", folder, "", default);
+        using var missing = await GameImage.LoadTileAsync(store, "72", folder, "", default);
+        return steam?.PixelSize.Width == 32
+            && local?.PixelSize.Width == 48
+            && fallback?.PixelSize.Width == 88
+            && missing == null;
+    }
+
+    private sealed class OfflineHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken token
+        ) => Task.FromException<HttpResponseMessage>(new HttpRequestException("Offline"));
+    }
+
+    private static async Task<bool> CheckGameDetailsAsync(
+        MainWindow main,
+        LauncherViewModel model,
+        GameLibrary library,
+        string folder
+    )
+    {
+        var game = new GameRecord
+        {
+            Title = "Game details",
+            AppId = 70,
+            Folder = Directory.CreateDirectory(Path.Combine(folder, "Details")).FullName,
+            Exe = "details.exe",
+        };
+        library.Insert(game);
+        await model.ReloadAsync(game.Id);
+        var panel = main.QuickPanel;
+        if (
+            main.GameDescription.MaxLines != 3
+            || panel.Languages.SelectedItem?.ToString() != "English"
+            || main.GameLinks.Children.OfType<HyperlinkButton>().Count(b => b.NavigateUri?.Scheme == "https")
+                != 4
+        )
+            return false;
+        panel.Arguments.Text = "-windowed";
+        panel.Overlay.IsChecked = true;
+        if (
+            !await panel.CommitAsync()
+            || model.Selected?.Quick != new QuickValues("english", true, "-windowed")
+        )
+            return false;
+        main.Width = 1028;
+        main.Height = 852;
+        await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(
+            () => main.UpdateLayout(),
+            Avalonia.Threading.DispatcherPriority.Background
+        );
+        if (
+            main.GameExtras.Bounds.Width >= 620
+            && (
+                panel.Bounds.Left <= main.AboutPanel.Bounds.Left
+                || panel.Bounds.Width >= main.AboutPanel.Bounds.Width
+            )
+        )
+            return false;
+        model.Selected = model.Games.First(g => g.Record.Id != game.Id);
+        return !model.About.HasId && !panel.HasPendingArguments && panel.Arguments.Text != "-windowed";
     }
 
     private static async Task<bool> CheckEditorAsync(Window main, LauncherViewModel model)

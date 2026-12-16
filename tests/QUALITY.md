@@ -21,7 +21,9 @@ Run `dotnet test tests/SteamShim.Shell.Tests -c Release` or `dotnet test tests/S
 
 The desktop suites use temporary directories, synthetic documents and a simulated dialog service. They cover concurrent edits, recovery of missing or damaged JSON, backup changes during confirmation, unknown fields, folder aliases, metadata, ownership checks, INI encoding, validation, change notifications and decisions before closing or switching documents. Store tests use local responses for product types, duplicate IDs and errors. The isolated tests do not open real windows, launch a game or access the normal user library.
 
-The catalog regression test replaces and clears 2,500 entries, reopens the file and checks the order, unrelated sections, comments, line endings and encoding. The concurrent save tests open the same INI or `.gui.json` twice, start both saves together and verify that exactly one edit reaches disk.
+The catalog regression test replaces and clears 2,500 entries, reopens the file and checks the order, unrelated sections, comments, line endings and encoding. The concurrent save tests wait for both writers to be ready and check that exactly one edit survives a competing save, file creation or rename.
+
+The game information cache tests cover truncated and oversized files, malformed tags, canceled refreshes, recovery after a successful refresh and memory reuse when the cache directory is unavailable.
 
 Local persistence tests use temporary folders for parallel file operations, partial reads, failed writes and retries. They also compare normalized UTF-8 output byte for byte and verify that conditional saves leave unchanged documents intact.
 

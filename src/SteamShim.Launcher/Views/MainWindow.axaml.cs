@@ -20,9 +20,19 @@ public partial class MainWindow : Window
     internal MainWindow(GameLibrary library)
     {
         InitializeComponent();
+        Closing += SavePendingArguments;
         DataContext = model = new LauncherViewModel(this, library);
         Closed += (_, _) => library.Dispose();
         SetupActions();
+    }
+
+    private async void SavePendingArguments(object? sender, WindowClosingEventArgs e)
+    {
+        if (e.Cancel || !QuickPanel.HasPendingArguments || model.IsLoading)
+            return;
+        e.Cancel = true;
+        if (await QuickPanel.CommitAsync())
+            Avalonia.Threading.Dispatcher.UIThread.Post(Close);
     }
 
     private void OnEditCard(object? sender, TappedEventArgs args)
@@ -42,6 +52,7 @@ public partial class MainWindow : Window
         GameList.ContextRequested += ContextActions;
         KeyDown += Shortcuts;
         SizeChanged += AdjustBanner;
+        GameExtras.SizeChanged += LayoutDetails;
         Closed += (_, _) =>
         {
             RemoveHandler(DragDrop.DragOverEvent, DragOver);
@@ -49,13 +60,26 @@ public partial class MainWindow : Window
             GameList.ContextRequested -= ContextActions;
             KeyDown -= Shortcuts;
             SizeChanged -= AdjustBanner;
+            GameExtras.SizeChanged -= LayoutDetails;
         };
     }
 
     private void AdjustBanner(object? sender, SizeChangedEventArgs e)
     {
-        Banner.Height = Math.Clamp(e.NewSize.Height * 0.36 - 44, 164, 300);
+        Banner.Height = Math.Clamp(e.NewSize.Height - 580, 164, 300);
         HeroTitle.FontSize = Math.Clamp(e.NewSize.Width / 34, 24, 38);
+    }
+
+    private void LayoutDetails(object? sender, SizeChangedEventArgs e)
+    {
+        if (!e.WidthChanged)
+            return;
+        var narrow = e.NewSize.Width < 620;
+        Grid.SetColumnSpan(AboutPanel, narrow ? 2 : 1);
+        Grid.SetColumn(QuickPanel, narrow ? 0 : 1);
+        Grid.SetColumnSpan(QuickPanel, narrow ? 2 : 1);
+        Grid.SetRow(QuickPanel, narrow ? 1 : 0);
+        GameExtras.RowSpacing = narrow ? 14 : 0;
     }
 
     private void DragOver(object? sender, DragEventArgs e)
@@ -84,6 +108,14 @@ public partial class MainWindow : Window
 
     private async void Shortcuts(object? sender, KeyEventArgs e)
     {
+        if (
+            QuickPanel.HasPendingArguments
+            && (e.Key is Key.F2 or Key.F5 || e.Key == Key.O && e.KeyModifiers == KeyModifiers.Control)
+        )
+        {
+            if (!await QuickPanel.CommitAsync())
+                return;
+        }
         if (e.Key == Key.F && e.KeyModifiers == KeyModifiers.Control && model.HasGames)
         {
             LibrarySearch.Focus();
@@ -173,8 +205,8 @@ public partial class MainWindow : Window
         Item("Open folder", () => DesktopWindow.PathAction(this, card.Record.Folder, false));
         Item("Copy path", () => DesktopWindow.PathAction(this, card.Record.Folder, true));
         Item(
-            "Refresh artwork",
-            () => model.UpdatePicturesAsync(card),
+            "Refresh metadata",
+            () => model.RefreshMetadataAsync(card),
             StoreSearch.IsId(card.AppIdText, out _)
         );
         menu.Items.Add(new Separator());

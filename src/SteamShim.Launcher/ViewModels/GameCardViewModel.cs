@@ -54,6 +54,7 @@ public sealed class GameCardViewModel : ObservableObject
 
     public string? Warning => details.Warning;
     public bool HasWarning => Warning != null;
+    internal QuickValues? Quick => details.Quick;
 
     internal void RefreshArtwork() => RaiseAll();
 
@@ -73,6 +74,8 @@ public sealed class GameCardViewModel : ObservableObject
         detailVersion++;
         var previous = this.details;
         this.details = details;
+        if (previous.Quick != details.Quick)
+            Raise(nameof(Quick));
         if (details.Warning != previous.Warning)
         {
             Raise(nameof(Warning));

@@ -5,7 +5,18 @@ using SteamShim.Shell.Profiles;
 
 namespace SteamShim.Launcher.Library;
 
-internal readonly record struct CardDetails(string? Id, string? Exe, string? Warning);
+internal readonly record struct CardDetails(
+    string? Id,
+    string? Exe,
+    string? Warning,
+    QuickValues? Quick = null
+)
+{
+    internal static CardDetails From(Preferences values) =>
+        new(values.AppId, values.Executable, null, new(values.Language, values.Overlay, values.Arguments));
+}
+
+internal sealed record QuickValues(string Language, bool Overlay, string Arguments);
 
 internal readonly record struct FileStamp(long Size, long Written, long Changed, string? Digest = null)
 {
@@ -121,7 +132,7 @@ internal sealed class ProfileIndex
         {
             var values = GameProfiles.ReadLibraryValues(game);
             values.Validate();
-            return new(values.AppId, values.Executable, null);
+            return CardDetails.From(values);
         }
         catch (Exception e)
             when (e
@@ -189,8 +200,7 @@ internal sealed class ProfileIndex
                 var profile = Profile.ReadIniSnapshot(path, bytes);
                 if (standalone && !profile.HasProfileValues)
                     throw new InvalidDataException("No supported settings in the INI");
-                var saved = profile.Saved;
-                details = new(saved.AppId, saved.Executable, null);
+                details = CardDetails.From(profile.Saved);
             }
             catch (Exception e)
                 when (e is InvalidDataException or FormatException or ArgumentException or OverflowException)

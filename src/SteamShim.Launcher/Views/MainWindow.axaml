@@ -310,7 +310,7 @@
                 HorizontalScrollBarVisibility="Disabled"
             >
                 <StackPanel Margin="22,20,22,18" MaxWidth="1120" Spacing="15">
-                    <Border Name="Banner" Height="224" CornerRadius="16" ClipToBounds="True">
+                    <Border Name="Banner" Height="178" CornerRadius="16" ClipToBounds="True">
                         <Grid>
                             <views:LibraryArtwork
                                 Variant="{Binding Selected.ArtworkVariant}"
@@ -508,6 +508,111 @@
                             </Border>
                         </Grid>
                     </Border>
+                    <Grid
+                        Name="GameExtras"
+                        ColumnDefinitions="58*,42*"
+                        RowDefinitions="Auto,Auto"
+                        ColumnSpacing="14"
+                    >
+                        <Border Name="AboutPanel" Classes="panel" Padding="18,16" MinHeight="224">
+                            <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="10">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9">
+                                    <PathIcon
+                                        Width="17"
+                                        Height="17"
+                                        Foreground="{DynamicResource AccentText}"
+                                        Data="M1 3 Q7 1 12 4 Q17 1 23 3 V21 Q17 19 12 22 Q7 19 1 21 Z M3 4.5 V18.5 Q7 17.5 11 19.5 V5.7 Q7 3.5 3 4.5 Z M13 5.7 V19.5 Q17 17.5 21 18.5 V4.5 Q17 3.5 13 5.7 Z"
+                                    />
+                                    <TextBlock
+                                        Grid.Column="1"
+                                        Classes="heading"
+                                        FontSize="16"
+                                        Text="{Binding Selected.Title, StringFormat='About {0}'}"
+                                        ToolTip.Tip="{Binding Selected.Title}"
+                                        TextTrimming="CharacterEllipsis"
+                                    />
+                                </Grid>
+                                <TextBlock
+                                    Name="GameDescription"
+                                    Grid.Row="1"
+                                    Foreground="#D0D2E6"
+                                    Text="{Binding About.Description}"
+                                    TextWrapping="Wrap"
+                                    MaxLines="3"
+                                    LineHeight="20"
+                                    TextTrimming="WordEllipsis"
+                                >
+                                    <ToolTip.Tip>
+                                        <TextBlock
+                                            Text="{Binding About.Description}"
+                                            TextWrapping="Wrap"
+                                            MaxWidth="420"
+                                        />
+                                    </ToolTip.Tip>
+                                </TextBlock>
+                                <ItemsControl Grid.Row="2" ItemsSource="{Binding About.Tags}" Name="GameTags">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="x:String">
+                                            <Border
+                                                Background="#343051"
+                                                CornerRadius="6"
+                                                Padding="9,4"
+                                                Margin="0,0,6,5"
+                                            >
+                                                <TextBlock
+                                                    Text="{Binding}"
+                                                    Foreground="#DAD4FF"
+                                                    FontSize="12"
+                                                    TextTrimming="CharacterEllipsis"
+                                                    MaxWidth="150"
+                                                    ToolTip.Tip="{Binding}"
+                                                />
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <Border
+                                    Grid.Row="4"
+                                    IsVisible="{Binding About.HasId}"
+                                    BorderThickness="0,1,0,0"
+                                    BorderBrush="{DynamicResource EdgeBrush}"
+                                    Padding="0,10,0,0"
+                                >
+                                    <Grid Name="GameLinks" ColumnDefinitions="Auto,*,Auto,*,Auto,*,Auto">
+                                        <HyperlinkButton
+                                            Content="Store ↗"
+                                            NavigateUri="{Binding About.StoreUrl}"
+                                        />
+                                        <HyperlinkButton
+                                            Grid.Column="2"
+                                            Content="Community ↗"
+                                            NavigateUri="{Binding About.CommunityUrl}"
+                                        />
+                                        <HyperlinkButton
+                                            Grid.Column="4"
+                                            Content="Guides ↗"
+                                            NavigateUri="{Binding About.GuidesUrl}"
+                                        />
+                                        <HyperlinkButton
+                                            Grid.Column="6"
+                                            Content="SteamDB ↗"
+                                            NavigateUri="{Binding About.DatabaseUrl}"
+                                        />
+                                    </Grid>
+                                </Border>
+                            </Grid>
+                        </Border>
+                        <views:QuickSettings
+                            Name="QuickPanel"
+                            Grid.Column="1"
+                            DataContext="{Binding Selected}"
+                        />
+                    </Grid>
                 </StackPanel>
             </ScrollViewer>
         </Grid>
@@ -526,6 +631,15 @@
         <desktop:Notice Grid.RowSpan="3" />
     </Grid>
     <Window.Styles>
+        <Style Selector="Grid#GameLinks HyperlinkButton">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Foreground" Value="#C5BDFF" />
+            <Setter Property="MinHeight" Value="26" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
         <Style Selector="views|GameImage">
             <Setter Property="Transitions">
                 <Transitions>
