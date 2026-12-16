@@ -53,10 +53,7 @@
         <Setter Property="Background" Value="#12121F" />
         <Setter Property="UseLayoutRounding" Value="True" />
         <Setter Property="Foreground" Value="{DynamicResource MainText}" />
-        <Setter
-            Property="FontFamily"
-            Value="avares://Avalonia.Fonts.Inter/Assets#Inter, Segoe UI, sans-serif"
-        />
+        <Setter Property="FontFamily" Value="Segoe UI, sans-serif" />
         <Setter Property="FontSize" Value="14" />
     </Style>
     <Style Selector="shell|WindowHeader">

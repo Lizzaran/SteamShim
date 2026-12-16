@@ -21,20 +21,19 @@
         <DebuggerSupport Condition="'$(Configuration)' == 'Release'">false</DebuggerSupport>
         <InvariantGlobalization>false</InvariantGlobalization>
         <UseSystemResourceKeys>false</UseSystemResourceKeys>
-        <EventSourceSupport>true</EventSourceSupport>
+        <EventSourceSupport Condition="'$(Configuration)' == 'Release'">false</EventSourceSupport>
     </PropertyGroup>
     <ItemGroup>
         <PackageReference Include="Avalonia" Version="$(AvaloniaVersion)" />
-        <PackageReference Include="Avalonia.Desktop" Version="$(AvaloniaVersion)" />
-        <PackageReference Include="Avalonia.Fonts.Inter" Version="$(AvaloniaVersion)" />
+        <PackageReference Include="Avalonia.Win32" Version="$(AvaloniaVersion)" />
+        <PackageReference Include="Avalonia.Skia" Version="$(AvaloniaVersion)" />
+        <PackageReference Include="Avalonia.HarfBuzz" Version="$(AvaloniaVersion)" />
         <PackageReference Include="2ndLAB.SkiaSharp.Static" Version="3.119.0-10.0.26100.0-1.1c7d845" />
-        <PackageReference Include="2ndLAB.ANGLE.Static" Version="7151.0.0-10.0.26100.0-1.79e529b" />
     </ItemGroup>
-    <!-- Both Windows applications statically link the graphics libraries. -->
+    <!-- Skia and HarfBuzz stay embedded. Both apps use Windows OpenGL with a software fallback. -->
     <ItemGroup Condition="'$(RuntimeIdentifier)' == 'win-x64'">
         <LinkerArg Include="/LTCG" />
-        <DirectPInvoke Include="libHarfBuzzSharp;libSkiaSharp;av_libglesv2" />
-        <LinkerArg Include="d3d9.lib;dxguid.lib;dxgi.lib;Gdi32.lib;User32.lib;synchronization.lib" />
-        <LinkerArg Include="fontsub.lib;Ole32.lib;USP10.lib;d3d12.lib;d3dcompiler.lib" />
+        <DirectPInvoke Include="libHarfBuzzSharp;libSkiaSharp" />
+        <LinkerArg Include="Gdi32.lib;User32.lib;fontsub.lib;Ole32.lib;USP10.lib" />
     </ItemGroup>
 </Project>

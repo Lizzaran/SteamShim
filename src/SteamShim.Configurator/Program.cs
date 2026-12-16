@@ -12,7 +12,17 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args) =>
         DesktopSession.Run(
-            DesktopApplication.Configure(CreateMainWindow).UsePlatformDetect().WithInterFont(),
+            DesktopApplication
+                .Configure(CreateMainWindow)
+                .UseWin32()
+                .UseSkia()
+                .UseHarfBuzz()
+                .With(
+                    new Win32PlatformOptions
+                    {
+                        RenderingMode = [Win32RenderingMode.Wgl, Win32RenderingMode.Software],
+                    }
+                ),
             args,
             DesktopBuildInfo.Version,
             DesktopBuildInfo.Id

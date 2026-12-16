@@ -10,7 +10,7 @@
         <!-- PDB records can include the intermediate directory. Preserve debug builds for diagnosis. -->
         <DebugType Condition="'$(Configuration)' == 'Release' and '$(OverlaySymbols)' != 'true'"
             >none</DebugType>
-        <OptimizationPreference Condition="'$(Configuration)' == 'Release'">Size</OptimizationPreference>
+        <OptimizationPreference Condition="'$(Configuration)' == 'Release'">Speed</OptimizationPreference>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <Description>Automatic Steamworks overlay startup for Windows x64 hosts. Pure managed build: the load-time startup runs via a C# module initializer - no C++ object, no MSVC required, plain dotnet publish.</Description>
         <!-- CA2255 ( ModuleInitializer in a library ) is the intended pattern

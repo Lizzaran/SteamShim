@@ -23,8 +23,15 @@ internal static class Program
         return DesktopSession.Run(
             DesktopApplication
                 .Configure(life => CreateMainWindow(life, owner, instanceCheck))
-                .UsePlatformDetect()
-                .WithInterFont(),
+                .UseWin32()
+                .UseSkia()
+                .UseHarfBuzz()
+                .With(
+                    new Win32PlatformOptions
+                    {
+                        RenderingMode = [Win32RenderingMode.Wgl, Win32RenderingMode.Software],
+                    }
+                ),
             args,
             DesktopBuildInfo.Version,
             DesktopBuildInfo.Id,

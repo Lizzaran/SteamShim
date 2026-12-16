@@ -2,6 +2,8 @@
 
 The Windows x64 desktop applications manage local profiles and the game library. Both applications include their runtime and graphics libraries. Copy `SteamShim.Launcher.exe` or `SteamShim.Configurator.exe` to run it on its own.
 
+Both apps use the Windows Segoe UI font. Skia renders through the Windows OpenGL driver (WGL) with a software fallback, so the executables can omit ANGLE and the embedded Inter fonts. Hardware acceleration depends on the display driver. Skia and HarfBuzz remain statically linked.
+
 | Application | Minimum | Default | Maximum |
 | --- | --- | --- | --- |
 | Launcher | 880 × 580 | 1120 × 754 | 1440 × 960 |
