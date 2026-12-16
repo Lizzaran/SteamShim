@@ -71,7 +71,7 @@ or INI `Dll=` with semicolons.
 
 **Steam overlay ([Misc] Overlay=true, enabled in the shipped SteamShim.ini):**
 after the first successful interface wrap the emulation loads
-`SteamOverlay.dll` from its own directory and starts the overlay session as
+`SteamShim.Overlay.dll` from its own directory and starts the overlay session as
 soon as the game's steam_api is ready - the same effect the winmm proxy used
 to provide, but without any files in the game folder.
 
@@ -88,7 +88,7 @@ to provide, but without any files in the game folder.
   slot; the version is passed through and logged instead
 - The Steam installation is found more broadly: HKCU/HKLM in both registry
   views, `SteamClientDll64`/`SteamPath`/`InstallPath`, plus standard paths
-- **x86/WOW64 complete**: SteamShim.dll and SteamOverlay.dll live in
+- **x86/WOW64 complete**: SteamShim.dll and SteamShim.Overlay.dll live in
   `artifacts\steamshim-dist\x86\`; the loader injects 32-bit targets
   automatically via the x86 sibling
 - **Dynamic interface wrapping is the STANDARD ("thin filter")**: for every

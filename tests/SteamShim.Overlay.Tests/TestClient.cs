@@ -1,4 +1,4 @@
-using SteamOverlay;
+using SteamShim.Overlay;
 
 internal sealed class TestClient : ISteamClient
 {

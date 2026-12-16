@@ -1,4 +1,4 @@
-using SteamOverlay;
+using SteamShim.Overlay;
 
 internal static partial class Program
 {

@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 using System.Security;
 using Microsoft.Win32;
 
-namespace SteamOverlay;
+namespace SteamShim.Overlay;
 
 internal static partial class OverlayInstallation
 {

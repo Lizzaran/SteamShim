@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <Import Project="../Shared/MSTest.props" />
+    <PropertyGroup>
+        <TargetFramework>net11.0-windows</TargetFramework>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    </PropertyGroup>
+    <ItemGroup>
+        <ProjectReference Include="../../src/SteamShim.Overlay/SteamShim.Overlay.csproj" />
+        <EmbeddedResource
+            Include="../../src/SteamShim.Overlay/SteamShim.Overlay.h"
+            LogicalName="SteamShim.Overlay.h"
+        />
+    </ItemGroup>
+</Project>

@@ -14,7 +14,7 @@ $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 if (!$DotNetExecutable) { $DotNetExecutable = Join-Path $root '.dotnet\dotnet.exe' }
 $DotNetExecutable = (Get-Command $DotNetExecutable -ErrorAction Stop).Source
 $ArtifactsDirectory = [IO.Path]::GetFullPath($ArtifactsDirectory)
-$checks = Join-Path $ArtifactsDirectory 'managed\bin\SteamOverlayChecks\Release\net11.0-windows\win-x64\SteamOverlayChecks.dll'
+$checks = Join-Path $ArtifactsDirectory 'managed\bin\SteamShim.Overlay.Tests\Release\net11.0-windows\win-x64\SteamShim.Overlay.Tests.dll'
 if (!(Test-Path -LiteralPath $checks -PathType Leaf)) { throw 'Build-Overlay.ps1 must complete first.' }
 if ($env:SteamAppId -or $env:SteamGameId) { throw 'Run outside a game process.' }
 $reports = Join-Path $ArtifactsDirectory 'reports\compatibility'

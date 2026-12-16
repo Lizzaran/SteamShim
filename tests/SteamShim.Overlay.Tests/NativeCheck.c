@@ -1,4 +1,4 @@
-#include "SteamOverlay.h"
+#include "SteamShim.Overlay.h"
 #include <stdio.h>
 #include <string.h>
 #define WIN32_LEAN_AND_MEAN
@@ -11,7 +11,7 @@
 // with the C++ startup object and the stable ordinals.
 int main(void)
 {
-    HMODULE overlay = GetModuleHandleW(L"SteamOverlay.dll");
+    HMODULE overlay = GetModuleHandleW(L"SteamShim.Overlay.dll");
     const char *names[] = {"SteamOverlay_CheckInstallation", "SteamOverlay_Initialize",
                            "SteamOverlay_IsEnabled", "SteamOverlay_Shutdown",
                            "SteamOverlay_StartRenderer", "SteamOverlay_GetLastError"};

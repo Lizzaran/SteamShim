@@ -629,7 +629,7 @@
                                             <TextBox
                                                 Text="{Binding Dlls,Mode=TwoWay}"
                                                 Name="FieldDlls"
-                                                PlaceholderText="SteamShim.dll;SteamOverlay.dll"
+                                                PlaceholderText="SteamShim.dll;SteamShim.Overlay.dll"
                                                 ToolTip.Tip="Semicolon-separated list. Blank uses the DLLs beside the loader."
                                                 AutomationProperties.Name="DLLs to inject"
                                                 Classes.modified="{Binding DllsChanged}"

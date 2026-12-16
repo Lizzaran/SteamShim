@@ -1,6 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using SteamOverlay;
+using SteamShim.Overlay;
 
 internal static partial class Program
 {

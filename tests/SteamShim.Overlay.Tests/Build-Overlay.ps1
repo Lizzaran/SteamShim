@@ -27,8 +27,8 @@ $original=@{}
 foreach($key in 'PATH','LIB','INCLUDE','DOTNET_ROOT','DOTNET_ROOT_X64') {
     $original[$key]=[Environment]::GetEnvironmentVariable($key,'Process')
 }
-$project=Join-Path $PSScriptRoot 'SteamOverlayChecks.csproj'
-$source=Join-Path $root 'src\SteamOverlay'
+$project=Join-Path $PSScriptRoot 'SteamShim.Overlay.Tests.csproj'
+$source=Join-Path $root 'src\SteamShim.Overlay'
 $props=@("-p:ArtifactsRoot=$managed",'-p:IlcUseEnvironmentalTools=true')
 if ($WithSymbols) { $props+='-p:OverlaySymbols=true' }
 $run=[ordered]@{started=[DateTimeOffset]::UtcNow; state='running'; offline=0; native='not run'; vulkan=$WithVulkan.IsPresent}
@@ -53,7 +53,7 @@ try {
     $counts=$trx.TestRun.ResultSummary.Counters
     $run.offline=[int]$counts.passed
     if ($run.offline -lt 100 -or $run.offline -ne [int]$counts.total) {throw 'Incomplete offline suite.'}
-    $bench=& $dotnet "$managed\bin\SteamOverlayChecks\Release\net11.0-windows\win-x64\SteamOverlayChecks.dll" --benchmark
+    $bench=& $dotnet "$managed\bin\SteamShim.Overlay.Tests\Release\net11.0-windows\win-x64\SteamShim.Overlay.Tests.dll" --benchmark
     if ($LASTEXITCODE -ne 0) {throw 'Polling benchmark failed.'}
     $run.benchmark=$bench | ConvertFrom-Json
     $bench | Set-Content -LiteralPath "$reports\performance.json" -Encoding utf8
@@ -61,8 +61,8 @@ try {
         if ($PortableToolchainRoot) { Set-PortableCppToolchain ([IO.Path]::GetFullPath($PortableToolchainRoot)) }
         $null=Get-Command cl.exe,link.exe -ErrorAction Stop
         $publish=Join-Path $ArtifactsDirectory $(if ($WithSymbols) {'publish-symbols'} else {'publish'})
-        Invoke-Checked $dotnet (@('publish',(Join-Path $source 'SteamOverlay.csproj'),'-c','Release','--no-restore','--nologo','-o',$publish) + $props)
-        $lib=Join-Path $managed 'bin\SteamOverlay\Release\net11.0-windows\win-x64\native\SteamOverlay.lib'
+        Invoke-Checked $dotnet (@('publish',(Join-Path $source 'SteamShim.Overlay.csproj'),'-c','Release','--no-restore','--nologo','-o',$publish) + $props)
+        $lib=Join-Path $managed 'bin\SteamShim.Overlay\Release\net11.0-windows\win-x64\native\SteamShim.Overlay.lib'
         $extra=@()
         if ($WithVulkan) {
             $include=New-Item -ItemType Directory -Force -Path (Join-Path $ArtifactsDirectory 'vulkan')
@@ -82,7 +82,7 @@ try {
         }
         Push-Location -LiteralPath $native
         try {
-            Copy-Item -LiteralPath (Join-Path $publish 'SteamOverlay.dll') -Destination $native -Force
+            Copy-Item -LiteralPath (Join-Path $publish 'SteamShim.Overlay.dll') -Destination $native -Force
             $flags=@('/nologo','/O2','/MT','/Brepro','/W3','/WX',"/I$source")
             Invoke-Checked cl.exe ($flags + @('/Fe:NativeCheck.exe',"$PSScriptRoot\NativeCheck.c",'/link',$lib,'/Brepro'))
             Invoke-Checked cl.exe ($flags + $extra + @('/EHsc','/std:c++17','/Fe:NativeSdkCheck.exe',"$PSScriptRoot\NativeSdkCheck.cpp",'/link',$lib,'d3d11.lib','dxgi.lib','user32.lib','/Brepro'))
@@ -101,7 +101,7 @@ try {
             } finally { $proc.Dispose() }
             $nativeLog | Write-Host
             $run.native=if($nativeLog -match '^SKIP:'){'exports only'}else{'passed'}
-            $run.sha256=(Get-FileHash -LiteralPath "$native\SteamOverlay.dll").Hash
+            $run.sha256=(Get-FileHash -LiteralPath "$native\SteamShim.Overlay.dll").Hash
         } finally {Pop-Location}
     }
     $run.state='passed'

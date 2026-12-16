@@ -83,7 +83,7 @@ function Save-GraphicsReport([string]$State) {
         System=[Runtime.InteropServices.RuntimeInformation]::OSDescription
         Architecture=[Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString()
         HostSHA256=(Get-FileHash -LiteralPath $exe).Hash
-        OverlaySHA256=(Get-FileHash -LiteralPath (Join-Path (Split-Path -Parent $exe) 'SteamOverlay.dll')).Hash
+        OverlaySHA256=(Get-FileHash -LiteralPath (Join-Path (Split-Path -Parent $exe) 'SteamShim.Overlay.dll')).Hash
         Results=$rows
     }
     $tmp=Join-Path $reports.FullName "matrix-$PID.tmp"

@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
-namespace SteamOverlay;
+namespace SteamShim.Overlay;
 
 // Resolve flat C functions by capability and retain the loaded module while
 // these pointers are reachable. The host remains responsible for its session.

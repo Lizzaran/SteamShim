@@ -189,9 +189,9 @@ try
         "SteamShimLoader.exe",
         "SteamShimLoader.x86.exe",
         "SteamShim.dll",
-        "SteamOverlay.dll",
+        "SteamShim.Overlay.dll",
         Path.Combine("x86", "SteamShim.dll"),
-        Path.Combine("x86", "SteamOverlay.dll"),
+        Path.Combine("x86", "SteamShim.Overlay.dll"),
         "SteamShim.ini",
     };
     var missing = required.Where(name => !File.Exists(Path.Combine(scratch, name))).ToList();

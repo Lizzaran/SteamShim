@@ -2,13 +2,13 @@ using System.Globalization;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
-using SteamOverlay;
+using SteamShim.Overlay;
 
 internal static partial class Program
 {
     private static void CheckHeader()
     {
-        using var stream = typeof(Program).Assembly.GetManifestResourceStream("SteamOverlay.h")
+        using var stream = typeof(Program).Assembly.GetManifestResourceStream("SteamShim.Overlay.h")
             ?? throw new InvalidOperationException("The C header is missing from the test assembly.");
         using var reader = new StreamReader(stream);
         var header = reader.ReadToEnd();

@@ -1,4 +1,4 @@
-# Build-All: publishes all mandatory components (SteamShim.Native, SteamOverlay,
+# Build-All: publishes all mandatory components (SteamShim.Native, SteamShim.Overlay,
 # SteamShim.Loader) plus the loader test targets (best effort) and then assembles
 # the distribution bundles artifacts\steamshim-dist and artifacts\loader-dist.
 # Mandatory failures abort (exit 1); best-effort failures are only reported.
@@ -151,7 +151,7 @@ function Show-DistSummary([string]$Root, [string]$Title) {
 try {
     # --- Mandatory builds (failure aborts) ---
     Publish-Aot 'src\SteamShim.Native' 'win-x64'
-    Publish-Aot 'src\SteamOverlay' 'win-x64'
+    Publish-Aot 'src\SteamShim.Overlay' 'win-x64'
     Publish-Aot 'src\SteamShim.Loader' 'win-x64'
     Publish-Aot 'src\SteamShim.Loader' 'win-x86'
     # GUI configurator as best effort: its failure must not break the core build.
@@ -168,9 +168,9 @@ try {
     Publish-Aot 'tests\SteamShim.Loader.Tests\LoaderTestGui' 'win-x64' -BestEffort | Out-Null
     Publish-Aot 'tests\SteamShim.Loader.Tests\AttributeRepro' 'win-x64' -BestEffort | Out-Null
 
-    # --- Publish folders (TFMs: SteamOverlay = net11.0-windows, rest = net11.0) ---
+    # --- Publish folders (TFMs: SteamShim.Overlay = net11.0-windows, rest = net11.0) ---
     $pubNative64 = Get-PubDir 'SteamShim.Native' 'net11.0' 'win-x64'
-    $pubOverlay64 = Get-PubDir 'SteamOverlay' 'net11.0-windows' 'win-x64'
+    $pubOverlay64 = Get-PubDir 'SteamShim.Overlay' 'net11.0-windows' 'win-x64'
     $pubLoader64 = Get-PubDir 'SteamShim.Loader' 'net11.0' 'win-x64'
     $pubLoader86 = Get-PubDir 'SteamShim.Loader' 'net11.0' 'win-x86'
     $pubTarget64 = Get-PubDir 'LoaderTestTarget' 'net11.0' 'win-x64'
@@ -200,7 +200,7 @@ try {
             }
             catch {
                 # Running games hold handles on the dist DLLs ( Overlay=true
-                # loads SteamOverlay.dll into every game process ). Without a
+                # loads SteamShim.Overlay.dll into every game process ). Without a
                 # clear message this looks like a broken build.
                 throw "Cannot clean '$dist': a running game still uses the distribution files. Stop the games launched by the matrix/tests and retry. ($($_.Exception.Message))"
             }
@@ -214,7 +214,7 @@ try {
 
     # --- Bundle artifacts\steamshim-dist ---
     Copy-Artifact (Join-Path $pubNative64 'SteamShim.dll') $distFix
-    Copy-Artifact (Join-Path $pubOverlay64 'SteamOverlay.dll') $distFix
+    Copy-Artifact (Join-Path $pubOverlay64 'SteamShim.Overlay.dll') $distFix
     # MinHook is linked statically: its BSD-2-Clause notice must accompany
     # every binary distribution.
     Copy-Artifact (Join-Path $repo 'dependencies\MinHook\LICENSE.txt') $distFix -DestinationName 'MinHook-LICENSE.txt'
@@ -275,7 +275,7 @@ Linger=1
     # --- x86 best-effort steps (failures only reported, keep going) ---
     if (-not $SkipX86) {
         $okNative86 = Publish-Aot 'src\SteamShim.Native' 'win-x86' -BestEffort
-        $okOverlay86 = Publish-Aot 'src\SteamOverlay' 'win-x86' -BestEffort
+        $okOverlay86 = Publish-Aot 'src\SteamShim.Overlay' 'win-x86' -BestEffort
         if ($okNative86) {
             $pubNative86 = Get-PubDir 'SteamShim.Native' 'net11.0' 'win-x86'
             # Name must stay SteamShim.dll INSIDE the x86 folder: loader,
@@ -286,11 +286,11 @@ Linger=1
             Write-Host "x86 skipped: SteamShim.Native win-x86 failed." -ForegroundColor Yellow
         }
         if ($okOverlay86) {
-            $pubOverlay86 = Get-PubDir 'SteamOverlay' 'net11.0-windows' 'win-x86'
-            Copy-Artifact (Join-Path $pubOverlay86 'SteamOverlay.dll') $distFix86 -BestEffort
+            $pubOverlay86 = Get-PubDir 'SteamShim.Overlay' 'net11.0-windows' 'win-x86'
+            Copy-Artifact (Join-Path $pubOverlay86 'SteamShim.Overlay.dll') $distFix86 -BestEffort
         }
         else {
-            Write-Host "x86 skipped: SteamOverlay win-x86 failed." -ForegroundColor Yellow
+            Write-Host "x86 skipped: SteamShim.Overlay win-x86 failed." -ForegroundColor Yellow
         }
     }
     else {
@@ -306,17 +306,17 @@ Linger=1
         Copy-Artifact (Join-Path $pubLoader64 'SteamShimLoader.exe') $distLauncherBundle
         Copy-Artifact (Join-Path $pubLoader86 'SteamShimLoader.exe') $distLauncherBundle -DestinationName 'SteamShimLoader.x86.exe'
         Copy-Artifact (Join-Path $pubNative64 'SteamShim.dll') $distLauncherBundle
-        Copy-Artifact (Join-Path $pubOverlay64 'SteamOverlay.dll') $distLauncherBundle
+        Copy-Artifact (Join-Path $pubOverlay64 'SteamShim.Overlay.dll') $distLauncherBundle
         if (Test-Path -LiteralPath $configuratorExe) {
             Copy-Artifact $configuratorExe $distLauncherBundle -BestEffort
         }
         $pubNative86b = Get-PubDir 'SteamShim.Native' 'net11.0' 'win-x86'
-        $pubOverlay86b = Get-PubDir 'SteamOverlay' 'net11.0-windows' 'win-x86'
+        $pubOverlay86b = Get-PubDir 'SteamShim.Overlay' 'net11.0-windows' 'win-x86'
         if (Test-Path -LiteralPath (Join-Path $pubNative86b 'SteamShim.dll')) {
             Copy-Artifact (Join-Path $pubNative86b 'SteamShim.dll') (Join-Path $distLauncherBundle 'x86') -BestEffort
         }
-        if (Test-Path -LiteralPath (Join-Path $pubOverlay86b 'SteamOverlay.dll')) {
-            Copy-Artifact (Join-Path $pubOverlay86b 'SteamOverlay.dll') (Join-Path $distLauncherBundle 'x86') -BestEffort
+        if (Test-Path -LiteralPath (Join-Path $pubOverlay86b 'SteamShim.Overlay.dll')) {
+            Copy-Artifact (Join-Path $pubOverlay86b 'SteamShim.Overlay.dll') (Join-Path $distLauncherBundle 'x86') -BestEffort
         }
         # A neutral default INI ships only when the bundle has none.
         $bundleIni = Join-Path $distLauncherBundle 'SteamShim.ini'

@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace SteamOverlay;
+namespace SteamShim.Overlay;
 
 /// <summary>
 /// Finds the steam_api library in the current process, even when it was

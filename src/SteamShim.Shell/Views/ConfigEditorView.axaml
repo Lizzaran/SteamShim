@@ -115,7 +115,7 @@
                             <TextBox
                                 Grid.Column="0"
                                 Text="{Binding DllList}"
-                                PlaceholderText="SteamShim.dll;SteamOverlay.dll"
+                                PlaceholderText="SteamShim.dll;SteamShim.Overlay.dll"
                             />
                             <Button
                                 Grid.Column="1"

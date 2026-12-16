@@ -1,4 +1,4 @@
-namespace SteamOverlay;
+namespace SteamShim.Overlay;
 
 internal interface ISteamClient
 {

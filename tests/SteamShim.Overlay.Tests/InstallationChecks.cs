@@ -1,7 +1,7 @@
 using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
 using Microsoft.Win32;
-using SteamOverlay;
+using SteamShim.Overlay;
 
 internal static partial class Program
 {

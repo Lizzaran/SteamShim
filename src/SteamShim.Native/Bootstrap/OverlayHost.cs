@@ -7,7 +7,7 @@ public static unsafe partial class Native
     private static bool overlayHostStarted;
 
     /// <summary>
-    /// [Misc] Overlay=true: loads SteamOverlay.dll from our own directory and
+    /// [Misc] Overlay=true: loads SteamShim.Overlay.dll from our own directory and
     /// starts the overlay session as soon as the game's steam_api is ready.
     /// The winmm proxy used to do this; the DLL's bootstrap contract expects a
     /// Windows thread outside DllMain, hence a background thread with a retry
@@ -40,7 +40,7 @@ public static unsafe partial class Native
                 return;
             }
 
-            var overlayPath = Path.Combine(directory, "SteamOverlay.dll");
+            var overlayPath = Path.Combine(directory, "SteamShim.Overlay.dll");
             if (!File.Exists(overlayPath))
             {
                 DebugLog($"Overlay: '{overlayPath}' missing - skipped.");
@@ -61,7 +61,7 @@ public static unsafe partial class Native
 
             if (overlayModule == 0)
             {
-                DebugLog("Overlay: SteamOverlay.dll could not be loaded - skipped.");
+                DebugLog("Overlay: SteamShim.Overlay.dll could not be loaded - skipped.");
                 return;
             }
 

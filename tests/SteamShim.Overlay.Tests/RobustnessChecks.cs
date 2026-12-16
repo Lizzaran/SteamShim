@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Microsoft.Win32;
-using SteamOverlay;
+using SteamShim.Overlay;
 
 [assembly: DoNotParallelize]
 

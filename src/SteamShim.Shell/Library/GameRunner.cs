@@ -20,9 +20,9 @@ public static class GameRunner
         ("SteamShimLoader.exe", null),
         ("SteamShimLoader.x86.exe", null),
         ("SteamShim.dll", null),
-        ("SteamOverlay.dll", null),
+        ("SteamShim.Overlay.dll", null),
         ("x86\\SteamShim.dll", "x86"),
-        ("x86\\SteamOverlay.dll", "x86"),
+        ("x86\\SteamShim.Overlay.dll", "x86"),
     ];
 
     /// <summary>

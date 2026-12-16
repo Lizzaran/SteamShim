@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace SteamOverlay;
+namespace SteamShim.Overlay;
 
 internal static class OverlayExports
 {

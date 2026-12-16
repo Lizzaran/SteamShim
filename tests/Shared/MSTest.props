@@ -1,0 +1,17 @@
+<Project>
+    <!-- Each suite also provides a console entry point for offline checks. -->
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <IsTestProject>true</IsTestProject>
+        <IsPackable>false</IsPackable>
+        <GenerateProgramFile>false</GenerateProgramFile>
+        <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+        <VSTestResultsDirectory>$(ArtifactsRoot)/TestResults/$(MSBuildProjectName)</VSTestResultsDirectory>
+        <MSTestVersion>4.5.3</MSTestVersion>
+    </PropertyGroup>
+    <ItemGroup>
+        <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" PrivateAssets="all" />
+        <PackageReference Include="MSTest.TestAdapter" Version="$(MSTestVersion)" PrivateAssets="all" />
+        <PackageReference Include="MSTest.TestFramework" Version="$(MSTestVersion)" PrivateAssets="all" />
+    </ItemGroup>
+</Project>

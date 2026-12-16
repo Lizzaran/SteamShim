@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace SteamOverlay;
+namespace SteamShim.Overlay;
 
 internal static class OverlayDiagnostics
 {

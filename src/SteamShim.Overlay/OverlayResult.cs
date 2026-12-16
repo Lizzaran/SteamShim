@@ -1,4 +1,4 @@
-namespace SteamOverlay;
+namespace SteamShim.Overlay;
 
 // Keep the values synchronized with the public C header.
 internal enum OverlayResult

@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-using SteamOverlay;
+using SteamShim.Overlay;
 
 internal static partial class Program
 {

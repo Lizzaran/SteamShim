@@ -17,13 +17,13 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SteamShim.Core.Tests", "tes
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DataChecks", "tests\DataChecks\DataChecks.csproj", "{D847EE10-B311-4D47-91AD-8F665D156262}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SteamOverlay", "src\SteamOverlay\SteamOverlay.csproj", "{EB7D0F36-F264-45E0-94AF-45CDEB76D0F2}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SteamShim.Overlay", "src\SteamShim.Overlay\SteamShim.Overlay.csproj", "{EB7D0F36-F264-45E0-94AF-45CDEB76D0F2}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SteamShim.Loader", "src\SteamShim.Loader\SteamShim.Loader.csproj", "{6D5E4C21-9B7A-4F18-B3C2-58A1E9D04711}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SteamShim.Configurator", "src\SteamShim.Configurator\SteamShim.Configurator.csproj", "{7E6F5D30-8C9B-4A29-A4D3-69B2F0C15822}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SteamOverlayChecks", "tests\SteamOverlayChecks\SteamOverlayChecks.csproj", "{8C85B9CC-A8D4-42E9-ADCF-78F4FE5499D5}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SteamShim.Overlay.Tests", "tests\SteamShim.Overlay.Tests\SteamShim.Overlay.Tests.csproj", "{8C85B9CC-A8D4-42E9-ADCF-78F4FE5499D5}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{A59777DB-72E7-4ABB-8E52-AFF29CDBBC7E}"
 EndProject

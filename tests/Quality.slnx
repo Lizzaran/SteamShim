@@ -1,11 +1,11 @@
 <Solution>
     <Folder Name="/src/">
-        <Project Path="../src/SteamOverlay/SteamOverlay.csproj" />
+        <Project Path="../src/SteamShim.Overlay/SteamShim.Overlay.csproj" />
         <Project Path="../src/SteamShim.Loader/SteamShim.Loader.csproj" />
     </Folder>
     <Folder Name="/tests/">
         <Project Path="DataChecks/DataChecks.csproj" />
-        <Project Path="SteamOverlayChecks/SteamOverlayChecks.csproj" />
+        <Project Path="SteamShim.Overlay.Tests/SteamShim.Overlay.Tests.csproj" />
     </Folder>
     <Folder Name="/tests/SteamShim.Loader.Tests/">
         <Project Path="SteamShim.Loader.Tests/LoaderTestTarget/LoaderTestTarget.csproj" />

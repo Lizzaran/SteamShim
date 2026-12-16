@@ -1,6 +1,6 @@
 using System.ComponentModel;
 using System.Text;
-using SteamOverlay;
+using SteamShim.Overlay;
 
 internal static partial class Program
 {

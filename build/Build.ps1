@@ -52,24 +52,24 @@ try {
         Invoke-Checked $DotNetExecutable @((Join-Path $managedRoot "bin\SteamShim.Native.Tests\$Configuration\$framework\SteamShim.Native.Tests.dll"),(Join-Path $workRoot 'tests'))
         Invoke-Checked $DotNetExecutable @((Join-Path $managedRoot "bin\SteamShim.Core.Tests\$Configuration\$framework\SteamShim.Core.Tests.dll"))
         Invoke-Checked $DotNetExecutable @((Join-Path $managedRoot "bin\DataChecks\$Configuration\$framework\DataChecks.dll"))
-        Invoke-Checked $DotNetExecutable @((Join-Path $managedRoot "bin\SteamOverlayChecks\$Configuration\$framework-windows\win-x64\SteamOverlayChecks.dll"))
+        Invoke-Checked $DotNetExecutable @((Join-Path $managedRoot "bin\SteamShim.Overlay.Tests\$Configuration\$framework-windows\win-x64\SteamShim.Overlay.Tests.dll"))
         Invoke-Checked $DotNetExecutable @((Join-Path $managedRoot "bin\ContractVerifier\$Configuration\$framework\ContractVerifier.dll"),
             (Join-Path $managedRoot "bin\SteamShim.Core\$Configuration\$framework\SteamShim.Core.dll"),
             (Join-Path $managedRoot "bin\SteamShim.Native\$Configuration\$framework\SteamShim.dll"),(Join-Path $taskRoot 'tests\Shared\Contracts'))
     }
     Invoke-BuildStep 'NativeAOT publish' {
-        foreach ($projectName in @('SteamShim.Native','SteamOverlay')) {
+        foreach ($projectName in @('SteamShim.Native','SteamShim.Overlay')) {
             $project = Join-Path $taskRoot "src\$projectName\$projectName.csproj"
             Invoke-Checked $DotNetExecutable (@('publish',$project,'-c',$Configuration,'-r','win-x64','--no-restore','-o',(Join-Path $workRoot $projectName),'--nologo') + $buildProperties)
         }
     }
     $nativeDll = Join-Path $outputRoot 'SteamShim.dll'
-    $overlayPublish = Join-Path $workRoot 'SteamOverlay'
+    $overlayPublish = Join-Path $workRoot 'SteamShim.Overlay'
     Invoke-BuildStep 'Package and verify native DLLs' {
         Invoke-Checked python @((Join-Path $taskRoot 'tools\finalize_pe.py'),(Join-Path $workRoot 'SteamShim.Native\SteamShim.dll'),$nativeDll)
         # MinHook is linked statically into SteamShim.dll - no hook DLL ships.
         Copy-Item -LiteralPath (Join-Path $workRoot 'SteamShim.Native\MinHook-LICENSE.txt') -Destination $outputRoot -Force
-        Copy-Item -LiteralPath (Join-Path $overlayPublish 'SteamOverlay.dll'),(Join-Path $taskRoot 'src\SteamOverlay\SteamOverlay.h') -Destination $outputRoot -Force
+        Copy-Item -LiteralPath (Join-Path $overlayPublish 'SteamShim.Overlay.dll'),(Join-Path $taskRoot 'src\SteamShim.Overlay\SteamShim.Overlay.h') -Destination $outputRoot -Force
         if (!(Test-Path -LiteralPath (Join-Path $outputRoot 'SteamShim.ini'))) {
             Copy-Item -LiteralPath (Join-Path $taskRoot 'config\SteamShim.ini') -Destination $outputRoot
         }
@@ -86,7 +86,7 @@ try {
                 $null = New-Item -ItemType Directory -Force $incomplete
                 Invoke-Checked cl @('/nologo','/LD','/O2','/MT','/DOMIT_UTILITIES',('/Fe:' + (Join-Path $incomplete 'steam_api64.dll')),('/Fo:' + (Join-Path $incomplete 'steam_api_lifetime.obj')),(Join-Path $taskRoot 'tests\SteamShim.Native.Tests\steam_api_lifetime.c'),'/link','/Brepro')
             } finally { Pop-Location }
-            Invoke-Checked $DotNetExecutable @((Join-Path $managedRoot "bin\SteamOverlayChecks\$Configuration\$framework-windows\win-x64\SteamOverlayChecks.dll"),'--probe-lifetime',(Join-Path $lifetimeRoot 'steam_api64.dll'))
+            Invoke-Checked $DotNetExecutable @((Join-Path $managedRoot "bin\SteamShim.Overlay.Tests\$Configuration\$framework-windows\win-x64\SteamShim.Overlay.Tests.dll"),'--probe-lifetime',(Join-Path $lifetimeRoot 'steam_api64.dll'))
             $smokeRoot = Join-Path $workRoot 'smoke'
             $null = New-Item -ItemType Directory -Force $smokeRoot
             $mockDll = Join-Path $smokeRoot 'steamclient-mock.dll'
@@ -103,14 +103,14 @@ try {
                 (Join-Path $reportsRoot 'protocol.json'),'--expected',(Join-Path $taskRoot 'tests\Shared\Contracts\native-protocol.json'))
             $overlayChecks = Join-Path $workRoot 'overlay-checks'
             $null = New-Item -ItemType Directory -Force $overlayChecks
-            $overlayLibrary = Join-Path $managedRoot "bin\SteamOverlay\$Configuration\$framework-windows\win-x64\native\SteamOverlay.lib"
-            Copy-Item -LiteralPath (Join-Path $overlayPublish 'SteamOverlay.dll') -Destination $overlayChecks -Force
+            $overlayLibrary = Join-Path $managedRoot "bin\SteamShim.Overlay\$Configuration\$framework-windows\win-x64\native\SteamShim.Overlay.lib"
+            Copy-Item -LiteralPath (Join-Path $overlayPublish 'SteamShim.Overlay.dll') -Destination $overlayChecks -Force
             Push-Location $overlayChecks
             try {
-                $header = Join-Path $taskRoot 'src\SteamOverlay'
-                Invoke-Checked cl @('/nologo','/O2','/MT',('/I' + $header),'/Fe:NativeCheck.exe',(Join-Path $taskRoot 'tests\SteamOverlayChecks\NativeCheck.c'),'/link',$overlayLibrary,'/Brepro')
+                $header = Join-Path $taskRoot 'src\SteamShim.Overlay'
+                Invoke-Checked cl @('/nologo','/O2','/MT',('/I' + $header),'/Fe:NativeCheck.exe',(Join-Path $taskRoot 'tests\SteamShim.Overlay.Tests\NativeCheck.c'),'/link',$overlayLibrary,'/Brepro')
                 Invoke-Checked (Join-Path $overlayChecks 'NativeCheck.exe') @()
-                Invoke-Checked cl @('/nologo','/O2','/MT','/EHsc',('/I' + $header),'/Fe:NativeSdkCheck.exe',(Join-Path $taskRoot 'tests\SteamOverlayChecks\NativeSdkCheck.cpp'),'/link',$overlayLibrary,'d3d11.lib','dxgi.lib','user32.lib','/Brepro')
+                Invoke-Checked cl @('/nologo','/O2','/MT','/EHsc',('/I' + $header),'/Fe:NativeSdkCheck.exe',(Join-Path $taskRoot 'tests\SteamShim.Overlay.Tests\NativeSdkCheck.cpp'),'/link',$overlayLibrary,'d3d11.lib','dxgi.lib','user32.lib','/Brepro')
             } finally { Pop-Location }
         }
     }

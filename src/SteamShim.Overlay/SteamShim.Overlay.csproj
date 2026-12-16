@@ -19,10 +19,10 @@
         <NoWarn>$(NoWarn);CA2255</NoWarn>
     </PropertyGroup>
     <ItemGroup>
-        <InternalsVisibleTo Include="SteamOverlayChecks" />
+        <InternalsVisibleTo Include="SteamShim.Overlay.Tests" />
         <LinkerArg Include="/Brepro" Condition="'$(Configuration)' == 'Release'" />
         <LinkerArg
-            Include="/PDBALTPATH:SteamOverlay.pdb"
+            Include="/PDBALTPATH:SteamShim.Overlay.pdb"
             Condition="'$(Configuration)' == 'Release' and '$(DebugType)' != 'none'"
         />
     </ItemGroup>

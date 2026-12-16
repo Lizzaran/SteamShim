@@ -12,7 +12,7 @@
 #include <cstdio>
 #include <cstring>
 #include <vector>
-#include "SteamOverlay.h"
+#include "SteamShim.Overlay.h"
 
 #pragma comment(lib, "d3d9.lib")
 #pragma comment(lib, "d3d10.lib")
