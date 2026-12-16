@@ -1,10 +1,20 @@
 using System.Globalization;
 using System.Net;
 using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using SteamShim.Shell.Store;
 
 namespace SteamShim.Launcher.Library;
 
-// The URL is built exclusively from a positive numeric ID. No local paths leave the machine.
+internal enum ArtworkKind
+{
+    Cover,
+    Hero,
+    Icon,
+}
+
+// Only numeric app IDs and validated Steam asset names reach the CDN.
 internal sealed class CoverStore(
     HttpClient http,
     TimeProvider? clock = null,
@@ -34,7 +44,10 @@ internal sealed class CoverStore(
         .Range(0, 12)
         .Select(_ => new SemaphoreSlim(1, 1))
         .ToArray();
-    private readonly Dictionary<(uint, bool), Entry> entries = [];
+    private readonly Dictionary<(uint, ArtworkKind), Entry> entries = [];
+
+    // The image cache handles reuse. A manual refresh needs a fresh icon hash.
+    private readonly PublicStoreClient store = new(http, TimeSpan.Zero);
 
     private sealed record Entry(byte[]? Bytes, long Created, long Used);
 
@@ -60,7 +73,7 @@ internal sealed class CoverStore(
 
     private static bool CacheName(FileInfo file) =>
         (file.Attributes & FileAttributes.ReparsePoint) == 0
-        && file.Name.Split('.') is [var first, "cover" or "hero", "jpg"]
+        && file.Name.Split('.') is [var first, "cover" or "hero" or "icon", "jpg"]
         && uint.TryParse(first, NumberStyles.None, CultureInfo.InvariantCulture, out var id)
         && id > 0
         && first == id.ToString(CultureInfo.InvariantCulture);
@@ -159,9 +172,12 @@ internal sealed class CoverStore(
         && bytes.Length <= 5 * 1024 * 1024
         && (decodable?.Invoke(bytes) ?? true);
 
+    internal Task<byte[]?> LoadAsync(string id, bool hero, CancellationToken cancel, bool refresh = false) =>
+        LoadAsync(id, hero ? ArtworkKind.Hero : ArtworkKind.Cover, cancel, refresh);
+
     internal async Task<byte[]?> LoadAsync(
         string id,
-        bool hero,
+        ArtworkKind kind,
         CancellationToken cancel,
         bool refresh = false
     )
@@ -171,8 +187,8 @@ internal sealed class CoverStore(
             || number == 0
         )
             return null;
-        var key = (number, hero);
-        var lane = lanes[number % (uint)lanes.Length];
+        var key = (number, kind);
+        var lane = lanes[(number + (uint)kind) % (uint)lanes.Length];
         await lane.WaitAsync(cancel).ConfigureAwait(false);
         try
         {
@@ -189,10 +205,16 @@ internal sealed class CoverStore(
                 }
             }
             byte[]? bytes = null;
+            var suffix = kind switch
+            {
+                ArtworkKind.Hero => ".hero.jpg",
+                ArtworkKind.Icon => ".icon.jpg",
+                _ => ".cover.jpg",
+            };
             var path =
                 directory == null
                     ? null
-                    : Path.Combine(directory, number + (hero ? ".hero.jpg" : ".cover.jpg"));
+                    : Path.Combine(directory, number.ToString(CultureInfo.InvariantCulture) + suffix);
             if (!refresh && path != null && File.Exists(path))
             {
                 bytes = await ReadArtworkAsync(path, cancel).ConfigureAwait(false);
@@ -202,9 +224,7 @@ internal sealed class CoverStore(
             else
                 try
                 {
-                    bytes = await Fetch(number, hero ? "library_hero.jpg" : "library_600x900.jpg", cancel)
-                        .ConfigureAwait(false)
-                        ?? await Fetch(number, "header.jpg", cancel).ConfigureAwait(false);
+                    bytes = await FetchAsync(number, kind, cancel).ConfigureAwait(false);
                     cancel.ThrowIfCancellationRequested();
                     if (bytes != null && path != null)
                     {
@@ -227,7 +247,7 @@ internal sealed class CoverStore(
                     }
                 }
                 catch (Exception e)
-                    when ((e is HttpRequestException or OperationCanceledException)
+                    when ((e is HttpRequestException or OperationCanceledException or JsonException)
                         && !cancel.IsCancellationRequested
                     )
                 {
@@ -259,12 +279,72 @@ internal sealed class CoverStore(
         }
     }
 
-    private async Task<byte[]?> Fetch(uint id, string name, CancellationToken cancel)
+    private async Task<byte[]?> FetchAsync(uint id, ArtworkKind kind, CancellationToken cancel)
     {
-        using var response = await http.GetAsync(
-                $"https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{id}/{name}",
-                cancel
+        if (kind == ArtworkKind.Icon)
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            timeout.CancelAfter(TimeSpan.FromSeconds(4));
+            var hash = await CommunityIconAsync(id, timeout.Token).ConfigureAwait(false);
+            return hash == null
+                ? null
+                : await FetchJpegAsync($"community_assets/images/apps/{id}/{hash}.jpg", timeout.Token)
+                    .ConfigureAwait(false);
+        }
+
+        var folder = $"store_item_assets/steam/apps/{id}/";
+        var name = kind == ArtworkKind.Hero ? "library_hero.jpg" : "library_600x900.jpg";
+        return await FetchJpegAsync(folder + name, cancel).ConfigureAwait(false)
+            ?? await FetchJpegAsync(folder + "header.jpg", cancel).ConfigureAwait(false);
+    }
+
+    private async Task<string?> CommunityIconAsync(uint id, CancellationToken cancel)
+    {
+        var query = new JsonObject
+        {
+            ["ids"] = new JsonArray(new JsonObject { ["appid"] = id }),
+            ["context"] = new JsonObject
+            {
+                ["language"] = "english",
+                ["country_code"] = StoreSearch.Country(),
+            },
+            ["data_request"] = new JsonObject { ["include_assets"] = true },
+        };
+        const string endpoint = "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=";
+        var doc = await store
+            .GetAsync(endpoint + Uri.EscapeDataString(query.ToJsonString()), cancel)
+            .ConfigureAwait(false);
+        if (
+            doc.ValueKind != JsonValueKind.Object
+            || !doc.TryGetProperty("response"u8, out var response)
+            || response.ValueKind != JsonValueKind.Object
+            || !response.TryGetProperty("store_items"u8, out var items)
+            || items.ValueKind != JsonValueKind.Array
+        )
+            return null;
+        foreach (var item in items.EnumerateArray())
+        {
+            if (
+                item.ValueKind != JsonValueKind.Object
+                || !item.TryGetProperty("appid"u8, out var app)
+                || !PublicStoreClient.TryId(app, out var actual)
+                || actual != id
+                || !item.TryGetProperty("success"u8, out var success)
+                || !PublicStoreClient.TryId(success, out var status)
+                || status != 1
+                || !item.TryGetProperty("assets"u8, out var assets)
             )
+                continue;
+            var hash = PublicStoreClient.Text(assets, "community_icon"u8);
+            if (hash.Length == 40 && hash.All(char.IsAsciiHexDigit))
+                return hash;
+        }
+        return null;
+    }
+
+    private async Task<byte[]?> FetchJpegAsync(string path, CancellationToken cancel)
+    {
+        using var response = await http.GetAsync("https://shared.fastly.steamstatic.com/" + path, cancel)
             .ConfigureAwait(false);
         if (response.StatusCode == HttpStatusCode.NotFound)
             return null;

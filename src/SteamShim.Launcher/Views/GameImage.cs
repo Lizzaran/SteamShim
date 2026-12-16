@@ -34,7 +34,10 @@ public sealed class GameImage : Image
             }
         }
     );
-    private static readonly SemaphoreSlim slots = new(4);
+
+    // Keep a long list of uncached icons from delaying the selected game's banner and cover.
+    private static readonly SemaphoreSlim tileSlots = new(4);
+    private static readonly SemaphoreSlim detailSlots = new(2);
     public static readonly StyledProperty<bool> HasArtProperty = AvaloniaProperty.Register<GameImage, bool>(
         nameof(HasArt)
     );
@@ -84,6 +87,50 @@ public sealed class GameImage : Image
             Refresh();
     }
 
+    internal static async Task<Bitmap?> LoadTileAsync(
+        CoverStore covers,
+        string id,
+        string folder,
+        string file,
+        CancellationToken token
+    )
+    {
+        try
+        {
+            var bytes = await covers.LoadAsync(id, ArtworkKind.Icon, token);
+            token.ThrowIfCancellationRequested();
+            if (bytes != null)
+            {
+                using var stream = new MemoryStream(bytes, writable: false);
+                return new Bitmap(stream);
+            }
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            // An unreadable cached icon must not prevent use of the local executable.
+            DesktopInfo.Record("community-icon", e);
+        }
+        token.ThrowIfCancellationRequested();
+        if (file.Length > 0 && FileSymbol.Read(folder, file) is { } icon)
+            return icon;
+        return await LoadArtworkAsync(covers, id, false, 88, token);
+    }
+
+    private static async Task<Bitmap?> LoadArtworkAsync(
+        CoverStore covers,
+        string id,
+        bool hero,
+        int width,
+        CancellationToken token
+    )
+    {
+        var bytes = await covers.LoadAsync(id, hero, token);
+        if (bytes == null || token.IsCancellationRequested)
+            return null;
+        using var stream = new MemoryStream(bytes, writable: false);
+        return Bitmap.DecodeToWidth(stream, width);
+    }
+
     private async void Refresh()
     {
         active?.Cancel();
@@ -95,13 +142,11 @@ public sealed class GameImage : Image
         if (current == null || !DesktopInfo.LogToDisk)
             return;
         var id = current.AppIdText;
-        var file = Icon ? current.Executable : "";
+        var tile = Icon;
+        var file = current.Executable;
         var folder = current.Record.Folder;
         var hero = Hero;
-        var width =
-            hero ? 1440
-            : Icon ? 88
-            : 320;
+        var slots = tile ? tileSlots : detailSlots;
         using var request = new CancellationTokenSource();
         active = request;
         var token = request.Token;
@@ -114,13 +159,9 @@ public sealed class GameImage : Image
                     await slots.WaitAsync(token);
                     try
                     {
-                        if (file.Length > 0 && FileSymbol.Read(folder, file) is { } icon)
-                            return icon;
-                        var bytes = await Covers.LoadAsync(id, hero, token);
-                        if (bytes == null || token.IsCancellationRequested)
-                            return null;
-                        using var stream = new MemoryStream(bytes, writable: false);
-                        return Bitmap.DecodeToWidth(stream, width);
+                        return tile
+                            ? await LoadTileAsync(Covers, id, folder, file, token)
+                            : await LoadArtworkAsync(Covers, id, hero, hero ? 1440 : 320, token);
                     }
                     finally
                     {

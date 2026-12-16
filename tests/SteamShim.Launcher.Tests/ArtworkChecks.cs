@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SteamShim.Launcher.Library;
 
@@ -104,6 +105,8 @@ public sealed partial class LauncherTests
     private sealed class CoverHandler : HttpMessageHandler
     {
         internal int Calls;
+        internal readonly List<Uri> Requests = [];
+        internal string? ItemResponse;
         internal Action? OnRequest;
         internal byte Marker = 1;
         internal bool Fail;
@@ -114,7 +117,12 @@ public sealed partial class LauncherTests
         )
         {
             Interlocked.Increment(ref Calls);
+            Requests.Add(req.RequestUri!);
             OnRequest?.Invoke();
+            if (req.RequestUri!.Host == "api.steampowered.com" && ItemResponse != null)
+                return Task.FromResult(
+                    new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(ItemResponse) }
+                );
             var result = new HttpResponseMessage(Fail ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.OK)
             {
                 Content = new ByteArrayContent([255, 216, 255, Marker, 255, 217]),
@@ -122,6 +130,114 @@ public sealed partial class LauncherTests
             result.Content.Headers.ContentType = new("image/jpeg");
             return Task.FromResult(result);
         }
+    }
+
+    private static string IconResponse(uint id, string hash) => $$$"""
+        {"response":{"store_items":[{"success":1,"appid":{{{id}}},"assets":{"community_icon":"{{{hash}}}"}}]}}
+        """;
+
+    [TestMethod]
+    public async Task CommunityIconCacheAndManualRefresh()
+    {
+        var dir = root.CreateSubdirectory("icons").FullName;
+        const string first = "95be6d131fc61f145797317ca437c9765f24b41c";
+        var handler = new CoverHandler { ItemResponse = IconResponse(70, first) };
+        using var http = new HttpClient(handler);
+        CoverStore NewStore() => new(http, directory: dir, decodable: b => b[3] != 99);
+        var store = NewStore();
+        const ArtworkKind icon = ArtworkKind.Icon;
+        var results = await Task.WhenAll(
+            Enumerable.Range(0, 8).Select(_ => store.LoadAsync("070", icon, default))
+        );
+        Check(
+            results.All(result => result?[3] == 1) && handler.Calls == 2,
+            "one lookup and JPEG for concurrent icon requests"
+        );
+        var request = handler.Requests[0];
+        using var doc = JsonDocument.Parse(Uri.UnescapeDataString(request.Query.Split('=')[1]));
+        Check(
+            request.GetLeftPart(UriPartial.Path)
+                == "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/"
+                && doc.RootElement.GetProperty("ids")[0].GetProperty("appid").GetUInt32() == 70
+                && doc.RootElement.GetProperty("data_request").GetProperty("include_assets").GetBoolean(),
+            "lookup asks for the active game's assets"
+        );
+        Check(
+            handler.Requests[1].AbsoluteUri
+                == $"https://shared.fastly.steamstatic.com/community_assets/images/apps/70/{first}.jpg",
+            "community image uses the app-specific hash"
+        );
+        var path = Path.Combine(dir, "70.icon.jpg");
+        Check(
+            File.Exists(path)
+                && (await NewStore().LoadAsync("70", icon, default))?[3] == 1
+                && handler.Calls == 2,
+            "icon cache works across restarts without a network request"
+        );
+        handler.Marker = 2;
+        await store.LoadAsync("70", ArtworkKind.Cover, default);
+        await store.LoadAsync("70", ArtworkKind.Hero, default);
+        Check(
+            store.Count == 3 && (await store.LoadAsync("70", icon, default))?[3] == 1,
+            "the three artwork types keep independent cache entries"
+        );
+        var updated = new string('b', 40);
+        handler.ItemResponse = IconResponse(70, updated);
+        handler.Marker = 3;
+        Check(
+            (await store.LoadAsync("70", icon, default, refresh: true))?[3] == 3
+                && handler.Requests[^1].AbsolutePath.EndsWith(updated + ".jpg", StringComparison.Ordinal)
+                && File.ReadAllBytes(path)[3] == 3
+                && File.ReadAllBytes(Path.Combine(dir, "70.cover.jpg"))[3] == 2,
+            "explicit refresh fetches the new hash and replaces only the icon"
+        );
+        handler.Marker = 99;
+        Check(
+            await store.LoadAsync("70", icon, default, refresh: true) == null
+                && (await store.LoadAsync("70", icon, default))?[3] == 3
+                && File.ReadAllBytes(path)[3] == 3,
+            "a bad replacement cannot erase the last good icon"
+        );
+    }
+
+    [TestMethod]
+    public async Task MissingCommunityIconLeavesFallbackAvailable()
+    {
+        var handler = new CoverHandler();
+        using var http = new HttpClient(handler);
+        var store = new CoverStore(http);
+        Check(
+            await store.LoadAsync("0", ArtworkKind.Icon, default) == null && handler.Calls == 0,
+            "no icon requests without a valid App ID"
+        );
+        foreach (
+            var reply in new[]
+            {
+                "invalid json",
+                "{}",
+                IconResponse(71, new string('a', 40)),
+                IconResponse(70, ""),
+                IconResponse(70, new string('z', 40)),
+            }
+        )
+        {
+            handler.ItemResponse = reply;
+            var before = handler.Calls;
+            Check(
+                await store.LoadAsync("70", ArtworkKind.Icon, default, refresh: true) == null
+                    && handler.Calls == before + 1,
+                "invalid asset metadata cannot start an image download"
+            );
+        }
+        handler.ItemResponse = "{}";
+        var count = handler.Calls;
+        await store.LoadAsync("70", ArtworkKind.Icon, default);
+        await store.LoadAsync("70", ArtworkKind.Icon, default);
+        Check(handler.Calls == count + 1, "cache a missing icon briefly");
+        Check(
+            await store.LoadAsync("70", ArtworkKind.Cover, default) != null,
+            "a missing icon does not block the cover fallback"
+        );
     }
 
     [TestMethod]

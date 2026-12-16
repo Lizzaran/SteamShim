@@ -19,7 +19,7 @@ internal sealed class StoreSearch(HttpClient http, TimeSpan? lifetime = null)
     private readonly PublicStoreClient store = new(http, lifetime);
     public static StoreSearch Default { get; } = new(PublicStoreClient.CreateClient());
 
-    private static string Country()
+    internal static string Country()
     {
         var country = RegionInfo.CurrentRegion.TwoLetterISORegionName;
         return country.Length == 2 && country.All(char.IsAsciiLetter) ? country : "US";
