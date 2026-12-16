@@ -6,23 +6,23 @@ internal static class OverlayExports
 {
     private static readonly OverlaySession Session = new();
 
-    [UnmanagedCallersOnly(EntryPoint = "SteamOverlay_CheckInstallation")]
+    [UnmanagedCallersOnly(EntryPoint = "SteamShimOverlay_CheckInstallation")]
     internal static int CheckInstallation() => Invoke(OverlayInstallation.Check, nameof(CheckInstallation));
 
-    [UnmanagedCallersOnly(EntryPoint = "SteamOverlay_StartRenderer")]
+    [UnmanagedCallersOnly(EntryPoint = "SteamShimOverlay_StartRenderer")]
     internal static int StartRenderer() => Invoke(OverlayInstallation.StartRenderer, nameof(StartRenderer));
 
-    [UnmanagedCallersOnly(EntryPoint = "SteamOverlay_Initialize")]
+    [UnmanagedCallersOnly(EntryPoint = "SteamShimOverlay_Initialize")]
     internal static int Initialize() => Invoke(StartSession, nameof(Initialize));
 
-    [UnmanagedCallersOnly(EntryPoint = "SteamOverlay_IsEnabled")]
+    [UnmanagedCallersOnly(EntryPoint = "SteamShimOverlay_IsEnabled")]
     internal static int IsEnabled() =>
         Invoke(static () => Session.CheckOverlay(SteamClient.FromActiveApi), nameof(IsEnabled));
 
-    [UnmanagedCallersOnly(EntryPoint = "SteamOverlay_Shutdown")]
+    [UnmanagedCallersOnly(EntryPoint = "SteamShimOverlay_Shutdown")]
     internal static int Shutdown() => Invoke(static () => Session.Stop(), nameof(Shutdown));
 
-    [UnmanagedCallersOnly(EntryPoint = "SteamOverlay_GetLastError")]
+    [UnmanagedCallersOnly(EntryPoint = "SteamShimOverlay_GetLastError")]
     internal static int GetLastError(nint buffer, int capacity)
     {
         try

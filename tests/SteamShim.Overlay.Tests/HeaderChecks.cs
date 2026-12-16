@@ -18,7 +18,7 @@ internal static partial class Program
 
     private static void CheckResultCodes(string header)
     {
-        const string pattern = @"\bSteamOverlay_(\w+)\s*=\s*(-?\d+)\b";
+        const string pattern = @"\bSteamShimOverlay_(\w+)\s*=\s*(-?\d+)\b";
         var values = Regex
             .Matches(header, pattern)
             .ToDictionary(
@@ -37,7 +37,7 @@ internal static partial class Program
 
     private static void CheckExportSignatures(string header)
     {
-        const string prototype = @"\bint32_t\s+(SteamOverlay_\w+)\s*\(([^)]*)\)\s*;";
+        const string prototype = @"\bint32_t\s+(SteamShimOverlay_\w+)\s*\(([^)]*)\)\s*;";
         var declarations = Regex
             .Matches(header, prototype)
             .ToDictionary(match => match.Groups[1].Value, match => match.Groups[2].Value.Trim());
@@ -53,7 +53,7 @@ internal static partial class Program
             var name = export.EntryPoint ?? method.Name;
             Expect(method.ReturnType, typeof(int), name);
             Expect(declarations.Remove(name, out var parameters), true, $"C declaration for {name}");
-            if (name == "SteamOverlay_GetLastError")
+            if (name == "SteamShimOverlay_GetLastError")
             {
                 Expect(
                     method

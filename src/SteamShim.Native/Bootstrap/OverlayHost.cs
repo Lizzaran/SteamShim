@@ -66,9 +66,9 @@ public static unsafe partial class Native
             }
 
             var startRenderer = (delegate* unmanaged[Cdecl]<int>)
-                NativeLibrary.GetExport(overlayModule, "SteamOverlay_StartRenderer");
+                NativeLibrary.GetExport(overlayModule, "SteamShimOverlay_StartRenderer");
             var initialize = (delegate* unmanaged[Cdecl]<int>)
-                NativeLibrary.GetExport(overlayModule, "SteamOverlay_Initialize");
+                NativeLibrary.GetExport(overlayModule, "SteamShimOverlay_Initialize");
 
             // Load the renderer IMMEDIATELY: GameOverlayRenderer64.dll must be
             // in the process before the game creates its D3D/Vulkan device,
