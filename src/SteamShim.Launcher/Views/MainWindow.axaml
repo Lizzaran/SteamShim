@@ -23,6 +23,7 @@
             <Grid ColumnDefinitions="Auto,*,Auto,Auto" IsEnabled="{Binding !IsLoading}">
                 <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
                     <Image
+                        x:Name="AppIcon"
                         Width="30"
                         Height="30"
                         Source="/Icons/Launcher.png"

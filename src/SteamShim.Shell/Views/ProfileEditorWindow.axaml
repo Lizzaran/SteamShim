@@ -29,6 +29,7 @@
         <views:WindowHeader>
             <Grid ColumnDefinitions="Auto,*,Auto">
                 <Image
+                    x:Name="AppIcon"
                     Width="30"
                     Height="30"
                     Source="avares://SteamShim.Shell/Icons/Configurator.png"

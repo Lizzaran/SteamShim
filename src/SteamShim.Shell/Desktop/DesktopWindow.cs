@@ -212,57 +212,82 @@ internal sealed class DesktopWindow
         About(owner);
     }
 
-    internal static async void About(Window owner)
+    internal static async void About(Window owner) => await CreateAbout(owner).ShowDialog(owner);
+
+    internal static Window CreateAbout(Window owner)
     {
+        var editor = owner is ProfileEditorWindow;
         var dialog = new Window
         {
             Title = "About SteamShim",
-            Width = 475,
+            Icon = owner.Icon,
+            Width = 420,
             SizeToContent = SizeToContent.Height,
             CanResize = false,
             CanMaximize = false,
             ShowInTaskbar = false,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
         };
-        var close = new Button
+        dialog.KeyDown += (_, e) =>
         {
-            Content = "Close",
-            IsCancel = true,
-            IsDefault = true,
-            Classes = { "primary" },
-            HorizontalAlignment = HorizontalAlignment.Right,
+            if (e.Key != Key.Escape)
+                return;
+            e.Handled = true;
+            dialog.Close();
         };
-        close.Click += (_, _) => dialog.Close();
+        var version = new TextBlock
+        {
+            Text = $"{DesktopInfo.Version}   ·   Windows x64   ·   Build {DesktopInfo.BuildId[..8]}",
+            Classes = { "subtle" },
+        };
+        ToolTip.SetTip(version, DesktopInfo.Details);
         dialog.Content = new StackPanel
         {
             Margin = new Thickness(24),
-            Spacing = 14,
+            Spacing = 16,
             Children =
             {
-                new TextBlock
+                new StackPanel
                 {
-                    Text = "SteamShim Desktop  " + DesktopInfo.Version,
-                    FontSize = 23,
-                    FontWeight = FontWeight.Bold,
+                    Orientation = Orientation.Horizontal,
+                    Spacing = 14,
+                    Children =
+                    {
+                        new Image
+                        {
+                            Width = 46,
+                            Height = 46,
+                            Source = owner.FindControl<Image>("AppIcon")?.Source,
+                        },
+                        new StackPanel
+                        {
+                            VerticalAlignment = VerticalAlignment.Center,
+                            Spacing = 3,
+                            Children =
+                            {
+                                new TextBlock
+                                {
+                                    Text = editor ? "SteamShim Configurator" : "SteamShim Launcher",
+                                    FontSize = 21,
+                                    FontWeight = FontWeight.Bold,
+                                },
+                                version,
+                            },
+                        },
+                    },
                 },
                 new TextBlock
                 {
-                    Text = "Local library and profile editor  ·  Windows x64",
-                    Classes = { "subtle" },
-                },
-                new TextBlock { Text = "Build ID", FontWeight = FontWeight.SemiBold },
-                new SelectableTextBlock { Text = DesktopInfo.BuildId, TextWrapping = TextWrapping.Wrap },
-                new TextBlock
-                {
-                    Text = "F1   About     ·     Ctrl+F   Search     ·     Esc   Clear or cancel",
-                    Classes = { "subtle" },
+                    Text = editor
+                        ? "Edit settings for individual games and save your profiles as INI or JSON files."
+                        : "Organize your game library, browse game details, and edit each game's profile.",
+                    LineHeight = 21,
                     TextWrapping = TextWrapping.Wrap,
                 },
-                close,
             },
         };
         WindowHeader.StyleDialog(dialog);
-        await dialog.ShowDialog(owner);
+        return dialog;
     }
 
     internal static void Notify(Window window, string message) =>

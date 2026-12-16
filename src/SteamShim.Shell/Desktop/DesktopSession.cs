@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -51,6 +52,36 @@ internal static class DesktopSession
             && bounds.Height >= height - 1;
     }
 
+    private static async Task<bool> CheckAboutAsync(Window owner)
+    {
+        var dialog = DesktopWindow.CreateAbout(owner);
+        dialog.Opacity = 0;
+        dialog.ShowActivated = false;
+        var closed = dialog.ShowDialog(owner);
+        try
+        {
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            var controls = dialog.GetVisualDescendants().ToArray();
+            var buttons = controls.OfType<Button>().Where(b => b.IsEffectivelyVisible).ToArray();
+            var ok =
+                dialog.WindowDecorations == WindowDecorations.None
+                && !dialog.CanResize
+                && buttons is [{ Name: "CloseWindow", IsEffectivelyEnabled: true }]
+                && controls.OfType<Image>().Any(image => image.Source != null)
+                && controls
+                    .OfType<TextBlock>()
+                    .Any(t => t.Text?.StartsWith(DesktopInfo.Version, StringComparison.Ordinal) == true);
+            dialog.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape });
+            return ok && !dialog.IsVisible;
+        }
+        finally
+        {
+            if (dialog.IsVisible)
+                dialog.Close();
+            await closed;
+        }
+    }
+
     internal static void CheckWindow(
         IClassicDesktopStyleApplicationLifetime life,
         Window main,
@@ -66,7 +97,11 @@ internal static class DesktopSession
                     ok &= await verify();
                     if (OperatingSystem.IsWindows())
                     {
-                        ok &= main.IsExtendedIntoWindowDecorations;
+                        ok &=
+                            main.WindowDecorations == WindowDecorations.None
+                            && main.IsExtendedIntoWindowDecorations;
+                        if (!instanceCheck)
+                            ok &= await CheckAboutAsync(main);
                         var buttons = main.GetVisualDescendants()
                             .OfType<Button>()
                             .Where(b => b.IsEffectivelyVisible && b.Classes.Contains("caption"))

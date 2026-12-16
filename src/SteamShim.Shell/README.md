@@ -11,7 +11,7 @@ Both apps use the Windows Segoe UI font. Skia renders through the Windows OpenGL
 
 Dimensions are in logical units. Windows display scaling affects the actual pixel size. If the work area is smaller than the minimum, the window adapts to fit. Resize with the window edges. The maximize button stays visible and disabled.
 
-The launcher allows one window per Windows user and session. A second launch signals the existing window, which restores itself if minimized and requests focus. The separate configurator can run in multiple windows. Select the information icon or press **F1** for the version and full build ID. The two applications use the same version from [Desktop.props](../../build/Desktop.props).
+The launcher allows one window per Windows user and session. A second launch signals the existing window, which restores itself if minimized and requests focus. The separate configurator can run in multiple windows. Select the information icon or press **F1** for the version and short build ID. Hover over the version for the full build ID. Press **Esc** or select **×** to close the dialog. The two applications use the same version from [Desktop.props](../../build/Desktop.props).
 
 The launcher loads the library in the background. It reuses the parsed document while the file remains byte-identical and hands out separate copies for editing. On a storage error, refresh the library before trying another change.
 
