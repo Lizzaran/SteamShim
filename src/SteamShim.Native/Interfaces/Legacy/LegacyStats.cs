@@ -114,6 +114,11 @@ public static unsafe partial class Native
         int originalSlot
     )
     {
+        if (gameIdPointer == 0)
+        {
+            return 0;
+        }
+
         var gameIdCopy = *(ulong*)gameIdPointer;
 #if STEAMSHIM_X86
         return ((delegate* unmanaged[Thiscall]<nint, nint, nint, int>)GetOriginalMethod(self, originalSlot))(

@@ -40,5 +40,21 @@ partial class Program
             () => bounded.Complete(1, []),
             "handle exhaustion never overwrites live results"
         );
+
+        // DestroyResult releases the completed slot: a destroyed inventory
+        // result handle becomes reusable, so long-running sessions survive.
+        // The cursor has moved past the recycled handle, so reuse is proven
+        // deterministically on the EXHAUSTED pool where it is the only free
+        // slot left.
+        var recycled = CallbackDispatcher.FirstHandle + 1;
+        bounded.Forget(recycled);
+        var reserved = bounded.AllocateOpaque();
+        Check(reserved == recycled, "Forget releases reserved opaque handles");
+        bounded.Forget(reserved);
+        Check(bounded.Complete(1, [7]) == recycled, "Forget releases a completed handle for reuse");
+        ExpectException<InvalidOperationException>(
+            () => bounded.Complete(1, []),
+            "exhaustion returns after recycling one slot"
+        );
     }
 }

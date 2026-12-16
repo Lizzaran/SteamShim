@@ -70,6 +70,15 @@ public static unsafe partial class Native
     /// </summary>
     internal static void CloakModule(nint module)
     {
+        // The PebLayout below is verified for x64 only ( PEB.Ldr at +0x18 ).
+        // On x86 that offset is ProcessHeap - the walk would dereference heap
+        // memory as PEB_LDR_DATA. Refuse to cloak instead of corrupting memory.
+        if (!Environment.Is64BitProcess)
+        {
+            DebugLog("HideModule: PEB cloaking is x64-only - skipped on x86.");
+            return;
+        }
+
         var entry = FindLoaderEntry(module);
         WipeEntryString(entry, PebLayout.FullDllNameLengthOffset, PebLayout.FullDllNameBufferOffset);
         WipeEntryString(entry, PebLayout.BaseDllNameLengthOffset, PebLayout.BaseDllNameBufferOffset);

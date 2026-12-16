@@ -86,7 +86,7 @@ LOCAL_OPERATION_CALLS = {
     "InventoryGetResultStatus": "InventoryGetResultStatus(inventory, p0)",
     "InventoryGetResultTimestamp": "InventoryGetResultTimestamp(inventory, p0)",
     "InventoryCheckResultSteamID": "InventoryHasResult(inventory, p0)",
-    "InventoryDestroyResult": "InventoryDestroyResult(inventory, p0)",
+    "InventoryDestroyResult": "InventoryDestroyResult(inventory, callbacks, p0)",
     "InventoryLoadItemDefinitions": "InventoryLoadItemDefinitions(callbacks)",
     "InventoryRequestEligiblePromoItemDefinitionsIDs": "InventoryRequestEligiblePromoItemDefinitionsIDs(callbacks, p0)",
     "InventoryRequestPrices": "InventoryRequestPrices(callbacks)",

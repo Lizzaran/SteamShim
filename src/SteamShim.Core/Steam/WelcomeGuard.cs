@@ -36,7 +36,7 @@ public static class WelcomeGuard
                 return;
             }
         }
-        catch (IOException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             // An unreadable marker must not block initialization; in the worst
             // case the welcome shows again.
@@ -48,7 +48,7 @@ public static class WelcomeGuard
             Directory.CreateDirectory(dataDirectory);
             File.WriteAllText(marker, fingerprint);
         }
-        catch (IOException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             // Persistence failure never breaks the game - the welcome may
             // reappear on the next launch, which is acceptable.
@@ -65,10 +65,17 @@ public static class WelcomeGuard
     {
         try
         {
+            // An empty path ( Environment.ProcessPath can be null ) would throw
+            // ArgumentException - treat it like a missing file.
+            if (string.IsNullOrEmpty(targetExePath))
+            {
+                return "missing";
+            }
+
             var info = new FileInfo(targetExePath);
             return info.Exists ? $"{info.Length}:{info.LastWriteTimeUtc.Ticks}" : "missing";
         }
-        catch (IOException)
+        catch (Exception error) when (error is IOException or ArgumentException)
         {
             return "missing";
         }

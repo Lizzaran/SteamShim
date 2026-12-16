@@ -76,6 +76,22 @@ public static unsafe partial class Native
         }
     }
 
+    private static nint ForwardFlatNint(string name, nint a = 0, nint b = 0)
+    {
+        try
+        {
+            EnsureSteamClient();
+            var export = NativeLibrary.GetExport(steamClientHandle, name);
+            return ((delegate* unmanaged[Cdecl]<nint, nint, nint>)export)(a, b);
+        }
+        catch (Exception error)
+        {
+            DebugLog($"Legacy flat forward '{name}' failed: {error.Message}");
+            RecordError(error);
+            return 0;
+        }
+    }
+
     private static int RunFlat(Func<int> operation, string name)
     {
         try

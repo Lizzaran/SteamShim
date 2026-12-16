@@ -21,8 +21,12 @@ public static unsafe partial class Native
     }
 
     // DestroyResult; native slot 5.
-    private static void InventoryDestroyResult(LocalInventory inventory, int resultHandle)
+    private static void InventoryDestroyResult(
+        LocalInventory inventory,
+        CallbackDispatcher callbacks,
+        int resultHandle
+    )
     {
-        inventory.Destroy(resultHandle);
+        inventory.Destroy(callbacks, resultHandle);
     }
 }

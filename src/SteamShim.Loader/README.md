@@ -244,7 +244,7 @@ pwsh -File tests\LoaderChecks\run-loader-checks.ps1
 ```
 
 Builds everything (x64/x86), creates `artifacts\loader-dist` and checks
-twelve scenarios: direct launch, launcher with `--inject`, the same case in
+  eleven scenarios: direct launch, launcher with `--inject`, the same case in
 `--debug` mode, x86 delegation, the x86 loader directly, the methods
 `nt`/`apc`/`hijack`, plus the zero-argument launch via `SteamShim.ini` and
 the complete lifecycle of the `steam_appid.txt` (created before launch, read

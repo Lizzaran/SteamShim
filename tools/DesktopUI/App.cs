@@ -6,6 +6,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using SteamShim.Shell.Library;
 using SteamShim.Shell.ViewModels;
+using SteamShim.Shell.Views;
 
 namespace SteamShim.DesktopUI;
 
@@ -49,7 +50,49 @@ public sealed partial class GuiApplication : Application
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
-#if !CONFIGURATOR
+#if CONFIGURATOR
+    // Exercise both destinations with local results. No store requests or profile writes.
+    private static bool CheckStorePickers()
+    {
+        var editor = new ConfigEditorViewModel(
+            new Profile(
+                initial: new Preferences
+                {
+                    AppId = "10",
+                    FakeAppId = "20",
+                    Dlc = [new AddOn("80", "Test")],
+                }
+            )
+        );
+        var alternate = new StorePicker(StoreTarget.FakeAppId, editor, StoreSearch.Default);
+        var standard = new StorePicker(StoreTarget.AppId, editor, StoreSearch.Default);
+        try
+        {
+            if (
+                alternate.FindControl<TextBox>("Query")?.Text != "20"
+                || standard.FindControl<TextBox>("Query")?.Text != "10"
+                || alternate.Title == standard.Title
+            )
+                return false;
+            alternate.ApplySelection(editor, null);
+            standard.ApplySelection(editor, []);
+            if (editor.IsDirty)
+                return false;
+
+            alternate.ApplySelection(editor, [new StoreItem(30, "First choice")]);
+            if (!editor.StoreTabDirty || editor.AppChanged || editor.FakeAppId != "30")
+                return false;
+
+            standard.ApplySelection(editor, [new StoreItem(40, "Second choice")]);
+            return editor.AppId == "40" && editor.FakeAppId == "30" && !editor.DlcDirty;
+        }
+        finally
+        {
+            alternate.Close();
+            standard.Close();
+        }
+    }
+#else
     // Called only for a hidden --ui-check window with its own disposable library.
     private static async Task<bool> CheckSearchAsync(
         SteamShim.Launcher.ViewModels.LauncherViewModel model,
@@ -220,6 +263,7 @@ public sealed partial class GuiApplication : Application
                                 main.Bounds.Width > 400
                                 && main.GetVisualDescendants().OfType<TextBox>().Any();
 #if CONFIGURATOR
+                            ok &= CheckStorePickers();
                             ok &= main.GetVisualDescendants()
                                 .OfType<TextBlock>()
                                 .Any(x => x.Text == "Game preferences");

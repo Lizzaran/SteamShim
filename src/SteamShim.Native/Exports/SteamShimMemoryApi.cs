@@ -109,9 +109,9 @@ public static unsafe partial class Native
             return false;
         }
 
-        // Preserve the sample's one-byte protection range, including its scope
-        // when a caller supplies a write spanning more than one page.
-        if (!VirtualProtect(destination, 1, PageExecuteReadWrite, out var previousProtection))
+        // Protect the whole write range: a cross-page write would otherwise
+        // hit unprotected memory at the first page boundary.
+        if (!VirtualProtect(destination, length, PageExecuteReadWrite, out var previousProtection))
         {
             return false;
         }
@@ -123,7 +123,7 @@ public static unsafe partial class Native
         }
         finally
         {
-            VirtualProtect(destination, 1, previousProtection, out var replacedProtection);
+            VirtualProtect(destination, length, previousProtection, out var replacedProtection);
             ((NativeModuleRange*)range)->Protection = replacedProtection;
         }
 

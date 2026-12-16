@@ -141,7 +141,7 @@ public static unsafe partial class Native
             {
                 var inventory = GetInterfaceContext(self).Inventory;
                 var callbacks = Runtime.Callbacks;
-                InventoryDestroyResult(inventory, resultHandle);
+                InventoryDestroyResult(inventory, callbacks, resultHandle);
                 return;
             }
         }
@@ -1244,7 +1244,7 @@ public static unsafe partial class Native
             {
                 var inventory = GetInterfaceContext(self).Inventory;
                 var callbacks = Runtime.Callbacks;
-                InventoryDestroyResult(inventory, resultHandle);
+                InventoryDestroyResult(inventory, callbacks, resultHandle);
                 return;
             }
         }

@@ -334,6 +334,11 @@ public static class GameAutoConfig
                         FileShare.None
                     );
                     output.Write(content);
+
+                    // A killed loader leaves the moved-aside copy: the next
+                    // run's File.Move( -> .ofbak ) would collide with the
+                    // stale backup, leaving the GoldSrc relaunch trap armed.
+                    TryDelete(path + ".ofbak");
                 }
             }
 

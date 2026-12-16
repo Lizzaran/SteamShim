@@ -57,7 +57,10 @@ public static class IniSchema
         string log,
         bool removeSteamAppId = false,
         bool verbose = false,
-        bool quiet = false
+        bool quiet = false,
+        bool minimize = false,
+        string workDir = "",
+        int pollMs = 25
     )
     {
         var parts = new List<string> { Quote(loaderExe) };
@@ -104,14 +107,25 @@ public static class IniSchema
         }
 
         Add("--skip", skip);
+        Add("--workdir", workDir);
         if (linger != 5)
         {
             parts.Add("--linger=" + linger);
         }
 
+        if (pollMs != 25)
+        {
+            parts.Add("--pollms=" + pollMs);
+        }
+
         if (hidden)
         {
             parts.Add("--hidden");
+        }
+
+        if (minimize)
+        {
+            parts.Add("--minimize");
         }
 
         if (noWait)

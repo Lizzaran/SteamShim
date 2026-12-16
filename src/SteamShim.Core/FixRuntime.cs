@@ -11,7 +11,6 @@ public sealed class FixRuntime
     public ulong SteamId { get; set; }
     public string? PersonaName { get; set; }
     public string DataDirectory { get; }
-    public LocalLeaderboards Leaderboards { get; }
     public SchemaCatalog Schema { get; }
     public TicketService Tickets { get; }
 
@@ -27,7 +26,6 @@ public sealed class FixRuntime
             Path.Combine(DataDirectory, "inventory.json")
         );
         Workshop = new(Path.Combine(configuration.SourceDirectory, "Workshop"), configuration.SourceIni);
-        Leaderboards = new(Callbacks);
         Schema = new(configuration);
         Tickets = new(configuration);
     }

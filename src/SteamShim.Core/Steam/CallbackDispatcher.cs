@@ -117,6 +117,21 @@ public sealed class CallbackDispatcher
         }
     }
 
+    /// <summary>
+    /// Releases a completed result or reserved handle so its slot can be
+    /// reused. Consumers call this when the owning object is destroyed (
+    /// e.g. Inventory DestroyResult ): without it, long-running sessions
+    /// exhaust the fixed [1337, 20000] range.
+    /// </summary>
+    public void Forget(ulong handle)
+    {
+        lock (syncRoot)
+        {
+            completedResults.Remove(handle);
+            reservedHandles.Remove(handle);
+        }
+    }
+
     // Called while holding syncRoot. It deliberately does not reserve the handle.
     private ulong FindAvailableHandle(string exhaustionMessage)
     {

@@ -153,6 +153,7 @@ public sealed partial class ConfigEditorViewModel : ObservableObject
     private string _linger = "5";
     private bool _hidden;
     private bool _noWait;
+    private bool _minimize;
     private string _logFile = "";
     private bool _removeSteamAppId;
     private bool _verbose;
@@ -232,6 +233,11 @@ public sealed partial class ConfigEditorViewModel : ObservableObject
     {
         get => _noWait;
         set => SetLoader(ref _noWait, value);
+    }
+    public bool Minimize
+    {
+        get => _minimize;
+        set => SetLoader(ref _minimize, value);
     }
     public string LogFile
     {
@@ -469,6 +475,7 @@ public sealed partial class ConfigEditorViewModel : ObservableObject
         Linger = "5";
         Hidden = false;
         NoWait = false;
+        Minimize = false;
         LogFile = "";
         RemoveSteamAppId = false;
         Verbose = false;
@@ -597,6 +604,9 @@ public sealed partial class ConfigEditorViewModel : ObservableObject
             ini.Get(LoaderSection, "Verbose") ?? ini.Get(LegacyLoaderSection, "Verbose")
         );
         Quiet = IniSchema.FromIni(ini.Get(LoaderSection, "Quiet") ?? ini.Get(LegacyLoaderSection, "Quiet"));
+        Minimize = IniSchema.FromIni(
+            ini.Get(LoaderSection, "Minimize") ?? ini.Get(LegacyLoaderSection, "Minimize")
+        );
 
         RealAppId = ini.Get(MainSection, "RealAppId") ?? "";
         FakeAppId = ini.Get(MainSection, "FakeAppId") ?? "480";
@@ -839,6 +849,7 @@ public sealed partial class ConfigEditorViewModel : ObservableObject
         ini.Set(LoaderSection, "RemoveSteamAppId", IniSchema.ToIni(RemoveSteamAppId));
         ini.Set(LoaderSection, "Verbose", IniSchema.ToIni(Verbose));
         ini.Set(LoaderSection, "Quiet", IniSchema.ToIni(Quiet));
+        ini.Set(LoaderSection, "Minimize", IniSchema.ToIni(Minimize));
 
         // The write option died ( no-op under injection ): scrub the dead key
         // wherever an earlier build left it ( current and legacy section ).
@@ -863,6 +874,7 @@ public sealed partial class ConfigEditorViewModel : ObservableObject
                 "Linger",
                 "Hidden",
                 "NoWait",
+                "Minimize",
                 "Log",
                 "RemoveSteamAppId",
                 "Verbose",
@@ -980,6 +992,9 @@ public sealed partial class ConfigEditorViewModel : ObservableObject
             LogFile,
             RemoveSteamAppId,
             Verbose,
-            Quiet
+            Quiet,
+            Minimize,
+            WorkDir,
+            int.TryParse(PollMs, out int pollMs) ? pollMs : 25
         );
 }

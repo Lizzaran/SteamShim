@@ -6,7 +6,11 @@ public static unsafe partial class Native
 {
     private static readonly Dictionary<string, nint> DynamicVtables = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, nint> CatalogAnchors = new(StringComparer.Ordinal);
-    private const int DynamicTableSlots = 96;
+
+    // The widest catalog interface today is ISteamUGC021 with 99 slots; 128
+    // covers catalog growth. A SHORTER table would make calls past its end
+    // read behind the allocation for any uncatalogued version.
+    private const int DynamicTableSlots = 128;
     private const int GetISteamGenericInterfaceSlot = 12;
 
     /// <summary>

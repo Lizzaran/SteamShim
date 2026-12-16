@@ -26,7 +26,30 @@ public partial class ConfigEditorView
         new("Game arguments   ·   Game & Loader", 1, "FieldArguments"),
         new("Working directory   ·   Game & Loader", 1, "FieldWorkingFolder"),
         new("Steam App ID   ·   Steam Fix", 3, "FieldAppId"),
+        new("Fake App ID   ·   Steam Fix", 3, "FieldFakeAppId"),
+        new("Find App ID   ·   Steam Fix", 3, "FindApp"),
+        new("Find Fake App ID   ·   Steam Fix", 3, "FindFakeApp"),
         new("Steam overlay preference   ·   Steam Fix", 3, "FieldOverlay"),
+        new("Unlock all DLC   ·   Steam Fix", 3, "FieldUnlockAllDlc"),
+        new("DLL cloaking   ·   Steam Fix", 3, "FieldHideModule"),
+        new("Photon integration   ·   Steam Fix", 3, "FieldPhotonIntegration"),
+        new("Strict interfaces   ·   Steam Fix", 3, "FieldStrictInterfaces"),
+        new("Injection method   ·   Injection & Stealth", 2, "FieldMethod"),
+        new("Log file   ·   Injection & Stealth", 2, "FieldLog"),
+        new("DLL(s) to inject   ·   Injection & Stealth", 2, "FieldDlls"),
+        new("Inject child processes   ·   Injection & Stealth", 2, "FieldInject"),
+        new("Bootstrap export   ·   Injection & Stealth", 2, "FieldBootstrap"),
+        new("Parent process spoof   ·   Injection & Stealth", 2, "FieldSpoofParent"),
+        new("Watch interval   ·   Injection & Stealth", 2, "FieldPollMs"),
+        new("Linger after exit   ·   Injection & Stealth", 2, "FieldLinger"),
+        new("Verify injection   ·   Injection & Stealth", 2, "FieldVerify"),
+        new("Debug follow   ·   Injection & Stealth", 2, "FieldDebug"),
+        new("Hide console window   ·   Injection & Stealth", 2, "FieldHidden"),
+        new("Start minimized   ·   Injection & Stealth", 2, "FieldMinimize"),
+        new("Exit after launch   ·   Injection & Stealth", 2, "FieldNoWait"),
+        new("Verbose output   ·   Injection & Stealth", 2, "FieldVerbose"),
+        new("Quiet output   ·   Injection & Stealth", 2, "FieldQuiet"),
+        new("steam_appid.txt handling   ·   Injection & Stealth", 2, "FieldRemoveSteamAppId"),
         new("All interfaces   ·   Interfaces", 4, "ToggleAllInterfaces"),
         .. Profile.InterfaceNames.Select(name => new Setting(name + "   ·   Interfaces", 4, name)),
         new("Add manually   ·   DLC", 5, "AddManualDlc"),
@@ -42,6 +65,7 @@ public partial class ConfigEditorView
         base.OnAttachedToVisualTree(e);
         host = TopLevel.GetTopLevel(this) as Window;
         host?.AddHandler(KeyDownEvent, WindowKey, RoutingStrategies.Tunnel);
+        host?.AddHandler(PointerPressedEvent, WindowPressed, RoutingStrategies.Tunnel);
         attached = DataContext as ConfigEditorViewModel;
         if (attached != null)
             attached.SavedSuccessfully += Saved;
@@ -50,6 +74,7 @@ public partial class ConfigEditorView
     private void DetachEditor()
     {
         host?.RemoveHandler(KeyDownEvent, WindowKey);
+        host?.RemoveHandler(PointerPressedEvent, WindowPressed);
         if (attached != null)
             attached.SavedSuccessfully -= Saved;
         attached = null;
@@ -62,6 +87,24 @@ public partial class ConfigEditorView
             DesktopWindow.Notify(host, "Profile saved");
     }
 
+    private void DismissSearch()
+    {
+        ResultsBox.IsVisible = false;
+        FieldQuery.Clear();
+    }
+
+    private void ClearSearch(object? sender, RoutedEventArgs e)
+    {
+        DismissSearch();
+        FieldQuery.Focus();
+    }
+
+    private void WindowPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (ResultsBox.IsVisible && !SearchBox.IsPointerOver && !ResultsBox.IsPointerOver)
+            DismissSearch();
+    }
+
     private void WindowKey(object? sender, KeyEventArgs e)
     {
         if (e.Key == Key.F && e.KeyModifiers == KeyModifiers.Control)
@@ -72,9 +115,22 @@ public partial class ConfigEditorView
         }
         else if (e.Key == Key.Escape && (ResultsBox.IsVisible || FieldQuery.IsFocused))
         {
-            FieldQuery.Clear();
-            ResultsBox.IsVisible = false;
-            Sections.Focus();
+            DismissSearch();
+            Sections.ContainerFromIndex(Sections.SelectedIndex)?.Focus(NavigationMethod.Tab);
+            e.Handled = true;
+        }
+        else if (ResultsBox.IsVisible && e.Key == Key.Tab)
+            DismissSearch();
+        else if (
+            ResultsBox.IsVisible
+            && FieldQuery.IsFocused
+            && e.Key is Key.Down or Key.Up
+            && FieldHits.ItemCount > 0
+        )
+        {
+            var delta = e.Key == Key.Down ? 1 : -1;
+            FieldHits.SelectedIndex = Math.Clamp(FieldHits.SelectedIndex + delta, 0, FieldHits.ItemCount - 1);
+            FieldHits.ScrollIntoView(FieldHits.SelectedIndex);
             e.Handled = true;
         }
     }
@@ -103,27 +159,25 @@ public partial class ConfigEditorView
     {
         if (!ResultsBox.IsVisible)
             return;
-        if (e.Key == Key.Down && sender == FieldQuery && FieldHits.ItemCount > 0)
-        {
-            FieldHits.Focus();
-            e.Handled = true;
-        }
-        else if (e.Key == Key.Enter)
+        if (e.Key == Key.Enter)
         {
             Navigate();
             e.Handled = true;
         }
     }
 
-    private void PickHit(object? sender, TappedEventArgs e) => Navigate();
+    private void PickHit(object? sender, TappedEventArgs e)
+    {
+        if (e.Source is Visual visual && visual.FindAncestorOfType<ListBoxItem>(includeSelf: true) != null)
+            Navigate();
+    }
 
     private void Navigate()
     {
         if (FieldHits.SelectedItem is not Setting choice)
             return;
         Sections.SelectedIndex = choice.Tab;
-        FieldQuery.Clear();
-        ResultsBox.IsVisible = false;
+        DismissSearch();
         Dispatcher.UIThread.Post(
             () =>
             {

@@ -82,8 +82,13 @@ public sealed partial class ConfigEditorViewModel
         "indonesian",
     ];
     public ObservableCollection<string> LanguageOptions { get; } = new(Languages);
+    public ObservableCollection<string> MethodOptions { get; } = new(Preferences.LoaderMethods);
     public string? BuildError => Preferences.BuildError(BuildId);
     public string? AppError => Preferences.AppError(AppId);
+    public string? FakeAppError => Preferences.FakeAppError(FakeAppId);
+    public string? MethodError => Preferences.MethodError(Method);
+    public string? PollError => Preferences.PollError(PollMs);
+    public string? LingerError => Preferences.LingerError(Linger);
 
     private static string? CheckPath(string path)
     {
@@ -121,9 +126,53 @@ public sealed partial class ConfigEditorViewModel
     public bool WorkingChanged => WorkingFolder != profile.Saved.WorkingFolder;
     public bool AppChanged => AppId != profile.Saved.AppId;
     public bool OverlayChanged => Overlay != profile.Saved.Overlay;
+    public bool FakeAppChanged => FakeAppId != profile.Saved.FakeAppId;
+    public bool UnlockAllChanged => UnlockAllDlc != profile.Saved.UnlockAllDlc;
+    public bool HideModuleChanged => HideModule != profile.Saved.HideModule;
+    public bool PhotonChanged => PhotonIntegration != profile.Saved.PhotonIntegration;
+    public bool StrictChanged => StrictInterfaces != profile.Saved.StrictInterfaces;
+    public bool MethodChanged =>
+        !string.Equals(Method, profile.Saved.Method, StringComparison.OrdinalIgnoreCase);
+    public bool DllsChanged => Dlls != profile.Saved.Dlls;
+    public bool InjectChanged => Inject != profile.Saved.Inject;
+    public bool BootstrapChanged => Bootstrap != profile.Saved.Bootstrap;
+    public bool SpoofParentChanged => SpoofParent != profile.Saved.SpoofParent;
+    public bool LogChanged => Log != profile.Saved.Log;
+    public bool PollMsChanged => PollMs != profile.Saved.PollMs;
+    public bool LingerChanged => Linger != profile.Saved.Linger;
+    public bool VerifyChanged => Verify != profile.Saved.Verify;
+    public bool DebugChanged => Debug != profile.Saved.Debug;
+    public bool HiddenChanged => Hidden != profile.Saved.Hidden;
+    public bool MinimizeChanged => Minimize != profile.Saved.Minimize;
+    public bool NoWaitChanged => NoWait != profile.Saved.NoWait;
+    public bool VerboseChanged => Verbose != profile.Saved.Verbose;
+    public bool QuietChanged => Quiet != profile.Saved.Quiet;
+    public bool RemoveSteamAppIdChanged => RemoveSteamAppId != profile.Saved.RemoveSteamAppId;
     public bool GeneralDirty => LanguageChanged || BuildChanged || InstallChanged || DataChanged;
     public bool GameDirty => ExecutableChanged || ArgumentsChanged || WorkingChanged;
     public bool StoreDirty => AppChanged || OverlayChanged;
+    public bool FixDirty =>
+        FakeAppChanged || UnlockAllChanged || HideModuleChanged || PhotonChanged || StrictChanged;
+
+    // The Steam Fix tab hosts both groups.
+    public bool StoreTabDirty => StoreDirty || FixDirty;
+    public bool LoaderDirty =>
+        MethodChanged
+        || DllsChanged
+        || InjectChanged
+        || BootstrapChanged
+        || SpoofParentChanged
+        || LogChanged
+        || PollMsChanged
+        || LingerChanged
+        || VerifyChanged
+        || DebugChanged
+        || HiddenChanged
+        || MinimizeChanged
+        || NoWaitChanged
+        || VerboseChanged
+        || QuietChanged
+        || RemoveSteamAppIdChanged;
     public bool InterfacesDirty => Interfaces.Any(i => i.Modified);
     public bool DlcDirty => AddOns.IsDirty;
 
@@ -159,6 +208,69 @@ public sealed partial class ConfigEditorViewModel
             case nameof(Overlay):
                 Overlay = defaults.Overlay;
                 break;
+            case nameof(FakeAppId):
+                FakeAppId = defaults.FakeAppId;
+                break;
+            case nameof(UnlockAllDlc):
+                UnlockAllDlc = defaults.UnlockAllDlc;
+                break;
+            case nameof(HideModule):
+                HideModule = defaults.HideModule;
+                break;
+            case nameof(PhotonIntegration):
+                PhotonIntegration = defaults.PhotonIntegration;
+                break;
+            case nameof(StrictInterfaces):
+                StrictInterfaces = defaults.StrictInterfaces;
+                break;
+            case nameof(Method):
+                Method = defaults.Method;
+                break;
+            case nameof(Dlls):
+                Dlls = defaults.Dlls;
+                break;
+            case nameof(Inject):
+                Inject = defaults.Inject;
+                break;
+            case nameof(Bootstrap):
+                Bootstrap = defaults.Bootstrap;
+                break;
+            case nameof(SpoofParent):
+                SpoofParent = defaults.SpoofParent;
+                break;
+            case nameof(Log):
+                Log = defaults.Log;
+                break;
+            case nameof(PollMs):
+                PollMs = defaults.PollMs;
+                break;
+            case nameof(Linger):
+                Linger = defaults.Linger;
+                break;
+            case nameof(Verify):
+                Verify = defaults.Verify;
+                break;
+            case nameof(Debug):
+                Debug = defaults.Debug;
+                break;
+            case nameof(Hidden):
+                Hidden = defaults.Hidden;
+                break;
+            case nameof(Minimize):
+                Minimize = defaults.Minimize;
+                break;
+            case nameof(NoWait):
+                NoWait = defaults.NoWait;
+                break;
+            case nameof(Verbose):
+                Verbose = defaults.Verbose;
+                break;
+            case nameof(Quiet):
+                Quiet = defaults.Quiet;
+                break;
+            case nameof(RemoveSteamAppId):
+                RemoveSteamAppId = defaults.RemoveSteamAppId;
+                break;
         }
     }
 
@@ -166,6 +278,10 @@ public sealed partial class ConfigEditorViewModel
     [
         nameof(BuildError),
         nameof(AppError),
+        nameof(FakeAppError),
+        nameof(MethodError),
+        nameof(PollError),
+        nameof(LingerError),
         nameof(InstallError),
         nameof(DataError),
         nameof(WorkingError),
@@ -179,9 +295,33 @@ public sealed partial class ConfigEditorViewModel
         nameof(WorkingChanged),
         nameof(AppChanged),
         nameof(OverlayChanged),
+        nameof(FakeAppChanged),
+        nameof(UnlockAllChanged),
+        nameof(HideModuleChanged),
+        nameof(PhotonChanged),
+        nameof(StrictChanged),
+        nameof(MethodChanged),
+        nameof(DllsChanged),
+        nameof(InjectChanged),
+        nameof(BootstrapChanged),
+        nameof(SpoofParentChanged),
+        nameof(LogChanged),
+        nameof(PollMsChanged),
+        nameof(LingerChanged),
+        nameof(VerifyChanged),
+        nameof(DebugChanged),
+        nameof(HiddenChanged),
+        nameof(MinimizeChanged),
+        nameof(NoWaitChanged),
+        nameof(VerboseChanged),
+        nameof(QuietChanged),
+        nameof(RemoveSteamAppIdChanged),
         nameof(GeneralDirty),
         nameof(GameDirty),
         nameof(StoreDirty),
+        nameof(FixDirty),
+        nameof(StoreTabDirty),
+        nameof(LoaderDirty),
         nameof(InterfacesDirty),
         nameof(DlcDirty),
     ];

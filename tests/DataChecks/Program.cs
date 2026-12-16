@@ -164,6 +164,7 @@ public sealed partial class DataChecks : IDisposable
         var game = new GameRecord
         {
             Id = 7,
+            Title = "Profile display name",
             Folder = folder,
             AppId = 99,
             Exe = "Example.exe",
@@ -173,6 +174,7 @@ public sealed partial class DataChecks : IDisposable
         var initial = Profile.ForGame(game, library);
         Check(
             initial.IsManaged
+                && initial.GameTitle == game.Title
                 && initial.Path == library.LibraryPath
                 && initial.Saved.Executable == game.Exe
                 && initial.Saved.Language == "library",
@@ -197,7 +199,10 @@ public sealed partial class DataChecks : IDisposable
         File.WriteAllText(standalone, text, new UTF8Encoding(true));
         var loaded = Profile.ForGame(game, library);
         Check(
-            loaded.Path == standalone && loaded.IsStandaloneIni && loaded.Saved.Language == "game",
+            loaded.Path == standalone
+                && loaded.IsStandaloneIni
+                && loaded.GameTitle == game.Title
+                && loaded.Saved.Language == "game",
             "recorded standalone mode selects the game INI despite opposite preference"
         );
         Check(
@@ -227,7 +232,10 @@ public sealed partial class DataChecks : IDisposable
         Check(File.ReadAllText(standalone).Contains("; external edit"), "external data preserved");
         var copy = Path.Combine(profiles, "copy.ini");
         loaded.Save(copy, loaded.Saved);
-        Check(!loaded.IsStandaloneIni && loaded.Path == copy, "Save as stops targeting game INI");
+        Check(
+            !loaded.IsStandaloneIni && loaded.GameTitle == null && loaded.Path == copy,
+            "Save as stops targeting game INI"
+        );
         game.Standalone = false;
         game.PreferredMode = "Standalone";
         var managed = Profile.ForGame(game, library);

@@ -54,6 +54,7 @@
       "Public, HideBySig System.UInt64 Complete(None System.Int32 callbackId,None System.ReadOnlySpan\u00601[System.Byte] payload,Optional, HasDefault System.Boolean failed = False)",
       "Public, HideBySig System.UInt64 CompleteWithHandle(None System.Int32 callbackId,None System.Func\u00602[System.UInt64,System.Byte[]] payload,Optional, HasDefault System.Boolean failed = False)",
       "Public, HideBySig System.Void AddEvent(None System.Int32 callbackId,None System.ReadOnlySpan\u00601[System.Byte] payload)",
+      "Public, HideBySig System.Void Forget(None System.UInt64 handle)",
       "Public, Static, HideBySig System.Boolean IsLocal(None System.UInt64 handle)"
     ]
   },
@@ -195,7 +196,6 @@
       "SteamShim.CallbackDispatcher Callbacks get=True set=False",
       "SteamShim.FixConfiguration Configuration get=True set=False",
       "SteamShim.LocalInventory Inventory get=True set=False",
-      "SteamShim.LocalLeaderboards Leaderboards get=True set=False",
       "SteamShim.LocalStats Stats get=True set=False",
       "SteamShim.LocalStorage Storage get=True set=False",
       "SteamShim.LocalWorkshop Workshop get=True set=False",
@@ -209,7 +209,6 @@
       "Public, HideBySig, SpecialName SteamShim.CallbackDispatcher get_Callbacks()",
       "Public, HideBySig, SpecialName SteamShim.FixConfiguration get_Configuration()",
       "Public, HideBySig, SpecialName SteamShim.LocalInventory get_Inventory()",
-      "Public, HideBySig, SpecialName SteamShim.LocalLeaderboards get_Leaderboards()",
       "Public, HideBySig, SpecialName SteamShim.LocalStats get_Stats()",
       "Public, HideBySig, SpecialName SteamShim.LocalStorage get_Storage()",
       "Public, HideBySig, SpecialName SteamShim.LocalWorkshop get_Workshop()",
@@ -256,6 +255,7 @@
       "Public, HideBySig System.Int32 Create(None SteamShim.CallbackDispatcher callbacks,Optional, HasDefault System.Int32[] ids = ,Optional, HasDefault System.Nullable\u00601[System.UInt32] timestamp = )",
       "Public, HideBySig System.Int32 Deserialize(None SteamShim.CallbackDispatcher callbacks,None System.ReadOnlySpan\u00601[System.Byte] bytes)",
       "Public, HideBySig System.String DefinitionProperty(None System.Int32 id,None System.String property)",
+      "Public, HideBySig System.Void Destroy(None SteamShim.CallbackDispatcher callbacks,None System.Int32 handle)",
       "Public, HideBySig System.Void Destroy(None System.Int32 handle)",
       "Public, HideBySig, SpecialName System.Boolean get_Available()",
       "Public, HideBySig, SpecialName System.Int32 get_DefinitionCount()",

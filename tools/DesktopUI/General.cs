@@ -147,6 +147,115 @@ public sealed partial class ConfigEditorViewModel : ObservableObject
         set => Update(draft with { Overlay = value });
     }
 
+    // ---- Steam fix ----
+    public string FakeAppId
+    {
+        get => draft.FakeAppId;
+        set => Update(draft with { FakeAppId = value ?? "" });
+    }
+    public bool UnlockAllDlc
+    {
+        get => draft.UnlockAllDlc;
+        set => Update(draft with { UnlockAllDlc = value });
+    }
+    public bool HideModule
+    {
+        get => draft.HideModule;
+        set => Update(draft with { HideModule = value });
+    }
+    public bool PhotonIntegration
+    {
+        get => draft.PhotonIntegration;
+        set => Update(draft with { PhotonIntegration = value });
+    }
+    public bool StrictInterfaces
+    {
+        get => draft.StrictInterfaces;
+        set => Update(draft with { StrictInterfaces = value });
+    }
+
+    // ---- Loader options ----
+    public string Method
+    {
+        get => draft.Method;
+        set => Update(draft with { Method = value ?? "auto" });
+    }
+    public string Dlls
+    {
+        get => draft.Dlls;
+        set => Update(draft with { Dlls = value ?? "" });
+    }
+    public string Inject
+    {
+        get => draft.Inject;
+        set => Update(draft with { Inject = value ?? "" });
+    }
+    public string Bootstrap
+    {
+        get => draft.Bootstrap;
+        set => Update(draft with { Bootstrap = value ?? "" });
+    }
+    public string SpoofParent
+    {
+        get => draft.SpoofParent;
+        set => Update(draft with { SpoofParent = value ?? "" });
+    }
+    public string Log
+    {
+        get => draft.Log;
+        set => Update(draft with { Log = value ?? "" });
+    }
+    public string PollMs
+    {
+        get => draft.PollMs;
+        set => Update(draft with { PollMs = value ?? "" });
+    }
+    public string Linger
+    {
+        get => draft.Linger;
+        set => Update(draft with { Linger = value ?? "" });
+    }
+    public bool Verify
+    {
+        get => draft.Verify;
+        set => Update(draft with { Verify = value });
+    }
+    public bool Debug
+    {
+        get => draft.Debug;
+        set => Update(draft with { Debug = value });
+    }
+    public bool Hidden
+    {
+        get => draft.Hidden;
+        set => Update(draft with { Hidden = value });
+    }
+    public bool Minimize
+    {
+        get => draft.Minimize;
+        set => Update(draft with { Minimize = value });
+    }
+    public bool NoWait
+    {
+        get => draft.NoWait;
+        set => Update(draft with { NoWait = value });
+    }
+    public bool Verbose
+    {
+        get => draft.Verbose;
+        set => Update(draft with { Verbose = value });
+    }
+    public bool Quiet
+    {
+        get => draft.Quiet;
+        set => Update(draft with { Quiet = value });
+    }
+    public bool RemoveSteamAppId
+    {
+        get => draft.RemoveSteamAppId;
+        set => Update(draft with { RemoveSteamAppId = value });
+    }
+
     private IEnumerable<string> SelectedInterfaces => Interfaces.Where(i => i.Enabled).Select(i => i.Name);
     public bool IsDirty { get; private set; }
 
@@ -154,11 +263,16 @@ public sealed partial class ConfigEditorViewModel : ObservableObject
 
     internal string ExplorerPath(string value) => profile.ExplorerPath(value, InstallDir);
 
-    public string Status =>
-        profile.IsStandaloneIni ? "Standalone   ·   Save updates SteamShim.ini in the game folder."
-        : profile.IsManaged ? "Managed   ·   Save updates this game's profile in library.json."
-        : "Local profile   ·   Saving does not launch a game or change Steam.";
-    public string WindowTitle => "SteamShim Configurator" + (IsDirty ? " *" : "");
+    public string ProfileName =>
+        !string.IsNullOrWhiteSpace(profile.GameTitle) ? profile.GameTitle
+        : FilePath.Length > 0 ? Path.GetFileName(FilePath)
+        : "Untitled configuration";
+    public string ProfileMode =>
+        profile.IsStandaloneIni ? "Standalone"
+        : profile.IsManaged ? "Managed"
+        : "Local profile";
+    public string WindowTitle =>
+        "SteamShim Configurator" + (FilePath.Length == 0 ? "" : " — " + ProfileName) + (IsDirty ? " *" : "");
 
     private void Update(
         Preferences next,
@@ -176,7 +290,8 @@ public sealed partial class ConfigEditorViewModel : ObservableObject
     {
         // One comparison per edit, independent of how often the UI reads the property.
         UpdateFields();
-        var changed = GeneralDirty || GameDirty || StoreDirty || InterfacesDirty || DlcDirty;
+        var changed =
+            GeneralDirty || GameDirty || StoreDirty || FixDirty || LoaderDirty || InterfacesDirty || DlcDirty;
         if (changed == IsDirty)
             return;
         IsDirty = changed;
@@ -238,6 +353,13 @@ public sealed partial class ConfigEditorViewModel : ObservableObject
         }
     }
 
+    private Preferences CurrentValues() =>
+        draft with
+        {
+            Interfaces = SelectedInterfaces.ToArray(),
+            Dlc = Dlcs.Select(x => x.Value).ToArray(),
+        };
+
     public async Task<bool> SaveAsync(bool saveAs)
     {
         if (dialogs == null)
@@ -248,31 +370,27 @@ public sealed partial class ConfigEditorViewModel : ObservableObject
                 throw new InvalidDataException(
                     $"Correct the invalid Windows path in “{field}” before saving."
                 );
-            var path =
-                saveAs || profile.Path == null
-                    ? await dialogs.PickSaveFile(
-                        "Save profile",
-                        "Preferences.ini",
-                        "Profiles",
-                        "*.ini",
-                        "*.gui.json"
-                    )
-                    : profile.Path;
+            var path = profile.Path;
+            if (saveAs || path == null)
+            {
+                // Report input errors before asking for a destination or confirming an overwrite.
+                CurrentValues().Validate();
+                path = await dialogs.PickSaveFile(
+                    "Save profile",
+                    "Preferences.ini",
+                    "Profiles",
+                    "*.ini",
+                    "*.gui.json"
+                );
+            }
             if (path == null)
                 return false;
             // A picker cannot confirm overwriting a different filename we construct afterwards.
             var appendExtension = Path.GetExtension(path) == "";
             if (appendExtension)
                 path += ".ini";
-            profile.Save(
-                path,
-                draft with
-                {
-                    Interfaces = SelectedInterfaces.ToArray(),
-                    Dlc = Dlcs.Select(x => x.Value).ToArray(),
-                },
-                requireNew: appendExtension
-            );
+            // A pending catalog request can finish while the native picker is open.
+            profile.Save(path, CurrentValues(), requireNew: appendExtension);
             draft = profile.Saved;
             foreach (var item in Interfaces)
                 item.Original = item.Enabled;

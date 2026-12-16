@@ -181,6 +181,10 @@
                                 IsChecked="{Binding Hidden}"
                             />
                             <ToggleSwitch
+                                Content="Start the game minimized (Minimize)"
+                                IsChecked="{Binding Minimize}"
+                            />
+                            <ToggleSwitch
                                 Content="Exit immediately after launch (NoWait)"
                                 IsChecked="{Binding NoWait}"
                             />

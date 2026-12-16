@@ -87,7 +87,11 @@ public static unsafe partial class Native
         }
 
         var optionalHeader = ntHeaders + 24;
-        var exportRva = *(uint*)(optionalHeader + 112);
+        // The export directory sits at OptionalHeader+112 for PE32+ but at
+        // +96 for PE32 - reading the fixed PE32+ offset parsed the resource
+        // directory as exports on 32-bit modules.
+        var magic = *(ushort*)optionalHeader;
+        var exportRva = *(uint*)(optionalHeader + (magic == 0x20B ? 112 : 96));
         if (exportRva == 0)
         {
             return;

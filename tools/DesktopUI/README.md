@@ -34,7 +34,9 @@ Position and size are saved separately in `%LOCALAPPDATA%\SteamShim\desktop-laun
 
 ## Configurator
 
-Use **Ctrl+F** and type a setting name. Press **Enter** to move to a result or **Esc** to dismiss the search. The language list keeps existing custom language values. Amber markers identify edited fields and sections. Invalid IDs and duplicate DLC rows show an inline message. The curved arrow restores an individual default. Copy and folder buttons act on the displayed path. **Ctrl+O** opens a profile, **Ctrl+S** saves and **Ctrl+Shift+S** saves a copy.
+The header shows the selected game or file. The footer shows the storage mode, file path and unsaved changes. Use **Ctrl+F** and type a setting name. Choose a result with **↑** or **↓** and press **Enter** to focus it. Press **Esc** or click outside the results to dismiss the search.
+
+The language list keeps existing custom language values. Amber markers identify edited fields and sections. Invalid IDs and duplicate DLC rows show an inline message. The curved arrow restores an individual default. Copy and folder buttons act on the displayed path. **Ctrl+O** opens a profile, **Ctrl+S** saves and **Ctrl+Shift+S** saves a copy.
 
 Hover over an interface switch for a description. Its reset button turns just that switch off. The arrow on a DLC row restores its ID and name to the last saved values. A new row uses the values it had when added. Resetting a row leaves the other entries in place.
 
@@ -54,7 +56,9 @@ Hover over an interface switch for a description. Its reset button turns just th
 
 ## Catalog and editing
 
-**Find App ID** searches for games. **Find DLC** accepts a DLC name, a game title or an ID. An exact game title or a game ID opens its add-on list. Public Steam searches send the query or ID and regional country code. Results depend on the catalog available in that region.
+Under **Steam Fix**, both **Steam App ID** and **Fake App ID** have a **Find App ID** button. The search starts with that field’s current value. Search by game title or ID. A selection updates only the field named in the dialog title. Cancel leaves both fields unchanged.
+
+**Find DLC** accepts a DLC name, a game title or an ID. An exact game title or a game ID opens its add-on list. Public Steam searches send the query or ID and regional country code. Results depend on the catalog available in that region.
 
 Identical requests share an in-flight lookup. Canceling the last waiting request stops the transfer. Public results are cached in memory for two minutes with limits of 32 responses and 8 MiB of response data. Transient errors allow one short retry within the original timeout. A server rate limit or an explicit retry delay prevents the automatic retry.
 

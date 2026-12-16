@@ -1,6 +1,9 @@
-<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+<Styles
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:shell="clr-namespace:SteamShim.Shell.Views"
-    xmlns:chrome="clr-namespace:Avalonia.Controls.Chrome;assembly=Avalonia.Controls">
+    xmlns:chrome="clr-namespace:Avalonia.Controls.Chrome;assembly=Avalonia.Controls"
+>
     <Styles.Resources>
         <Color x:Key="SystemAccentColor">#9085FF</Color>
         <SolidColorBrush x:Key="CanvasBrush">#101119</SolidColorBrush>
@@ -44,34 +47,78 @@
         <Setter Property="FontSize" Value="14" />
     </Style>
     <Style Selector="shell|WindowHeader">
-        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-        <Setter Property="Padding" Value="24,16,16,16"/>
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="Padding" Value="24,16,16,16" />
         <Setter Property="Template">
             <ControlTemplate>
-                <Border Background="{DynamicResource PaneBrush}" BorderBrush="{DynamicResource EdgeBrush}"
-                    BorderThickness="0,0,0,1" chrome:WindowDecorationProperties.ElementRole="TitleBar">
+                <Border
+                    Background="{DynamicResource PaneBrush}"
+                    BorderBrush="{DynamicResource EdgeBrush}"
+                    BorderThickness="0,0,0,1"
+                    chrome:WindowDecorationProperties.ElementRole="TitleBar"
+                >
                     <Grid ColumnDefinitions="*,Auto">
-                        <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}"
-                            ContentTemplate="{TemplateBinding ContentTemplate}" Margin="{TemplateBinding Padding}"
-                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center"/>
-                        <StackPanel Grid.Column="1" Name="Controls" Orientation="Horizontal" VerticalAlignment="Center"
-                            Margin="0,0,12,0" Spacing="3" IsVisible="False">
-                            <Border Name="Divider" Width="1" Height="23" Margin="0,0,10,0" Background="#3A3B50"/>
-                            <Button Classes="caption" Name="Minimize" AutomationProperties.Name="Minimize" ToolTip.Tip="Minimize"
-                                chrome:WindowDecorationProperties.ElementRole="MinimizeButton">
-                                <PathIcon Width="12" Height="1.5" Data="M0,0 H12 V1.5 H0 Z"/>
+                        <ContentPresenter
+                            Name="PART_ContentPresenter"
+                            Content="{TemplateBinding Content}"
+                            ContentTemplate="{TemplateBinding ContentTemplate}"
+                            Margin="{TemplateBinding Padding}"
+                            HorizontalContentAlignment="Stretch"
+                            VerticalContentAlignment="Center"
+                        />
+                        <StackPanel
+                            Grid.Column="1"
+                            Name="Controls"
+                            Orientation="Horizontal"
+                            VerticalAlignment="Center"
+                            Margin="0,0,12,0"
+                            Spacing="3"
+                            IsVisible="False"
+                        >
+                            <Border
+                                Name="Divider"
+                                Width="1"
+                                Height="23"
+                                Margin="0,0,10,0"
+                                Background="#3A3B50"
+                            />
+                            <Button
+                                Classes="caption"
+                                Name="Minimize"
+                                AutomationProperties.Name="Minimize"
+                                ToolTip.Tip="Minimize"
+                                chrome:WindowDecorationProperties.ElementRole="MinimizeButton"
+                            >
+                                <PathIcon Width="12" Height="1.5" Data="M0,0 H12 V1.5 H0 Z" />
                             </Button>
                             <Button Classes="caption" Name="Maximize" AutomationProperties.Name="Maximize">
-                                <PathIcon Width="12" Height="12" Data="M0,0 H12 V12 H0 Z M1.4,1.4 V10.6 H10.6 V1.4 Z"/>
+                                <PathIcon
+                                    Width="12"
+                                    Height="12"
+                                    Data="M0,0 H12 V12 H0 Z M1.4,1.4 V10.6 H10.6 V1.4 Z"
+                                />
                             </Button>
-                            <Button Classes="caption" Name="Restore" AutomationProperties.Name="Restore" ToolTip.Tip="Restore"
-                                chrome:WindowDecorationProperties.ElementRole="MaximizeButton">
-                                <PathIcon Width="13" Height="13"
-                                    Data="M3,0 H13 V10 H11 V8.6 H11.6 V1.4 H4.4 V2 H3 Z M0,3 H10 V13 H0 Z M1.4,4.4 V11.6 H8.6 V4.4 Z"/>
+                            <Button
+                                Classes="caption"
+                                Name="Restore"
+                                AutomationProperties.Name="Restore"
+                                ToolTip.Tip="Restore"
+                                chrome:WindowDecorationProperties.ElementRole="MaximizeButton"
+                            >
+                                <PathIcon
+                                    Width="13"
+                                    Height="13"
+                                    Data="M3,0 H13 V10 H11 V8.6 H11.6 V1.4 H4.4 V2 H3 Z M0,3 H10 V13 H0 Z M1.4,4.4 V11.6 H8.6 V4.4 Z"
+                                />
                             </Button>
-                            <Button Classes="caption" Name="CloseWindow" AutomationProperties.Name="Close" ToolTip.Tip="Close"
-                                chrome:WindowDecorationProperties.ElementRole="CloseButton">
-                                <PathIcon Width="12" Height="12" Data="{DynamicResource CloseIcon}"/>
+                            <Button
+                                Classes="caption"
+                                Name="CloseWindow"
+                                AutomationProperties.Name="Close"
+                                ToolTip.Tip="Close"
+                                chrome:WindowDecorationProperties.ElementRole="CloseButton"
+                            >
+                                <PathIcon Width="12" Height="12" Data="{DynamicResource CloseIcon}" />
                             </Button>
                         </StackPanel>
                     </Grid>
@@ -80,24 +127,24 @@
         </Setter>
     </Style>
     <Style Selector="shell|WindowHeader Button">
-        <Setter Property="chrome:WindowDecorationProperties.ElementRole" Value="User"/>
+        <Setter Property="chrome:WindowDecorationProperties.ElementRole" Value="User" />
     </Style>
     <Style Selector="shell|WindowHeader.integrated /template/ StackPanel#Controls">
-        <Setter Property="IsVisible" Value="True"/>
+        <Setter Property="IsVisible" Value="True" />
     </Style>
     <Style Selector="shell|WindowHeader:not(.limited) /template/ Button#Maximize">
-        <Setter Property="chrome:WindowDecorationProperties.ElementRole" Value="MaximizeButton"/>
-        <Setter Property="ToolTip.Tip" Value="Maximize"/>
+        <Setter Property="chrome:WindowDecorationProperties.ElementRole" Value="MaximizeButton" />
+        <Setter Property="ToolTip.Tip" Value="Maximize" />
     </Style>
     <Style Selector="shell|WindowHeader.limited /template/ Button#Maximize">
-        <Setter Property="IsEnabled" Value="False"/>
-        <Setter Property="chrome:WindowDecorationProperties.ElementRole" Value="User"/>
+        <Setter Property="IsEnabled" Value="False" />
+        <Setter Property="chrome:WindowDecorationProperties.ElementRole" Value="User" />
     </Style>
     <Style Selector="shell|WindowHeader.compact">
-        <Setter Property="Padding" Value="18,13,6,13"/>
+        <Setter Property="Padding" Value="18,13,6,13" />
     </Style>
     <Style Selector="shell|WindowHeader.compact /template/ Border#Divider, shell|WindowHeader.compact /template/ Button#Minimize, shell|WindowHeader.compact /template/ Button#Maximize, shell|WindowHeader.compact /template/ Button#Restore, shell|WindowHeader.maximized /template/ Button#Maximize, shell|WindowHeader:not(.maximized) /template/ Button#Restore">
-        <Setter Property="IsVisible" Value="False"/>
+        <Setter Property="IsVisible" Value="False" />
     </Style>
     <Style Selector="Border.header">
         <Setter Property="Background" Value="{DynamicResource PaneBrush}" />
@@ -187,33 +234,33 @@
         <Setter Property="BorderBrush" Value="Transparent" />
     </Style>
     <Style Selector="Button.caption">
-        <Setter Property="Width" Value="38"/>
-        <Setter Property="Height" Value="34"/>
-        <Setter Property="MinHeight" Value="34"/>
-        <Setter Property="Padding" Value="0"/>
-        <Setter Property="CornerRadius" Value="8"/>
-        <Setter Property="BorderThickness" Value="0"/>
-        <Setter Property="Background" Value="Transparent"/>
-        <Setter Property="Foreground" Value="#C0C2D9"/>
+        <Setter Property="Width" Value="38" />
+        <Setter Property="Height" Value="34" />
+        <Setter Property="MinHeight" Value="34" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="#C0C2D9" />
     </Style>
     <Style Selector="Button.caption:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-        <Setter Property="Background" Value="#34304E"/>
-        <Setter Property="TextElement.Foreground" Value="#E3DFFF"/>
+        <Setter Property="Background" Value="#34304E" />
+        <Setter Property="TextElement.Foreground" Value="#E3DFFF" />
     </Style>
     <Style Selector="Button.caption:pressed /template/ ContentPresenter#PART_ContentPresenter">
-        <Setter Property="Background" Value="#49436F"/>
+        <Setter Property="Background" Value="#49436F" />
     </Style>
     <Style Selector="Button.caption:disabled /template/ ContentPresenter#PART_ContentPresenter">
-        <Setter Property="Background" Value="Transparent"/>
-        <Setter Property="BorderBrush" Value="Transparent"/>
-        <Setter Property="TextElement.Foreground" Value="#606275"/>
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="TextElement.Foreground" Value="#606275" />
     </Style>
     <Style Selector="Button#CloseWindow:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-        <Setter Property="Background" Value="#C33855"/>
-        <Setter Property="TextElement.Foreground" Value="White"/>
+        <Setter Property="Background" Value="#C33855" />
+        <Setter Property="TextElement.Foreground" Value="White" />
     </Style>
     <Style Selector="Button#CloseWindow:pressed /template/ ContentPresenter#PART_ContentPresenter">
-        <Setter Property="Background" Value="#A52F4A"/>
+        <Setter Property="Background" Value="#A52F4A" />
     </Style>
     <Style Selector="TextBox">
         <!-- The Fluent placeholder presenter applies 50% opacity. -->

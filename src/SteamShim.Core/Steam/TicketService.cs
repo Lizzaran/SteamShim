@@ -14,7 +14,9 @@ public sealed class TicketService(FixConfiguration configuration)
 {
     public uint ProcessSession(Span<byte> ticket, ref uint length, uint originalHandle)
     {
-        if (configuration.PhotonIntegration && ticket.Length >= 0x4c)
+        // The ACTUAL ticket length, not the buffer capacity: a short ticket
+        // would have its bytes past the real end patched with garbage.
+        if (configuration.PhotonIntegration && length >= 0x4c)
         {
             BinaryPrimitives.WriteUInt32LittleEndian(ticket[0x48..], configuration.RealAppId);
         }

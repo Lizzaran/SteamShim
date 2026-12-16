@@ -260,6 +260,7 @@ else
             Exe=game.exe
             Method=nt
             RemoveSteamAppId=true
+            Minimize=true
             Verbose=true
             Quiet=true
 
@@ -277,6 +278,7 @@ else
                 && editor.Overlay
                 && editor.StrictInterfaces
                 && editor.RemoveSteamAppId
+                && editor.Minimize
                 && editor.Verbose
                 && editor.Quiet
                 && editor.DataDirectory == @"C:\shim-data"
@@ -290,6 +292,7 @@ else
             saved.Contains("Overlay=false", StringComparison.Ordinal)
                 && !saved.Contains("SteamAppIdFile", StringComparison.Ordinal)
                 && saved.Contains("StrictInterfaces=true", StringComparison.Ordinal)
+                && saved.Contains("Minimize=true", StringComparison.Ordinal)
                 && saved.Contains("DataDirectory=C:\\shim-data", StringComparison.Ordinal)
                 && saved.Contains("1234=Smoke DLC", StringComparison.Ordinal),
             "editor save: toggles changed, other keys preserved"

@@ -22,11 +22,23 @@ namespace SteamShim.DesktopUI
 
 namespace SteamShim.Shell.Views
 {
+    internal enum StoreTarget
+    {
+        AppId,
+        FakeAppId,
+        Dlc,
+    }
+
     public partial class ConfigEditorView
     {
-        private async void OnFindApp(object? sender, RoutedEventArgs args) => await FindAsync(false);
+        private async void OnFindApp(object? sender, RoutedEventArgs args) =>
+            await FindAsync(StoreTarget.AppId);
 
-        private async void OnFindDlc(object? sender, RoutedEventArgs args) => await FindAsync(true);
+        private async void OnFindFakeApp(object? sender, RoutedEventArgs args) =>
+            await FindAsync(StoreTarget.FakeAppId);
+
+        private async void OnFindDlc(object? sender, RoutedEventArgs args) =>
+            await FindAsync(StoreTarget.Dlc);
 
         private void OnAddManualDlc(object? sender, RoutedEventArgs args)
         {
@@ -78,27 +90,25 @@ namespace SteamShim.Shell.Views
             base.OnDetachedFromVisualTree(e);
         }
 
-        private async Task FindAsync(bool dlc)
+        private async Task FindAsync(StoreTarget target)
         {
             if (
                 DataContext is not ConfigEditorViewModel editor
                 || TopLevel.GetTopLevel(this) is not Window owner
             )
                 return;
-            var picker = new StorePicker(dlc, editor.AppId, editor.AddOns.ExistingIds(), StoreSearch.Default);
+            var picker = new StorePicker(target, editor, StoreSearch.Default);
             var results = await picker.ShowDialog<StoreItem[]?>(owner);
-            if (results is not { Length: > 0 } || DataContext != editor)
-                return;
-            if (dlc)
-                editor.AddOns.AddFromCatalog(results);
-            else
-                editor.AppId = results[0].IdText;
+            if (DataContext == editor)
+                picker.ApplySelection(editor, results);
         }
     }
 
     public partial class StorePicker : Window
     {
-        private readonly bool dlc;
+        private readonly StoreTarget target;
+        private bool IsDlc => target == StoreTarget.Dlc;
+        private string AppIdLabel => target == StoreTarget.FakeAppId ? "Fake App ID" : "Steam App ID";
         private readonly HashSet<uint> existing;
         private readonly StoreSearch store;
         private readonly CancellationTokenSource lifetime = new();
@@ -111,17 +121,19 @@ namespace SteamShim.Shell.Views
         private bool updating;
 
         public StorePicker()
-            : this(false, "", [], StoreSearch.Default) { }
+            : this(StoreTarget.AppId, null, StoreSearch.Default) { }
 
-        internal StorePicker(bool dlc, string appId, HashSet<uint> existing, StoreSearch store)
+        internal StorePicker(StoreTarget target, ConfigEditorViewModel? editor, StoreSearch store)
         {
             InitializeComponent();
-            this.dlc = dlc;
-            this.existing = existing;
+            this.target = target;
+            existing = IsDlc && editor != null ? editor.AddOns.ExistingIds() : [];
             this.store = store;
-            Heading.Text = Title = dlc ? "Find DLC" : "Find Steam App ID";
-            Query.PlaceholderText = dlc ? "DLC or game title, game App ID or DLC ID" : "Game name or App ID";
-            Query.Text = appId;
+            Heading.Text = Title = IsDlc ? "Find DLC" : $"Find {AppIdLabel}";
+            Query.PlaceholderText = IsDlc
+                ? "DLC or game title, game App ID or DLC ID"
+                : "Game name or App ID";
+            Query.Text = target == StoreTarget.FakeAppId ? editor?.FakeAppId : editor?.AppId;
             StartView();
             Opened += (_, _) =>
             {
@@ -136,6 +148,24 @@ namespace SteamShim.Shell.Views
             };
         }
 
+        internal void ApplySelection(ConfigEditorViewModel editor, StoreItem[]? results)
+        {
+            if (results is not { Length: > 0 })
+                return;
+            switch (target)
+            {
+                case StoreTarget.AppId:
+                    editor.AppId = results[0].IdText;
+                    break;
+                case StoreTarget.FakeAppId:
+                    editor.FakeAppId = results[0].IdText;
+                    break;
+                case StoreTarget.Dlc:
+                    editor.AddOns.AddFromCatalog(results);
+                    break;
+            }
+        }
+
         private void StartView()
         {
             selecting = false;
@@ -146,8 +176,8 @@ namespace SteamShim.Shell.Views
             Footer.Text = "Steam Store search uses this name or ID and your region.";
             Games.ItemsSource = null;
             Explain(
-                dlc ? "Find DLC" : "Find a game",
-                dlc
+                IsDlc ? "Find DLC" : "Find a game",
+                IsDlc
                     ? "Search for a DLC by name or ID. Enter a game's full title or App ID for its DLC list."
                     : "Search by title or App ID. Only games are shown."
             );
@@ -157,7 +187,7 @@ namespace SteamShim.Shell.Views
         {
             Section.Text = "Games";
             Count.Text = $"{hits.Count} found";
-            Footer.Text = "Choose a game to fill in the App ID.";
+            Footer.Text = $"Choose a game to fill in the {AppIdLabel} field.";
             Games.ItemsSource = hits;
             GameScroll.IsVisible = true;
             Empty.IsVisible = false;
@@ -180,7 +210,7 @@ namespace SteamShim.Shell.Views
             {
                 Explain(
                     "Enter a name or App ID",
-                    dlc
+                    IsDlc
                         ? "Try a DLC title or a game ID."
                         : "Use a game title or its number in the Steam Store."
                 );
@@ -195,7 +225,7 @@ namespace SteamShim.Shell.Views
             Explain("Searching…", "Looking up public store information.");
             try
             {
-                if (dlc)
+                if (IsDlc)
                 {
                     var list = await store.SearchDlcAsync(query, lifetime.Token);
                     if (closed)
@@ -272,7 +302,7 @@ namespace SteamShim.Shell.Views
 
         private void OnGame(object? sender, RoutedEventArgs e)
         {
-            if (busy || dlc || sender is not Button { DataContext: StoreItem app })
+            if (busy || IsDlc || sender is not Button { DataContext: StoreItem app })
                 return;
             Close(new[] { app });
         }

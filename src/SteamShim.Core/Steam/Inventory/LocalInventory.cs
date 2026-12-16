@@ -44,6 +44,17 @@ public sealed partial class LocalInventory
 
     public void Destroy(int handle) => results.Remove(handle);
 
+    /// <summary>
+    /// Destroy plus dispatcher release: the completed result's handle slot
+    /// becomes reusable instead of leaking one of the 18.664 fixed handles
+    /// per inventory result in long-running sessions.
+    /// </summary>
+    public void Destroy(CallbackDispatcher callbacks, int handle)
+    {
+        results.Remove(handle);
+        callbacks.Forget((ulong)handle);
+    }
+
     public static void Ready(CallbackDispatcher callbacks, int handle)
     {
         Span<byte> payload = stackalloc byte[2 * sizeof(int)];

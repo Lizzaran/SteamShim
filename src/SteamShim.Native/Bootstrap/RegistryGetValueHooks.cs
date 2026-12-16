@@ -74,7 +74,21 @@ public static unsafe partial class Native
             }
 
             var path = result == 0 && capacity > 0 ? Marshal.PtrToStringUni(data) : null;
-            LoadSteamClient(ResolveSteamClientPath(path));
+            if (result == 234)
+            {
+                // ERROR_MORE_DATA: a retry with a bigger buffer follows - see
+                // the wide variant in RegistryHooks for the full rationale.
+                DebugLog("RegGetValueW: buffer too small - deferring client load to the retry.");
+            }
+            else if (!ValueNameMatchesProcessBitness(Marshal.PtrToStringUni(value) ?? ""))
+            {
+                DebugLog("RegGetValueW: wrong-bitness client value - redirect only.");
+            }
+            else
+            {
+                FixConfiguration.ApplyEnvironment(Runtime.Configuration.ConnectedEnvironment());
+                LoadSteamClient(ResolveSteamClientPath(path));
+            }
             return WriteModulePathAnswer(
                 data,
                 capacity,
@@ -119,7 +133,19 @@ public static unsafe partial class Native
             }
 
             var path = result == 0 && capacity > 0 ? Marshal.PtrToStringAnsi(data) : null;
-            LoadSteamClient(ResolveSteamClientPath(path));
+            if (result == 234)
+            {
+                DebugLog("RegGetValueA: buffer too small - deferring client load to the retry.");
+            }
+            else if (!ValueNameMatchesProcessBitness(ReadUtf8String(value)))
+            {
+                DebugLog("RegGetValueA: wrong-bitness client value - redirect only.");
+            }
+            else
+            {
+                FixConfiguration.ApplyEnvironment(Runtime.Configuration.ConnectedEnvironment());
+                LoadSteamClient(ResolveSteamClientPath(path));
+            }
             return WriteModulePathAnswer(
                 data,
                 capacity,

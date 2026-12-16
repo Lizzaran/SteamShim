@@ -11,6 +11,7 @@ internal sealed partial class Profile
 {
     private Action<Preferences>? saveManaged;
     public bool IsManaged => saveManaged != null;
+    internal string? GameTitle { get; private set; }
     private string? gameFolder;
 
     internal string ExplorerPath(string value, string installDir)
@@ -51,6 +52,7 @@ internal sealed partial class Profile
             {
                 var profile = Open(path);
                 profile.IsStandaloneIni = true;
+                profile.GameTitle = game.Title;
                 profile.gameFolder = game.Folder;
                 return profile;
             }
@@ -70,6 +72,7 @@ internal sealed partial class Profile
         var current = game.Copy();
         return new Profile(library.LibraryPath, values)
         {
+            GameTitle = game.Title,
             gameFolder = game.Folder,
             saveManaged = edited =>
             {
@@ -165,9 +168,34 @@ internal sealed partial class Profile
     }
 
     // Use the same ownership boundary for importing and for cleaning up an old embedded INI.
+    private static readonly string[] LoaderKeys =
+    [
+        "Method",
+        "Dll",
+        "Inject",
+        "Bootstrap",
+        "SpoofParent",
+        "Log",
+        "PollMs",
+        "Linger",
+        "Verify",
+        "Debug",
+        "Hidden",
+        "Minimize",
+        "NoWait",
+        "Verbose",
+        "Quiet",
+        "RemoveSteamAppId",
+    ];
+
     private static readonly Dictionary<string, string[]> ProfileFields = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["Main"] = ["Language", "BuildId", "InstallDir"],
+        ["Main"] = ["Language", "BuildId", "InstallDir", "FakeAppId", "UnlockAllDLC"],
+        ["Misc"] = ["HideModule", "PhotonIntegration", "StrictInterfaces"],
+        ["Loader"] = LoaderKeys,
+        // Profiles written by earlier builds keep their loader options under
+        // the legacy section name.
+        ["SteamShim"] = LoaderKeys,
         ["Reconstruction"] = ["DataDirectory"],
         [Game] = ["Executable", "Arguments", "WorkingFolder", "AppId", "Overlay"],
     };
@@ -196,6 +224,9 @@ internal sealed partial class Profile
                 string.IsNullOrWhiteSpace(line)
                 || line.Trim()
                     is "[Main]"
+                        or "[Misc]"
+                        or "[Loader]"
+                        or "[SteamShim]"
                         or "[Reconstruction]"
                         or "[Profile.Game]"
                         or "[Profile.Interfaces]"

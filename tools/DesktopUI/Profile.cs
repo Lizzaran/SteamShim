@@ -18,6 +18,32 @@ public sealed record Preferences
     public string Arguments { get; init; } = "";
     public string AppId { get; init; } = "";
     public bool Overlay { get; init; }
+
+    // Steam fix ( [Main]/[Misc] in the INI ).
+    public string FakeAppId { get; init; } = "480";
+    public bool UnlockAllDlc { get; init; }
+    public bool HideModule { get; init; }
+    public bool PhotonIntegration { get; init; }
+    public bool StrictInterfaces { get; init; }
+
+    // Loader options ( [Loader] in the INI, legacy [SteamShim] honored on read ).
+    public string Method { get; init; } = "auto";
+    public string Dlls { get; init; } = "";
+    public string Inject { get; init; } = "";
+    public string Bootstrap { get; init; } = "";
+    public string SpoofParent { get; init; } = "";
+    public string Log { get; init; } = "";
+    public string PollMs { get; init; } = "25";
+    public string Linger { get; init; } = "5";
+    public bool Verify { get; init; } = true;
+    public bool Debug { get; init; }
+    public bool Hidden { get; init; }
+    public bool Minimize { get; init; }
+    public bool NoWait { get; init; }
+    public bool Verbose { get; init; }
+    public bool Quiet { get; init; }
+    public bool RemoveSteamAppId { get; init; }
+
     public string[] Interfaces { get; init; } = [];
     public AddOn[] Dlc { get; init; } = [];
 
@@ -31,6 +57,15 @@ public sealed record Preferences
             || WorkingFolder == null
             || Arguments == null
             || AppId == null
+            || FakeAppId == null
+            || Method == null
+            || Dlls == null
+            || Inject == null
+            || Bootstrap == null
+            || SpoofParent == null
+            || Log == null
+            || PollMs == null
+            || Linger == null
             || Interfaces == null
             || Dlc == null
             || Dlc.Any(x => x == null || x.Name == null || x.Id == null)
@@ -40,6 +75,14 @@ public sealed record Preferences
             throw new InvalidDataException(buildError);
         if (AppError(AppId) is { } appError)
             throw new InvalidDataException(appError);
+        if (FakeAppError(FakeAppId) is { } fakeAppError)
+            throw new InvalidDataException(fakeAppError);
+        if (MethodError(Method) is { } methodError)
+            throw new InvalidDataException(methodError);
+        if (PollError(PollMs) is { } pollError)
+            throw new InvalidDataException(pollError);
+        if (LingerError(Linger) is { } lingerError)
+            throw new InvalidDataException(lingerError);
         var ids = new HashSet<uint>();
         foreach (var item in Dlc)
         {
@@ -60,6 +103,30 @@ public sealed record Preferences
         value.Length == 0 || Number(value, out var id) && id > 0
             ? null
             : "Enter a positive App ID or leave it blank.";
+
+    // A blank FakeAppId cannot round-trip: a missing key reads back as the
+    // default 480, so the export consistency check would reject it.
+    internal static string? FakeAppError(string value) =>
+        Number(value, out var id) && id > 0 ? null : "Enter a positive Fake App ID. The default is 480.";
+
+    internal static readonly string[] LoaderMethods = ["auto", "loadlib", "nt", "apc", "hijack"];
+
+    internal static string? MethodError(string value) =>
+        LoaderMethods.Contains(value, StringComparer.OrdinalIgnoreCase)
+            ? null
+            : "Choose one of: " + string.Join(", ", LoaderMethods) + ".";
+
+    internal static string? PollError(string? value) =>
+        int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var poll)
+        && poll >= 10
+        && poll <= 5000
+            ? null
+            : "Enter a whole number from 10 to 5000.";
+
+    internal static string? LingerError(string? value) =>
+        int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var linger) && linger >= 0
+            ? null
+            : "Enter a whole number of seconds ( 0 or more ).";
 
     internal static bool Number(string? text, out uint value) =>
         uint.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out value);
@@ -156,8 +223,45 @@ internal sealed partial class Profile
             WorkingFolder = doc.Get(Game, "WorkingFolder") ?? "",
             AppId = doc.Get(Game, "AppId") ?? "",
             Overlay = Flag(doc, Game, "Overlay"),
+            FakeAppId = doc.Get("Main", "FakeAppId") ?? "480",
+            UnlockAllDlc = Flag(doc, "Main", "UnlockAllDLC"),
+            HideModule = Flag(doc, "Misc", "HideModule"),
+            PhotonIntegration = Flag(doc, "Misc", "PhotonIntegration"),
+            StrictInterfaces = Flag(doc, "Misc", "StrictInterfaces"),
+            Method = Loader(doc, "Method") ?? "auto",
+            Dlls = Loader(doc, "Dll") ?? "",
+            Inject = Loader(doc, "Inject") ?? "",
+            Bootstrap = Loader(doc, "Bootstrap") ?? "",
+            SpoofParent = Loader(doc, "SpoofParent") ?? "",
+            Log = Loader(doc, "Log") ?? "",
+            PollMs = Loader(doc, "PollMs") ?? "25",
+            Linger = Loader(doc, "Linger") ?? "5",
+            Verify = LoaderFlag(doc, "Verify", true),
+            Debug = LoaderFlag(doc, "Debug", false),
+            Hidden = LoaderFlag(doc, "Hidden", false),
+            Minimize = LoaderFlag(doc, "Minimize", false),
+            NoWait = LoaderFlag(doc, "NoWait", false),
+            Verbose = LoaderFlag(doc, "Verbose", false),
+            Quiet = LoaderFlag(doc, "Quiet", false),
+            RemoveSteamAppId = LoaderFlag(doc, "RemoveSteamAppId", false),
             Interfaces = InterfaceNames.Where(name => Flag(doc, Options, name)).ToArray(),
             Dlc = doc.Section(Catalog).Select(kv => new AddOn(kv.Key, kv.Value)).ToArray(),
+        };
+
+    // Loader keys live in [Loader]; profiles written by earlier builds carry
+    // the legacy section name instead - read whichever exists.
+    private static string? Loader(IniFile doc, string key) =>
+        doc.Get("Loader", key) ?? doc.Get("SteamShim", key);
+
+    private static bool LoaderFlag(IniFile doc, string key, bool fallback) =>
+        Loader(doc, key) is { } raw ? Truthy(raw, key) : fallback;
+
+    private static bool Truthy(string raw, string key) =>
+        raw.ToLowerInvariant() switch
+        {
+            "false" or "0" or "no" => false,
+            "true" or "1" or "yes" => true,
+            _ => throw new InvalidDataException($"Invalid value for {key} in the loader section."),
         };
 
     private static bool Flag(IniFile doc, string section, string key) =>
@@ -191,6 +295,11 @@ internal sealed partial class Profile
             Put("Main", "Language", values.Language, Saved.Language);
         Put("Main", "BuildId", values.BuildId, Saved.BuildId);
         Put("Main", "InstallDir", values.InstallDir, Saved.InstallDir);
+        Put("Main", "FakeAppId", values.FakeAppId, Saved.FakeAppId);
+        PutFlag(doc, "Main", "UnlockAllDLC", values.UnlockAllDlc, Saved.UnlockAllDlc);
+        PutFlag(doc, "Misc", "HideModule", values.HideModule, Saved.HideModule);
+        PutFlag(doc, "Misc", "PhotonIntegration", values.PhotonIntegration, Saved.PhotonIntegration);
+        PutFlag(doc, "Misc", "StrictInterfaces", values.StrictInterfaces, Saved.StrictInterfaces);
         Put("Reconstruction", "DataDirectory", values.DataDirectory, Saved.DataDirectory);
         Put(Game, "Executable", values.Executable, Saved.Executable);
         Put(Game, "Arguments", values.Arguments, Saved.Arguments);
@@ -198,6 +307,34 @@ internal sealed partial class Profile
         Put(Game, "AppId", values.AppId, Saved.AppId);
         if (ini == null || Saved.Overlay != values.Overlay)
             doc.Set(Game, "Overlay", values.Overlay ? "true" : null);
+        // Loader options: write into the section the document already uses
+        // ( legacy [SteamShim] ), or [Loader] for fresh and migrated files.
+        var loader = doc.HasSection("SteamShim") && !doc.HasSection("Loader") ? "SteamShim" : "Loader";
+        Put(loader, "Method", values.Method, Saved.Method);
+        Put(loader, "Dll", values.Dlls, Saved.Dlls);
+        Put(loader, "Inject", values.Inject, Saved.Inject);
+        Put(loader, "Bootstrap", values.Bootstrap, Saved.Bootstrap);
+        Put(loader, "SpoofParent", values.SpoofParent, Saved.SpoofParent);
+        Put(loader, "Log", values.Log, Saved.Log);
+        Put(loader, "PollMs", values.PollMs, Saved.PollMs);
+        Put(loader, "Linger", values.Linger, Saved.Linger);
+        // Verify defaults to TRUE when the key is absent: false must be
+        // written explicitly, or the INI round-trip would read it back as true.
+        if (ini == null || Saved.Verify != values.Verify)
+            doc.Set(loader, "Verify", values.Verify ? "true" : "false");
+        PutFlag(doc, loader, "Debug", values.Debug, Saved.Debug);
+        PutFlag(doc, loader, "Hidden", values.Hidden, Saved.Hidden);
+        PutFlag(doc, loader, "Minimize", values.Minimize, Saved.Minimize);
+        PutFlag(doc, loader, "NoWait", values.NoWait, Saved.NoWait);
+        PutFlag(doc, loader, "Verbose", values.Verbose, Saved.Verbose);
+        PutFlag(doc, loader, "Quiet", values.Quiet, Saved.Quiet);
+        PutFlag(doc, loader, "RemoveSteamAppId", values.RemoveSteamAppId, Saved.RemoveSteamAppId);
+
+        void PutFlag(IniFile document, string section, string key, bool value, bool old)
+        {
+            if (ini == null || old != value)
+                document.Set(section, key, value ? "true" : null);
+        }
         foreach (var name in InterfaceNames)
         {
             var enabled = values.Interfaces.Contains(name);
@@ -258,6 +395,7 @@ internal sealed partial class Profile
         if (!same)
         {
             IsStandaloneIni = false;
+            GameTitle = null;
             gameFolder = null;
             saveManaged = null;
         }

@@ -8,15 +8,46 @@
     <Design.DataContext>
         <vm:ConfigEditorViewModel />
     </Design.DataContext>
-    <Grid RowDefinitions="Auto,*,Auto">
-        <Grid Margin="18,12,28,2" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+    <UserControl.Resources>
+        <StreamGeometry x:Key="WindowIcon">
+            M2,3 H22 V18 H13 V20 H17 V22 H7 V20 H11 V18 H2 Z M4,5 V16 H20 V5 Z
+        </StreamGeometry>
+        <StreamGeometry x:Key="LayersIcon">
+            M1,7 L12,1 23,7 12,13 Z M5,7 L12,10.8 19,7 12,3.2 Z M1,12 L3,11 12,15.8 21,11 23,12 12,18 Z M1,17 L3,16 12,20.8 21,16 23,17 12,23 Z
+        </StreamGeometry>
+        <StreamGeometry x:Key="ProfileIcon">
+            M3,2 H21 V22 H3 Z M5,4 V20 H19 V4 Z M8,7 H16 V9 H8 Z M8,11 H16 V13 H8 Z M8,15 H13 V17 H8 Z
+        </StreamGeometry>
+        <StreamGeometry x:Key="GridIcon">
+            M2,2 H11 V11 H2 Z M4,4 V9 H9 V4 Z M13,2 H22 V11 H13 Z M15,4 V9 H20 V4 Z M2,13 H11 V22 H2 Z M4,15 V20 H9 V15 Z M13,13 H22 V22 H13 Z M15,15 V20 H20 V15 Z
+        </StreamGeometry>
+        <StreamGeometry x:Key="PackageIcon">
+            M2,6 L12,1 22,6 V18 L12,23 2,18 Z M5,6.7 L12,10.2 19,6.7 12,3.2 Z M4,8.5 V16.8 L11,20.3 V12 Z M13,12 V20.3 L20,16.8 V8.5 Z
+        </StreamGeometry>
+    </UserControl.Resources>
+    <Grid RowDefinitions="*,Auto">
+        <Border
+            Background="{DynamicResource PaneBrush}"
+            BorderBrush="{DynamicResource EdgeBrush}"
+            BorderThickness="0,0,1,0"
+            HorizontalAlignment="Left"
+            Width="232"
+        />
+        <Grid
+            Name="SearchBox"
+            Width="204"
+            Margin="14,20,0,0"
+            HorizontalAlignment="Left"
+            VerticalAlignment="Top"
+            ZIndex="2"
+        >
             <TextBox
                 Name="FieldQuery"
-                PlaceholderText="Find a setting…"
+                PlaceholderText="Search"
                 AutomationProperties.Name="Find a setting"
                 KeyDown="SearchKey"
                 TextChanged="SearchEdited"
-                Padding="36,8,12,8"
+                Padding="34,8,36,8"
             />
             <PathIcon
                 Classes="small"
@@ -26,22 +57,46 @@
                 Margin="11,0,0,0"
                 Foreground="{DynamicResource SubText}"
             />
-            <TextBlock Classes="subtle" Text="Ctrl+F" Grid.Column="1" />
+            <Border
+                HorizontalAlignment="Right"
+                VerticalAlignment="Center"
+                Margin="0,0,9,0"
+                BorderThickness="1"
+                BorderBrush="{DynamicResource EdgeBrush}"
+                CornerRadius="4"
+                Padding="5,2"
+                IsHitTestVisible="False"
+                IsVisible="{Binding #FieldQuery.Text, Converter={x:Static StringConverters.IsNullOrEmpty}}"
+            >
+                <TextBlock Classes="subtle" FontSize="11" Text="Ctrl+F" />
+            </Border>
+            <Button
+                Classes="flat mini"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Center"
+                Margin="0,0,2,0"
+                AutomationProperties.Name="Clear search"
+                ToolTip.Tip="Clear search (Esc)"
+                IsVisible="{Binding #FieldQuery.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                Click="ClearSearch"
+            >
+                <PathIcon Width="12" Height="12" Data="{DynamicResource CloseIcon}" />
+            </Button>
         </Grid>
         <!-- Sections -->
-        <TabControl
-            Name="Sections"
-            Grid.Row="1"
-            Classes="sections"
-            TabStripPlacement="Left"
-            Margin="18,12,18,10"
-        >
+        <TabControl Name="Sections" Classes="sections" TabStripPlacement="Left" Margin="14,20,0,0">
+            <TabControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <StackPanel Margin="0,56,14,0" />
+                </ItemsPanelTemplate>
+            </TabControl.ItemsPanel>
             <TabItem AutomationProperties.Name="General">
                 <TabItem.Header>
-                    <Grid ColumnDefinitions="*,Auto" Width="150">
-                        <TextBlock Text="General" />
+                    <Grid ColumnDefinitions="18,*,Auto" ColumnSpacing="11" Width="180">
+                        <PathIcon Width="16" Height="16" Data="{DynamicResource SettingsIcon}" />
+                        <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="General" />
                         <Ellipse
-                            Grid.Column="1"
+                            Grid.Column="2"
                             Width="7"
                             Height="7"
                             VerticalAlignment="Center"
@@ -51,9 +106,15 @@
                     </Grid>
                 </TabItem.Header>
                 <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-                    <StackPanel Spacing="18" Margin="22,0,10,12" MaxWidth="900">
-                        <TextBlock Text="General" Classes="sectionTitle" />
-                        <Border Classes="panel" Padding="22,20,22,23">
+                    <StackPanel Classes="page">
+                        <StackPanel Spacing="5">
+                            <TextBlock Text="General" Classes="sectionTitle" />
+                            <TextBlock
+                                Classes="description"
+                                Text="Set the game language, build and local folders for this profile."
+                            />
+                        </StackPanel>
+                        <Border Classes="panel">
                             <StackPanel Spacing="18">
                                 <StackPanel Orientation="Horizontal" Spacing="10">
                                     <PathIcon
@@ -63,7 +124,7 @@
                                     />
                                     <TextBlock Text="Game preferences" Classes="heading" FontSize="16" />
                                 </StackPanel>
-                                <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="20">
                                     <StackPanel Spacing="6">
                                         <TextBlock
                                             Text="Language"
@@ -71,7 +132,7 @@
                                             Classes.modified="{Binding LanguageChanged}"
                                             ToolTip.Tip="Language stored in this game profile."
                                         />
-                                        <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="5">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                             <ComboBox
                                                 ItemsSource="{Binding LanguageOptions}"
                                                 SelectedItem="{Binding Language,Mode=TwoWay}"
@@ -81,7 +142,7 @@
                                                 Classes.modified="{Binding LanguageChanged}"
                                             />
                                             <Button
-                                                Grid.Column="4"
+                                                Grid.Column="1"
                                                 Classes="flat mini"
                                                 Command="{Binding ResetCommand}"
                                                 CommandParameter="Language"
@@ -102,7 +163,7 @@
                                             Classes.modified="{Binding BuildChanged}"
                                             ToolTip.Tip="Whole number. The default is 0."
                                         />
-                                        <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="5">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                             <TextBox
                                                 Text="{Binding BuildId,Mode=TwoWay}"
                                                 Name="FieldBuildId"
@@ -112,7 +173,7 @@
                                                 Classes.invalid="{Binding BuildError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                             />
                                             <Button
-                                                Grid.Column="4"
+                                                Grid.Column="1"
                                                 Classes="flat mini"
                                                 Command="{Binding ResetCommand}"
                                                 CommandParameter="BuildId"
@@ -134,7 +195,7 @@
                                 </Grid>
                             </StackPanel>
                         </Border>
-                        <Border Classes="panel" Padding="20,18">
+                        <Border Classes="panel">
                             <StackPanel Spacing="16">
                                 <StackPanel Orientation="Horizontal" Spacing="9">
                                     <PathIcon
@@ -151,7 +212,7 @@
                                         Classes.modified="{Binding InstallChanged}"
                                         ToolTip.Tip="Folder containing the game."
                                     />
-                                    <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="5">
+                                    <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
                                         <TextBox
                                             Text="{Binding InstallDir,Mode=TwoWay}"
                                             Name="FieldInstallDir"
@@ -171,6 +232,7 @@
                                             Grid.Column="2"
                                             Classes="flat mini"
                                             Tag="InstallDir"
+                                            IsEnabled="{Binding InstallDir, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                             Click="CopyField"
                                             ToolTip.Tip="Copy path"
                                             AutomationProperties.Name="Copy Installation directory"
@@ -181,6 +243,7 @@
                                             Grid.Column="3"
                                             Classes="flat mini"
                                             Tag="InstallDir"
+                                            IsEnabled="{Binding InstallDir, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                             Click="ExploreField"
                                             ToolTip.Tip="Open in Explorer"
                                             AutomationProperties.Name="Open Installation directory"
@@ -211,7 +274,7 @@
                                         Classes.modified="{Binding DataChanged}"
                                         ToolTip.Tip="Folder for local profile data."
                                     />
-                                    <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="5">
+                                    <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
                                         <TextBox
                                             Text="{Binding DataDirectory,Mode=TwoWay}"
                                             Name="FieldDataDirectory"
@@ -231,6 +294,7 @@
                                             Grid.Column="2"
                                             Classes="flat mini"
                                             Tag="DataDirectory"
+                                            IsEnabled="{Binding DataDirectory, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                             Click="CopyField"
                                             ToolTip.Tip="Copy path"
                                             AutomationProperties.Name="Copy Data directory"
@@ -241,6 +305,7 @@
                                             Grid.Column="3"
                                             Classes="flat mini"
                                             Tag="DataDirectory"
+                                            IsEnabled="{Binding DataDirectory, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                             Click="ExploreField"
                                             ToolTip.Tip="Open in Explorer"
                                             AutomationProperties.Name="Open Data directory"
@@ -271,10 +336,11 @@
             </TabItem>
             <TabItem AutomationProperties.Name="Game &amp; Loader">
                 <TabItem.Header>
-                    <Grid ColumnDefinitions="*,Auto" Width="150">
-                        <TextBlock Text="Game &amp; Loader" />
+                    <Grid ColumnDefinitions="18,*,Auto" ColumnSpacing="11" Width="180">
+                        <PathIcon Width="16" Height="16" Data="{DynamicResource WindowIcon}" />
+                        <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="Game &amp; Loader" />
                         <Ellipse
-                            Grid.Column="1"
+                            Grid.Column="2"
                             Width="7"
                             Height="7"
                             VerticalAlignment="Center"
@@ -284,14 +350,15 @@
                     </Grid>
                 </TabItem.Header>
                 <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-                    <StackPanel Spacing="16" Margin="22,0,10,12" MaxWidth="900">
-                        <TextBlock Classes="sectionTitle" Text="Game &amp; Loader" />
-                        <TextBlock
-                            Classes="subtle"
-                            TextWrapping="Wrap"
-                            Text="These paths and arguments are saved as local profile information."
-                        />
-                        <Border Classes="panel" Padding="20,18">
+                    <StackPanel Classes="page">
+                        <StackPanel Spacing="5">
+                            <TextBlock Classes="sectionTitle" Text="Game &amp; Loader" />
+                            <TextBlock
+                                Classes="description"
+                                Text="These paths and arguments are saved as local profile information."
+                            />
+                        </StackPanel>
+                        <Border Classes="panel">
                             <StackPanel Spacing="16">
                                 <StackPanel Spacing="6">
                                     <TextBlock
@@ -300,7 +367,7 @@
                                         Classes.modified="{Binding ExecutableChanged}"
                                         ToolTip.Tip="The executable path stored in this profile."
                                     />
-                                    <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="5">
+                                    <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
                                         <TextBox
                                             Text="{Binding Executable,Mode=TwoWay}"
                                             Name="FieldExecutable"
@@ -320,6 +387,7 @@
                                             Grid.Column="2"
                                             Classes="flat mini"
                                             Tag="Executable"
+                                            IsEnabled="{Binding Executable, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                             Click="CopyField"
                                             ToolTip.Tip="Copy path"
                                             AutomationProperties.Name="Copy Game executable"
@@ -330,6 +398,7 @@
                                             Grid.Column="3"
                                             Classes="flat mini"
                                             Tag="Executable"
+                                            IsEnabled="{Binding Executable, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                             Click="ExploreField"
                                             ToolTip.Tip="Open in Explorer"
                                             AutomationProperties.Name="Open Game executable"
@@ -360,7 +429,7 @@
                                         Classes.modified="{Binding ArgumentsChanged}"
                                         ToolTip.Tip="Optional text saved as one line."
                                     />
-                                    <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="5">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                         <TextBox
                                             Text="{Binding Arguments,Mode=TwoWay}"
                                             Name="FieldArguments"
@@ -370,7 +439,7 @@
                                             Classes.modified="{Binding ArgumentsChanged}"
                                         />
                                         <Button
-                                            Grid.Column="4"
+                                            Grid.Column="1"
                                             Classes="flat mini"
                                             Command="{Binding ResetCommand}"
                                             CommandParameter="Arguments"
@@ -388,7 +457,7 @@
                                         Classes.modified="{Binding WorkingChanged}"
                                         ToolTip.Tip="Working folder recorded for this game."
                                     />
-                                    <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="5">
+                                    <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
                                         <TextBox
                                             Text="{Binding WorkingFolder,Mode=TwoWay}"
                                             Name="FieldWorkingFolder"
@@ -408,6 +477,7 @@
                                             Grid.Column="2"
                                             Classes="flat mini"
                                             Tag="WorkingFolder"
+                                            IsEnabled="{Binding WorkingFolder, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                             Click="CopyField"
                                             ToolTip.Tip="Copy path"
                                             AutomationProperties.Name="Copy Working directory"
@@ -418,6 +488,7 @@
                                             Grid.Column="3"
                                             Classes="flat mini"
                                             Tag="WorkingFolder"
+                                            IsEnabled="{Binding WorkingFolder, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                             Click="ExploreField"
                                             ToolTip.Tip="Open in Explorer"
                                             AutomationProperties.Name="Open Working directory"
@@ -446,23 +517,509 @@
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
-            <TabItem Header="Injection &amp; Stealth">
+            <TabItem AutomationProperties.Name="Injection &amp; Stealth">
+                <TabItem.Header>
+                    <Grid ColumnDefinitions="18,*,Auto" ColumnSpacing="11" Width="180">
+                        <PathIcon Width="16" Height="16" Data="{DynamicResource LayersIcon}" />
+                        <TextBlock
+                            Grid.Column="1"
+                            VerticalAlignment="Center"
+                            Text="Injection &amp; Stealth"
+                        />
+                        <Ellipse
+                            Grid.Column="2"
+                            Width="7"
+                            Height="7"
+                            VerticalAlignment="Center"
+                            Fill="{DynamicResource ChangedBrush}"
+                            IsVisible="{Binding LoaderDirty}"
+                        />
+                    </Grid>
+                </TabItem.Header>
                 <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-                    <StackPanel Spacing="18" Margin="22,0,10,12" MaxWidth="900">
-                        <TextBlock Text="Injection &amp; Stealth" Classes="sectionTitle" />
-                        <Border Classes="panel" Padding="22,20,22,23">
+                    <StackPanel Classes="page">
+                        <StackPanel Spacing="5">
+                            <TextBlock Text="Injection &amp; Stealth" Classes="sectionTitle" />
+                            <TextBlock
+                                Classes="description"
+                                Text="Loader options saved in your profile. Blank fields keep the loader's own defaults."
+                            />
+                        </StackPanel>
+                        <Border Classes="panel">
                             <StackPanel Spacing="18">
-                                <TextBlock
-                                    Classes="heading"
-                                    Text="Unavailable in this editor"
-                                    FontSize="16"
-                                />
-                                <TextBlock
-                                    Classes="subtle"
-                                    TextWrapping="Wrap"
-                                    LineHeight="22"
-                                    Text="This editor does not configure injection or concealment. Saving changes to an open INI file leaves these settings untouched."
-                                />
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="20">
+                                    <StackPanel Spacing="6">
+                                        <TextBlock
+                                            Text="Injection method"
+                                            Classes="fieldLabel"
+                                            Classes.modified="{Binding MethodChanged}"
+                                            ToolTip.Tip="How the DLL enters the game process. The default is auto."
+                                        />
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                            <ComboBox
+                                                ItemsSource="{Binding MethodOptions}"
+                                                SelectedItem="{Binding Method,Mode=TwoWay}"
+                                                Name="FieldMethod"
+                                                ToolTip.Tip="How the DLL enters the game process. The default is auto."
+                                                AutomationProperties.Name="Injection method"
+                                                Classes.modified="{Binding MethodChanged}"
+                                                Classes.invalid="{Binding MethodError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                            />
+                                            <Button
+                                                Grid.Column="1"
+                                                Classes="flat mini"
+                                                Command="{Binding ResetCommand}"
+                                                CommandParameter="Method"
+                                                ToolTip.Tip="Restore default"
+                                                AutomationProperties.Name="Reset injection method"
+                                            >
+                                                <PathIcon
+                                                    Classes="small"
+                                                    Data="{DynamicResource ResetIcon}"
+                                                />
+                                            </Button>
+                                        </Grid>
+                                        <TextBlock
+                                            Classes="error"
+                                            Text="{Binding MethodError}"
+                                            IsVisible="{Binding MethodError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                        />
+                                    </StackPanel>
+                                    <StackPanel Spacing="6" Grid.Column="1">
+                                        <TextBlock
+                                            Text="Log file"
+                                            Classes="fieldLabel"
+                                            Classes.modified="{Binding LogChanged}"
+                                            ToolTip.Tip="Additional loader log file. Blank disables logging."
+                                        />
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                            <TextBox
+                                                Text="{Binding Log,Mode=TwoWay}"
+                                                Name="FieldLog"
+                                                PlaceholderText="loader.log"
+                                                ToolTip.Tip="Additional loader log file. Blank disables logging."
+                                                AutomationProperties.Name="Log file"
+                                                Classes.modified="{Binding LogChanged}"
+                                            />
+                                            <Button
+                                                Grid.Column="1"
+                                                Classes="flat mini"
+                                                Command="{Binding ResetCommand}"
+                                                CommandParameter="Log"
+                                                ToolTip.Tip="Restore default"
+                                                AutomationProperties.Name="Reset log file"
+                                            >
+                                                <PathIcon
+                                                    Classes="small"
+                                                    Data="{DynamicResource ResetIcon}"
+                                                />
+                                            </Button>
+                                        </Grid>
+                                    </StackPanel>
+                                </Grid>
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="20">
+                                    <StackPanel Spacing="6">
+                                        <TextBlock
+                                            Text="DLL(s) to inject"
+                                            Classes="fieldLabel"
+                                            Classes.modified="{Binding DllsChanged}"
+                                            ToolTip.Tip="Semicolon-separated list. Blank uses the DLLs beside the loader."
+                                        />
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                            <TextBox
+                                                Text="{Binding Dlls,Mode=TwoWay}"
+                                                Name="FieldDlls"
+                                                PlaceholderText="SteamShim.dll;SteamOverlay.dll"
+                                                ToolTip.Tip="Semicolon-separated list. Blank uses the DLLs beside the loader."
+                                                AutomationProperties.Name="DLLs to inject"
+                                                Classes.modified="{Binding DllsChanged}"
+                                            />
+                                            <Button
+                                                Grid.Column="1"
+                                                Classes="flat mini"
+                                                Command="{Binding ResetCommand}"
+                                                CommandParameter="Dlls"
+                                                ToolTip.Tip="Restore default"
+                                                AutomationProperties.Name="Reset DLLs"
+                                            >
+                                                <PathIcon
+                                                    Classes="small"
+                                                    Data="{DynamicResource ResetIcon}"
+                                                />
+                                            </Button>
+                                        </Grid>
+                                    </StackPanel>
+                                    <StackPanel Spacing="6" Grid.Column="1">
+                                        <TextBlock
+                                            Text="Inject child processes"
+                                            Classes="fieldLabel"
+                                            Classes.modified="{Binding InjectChanged}"
+                                            ToolTip.Tip="Name patterns ( wildcards * and ? ) for the delayed injection watch. Blank disables."
+                                        />
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                            <TextBox
+                                                Text="{Binding Inject,Mode=TwoWay}"
+                                                Name="FieldInject"
+                                                PlaceholderText="CrashHandler.exe"
+                                                ToolTip.Tip="Name patterns ( wildcards * and ? ) for the delayed injection watch. Blank disables."
+                                                AutomationProperties.Name="Inject child processes"
+                                                Classes.modified="{Binding InjectChanged}"
+                                            />
+                                            <Button
+                                                Grid.Column="1"
+                                                Classes="flat mini"
+                                                Command="{Binding ResetCommand}"
+                                                CommandParameter="Inject"
+                                                ToolTip.Tip="Restore default"
+                                                AutomationProperties.Name="Reset inject patterns"
+                                            >
+                                                <PathIcon
+                                                    Classes="small"
+                                                    Data="{DynamicResource ResetIcon}"
+                                                />
+                                            </Button>
+                                        </Grid>
+                                    </StackPanel>
+                                </Grid>
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="20">
+                                    <StackPanel Spacing="6">
+                                        <TextBlock
+                                            Text="Bootstrap export"
+                                            Classes="fieldLabel"
+                                            Classes.modified="{Binding BootstrapChanged}"
+                                            ToolTip.Tip="Export called in the target after loading. Blank uses the loader's default."
+                                        />
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                            <TextBox
+                                                Text="{Binding Bootstrap,Mode=TwoWay}"
+                                                Name="FieldBootstrap"
+                                                PlaceholderText="SteamShim_Attach"
+                                                ToolTip.Tip="Export called in the target after loading. Blank uses the loader's default."
+                                                AutomationProperties.Name="Bootstrap export"
+                                                Classes.modified="{Binding BootstrapChanged}"
+                                            />
+                                            <Button
+                                                Grid.Column="1"
+                                                Classes="flat mini"
+                                                Command="{Binding ResetCommand}"
+                                                CommandParameter="Bootstrap"
+                                                ToolTip.Tip="Restore default"
+                                                AutomationProperties.Name="Reset bootstrap export"
+                                            >
+                                                <PathIcon
+                                                    Classes="small"
+                                                    Data="{DynamicResource ResetIcon}"
+                                                />
+                                            </Button>
+                                        </Grid>
+                                    </StackPanel>
+                                    <StackPanel Spacing="6" Grid.Column="1">
+                                        <TextBlock
+                                            Text="Parent process spoof"
+                                            Classes="fieldLabel"
+                                            Classes.modified="{Binding SpoofParentChanged}"
+                                            ToolTip.Tip="Process name the game sees as its parent. Blank keeps the loader as parent."
+                                        />
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                            <TextBox
+                                                Text="{Binding SpoofParent,Mode=TwoWay}"
+                                                Name="FieldSpoofParent"
+                                                PlaceholderText="explorer.exe"
+                                                ToolTip.Tip="Process name the game sees as its parent. Blank keeps the loader as parent."
+                                                AutomationProperties.Name="Parent process spoof"
+                                                Classes.modified="{Binding SpoofParentChanged}"
+                                            />
+                                            <Button
+                                                Grid.Column="1"
+                                                Classes="flat mini"
+                                                Command="{Binding ResetCommand}"
+                                                CommandParameter="SpoofParent"
+                                                ToolTip.Tip="Restore default"
+                                                AutomationProperties.Name="Reset parent spoof"
+                                            >
+                                                <PathIcon
+                                                    Classes="small"
+                                                    Data="{DynamicResource ResetIcon}"
+                                                />
+                                            </Button>
+                                        </Grid>
+                                    </StackPanel>
+                                </Grid>
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="20">
+                                    <StackPanel Spacing="6">
+                                        <TextBlock
+                                            Text="Watch interval in ms"
+                                            Classes="fieldLabel"
+                                            Classes.modified="{Binding PollMsChanged}"
+                                            ToolTip.Tip="Injection watch poll interval. The default is 25."
+                                        />
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                            <TextBox
+                                                Text="{Binding PollMs,Mode=TwoWay}"
+                                                Name="FieldPollMs"
+                                                ToolTip.Tip="Injection watch poll interval. The default is 25."
+                                                AutomationProperties.Name="Watch interval"
+                                                Classes.modified="{Binding PollMsChanged}"
+                                                Classes.invalid="{Binding PollError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                            />
+                                            <Button
+                                                Grid.Column="1"
+                                                Classes="flat mini"
+                                                Command="{Binding ResetCommand}"
+                                                CommandParameter="PollMs"
+                                                ToolTip.Tip="Restore default"
+                                                AutomationProperties.Name="Reset watch interval"
+                                            >
+                                                <PathIcon
+                                                    Classes="small"
+                                                    Data="{DynamicResource ResetIcon}"
+                                                />
+                                            </Button>
+                                        </Grid>
+                                        <TextBlock
+                                            Classes="error"
+                                            Text="{Binding PollError}"
+                                            IsVisible="{Binding PollError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                        />
+                                    </StackPanel>
+                                    <StackPanel Spacing="6" Grid.Column="1">
+                                        <TextBlock
+                                            Text="Linger after exit in s"
+                                            Classes="fieldLabel"
+                                            Classes.modified="{Binding LingerChanged}"
+                                            ToolTip.Tip="Seconds the loader stays after the game exits. The default is 5."
+                                        />
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                            <TextBox
+                                                Text="{Binding Linger,Mode=TwoWay}"
+                                                Name="FieldLinger"
+                                                ToolTip.Tip="Seconds the loader stays after the game exits. The default is 5."
+                                                AutomationProperties.Name="Linger after exit"
+                                                Classes.modified="{Binding LingerChanged}"
+                                                Classes.invalid="{Binding LingerError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                            />
+                                            <Button
+                                                Grid.Column="1"
+                                                Classes="flat mini"
+                                                Command="{Binding ResetCommand}"
+                                                CommandParameter="Linger"
+                                                ToolTip.Tip="Restore default"
+                                                AutomationProperties.Name="Reset linger"
+                                            >
+                                                <PathIcon
+                                                    Classes="small"
+                                                    Data="{DynamicResource ResetIcon}"
+                                                />
+                                            </Button>
+                                        </Grid>
+                                        <TextBlock
+                                            Classes="error"
+                                            Text="{Binding LingerError}"
+                                            IsVisible="{Binding LingerError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                        />
+                                    </StackPanel>
+                                </Grid>
+                                <Border Classes="divider" />
+                                <Grid ColumnDefinitions="*,Auto,Auto" Classes="switchRow">
+                                    <TextBlock
+                                        Text="Verify injection"
+                                        Classes="fieldLabel"
+                                        Classes.modified="{Binding VerifyChanged}"
+                                        ToolTip.Tip="Check that the DLL was really loaded after injecting."
+                                    />
+                                    <ToggleSwitch
+                                        Grid.Column="1"
+                                        Name="FieldVerify"
+                                        IsChecked="{Binding Verify}"
+                                        ToolTip.Tip="Check that the DLL was really loaded after injecting."
+                                        AutomationProperties.Name="Verify injection"
+                                    />
+                                    <Button
+                                        Grid.Column="2"
+                                        Classes="flat mini"
+                                        Command="{Binding ResetCommand}"
+                                        CommandParameter="Verify"
+                                        ToolTip.Tip="Restore default"
+                                        AutomationProperties.Name="Reset verify injection"
+                                    >
+                                        <PathIcon Classes="small" Data="{DynamicResource ResetIcon}" />
+                                    </Button>
+                                </Grid>
+                                <Grid ColumnDefinitions="*,Auto,Auto" Classes="switchRow">
+                                    <TextBlock
+                                        Text="Follow with the debug loop"
+                                        Classes="fieldLabel"
+                                        Classes.modified="{Binding DebugChanged}"
+                                        ToolTip.Tip="Loader intercepts child processes before their first instruction."
+                                    />
+                                    <ToggleSwitch
+                                        Grid.Column="1"
+                                        Name="FieldDebug"
+                                        IsChecked="{Binding Debug}"
+                                        ToolTip.Tip="Loader intercepts child processes before their first instruction."
+                                        AutomationProperties.Name="Debug follow"
+                                    />
+                                    <Button
+                                        Grid.Column="2"
+                                        Classes="flat mini"
+                                        Command="{Binding ResetCommand}"
+                                        CommandParameter="Debug"
+                                        ToolTip.Tip="Restore default"
+                                        AutomationProperties.Name="Reset debug follow"
+                                    >
+                                        <PathIcon Classes="small" Data="{DynamicResource ResetIcon}" />
+                                    </Button>
+                                </Grid>
+                                <Grid ColumnDefinitions="*,Auto,Auto" Classes="switchRow">
+                                    <TextBlock
+                                        Text="Hide console window"
+                                        Classes="fieldLabel"
+                                        Classes.modified="{Binding HiddenChanged}"
+                                        ToolTip.Tip="Hide the game's console window after the start."
+                                    />
+                                    <ToggleSwitch
+                                        Grid.Column="1"
+                                        Name="FieldHidden"
+                                        IsChecked="{Binding Hidden}"
+                                        ToolTip.Tip="Hide the game's console window after the start."
+                                        AutomationProperties.Name="Hide console window"
+                                    />
+                                    <Button
+                                        Grid.Column="2"
+                                        Classes="flat mini"
+                                        Command="{Binding ResetCommand}"
+                                        CommandParameter="Hidden"
+                                        ToolTip.Tip="Restore default"
+                                        AutomationProperties.Name="Reset hide console window"
+                                    >
+                                        <PathIcon Classes="small" Data="{DynamicResource ResetIcon}" />
+                                    </Button>
+                                </Grid>
+                                <Grid ColumnDefinitions="*,Auto,Auto" Classes="switchRow">
+                                    <TextBlock
+                                        Text="Start the game minimized"
+                                        Classes="fieldLabel"
+                                        Classes.modified="{Binding MinimizeChanged}"
+                                        ToolTip.Tip="The game starts minimized instead of taking over the screen."
+                                    />
+                                    <ToggleSwitch
+                                        Grid.Column="1"
+                                        Name="FieldMinimize"
+                                        IsChecked="{Binding Minimize}"
+                                        ToolTip.Tip="The game starts minimized instead of taking over the screen."
+                                        AutomationProperties.Name="Start minimized"
+                                    />
+                                    <Button
+                                        Grid.Column="2"
+                                        Classes="flat mini"
+                                        Command="{Binding ResetCommand}"
+                                        CommandParameter="Minimize"
+                                        ToolTip.Tip="Restore default"
+                                        AutomationProperties.Name="Reset start minimized"
+                                    >
+                                        <PathIcon Classes="small" Data="{DynamicResource ResetIcon}" />
+                                    </Button>
+                                </Grid>
+                                <Grid ColumnDefinitions="*,Auto,Auto" Classes="switchRow">
+                                    <TextBlock
+                                        Text="Exit immediately after launch"
+                                        Classes="fieldLabel"
+                                        Classes.modified="{Binding NoWaitChanged}"
+                                        ToolTip.Tip="The loader exits right after the start instead of waiting."
+                                    />
+                                    <ToggleSwitch
+                                        Grid.Column="1"
+                                        Name="FieldNoWait"
+                                        IsChecked="{Binding NoWait}"
+                                        ToolTip.Tip="The loader exits right after the start instead of waiting."
+                                        AutomationProperties.Name="Exit after launch"
+                                    />
+                                    <Button
+                                        Grid.Column="2"
+                                        Classes="flat mini"
+                                        Command="{Binding ResetCommand}"
+                                        CommandParameter="NoWait"
+                                        ToolTip.Tip="Restore default"
+                                        AutomationProperties.Name="Reset exit after launch"
+                                    >
+                                        <PathIcon Classes="small" Data="{DynamicResource ResetIcon}" />
+                                    </Button>
+                                </Grid>
+                                <Grid ColumnDefinitions="*,Auto,Auto" Classes="switchRow">
+                                    <TextBlock
+                                        Text="Detailed loader output"
+                                        Classes="fieldLabel"
+                                        Classes.modified="{Binding VerboseChanged}"
+                                        ToolTip.Tip="Verbose loader logging."
+                                    />
+                                    <ToggleSwitch
+                                        Grid.Column="1"
+                                        Name="FieldVerbose"
+                                        IsChecked="{Binding Verbose}"
+                                        ToolTip.Tip="Verbose loader logging."
+                                        AutomationProperties.Name="Verbose output"
+                                    />
+                                    <Button
+                                        Grid.Column="2"
+                                        Classes="flat mini"
+                                        Command="{Binding ResetCommand}"
+                                        CommandParameter="Verbose"
+                                        ToolTip.Tip="Restore default"
+                                        AutomationProperties.Name="Reset verbose output"
+                                    >
+                                        <PathIcon Classes="small" Data="{DynamicResource ResetIcon}" />
+                                    </Button>
+                                </Grid>
+                                <Grid ColumnDefinitions="*,Auto,Auto" Classes="switchRow">
+                                    <TextBlock
+                                        Text="Errors only"
+                                        Classes="fieldLabel"
+                                        Classes.modified="{Binding QuietChanged}"
+                                        ToolTip.Tip="Suppress everything except loader errors."
+                                    />
+                                    <ToggleSwitch
+                                        Grid.Column="1"
+                                        Name="FieldQuiet"
+                                        IsChecked="{Binding Quiet}"
+                                        ToolTip.Tip="Suppress everything except loader errors."
+                                        AutomationProperties.Name="Quiet output"
+                                    />
+                                    <Button
+                                        Grid.Column="2"
+                                        Classes="flat mini"
+                                        Command="{Binding ResetCommand}"
+                                        CommandParameter="Quiet"
+                                        ToolTip.Tip="Restore default"
+                                        AutomationProperties.Name="Reset quiet output"
+                                    >
+                                        <PathIcon Classes="small" Data="{DynamicResource ResetIcon}" />
+                                    </Button>
+                                </Grid>
+                                <Grid ColumnDefinitions="*,Auto,Auto" Classes="switchRow">
+                                    <TextBlock
+                                        Text="Move steam_appid.txt aside while running"
+                                        Classes="fieldLabel"
+                                        Classes.modified="{Binding RemoveSteamAppIdChanged}"
+                                        ToolTip.Tip="GoldSrc protection: a shipped steam_appid.txt makes real Steam relaunch the game without the emulation."
+                                    />
+                                    <ToggleSwitch
+                                        Grid.Column="1"
+                                        Name="FieldRemoveSteamAppId"
+                                        IsChecked="{Binding RemoveSteamAppId}"
+                                        ToolTip.Tip="GoldSrc protection: a shipped steam_appid.txt makes real Steam relaunch the game without the emulation."
+                                        AutomationProperties.Name="Move steam_appid.txt aside"
+                                    />
+                                    <Button
+                                        Grid.Column="2"
+                                        Classes="flat mini"
+                                        Command="{Binding ResetCommand}"
+                                        CommandParameter="RemoveSteamAppId"
+                                        ToolTip.Tip="Restore default"
+                                        AutomationProperties.Name="Reset steam_appid.txt handling"
+                                    >
+                                        <PathIcon Classes="small" Data="{DynamicResource ResetIcon}" />
+                                    </Button>
+                                </Grid>
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -470,28 +1027,30 @@
             </TabItem>
             <TabItem AutomationProperties.Name="Steam Fix">
                 <TabItem.Header>
-                    <Grid ColumnDefinitions="*,Auto" Width="150">
-                        <TextBlock Text="Steam Fix" />
+                    <Grid ColumnDefinitions="18,*,Auto" ColumnSpacing="11" Width="180">
+                        <PathIcon Width="16" Height="16" Data="{DynamicResource ProfileIcon}" />
+                        <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="Steam Fix" />
                         <Ellipse
-                            Grid.Column="1"
+                            Grid.Column="2"
                             Width="7"
                             Height="7"
                             VerticalAlignment="Center"
                             Fill="{DynamicResource ChangedBrush}"
-                            IsVisible="{Binding StoreDirty}"
+                            IsVisible="{Binding StoreTabDirty}"
                         />
                     </Grid>
                 </TabItem.Header>
                 <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-                    <StackPanel Spacing="18" Margin="22,0,10,12" MaxWidth="900">
-                        <TextBlock Text="Steam Fix" Classes="sectionTitle" />
-                        <TextBlock
-                            Classes="subtle"
-                            TextWrapping="Wrap"
-                            Text="These preferences are saved in your profile. Steam settings stay unchanged."
-                        />
-                        <Border Classes="panel" Padding="22,20,22,23">
-                            <StackPanel Spacing="18">
+                    <StackPanel Classes="page">
+                        <StackPanel Spacing="5">
+                            <TextBlock Text="Steam Fix" Classes="sectionTitle" />
+                            <TextBlock
+                                Classes="description"
+                                Text="These preferences are saved in your profile. Steam settings stay unchanged."
+                            />
+                        </StackPanel>
+                        <Border Classes="panel">
+                            <StackPanel Spacing="12">
                                 <StackPanel Spacing="6">
                                     <TextBlock
                                         Text="Steam App ID"
@@ -499,7 +1058,7 @@
                                         Classes.modified="{Binding AppChanged}"
                                         ToolTip.Tip="Positive Steam Store game ID. Blank is allowed."
                                     />
-                                    <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="5">
+                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                                         <TextBox
                                             Text="{Binding AppId,Mode=TwoWay}"
                                             Name="FieldAppId"
@@ -512,19 +1071,13 @@
                                         <Button
                                             Grid.Column="1"
                                             Name="FindApp"
-                                            Classes="primary"
+                                            Classes="lookup"
                                             Click="OnFindApp"
-                                        >
-                                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                                <PathIcon
-                                                    Classes="small"
-                                                    Data="{DynamicResource SearchIcon}"
-                                                />
-                                                <TextBlock Text="Find App ID" />
-                                            </StackPanel>
-                                        </Button>
+                                            AutomationProperties.Name="Find Steam App ID"
+                                            ToolTip.Tip="Search the Steam Store for the Steam App ID field."
+                                        />
                                         <Button
-                                            Grid.Column="4"
+                                            Grid.Column="2"
                                             Classes="flat mini"
                                             Command="{Binding ResetCommand}"
                                             CommandParameter="AppId"
@@ -540,32 +1093,175 @@
                                         IsVisible="{Binding AppError,Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                     />
                                 </StackPanel>
-                                <Border Classes="divider" />
-                                <Grid ColumnDefinitions="*,Auto,Auto">
+                                <StackPanel Spacing="6">
                                     <TextBlock
-                                        Text="Steam overlay preference"
+                                        Text="Fake App ID"
                                         Classes="fieldLabel"
-                                        Classes.modified="{Binding OverlayChanged}"
+                                        Classes.modified="{Binding FakeAppChanged}"
+                                        ToolTip.Tip="Alternate App ID stored in this profile. The default is 480."
                                     />
-                                    <ToggleSwitch
-                                        Grid.Column="1"
-                                        Margin="0,-12,0,0"
-                                        Name="FieldOverlay"
-                                        IsChecked="{Binding Overlay}"
-                                        ToolTip.Tip="Save the overlay preference for this profile."
-                                        AutomationProperties.Name="Steam overlay preference"
+                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                        <TextBox
+                                            Text="{Binding FakeAppId,Mode=TwoWay}"
+                                            Name="FieldFakeAppId"
+                                            PlaceholderText="480"
+                                            ToolTip.Tip="Alternate App ID stored in this profile. The default is 480."
+                                            AutomationProperties.Name="Fake App ID"
+                                            Classes.modified="{Binding FakeAppChanged}"
+                                            Classes.invalid="{Binding FakeAppError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                        />
+                                        <Button
+                                            Grid.Column="1"
+                                            Name="FindFakeApp"
+                                            Classes="lookup"
+                                            Click="OnFindFakeApp"
+                                            AutomationProperties.Name="Find Fake App ID"
+                                            ToolTip.Tip="Search the Steam Store for the Fake App ID field."
+                                        />
+                                        <Button
+                                            Grid.Column="2"
+                                            Classes="flat mini"
+                                            Command="{Binding ResetCommand}"
+                                            CommandParameter="FakeAppId"
+                                            ToolTip.Tip="Restore default"
+                                            AutomationProperties.Name="Reset Fake App ID"
+                                        >
+                                            <PathIcon Classes="small" Data="{DynamicResource ResetIcon}" />
+                                        </Button>
+                                    </Grid>
+                                    <TextBlock
+                                        Classes="error"
+                                        Text="{Binding FakeAppError}"
+                                        IsVisible="{Binding FakeAppError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                     />
-                                    <Button
-                                        Grid.Column="2"
-                                        Classes="flat mini"
-                                        Command="{Binding ResetCommand}"
-                                        CommandParameter="Overlay"
-                                        ToolTip.Tip="Restore default"
-                                        AutomationProperties.Name="Reset overlay preference"
-                                    >
-                                        <PathIcon Classes="small" Data="{DynamicResource ResetIcon}" />
-                                    </Button>
-                                </Grid>
+                                </StackPanel>
+                                <Border Classes="divider" />
+                                <StackPanel Spacing="6">
+                                    <Grid ColumnDefinitions="*,Auto,Auto" Classes="switchRow">
+                                        <TextBlock
+                                            Text="Steam overlay preference"
+                                            Classes="fieldLabel"
+                                            Classes.modified="{Binding OverlayChanged}"
+                                        />
+                                        <ToggleSwitch
+                                            Grid.Column="1"
+                                            Name="FieldOverlay"
+                                            IsChecked="{Binding Overlay}"
+                                            ToolTip.Tip="Save the overlay preference for this profile."
+                                            AutomationProperties.Name="Steam overlay preference"
+                                        />
+                                        <Button
+                                            Grid.Column="2"
+                                            Classes="flat mini"
+                                            Command="{Binding ResetCommand}"
+                                            CommandParameter="Overlay"
+                                            ToolTip.Tip="Restore default"
+                                            AutomationProperties.Name="Reset overlay preference"
+                                        >
+                                            <PathIcon Classes="small" Data="{DynamicResource ResetIcon}" />
+                                        </Button>
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,Auto,Auto" Classes="switchRow">
+                                        <TextBlock
+                                            Text="Unlock all DLC"
+                                            Classes="fieldLabel"
+                                            Classes.modified="{Binding UnlockAllChanged}"
+                                            ToolTip.Tip="Every DLC App ID counts as owned, regardless of the DLC list."
+                                        />
+                                        <ToggleSwitch
+                                            Grid.Column="1"
+                                            Name="FieldUnlockAllDlc"
+                                            IsChecked="{Binding UnlockAllDlc}"
+                                            ToolTip.Tip="Every DLC App ID counts as owned, regardless of the DLC list."
+                                            AutomationProperties.Name="Unlock all DLC"
+                                        />
+                                        <Button
+                                            Grid.Column="2"
+                                            Classes="flat mini"
+                                            Command="{Binding ResetCommand}"
+                                            CommandParameter="UnlockAllDlc"
+                                            ToolTip.Tip="Restore default"
+                                            AutomationProperties.Name="Reset unlock all DLC"
+                                        >
+                                            <PathIcon Classes="small" Data="{DynamicResource ResetIcon}" />
+                                        </Button>
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,Auto,Auto" Classes="switchRow">
+                                        <TextBlock
+                                            Text="DLL cloaking"
+                                            Classes="fieldLabel"
+                                            Classes.modified="{Binding HideModuleChanged}"
+                                            ToolTip.Tip="Hide the shim DLL from module scans after the first interface wrap."
+                                        />
+                                        <ToggleSwitch
+                                            Grid.Column="1"
+                                            Name="FieldHideModule"
+                                            IsChecked="{Binding HideModule}"
+                                            ToolTip.Tip="Hide the shim DLL from module scans after the first interface wrap."
+                                            AutomationProperties.Name="DLL cloaking"
+                                        />
+                                        <Button
+                                            Grid.Column="2"
+                                            Classes="flat mini"
+                                            Command="{Binding ResetCommand}"
+                                            CommandParameter="HideModule"
+                                            ToolTip.Tip="Restore default"
+                                            AutomationProperties.Name="Reset DLL cloaking"
+                                        >
+                                            <PathIcon Classes="small" Data="{DynamicResource ResetIcon}" />
+                                        </Button>
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,Auto,Auto" Classes="switchRow">
+                                        <TextBlock
+                                            Text="Photon integration"
+                                            Classes="fieldLabel"
+                                            Classes.modified="{Binding PhotonChanged}"
+                                            ToolTip.Tip="Patch the game's App ID into auth session tickets for Photon servers."
+                                        />
+                                        <ToggleSwitch
+                                            Grid.Column="1"
+                                            Name="FieldPhotonIntegration"
+                                            IsChecked="{Binding PhotonIntegration}"
+                                            ToolTip.Tip="Patch the game's App ID into auth session tickets for Photon servers."
+                                            AutomationProperties.Name="Photon integration"
+                                        />
+                                        <Button
+                                            Grid.Column="2"
+                                            Classes="flat mini"
+                                            Command="{Binding ResetCommand}"
+                                            CommandParameter="PhotonIntegration"
+                                            ToolTip.Tip="Restore default"
+                                            AutomationProperties.Name="Reset Photon integration"
+                                        >
+                                            <PathIcon Classes="small" Data="{DynamicResource ResetIcon}" />
+                                        </Button>
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,Auto,Auto" Classes="switchRow">
+                                        <TextBlock
+                                            Text="Strict interfaces"
+                                            Classes="fieldLabel"
+                                            Classes.modified="{Binding StrictChanged}"
+                                            ToolTip.Tip="Unknown interface versions pass through raw instead of the dynamic fallback wrap."
+                                        />
+                                        <ToggleSwitch
+                                            Grid.Column="1"
+                                            Name="FieldStrictInterfaces"
+                                            IsChecked="{Binding StrictInterfaces}"
+                                            ToolTip.Tip="Unknown interface versions pass through raw instead of the dynamic fallback wrap."
+                                            AutomationProperties.Name="Strict interfaces"
+                                        />
+                                        <Button
+                                            Grid.Column="2"
+                                            Classes="flat mini"
+                                            Command="{Binding ResetCommand}"
+                                            CommandParameter="StrictInterfaces"
+                                            ToolTip.Tip="Restore default"
+                                            AutomationProperties.Name="Reset strict interfaces"
+                                        >
+                                            <PathIcon Classes="small" Data="{DynamicResource ResetIcon}" />
+                                        </Button>
+                                    </Grid>
+                                </StackPanel>
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -573,10 +1269,11 @@
             </TabItem>
             <TabItem AutomationProperties.Name="Interfaces">
                 <TabItem.Header>
-                    <Grid ColumnDefinitions="*,Auto" Width="150">
-                        <TextBlock Text="Interfaces" />
+                    <Grid ColumnDefinitions="18,*,Auto" ColumnSpacing="11" Width="180">
+                        <PathIcon Width="16" Height="16" Data="{DynamicResource GridIcon}" />
+                        <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="Interfaces" />
                         <Ellipse
-                            Grid.Column="1"
+                            Grid.Column="2"
                             Width="7"
                             Height="7"
                             VerticalAlignment="Center"
@@ -586,14 +1283,15 @@
                     </Grid>
                 </TabItem.Header>
                 <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-                    <StackPanel Spacing="18" Margin="22,0,10,12" MaxWidth="900">
-                        <TextBlock Text="Interfaces" Classes="sectionTitle" />
-                        <TextBlock
-                            Classes="subtle"
-                            TextWrapping="Wrap"
-                            Text="Select the interfaces you want to list in this profile."
-                        />
-                        <Border Classes="panel" Padding="22,20,22,23">
+                    <StackPanel Classes="page">
+                        <StackPanel Spacing="5">
+                            <TextBlock Text="Interfaces" Classes="sectionTitle" />
+                            <TextBlock
+                                Classes="description"
+                                Text="Select the interfaces you want to list in this profile."
+                            />
+                        </StackPanel>
+                        <Border Classes="panel">
                             <StackPanel Spacing="18">
                                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                                     <StackPanel Spacing="5">
@@ -603,7 +1301,7 @@
                                     <ToggleSwitch
                                         Grid.Column="1"
                                         Name="ToggleAllInterfaces"
-                                        Margin="0,-10,0,0"
+                                        Margin="0,0,58,0"
                                         VerticalAlignment="Center"
                                         AutomationProperties.Name="All interfaces"
                                         ToolTip.Tip="Include or clear all interface entries in the saved profile."
@@ -622,7 +1320,7 @@
                                         <DataTemplate x:DataType="vm:InterfaceChoice">
                                             <Grid
                                                 ColumnDefinitions="*,Auto,Auto"
-                                                ColumnSpacing="4"
+                                                Classes="switchRow"
                                                 Margin="0,3,12,3"
                                             >
                                                 <TextBlock
@@ -663,10 +1361,11 @@
             </TabItem>
             <TabItem AutomationProperties.Name="DLC">
                 <TabItem.Header>
-                    <Grid ColumnDefinitions="*,Auto" Width="150">
-                        <TextBlock Text="DLC" />
+                    <Grid ColumnDefinitions="18,*,Auto" ColumnSpacing="11" Width="180">
+                        <PathIcon Width="16" Height="16" Data="{DynamicResource PackageIcon}" />
+                        <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="DLC" />
                         <Ellipse
-                            Grid.Column="1"
+                            Grid.Column="2"
                             Width="7"
                             Height="7"
                             VerticalAlignment="Center"
@@ -675,15 +1374,15 @@
                         />
                     </Grid>
                 </TabItem.Header>
-                <Grid RowDefinitions="Auto,Auto,*" RowSpacing="16" Margin="22,0,10,12" MaxWidth="900">
-                    <TextBlock Text="DLC" Classes="sectionTitle" />
-                    <TextBlock
-                        Grid.Row="1"
-                        Classes="subtle"
-                        TextWrapping="Wrap"
-                        Text="This profile lists DLC names and IDs. Editing it does not change ownership or installed files."
-                    />
-                    <Border Grid.Row="2" Classes="panel" Padding="20,18,16,12">
+                <Grid RowDefinitions="Auto,*" RowSpacing="16" Margin="16,0,24,20">
+                    <StackPanel Spacing="5">
+                        <TextBlock Text="DLC" Classes="sectionTitle" />
+                        <TextBlock
+                            Classes="description"
+                            Text="Manage the list of add-on names and IDs in this profile."
+                        />
+                    </StackPanel>
+                    <Border Grid.Row="1" Classes="panel" Padding="20,16,16,10">
                         <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="14">
                             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10" Margin="0,0,4,0">
                                 <StackPanel Spacing="5" VerticalAlignment="Center">
@@ -691,6 +1390,7 @@
                                         Classes="heading"
                                         FontSize="16"
                                         Text="{Binding AddOns.ImportSource}"
+                                        TextWrapping="Wrap"
                                     />
                                     <TextBlock
                                         Classes="subtle"
@@ -727,6 +1427,7 @@
                                     Classes="heading"
                                     FontSize="16"
                                     Text="{Binding AddOns.DlcHeading}"
+                                    TextWrapping="Wrap"
                                 />
                                 <Button
                                     Grid.Column="1"
@@ -843,11 +1544,14 @@
             </TabItem>
         </TabControl>
         <Border
-            Grid.Row="1"
             Name="ResultsBox"
+            HorizontalAlignment="Left"
+            Width="396"
+            BoxShadow="0 8 24 0 #70000000"
+            BorderBrush="{DynamicResource EdgeBrush}"
             IsVisible="False"
             VerticalAlignment="Top"
-            Margin="18,2,28,0"
+            Margin="14,64,0,0"
             Classes="panel"
             ZIndex="5"
             Padding="6"
@@ -858,11 +1562,12 @@
                     MaxHeight="270"
                     KeyDown="SearchKey"
                     Tapped="PickHit"
+                    Background="Transparent"
                     AutomationProperties.Name="Matching settings"
                 />
                 <TextBlock
                     Name="EmptyFields"
-                    Text="No matching settings"
+                    Text="No matching settings. Try a shorter search."
                     IsVisible="False"
                     Margin="12,9"
                     Classes="subtle"
@@ -870,47 +1575,67 @@
             </Grid>
         </Border>
         <Border
-            Grid.Row="2"
-            Padding="22,11"
+            Grid.Row="1"
+            Padding="20,11"
             Background="{DynamicResource PaneBrush}"
             BorderThickness="0,1,0,0"
             BorderBrush="{DynamicResource EdgeBrush}"
         >
-            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
-                <StackPanel
-                    Orientation="Horizontal"
-                    Spacing="9"
-                    IsVisible="{Binding IsDirty}"
-                    VerticalAlignment="Center"
-                >
-                    <Ellipse Fill="#FFD194" Width="8" Height="8" />
-                    <TextBlock
-                        Text="Unsaved changes"
-                        Foreground="#FFD194"
-                        FontWeight="SemiBold"
-                        FontSize="13"
-                    />
-                </StackPanel>
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="10">
+                <PathIcon
+                    Classes="small"
+                    Foreground="{DynamicResource AccentText}"
+                    Data="{DynamicResource ProfileIcon}"
+                />
                 <TextBlock
                     Grid.Column="1"
                     Classes="subtle"
-                    Text="{Binding Status}"
-                    ToolTip.Tip="{Binding Status}"
+                    FontWeight="SemiBold"
+                    Text="{Binding ProfileMode}"
+                />
+                <TextBlock
+                    Grid.Column="2"
+                    Classes="subtle"
+                    Text="{Binding FilePath}"
+                    ToolTip.Tip="{Binding FilePath}"
                     TextTrimming="CharacterEllipsis"
                 />
+                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Ellipse
+                        Fill="{DynamicResource ChangedBrush}"
+                        Width="7"
+                        Height="7"
+                        IsVisible="{Binding IsDirty}"
+                    />
+                    <TextBlock
+                        Text="Unsaved changes"
+                        Classes="subtle"
+                        Foreground="{DynamicResource ChangedBrush}"
+                        FontWeight="SemiBold"
+                        IsVisible="{Binding IsDirty}"
+                    />
+                    <TextBlock Text="No unsaved changes" Classes="subtle" IsVisible="{Binding !IsDirty}" />
+                </StackPanel>
             </Grid>
         </Border>
     </Grid>
     <UserControl.Styles>
         <Style Selector="TabControl.sections TabItem">
-            <Setter Property="Width" Value="182" />
+            <Setter Property="Width" Value="204" />
             <Setter Property="FontSize" Value="14" />
             <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Margin" Value="0,0,0,6" />
+            <Setter Property="Margin" Value="0,0,0,4" />
             <Setter Property="Foreground" Value="{DynamicResource SubText}" />
             <Setter Property="Template">
                 <ControlTemplate>
-                    <Border Name="Section" CornerRadius="8" Background="Transparent" Padding="15,13">
+                    <Border
+                        Name="Section"
+                        CornerRadius="8"
+                        Background="Transparent"
+                        Padding="11,11"
+                        BorderThickness="1"
+                        BorderBrush="Transparent"
+                    >
                         <ContentPresenter
                             Content="{TemplateBinding Header}"
                             ContentTemplate="{TemplateBinding HeaderTemplate}"
@@ -926,10 +1651,60 @@
         <Style Selector="TabControl.sections TabItem:selected /template/ Border#Section">
             <Setter Property="Background" Value="{DynamicResource SelectedBrush}" />
         </Style>
+        <Style Selector="TabControl.sections TabItem:focus-visible /template/ Border#Section">
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentText}" />
+        </Style>
         <Style Selector="TabControl.sections TabItem:selected">
             <Setter Property="Foreground" Value="#D5D1FF" />
         </Style>
-        <Style Selector="Button.revert:disabled /template/ ContentPresenter#PART_ContentPresenter">
+        <Style Selector="StackPanel.page">
+            <Setter Property="Spacing" Value="16" />
+            <Setter Property="Margin" Value="16,0,24,20" />
+        </Style>
+        <Style Selector="TextBlock.description">
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Foreground" Value="{DynamicResource SubText}" />
+        </Style>
+        <Style Selector="Button.lookup">
+            <Setter Property="Content" Value="Find App ID" />
+            <Setter Property="ContentTemplate">
+                <DataTemplate x:DataType="x:String">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <PathIcon
+                            Classes="small"
+                            Data="{DynamicResource SearchIcon}"
+                            Foreground="{DynamicResource AccentText}"
+                        />
+                        <TextBlock Text="{Binding}" />
+                    </StackPanel>
+                </DataTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="ComboBox">
+            <Setter Property="BorderBrush" Value="#38394C" />
+            <Setter Property="CornerRadius" Value="7" />
+        </Style>
+        <Style Selector="Grid.switchRow">
+            <Setter Property="ColumnSpacing" Value="12" />
+        </Style>
+        <Style Selector="Grid.switchRow > TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="ToggleSwitch">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="MinWidth" Value="82" />
+        </Style>
+        <Style Selector="Button.mini">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Width" Value="34" />
+        </Style>
+        <Style Selector="Button.mini:disabled">
+            <Setter Property="Opacity" Value="0.55" />
+        </Style>
+        <Style Selector="Button.mini:disabled /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Background" Value="Transparent" />
         </Style>
         <Style Selector="TextBlock.fieldLabel">
@@ -939,7 +1714,6 @@
         <Style Selector="TextBlock.sectionTitle">
             <Setter Property="FontSize" Value="26" />
             <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Margin" Value="0,1,0,1" />
         </Style>
         <Style Selector="TextBlock.fieldLabel.modified">
             <Setter Property="Foreground" Value="{DynamicResource ChangedBrush}" />
@@ -947,7 +1721,7 @@
         <Style Selector="TextBox.modified, ComboBox.modified">
             <Setter Property="BorderBrush" Value="#B39263" />
         </Style>
-        <Style Selector="TextBox.invalid">
+        <Style Selector="TextBox.invalid, ComboBox.invalid">
             <Setter Property="BorderBrush" Value="{DynamicResource InvalidBrush}" />
         </Style>
     </UserControl.Styles>

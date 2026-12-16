@@ -493,7 +493,7 @@ public sealed class AddGameViewModel : ObservableObject
     public static string ApplyCandidateToIni(string iniText, long appId, IEnumerable<DlcRecord> dlc)
     {
         var lines = iniText.Replace("\r\n", "\n").Split('\n').ToList();
-        void UpsertValue(string key, string value)
+        void UpsertValue(string section, string key, string value)
         {
             for (int i = 0; i < lines.Count; i++)
             {
@@ -505,26 +505,73 @@ public sealed class AddGameViewModel : ObservableObject
                 }
             }
 
-            lines.Insert(0, $"{key}={value}");
+            // A new key must land INSIDE its section: inserting at the top of
+            // the file would leave it outside [Main] where the shim never
+            // reads it.
+            var header = lines.FindIndex(l =>
+                l.Trim().Equals($"[{section}]", StringComparison.OrdinalIgnoreCase)
+            );
+            if (header < 0)
+            {
+                lines.Insert(0, $"[{section}]");
+                header = 0;
+            }
+
+            var insertAt = header + 1;
+            for (int i = header + 1; i < lines.Count; i++)
+            {
+                var trimmed = lines[i].Trim();
+                if (trimmed.StartsWith("[") && trimmed.EndsWith("]"))
+                {
+                    break;
+                }
+
+                if (trimmed.Length > 0 && !trimmed.StartsWith(";") && !trimmed.StartsWith("#"))
+                {
+                    insertAt = i + 1;
+                }
+            }
+
+            lines.Insert(insertAt, $"{key}={value}");
         }
 
         if (appId > 0)
         {
-            UpsertValue("RealAppId", appId.ToString());
+            UpsertValue("Main", "RealAppId", appId.ToString());
         }
 
-        var hasDlcSection = lines.Any(l => l.Trim().Equals("[DLC]", StringComparison.OrdinalIgnoreCase));
         if (dlc.Any())
         {
-            if (!hasDlcSection)
+            // New entries belong INSIDE [DLC]: appending at the file end would
+            // land them in whatever section follows ( e.g. [Loader] ), where
+            // the DLC reader never sees them.
+            var header = lines.FindIndex(l => l.Trim().Equals("[DLC]", StringComparison.OrdinalIgnoreCase));
+            if (header < 0)
             {
                 lines.Add("");
                 lines.Add("[DLC]");
+                header = lines.Count - 1;
+            }
+
+            var insertAt = header + 1;
+            for (int i = header + 1; i < lines.Count; i++)
+            {
+                var trimmed = lines[i].Trim();
+                if (trimmed.StartsWith("[") && trimmed.EndsWith("]"))
+                {
+                    break;
+                }
+
+                if (trimmed.Length > 0 && !trimmed.StartsWith(";") && !trimmed.StartsWith("#"))
+                {
+                    insertAt = i + 1;
+                }
             }
 
             foreach (var entry in dlc)
             {
-                lines.Add($"{entry.AppId}={entry.Name}");
+                lines.Insert(insertAt, $"{entry.AppId}={entry.Name}");
+                insertAt++;
             }
         }
 
