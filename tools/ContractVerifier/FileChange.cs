@@ -1,5 +1,5 @@
-// File safety shared by the standalone developer tools. Validate the entire input set
-// before replacing anything. Per-file swaps stay on the original volume.
+// Validate the full set of contracts before replacing any file.
+// Per-file swaps stay on the original volume.
 internal sealed record FileChange(string Path, byte[]? Original, byte[] Content)
 {
     internal static void Commit(IEnumerable<FileChange> changes)

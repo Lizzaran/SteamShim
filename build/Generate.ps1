@@ -29,8 +29,6 @@ try {
     ) | ForEach-Object { Join-Path $taskRoot $_ }
     $inputs += @(Get-ChildItem -LiteralPath (Join-Path $taskRoot 'build\metadata') -File -Filter '*.json' | ForEach-Object FullName)
     $inputs += @(Get-ChildItem -LiteralPath (Join-Path $taskRoot 'src\SteamShim.Native\Interfaces\Legacy') -File -Filter '*.cs' | ForEach-Object FullName)
-    $inputs += @(Get-ChildItem -LiteralPath (Join-Path $taskRoot 'tools\Common') -Recurse -File |
-        Where-Object { $_.Extension -in @('.cs','.csproj') -and $_.FullName -notmatch '[\\/](bin|obj)[\\/]' } | ForEach-Object FullName)
     $names = Get-Content -LiteralPath (Join-Path $taskRoot 'build\metadata\steam-methods.json') -Raw | ConvertFrom-Json | Select-Object -ExpandProperty interface -Unique
     $outputs = @($names | ForEach-Object { Join-Path $taskRoot "src\SteamShim.Native\Generated\$_.g.cs" }) + @(
         (Join-Path $taskRoot 'src\SteamShim.Native\Generated\InterfaceRouting.g.cs'),

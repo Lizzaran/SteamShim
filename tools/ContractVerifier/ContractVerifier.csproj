@@ -2,7 +2,4 @@
     <PropertyGroup>
         <OutputType>Exe</OutputType>
     </PropertyGroup>
-    <ItemGroup>
-        <Compile Include="../Common/FileChange.cs" Link="FileChange.cs" />
-    </ItemGroup>
 </Project>
