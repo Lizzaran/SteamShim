@@ -88,7 +88,7 @@ Run `pwsh -File build/Publish-Desktop.ps1` from the repository root to publish b
 
 [DesktopSupport.ps1](../../build/DesktopSupport.ps1) resolves the output paths through MSBuild and runs the same version and window checks during publishing and isolated testing. If desktop publishing fails, `build-release.ps1` skips both GUI files and reports a warning.
 
-The publisher holds an exclusive `.desktop-<id>.owner` file while it uses the matching folder. It cleans its temporary output on success or failure. After an abrupt termination, the next publish for that application retries cleanup. Active, unmarked and linked directories are left alone. SDK compilation intermediates remain reusable. Release builds fold identical methods and omit managed stack trace data to reduce executable size. Use Debug builds for stack traces.
+The publisher holds an exclusive `.desktop-<id>.owner` file while it uses the matching folder. It cleans its temporary output on success or failure. After an abrupt termination, the next publish for that application retries cleanup. Active, unmarked and linked directories are left alone. SDK compilation intermediates remain reusable. Byte-identical executables still pass through the window check and keep their original timestamps. Release builds fold identical methods and omit managed stack trace data and EventSource tracing. Use Debug builds for detailed diagnostics.
 
 Run the [desktop checks](../../tests/QUALITY.md#desktop-applications) after publishing. The checks use temporary data and compare the build IDs to the current source files.
 

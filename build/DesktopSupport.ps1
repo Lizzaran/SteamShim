@@ -45,7 +45,12 @@ function Invoke-DesktopWindowCheck(
             $process.WaitForExit()
             throw "$name did not finish its window check."
         }
-        if ($process.ExitCode -in 0, 43) { throw "$name is outdated. Publish the current sources." }
+        if ($process.ExitCode -in 0, 43) {
+            throw "$name does not match the current sources (expected $($digest.Substring(0,8))). If files changed during the build, publish again."
+        }
+        if ($process.ExitCode -eq 41) {
+            throw "$name failed a window or editor check (code 41). Run .\build-release.ps1 Test -Quick for detailed desktop test results."
+        }
         if ($process.ExitCode -ne 44) { throw "$name failed its window check with code $($process.ExitCode)." }
         return $digest
     } finally {
