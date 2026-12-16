@@ -5,7 +5,8 @@
 
 param(
     [string]$Configuration = "Release",
-    [switch]$SkipX86
+    [switch]$SkipX86,
+    [switch]$SkipGui
 )
 
 $ErrorActionPreference = "Stop"
@@ -154,11 +155,6 @@ try {
     Publish-Aot 'src\SteamShim.Overlay' 'win-x64'
     Publish-Aot 'src\SteamShim.Loader' 'win-x64'
     Publish-Aot 'src\SteamShim.Loader' 'win-x86'
-    # GUI configurator as best effort: its failure must not break the core build.
-    Publish-Aot 'src\SteamShim.Configurator' 'win-x64' -BestEffort | Out-Null
-    # GUI launcher ( SelfContained single file ) as best effort as well.
-    Publish-Aot 'src\SteamShim.Launcher' 'win-x64' -BestEffort | Out-Null
-
     # --- Test targets (best effort, failures only reported) ---
     Publish-Aot 'tests\SteamShim.Loader.Tests\LoaderTestTarget' 'win-x64' -BestEffort | Out-Null
     Publish-Aot 'tests\SteamShim.Loader.Tests\LoaderTestTarget' 'win-x86' -BestEffort | Out-Null
@@ -223,6 +219,12 @@ try {
     if (Test-Path -LiteralPath $publishedIni) {
         Copy-Artifact $publishedIni $distFix -NoClobber
     }
+    elseif (-not (Test-Path -LiteralPath (Join-Path $distFix 'SteamShim.ini'))) {
+        # The clean step above wiped the previous INI and the publish does not
+        # provide one: ship the documented template so the dist stays usable.
+        Copy-Artifact (Join-Path $repo 'config\SteamShim.ini') $distFix
+        Write-Host "Created: $distFix\SteamShim.ini ( documented template )."
+    }
     else {
         Write-Host "Note: no SteamShim.ini in the publish folder; the existing SteamShim.ini in $distFix stays untouched."
     }
@@ -230,15 +232,6 @@ try {
     # --- Bundle artifacts\loader-dist ---
     Copy-Artifact (Join-Path $pubLoader64 'SteamShimLoader.exe') $distLoader
     Copy-Artifact (Join-Path $pubLoader86 'SteamShimLoader.exe') $distLoader -DestinationName 'SteamShimLoader.x86.exe'
-    # The GUI configurator accompanies the loader in the same bundle.
-    $pubConfigurator = Get-PubDir 'SteamShim.Configurator' 'net11.0' 'win-x64'
-    $configuratorExe = Join-Path $pubConfigurator 'SteamShimConfigurator.exe'
-    if (Test-Path -LiteralPath $configuratorExe) {
-        Copy-Artifact $configuratorExe $distLoader -BestEffort
-    }
-    else {
-        Write-Host "Copy SKIPPED: no configurator publish (GUI build failed or -BestEffort skipped)." -ForegroundColor Yellow
-    }
     Copy-Artifact (Join-Path $pubTarget64 'LoaderTestTarget.exe') $distTests64 -BestEffort
     Copy-Artifact (Join-Path $pubLauncher 'LoaderTestLauncher.exe') $distTests64 -BestEffort
     Copy-Artifact (Join-Path $pubDll64 'LoaderTestDll.dll') $distTests64 -BestEffort
@@ -297,19 +290,23 @@ Linger=1
         Write-Host "x86 best-effort steps disabled via -SkipX86."
     }
 
-    # --- Summary ---
-    # --- Launcher app + its runtime bundle ( best effort; x86 pubs may be absent ) ---
-    $pubLauncherApp = Get-PubDir 'SteamShim.Launcher' 'net11.0' 'win-x64'
-    $launcherExe = Join-Path $pubLauncherApp 'SteamShimLauncher.exe'
-    if (Test-Path -LiteralPath $launcherExe) {
+    # A release build publishes the applications itself so it can exclude a failed pair.
+    $launcherExe = $null
+    if (-not $SkipGui) {
+        try {
+            . (Join-Path $repo 'build/DesktopSupport.ps1')
+            & (Join-Path $repo 'build/Publish-Desktop.ps1') -Configuration $Configuration
+            $launcherExe = (Get-DesktopProject -Application Launcher -Configuration $Configuration).Executable
+        } catch {
+            Write-Warning "Skipping the GUI applications. $($_.Exception.Message)"
+        }
+    }
+    if ($launcherExe) {
         Copy-Artifact $launcherExe $distLauncherApp
         Copy-Artifact (Join-Path $pubLoader64 'SteamShimLoader.exe') $distLauncherBundle
         Copy-Artifact (Join-Path $pubLoader86 'SteamShimLoader.exe') $distLauncherBundle -DestinationName 'SteamShimLoader.x86.exe'
         Copy-Artifact (Join-Path $pubNative64 'SteamShim.dll') $distLauncherBundle
         Copy-Artifact (Join-Path $pubOverlay64 'SteamShim.Overlay.dll') $distLauncherBundle
-        if (Test-Path -LiteralPath $configuratorExe) {
-            Copy-Artifact $configuratorExe $distLauncherBundle -BestEffort
-        }
         $pubNative86b = Get-PubDir 'SteamShim.Native' 'net11.0' 'win-x86'
         $pubOverlay86b = Get-PubDir 'SteamShim.Overlay' 'net11.0-windows' 'win-x86'
         if (Test-Path -LiteralPath (Join-Path $pubNative86b 'SteamShim.dll')) {
@@ -346,13 +343,10 @@ Verify=true
             Write-Host "Created: $bundleIni"
         }
     }
-    else {
-        Write-Host "Launcher bundle SKIPPED: no SteamShimLauncher publish (GUI build failed)." -ForegroundColor Yellow
-    }
 
     Show-DistSummary $distFix "artifacts\steamshim-dist"
     Show-DistSummary $distLoader "artifacts\loader-dist"
-    Show-DistSummary $distLauncherApp "artifacts\launcher-dist"
+    if ($launcherExe) { Show-DistSummary $distLauncherApp "artifacts\launcher-dist" }
 }
 catch {
     Write-Host ""
