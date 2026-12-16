@@ -2,12 +2,133 @@ using System.Text;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SteamShim;
 using SteamShim.Shell.Profiles;
+using SteamShim.Shell.ViewModels;
 
 public sealed partial class ShellTests
 {
     [TestMethod]
+    public void CheckRepositoryStorageTemplate()
+    {
+        var path = Path.Combine(root.FullName, "template.ini");
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "fixtures", "SteamShim.ini"), path);
+        var original = File.ReadAllText(path);
+        const string example = @";DataDirectory=%LOCALAPPDATA%\SteamShim\480";
+        Check(
+            original.Split('\n').Count(line => line.Trim() == example) == 1,
+            "one portable storage example"
+        );
+        var profile = Profile.Open(path);
+        var runtime = FixConfiguration.Load(path);
+        Check(
+            profile.Saved.DataDirectory == ""
+                && !runtime.SourceIni.Section("Storage").ContainsKey("DataDirectory"),
+            "the template does not force the example path"
+        );
+        profile.Save(path, profile.Saved with { AppId = "42" });
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        Check(
+            FixConfiguration.Load(path).ResolveDataDirectory() == Path.Combine(local, "SteamShim", "42"),
+            "the template default follows a changed app ID"
+        );
+        var edited = File.ReadAllText(path);
+        Check(edited.Contains(example), "editing the template preserves the example");
+        File.WriteAllText(path, edited.Replace(example, example[1..]));
+        var active = FixConfiguration.Load(path);
+        Check(
+            active.SourceIni.Get("Storage", "DataDirectory") == example.Split('=')[1]
+                && active.ResolveDataDirectory() == Path.Combine(local, "SteamShim", "480")
+                && new ProfileEditorViewModel(Profile.Open(path)).DataPath == active.ResolveDataDirectory(),
+            "the example is in the correct section and works when enabled"
+        );
+    }
+
+    [TestMethod]
+    public void CheckRuntimeProfileRoundTrip()
+    {
+        var path = Path.Combine(root.FullName, "interop.ini");
+        const string data = @"%LOCALAPPDATA%\SteamShim\42";
+        File.WriteAllText(
+            path,
+            "[Main]\nRealAppId=42\n[Storage]\nDataDirectory="
+                + data
+                + "\n[Misc]\nOverlay=off\n[Interfaces]\nStorage=on\n[Other]\nRetain=yes"
+        );
+        var profile = Profile.Open(path);
+        Check(
+            profile.Saved.DataDirectory == data
+                && profile.Saved.AppId == "42"
+                && !profile.Saved.Overlay
+                && profile.Saved.Interfaces.Contains("Storage"),
+            "read legacy flags and storage token"
+        );
+        profile.Save(path, profile.Saved with { Language = "german", BuildId = "2147483647" });
+        var runtime = FixConfiguration.Load(path);
+        var directory = Environment.GetFolderPath(
+            Environment.SpecialFolder.LocalApplicationData,
+            Environment.SpecialFolderOption.DoNotVerify
+        );
+        var model = new ProfileEditorViewModel(profile) { InstallDir = Path.Combine(root.FullName, "other") };
+        Check(model.DataPath == runtime.ResolveDataDirectory(), "Explorer expands the storage token");
+        model.DataDirectory = "local";
+        Check(model.DataPath == Path.Combine(root.FullName, "local"), "relative data starts at the INI");
+        model.DataDirectory = "";
+        Check(model.DataPath == runtime.ResolveDataDirectory(), "Explorer uses the implicit default");
+        model.AppId = "007";
+        Check(model.DefaultDataDirectory == @"%LOCALAPPDATA%\SteamShim\7", "default follows app ID changes");
+        model.AppId = "";
+        Check(model.DataPath == "", "no guessed storage target for missing ID");
+        profile.AttachGame("Managed", Path.Combine(root.FullName, "game"), _ => { });
+        model.DataDirectory = "local";
+        Check(
+            model.DataPath == Path.Combine(root.FullName, "game", "local"),
+            "managed data uses the game directory"
+        );
+        Check(
+            runtime.RealAppId == 42
+                && runtime.BuildId == int.MaxValue
+                && runtime.Language == "german"
+                && runtime.ResolveDataDirectory() == Path.Combine(directory, "SteamShim", "42")
+                && runtime.SourceIni.Get("Other", "Retain") == "yes"
+                && !runtime.Overlay
+                && runtime.Enabled("Storage"),
+            "runtime reads the edited INI with the per-user path and unrelated settings intact"
+        );
+    }
+
+    [TestMethod]
+    public void CheckStorageFallbackAndReset()
+    {
+        var path = Path.Combine(root.FullName, "storage.ini");
+        const string legacy = "[Main]\nRealAppId=42\n[Reconstruction]\nDataDirectory=old\nOther=keep\n";
+        foreach (var value in new[] { "", "new" })
+        {
+            File.WriteAllText(path, legacy + "[Storage]\nDataDirectory=" + value);
+            var profile = Profile.Open(path);
+            Check(profile.Saved.DataDirectory == (value.Length == 0 ? "old" : value), "storage fallback");
+            profile.Save(path, profile.Saved with { DataDirectory = "" });
+            var after = FixConfiguration.Load(path);
+            Check(
+                Profile.Open(path).Saved.DataDirectory == ""
+                    && after.SourceIni.Get("Reconstruction", "Other") == "keep"
+                    && after.ResolveDataDirectory()
+                        == Path.Combine(
+                            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                            "SteamShim",
+                            "42"
+                        ),
+                "clearing an override never reactivates an older directory"
+            );
+        }
+    }
+
+    [TestMethod]
     public void CheckDesktopProfile()
     {
+        new Preferences { BuildId = "2147483647" }.Validate();
+        Throws<InvalidDataException>(
+            () => new Preferences { BuildId = "2147483648" }.Validate(),
+            "build ID exceeds runtime Int32"
+        );
         var folder = root.CreateSubdirectory("profiles").FullName;
         var path = Path.Combine(folder, "profile.ini");
         var legacy = Path.Combine(folder, "old.gui.json");

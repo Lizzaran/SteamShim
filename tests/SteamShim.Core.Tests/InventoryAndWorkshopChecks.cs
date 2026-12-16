@@ -7,6 +7,8 @@ partial class Program
     {
         TestInventoryResults(root);
         TestWorkshopQueries(root);
+        TestResultLifetime(root);
+        TestReleasedQueries(root);
         TestUtf8WorkshopTitles();
     }
 
@@ -40,6 +42,92 @@ partial class Program
             "inventory property update on an existing result"
         );
         Check(inventory.NewContext().Find(handle) == null, "inventory result handles are local to a wrapper");
+    }
+
+    static void TestResultLifetime(string root)
+    {
+        var callbacks = new CallbackDispatcher();
+        var inventory = new LocalInventory(
+            Path.Combine(root, "inventory.json"),
+            Path.Combine(root, "lifetime.json")
+        );
+        var result = inventory.Create(callbacks);
+        var foreign = callbacks.Complete(77, [1]);
+        inventory.Destroy(callbacks, (int)foreign);
+        callbacks.Forget((ulong)result);
+        inventory.NewContext().Destroy(callbacks, result);
+        inventory.Destroy(new CallbackDispatcher(), result);
+        Check(
+            callbacks.IsCompleted(foreign, out _) && inventory.Find(result) != null,
+            "foreign handles are protected"
+        );
+        for (ulong i = foreign + 1; i <= CallbackDispatcher.LastHandle; ++i)
+            callbacks.AllocateOpaque();
+        ExpectException<InvalidOperationException>(
+            () => callbacks.AllocateOpaque(),
+            "foreign destroy frees no slots"
+        );
+        inventory.Destroy(callbacks, result);
+        var replacement = callbacks.Complete(90, []);
+        inventory.Destroy(callbacks, result);
+        Check(
+            replacement == (ulong)result && callbacks.IsCompleted(replacement, out _),
+            "inventory destroy recycles exactly its own slot and duplicate destroy is harmless"
+        );
+        var workshop = new LocalWorkshop(Path.Combine(root, "Workshop"), new());
+        var query = workshop.Create();
+        var pool = new CallbackDispatcher();
+        var payload = new byte[280];
+        for (ulong i = 0; i <= CallbackDispatcher.LastHandle; i++)
+        {
+            var call = workshop.Send(pool, query);
+            if (!pool.TryGet(call, 3401, payload, out _))
+                throw new Exception("Lost a workshop result.");
+        }
+        Check(
+            pool.TryDequeue(out var first)
+                && first!.Handle
+                    == CallbackDispatcher.FirstHandle
+                        + (CallbackDispatcher.LastHandle + 1)
+                            % (CallbackDispatcher.LastHandle - CallbackDispatcher.FirstHandle + 1),
+            "polling survives wraparound without stale notifications"
+        );
+    }
+
+    static void TestReleasedQueries(string root)
+    {
+        var workshop = new LocalWorkshop(Path.Combine(root, "Workshop"), new());
+        var first = new CallbackDispatcher();
+        var second = new CallbackDispatcher();
+        var query = workshop.Create();
+        var a = workshop.Send(first, query);
+        var b = workshop.Send(second, query);
+        Check(
+            workshop.Release(query)
+                && !workshop.Release(query)
+                && !first.IsCompleted(a, out _)
+                && !second.IsCompleted(b, out _)
+                && !first.TryDequeue(out _)
+                && !second.TryDequeue(out _),
+            "releasing a query cancels all unread results and notifications"
+        );
+        for (ulong i = 0; i <= CallbackDispatcher.LastHandle; ++i)
+        {
+            var next = workshop.Create();
+            if (workshop.Send(first, next) == 0 || !workshop.Release(next))
+                throw new Exception("Failed to complete a query cycle.");
+        }
+        Check(!first.TryDequeue(out _), "released queries survive wraparound without polling");
+        var old = workshop.Create();
+        var handle = workshop.Send(second, old);
+        Check(second.TryGet(handle, 3401, new byte[280], out _), "read the old result");
+        for (ulong i = CallbackDispatcher.FirstHandle; i < CallbackDispatcher.LastHandle; ++i)
+            second.AllocateOpaque();
+        var reused = second.Complete(91, []);
+        Check(
+            handle == reused && workshop.Release(old) && second.IsCompleted(reused, out _),
+            "a recycled handle belongs to the new call"
+        );
     }
 
     static void TestWorkshopQueries(string root)

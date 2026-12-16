@@ -20,7 +20,7 @@ public static class DesktopInfo
     private static readonly object LogGate = new();
 
     // Keep diagnostic details separate from the user-facing message. No dialogs after shutdown.
-    internal static Task ReportAsync(
+    internal static async Task ReportAsync(
         IDialogs dialogs,
         string operation,
         string title,
@@ -30,8 +30,16 @@ public static class DesktopInfo
     {
         Record(operation, error);
         if (stopping.IsCancellationRequested || error is OperationCanceledException)
-            return Task.CompletedTask;
-        return dialogs.ShowError(title, error.Message);
+            return;
+        try
+        {
+            await dialogs.ShowError(title, error.Message);
+        }
+        catch (Exception dialogError)
+        {
+            // The owner may already be closing. Do not start another dialog from an error handler.
+            Record("error-dialog", dialogError);
+        }
     }
 
     // Do not store paths, query strings, user data or exception messages.

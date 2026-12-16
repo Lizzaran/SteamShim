@@ -124,6 +124,9 @@ public sealed partial class LauncherViewModel : ObservableObject
         try
         {
             var toStandalone = mode == "Standalone";
+            var applyMove = await ReadAsync(() =>
+                GameProfiles.PrepareMove(library, card.Record, toStandalone)
+            );
             var details = toStandalone
                 ? "The profile will move from library.json to SteamShim.ini in the game folder. Any existing INI will be backed up and replaced."
                 : "SteamShim.ini will be backed up. After the profile has been saved and verified in library.json, the INI will be removed from the game folder.";
@@ -139,7 +142,7 @@ public sealed partial class LauncherViewModel : ObservableObject
 
             await WriteAsync(() =>
             {
-                GameProfiles.MoveSettings(library, card.Record, toStandalone);
+                applyMove();
                 return true;
             });
             session.Index.Forget(card.Record.Folder);
@@ -301,6 +304,7 @@ public sealed partial class LauncherViewModel : ObservableObject
     {
         if (confirming || !Games.Contains(card))
             return;
+        var confirmed = card.Record.Copy();
         confirming = true;
         try
         {
@@ -315,7 +319,7 @@ public sealed partial class LauncherViewModel : ObservableObject
                 return;
             await WriteAsync(() =>
             {
-                library.Delete(card.Record.Id);
+                library.Delete(confirmed);
                 return true;
             });
             await ReloadAsync();

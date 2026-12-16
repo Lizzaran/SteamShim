@@ -6,53 +6,63 @@ public static unsafe partial class Native
 {
     internal static ulong FileWriteAsync(nint name, nint data, uint length)
     {
-        Runtime.Storage.Write(
+        var written = Runtime.Storage.Write(
             ReadUtf8String(name),
             new ReadOnlySpan<byte>((void*)data, checked((int)length))
         );
         return Runtime.Callbacks.Complete(
             SteamCallbackIds.RemoteStorageFileWriteCompleted,
-            BitConverter.GetBytes(1)
+            BitConverter.GetBytes(written ? 1 : 2),
+            failed: !written
         );
     }
 
     internal static ulong FileReadAsync(nint self, nint name, uint offset, uint length)
     {
-        // The recovered completion reads from the beginning of the file. The
-        // requested offset is reported in the callback but is not applied there.
-        var payload = new byte[24];
-        BinaryPrimitives.WriteInt32LittleEndian(payload.AsSpan(8), 1);
-        BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(12), offset);
-        BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(16), length);
-        var handle = Runtime.Callbacks.CompleteWithHandle(
+        var reads = GetInterfaceContext(self).AsyncReads;
+        var path = ReadUtf8String(name);
+        if (!Runtime.Storage.Exists(path))
+            return 0;
+        var remaining = Runtime.Storage.Size64(path) - offset;
+        if (remaining < 0 || length > int.MaxValue)
+            return 0;
+        var count = (uint)Math.Min(remaining, length);
+        return Runtime.Callbacks.CompleteWithTransfer(
             SteamCallbackIds.RemoteStorageFileReadCompleted,
-            value =>
+            handle =>
             {
-                BinaryPrimitives.WriteUInt64LittleEndian(payload, value);
+                var payload = new byte[24];
+                BinaryPrimitives.WriteUInt64LittleEndian(payload, handle);
+                BinaryPrimitives.WriteInt32LittleEndian(payload.AsSpan(8), 1);
+                BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(12), offset);
+                BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(16), count);
+                // Register before publishing the event so a concurrent consumer sees the request.
+                reads[handle] = (path, offset, count);
                 return payload;
             }
         );
-        lock (SynchronizationRoot)
-        {
-            GetInterfaceContext(self).AsyncReadFileNames[handle] = ReadUtf8String(name);
-        }
-
-        return handle;
     }
 
     internal static byte FileReadAsyncComplete(nint self, ulong handle, nint destination, uint length)
     {
-        string? name;
-        lock (SynchronizationRoot)
-        {
-            GetInterfaceContext(self).AsyncReadFileNames.TryGetValue(handle, out name);
-        }
+        var reads = GetInterfaceContext(self).AsyncReads;
+        if (
+            !reads.TryGetValue(handle, out var request)
+            || length < request.Count
+            || (destination == 0 && request.Count != 0)
+            || !reads.TryRemove(new(handle, request))
+        )
+            return 0;
 
-        return name == null
-            ? (byte)0
-            : ToNativeBool(
-                Runtime.Storage.Read(name, new Span<byte>((void*)destination, checked((int)length))) != 0
-            );
+        try
+        {
+            var buffer = new Span<byte>((void*)destination, (int)request.Count);
+            return ToNativeBool(Runtime.Storage.Read(request.Name, buffer, request.Offset) == request.Count);
+        }
+        finally
+        {
+            Runtime.Callbacks.EndTransfer(handle);
+        }
     }
 
     internal static ulong ShareFile(nint name)

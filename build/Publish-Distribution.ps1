@@ -28,11 +28,11 @@ $script:SdkVer = $null
 $hasClassicVc = & $vswhere -latest -prerelease -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath 2>$null
 if (-not $hasClassicVc) {
     $msvcLink = & $vswhere -latest -prerelease -products * -find 'VC\Tools\MSVC\*\bin\Hostx64\x64\link.exe' |
-        Sort-Object -Descending | Select-Object -First 1
+        Sort-Object { [version]([IO.FileInfo]::new($_).Directory.Parent.Parent.Parent.Name) } -Descending | Select-Object -First 1
     if (-not $msvcLink) { throw 'No MSVC (link.exe) found - please install the C++ workload.' }
     $script:MsvcRoot = Split-Path (Split-Path (Split-Path (Split-Path $msvcLink)))  # bin\Hostx64\x64 -> MSVC root
-    $script:SdkRoot = Join-Path (${env:ProgramFiles(x86)}, 'Windows Kits\10')
-    $script:SdkVer = (Get-ChildItem (Join-Path $script:SdkRoot 'Lib') | Sort-Object Name -Descending | Select-Object -First 1).Name
+    $script:SdkRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10'
+    $script:SdkVer = (Get-ChildItem (Join-Path $script:SdkRoot 'Lib') -Directory | Where-Object { $_.Name -as [version] } | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1).Name
     Write-Host "MSVC: $($script:MsvcRoot), SDK: $($script:SdkVer) (environment mode)"
 }
 else {
@@ -83,26 +83,19 @@ function Publish-Aot {
     }
 }
 
-# Single copy step: creates the destination directory, -NoClobber protects
-# existing files, -BestEffort only reports failures.
+# Single copy step. Optional inputs report failures without stopping the build.
 function Copy-Artifact {
     param(
         [string]$Source,
         [string]$DestinationDir,
         [string]$DestinationName = (Split-Path -Leaf $Source),
-        [switch]$NoClobber,
         [switch]$BestEffort
     )
     try {
         if (-not (Test-Path -LiteralPath $Source)) { throw "Source missing: $Source" }
         New-Item -ItemType Directory -Force -Path $DestinationDir | Out-Null
         $destination = Join-Path $DestinationDir $DestinationName
-        if ($NoClobber -and (Test-Path -LiteralPath $destination)) {
-            Write-Host "Untouched (already present): $destination"
-            return
-        }
-        # Parallel test runs can briefly lock the destination file - the copy only
-        # counts as failed after several attempts with a pause.
+        # Only Windows sharing and lock violations can clear during a short wait.
         $attempts = 0
         while ($true) {
             try {
@@ -111,9 +104,10 @@ function Copy-Artifact {
             }
             catch {
                 $attempts++
-                if ($attempts -ge 10) { throw }
-                Write-Host "Copy attempt failed ($($_.Exception.Message)) - retrying in 10 seconds..."
-                Start-Sleep -Seconds 10
+                $cause = $_.Exception.GetBaseException()
+                if ($attempts -ge 5 -or $cause -isnot [IO.IOException] -or
+                    ($cause.HResult -band 0xffff) -notin 32,33) { throw }
+                Start-Sleep -Milliseconds (200 * $attempts)
             }
         }
     }
@@ -263,19 +257,12 @@ try {
     # MinHook is linked statically: its BSD-2-Clause notice must accompany
     # every binary distribution.
     Copy-Artifact (Join-Path $repo 'dependencies\MinHook\LICENSE.txt') $distFix -DestinationName 'MinHook-LICENSE.txt'
-    # Never overwrite SteamShim.ini - only add one if the publish provides it.
-    $publishedIni = Join-Path $pubNative64 'SteamShim.ini'
-    if (Test-Path -LiteralPath $publishedIni) {
-        Copy-Artifact $publishedIni $distFix -NoClobber
-    }
-    elseif (-not (Test-Path -LiteralPath (Join-Path $distFix 'SteamShim.ini'))) {
-        # The clean step above wiped the previous INI and the publish does not
-        # provide one: ship the documented template so the dist stays usable.
-        Copy-Artifact (Join-Path $repo 'config\SteamShim.ini') $distFix
-        Write-Host "Created: $distFix\SteamShim.ini ( documented template )."
-    }
-    else {
-        Write-Host "Note: no SteamShim.ini in the publish folder; the existing SteamShim.ini in $distFix stays untouched."
+    # Use one version-controlled template even when a stale publish folder contains an INI.
+    $template = Join-Path $repo 'config\SteamShim.ini'
+    Copy-Artifact $template $distFix
+    $distIni = Join-Path $distFix 'SteamShim.ini'
+    if ((Get-FileHash -LiteralPath $distIni).Hash -ne (Get-FileHash -LiteralPath $template).Hash) {
+        throw 'Distribution INI does not match the template.'
     }
 
     # --- Bundle artifacts\loader-dist ---
@@ -320,17 +307,21 @@ try {
     }
     if ($launcherExe) {
         Copy-Artifact $launcherExe $distLauncherApp
+        Copy-Artifact (Join-Path $distFix 'MinHook-LICENSE.txt') $distLauncherBundle
         Copy-Artifact (Join-Path $pubLoader64 'SteamShim.Loader.exe') $distLauncherBundle
         Copy-Artifact (Join-Path $pubLoader86 'SteamShim.Loader.exe') $distLauncherBundle -DestinationName 'SteamShim.Loader.x86.exe'
         Copy-Artifact (Join-Path $pubNative64 'SteamShim.dll') $distLauncherBundle
         Copy-Artifact (Join-Path $pubOverlay64 'SteamShim.Overlay.dll') $distLauncherBundle
-        $pubNative86b = Get-PubDir 'SteamShim.Native' 'net11.0' 'win-x86'
-        $pubOverlay86b = Get-PubDir 'SteamShim.Overlay' 'net11.0-windows' 'win-x86'
-        if (Test-Path -LiteralPath (Join-Path $pubNative86b 'SteamShim.dll')) {
-            Copy-Artifact (Join-Path $pubNative86b 'SteamShim.dll') (Join-Path $distLauncherBundle 'x86') -BestEffort
-        }
-        if (Test-Path -LiteralPath (Join-Path $pubOverlay86b 'SteamShim.Overlay.dll')) {
-            Copy-Artifact (Join-Path $pubOverlay86b 'SteamShim.Overlay.dll') (Join-Path $distLauncherBundle 'x86') -BestEffort
+        # Only the current build may supply optional files. Retire the two known stale copies.
+        $bundle86 = Join-Path $distLauncherBundle 'x86'
+        foreach ($name in 'SteamShim.dll', 'SteamShim.Overlay.dll') {
+            $source = Join-Path $distFix86 $name
+            $target = Join-Path $bundle86 $name
+            if (!$SkipX86 -and (Test-Path -LiteralPath $source -PathType Leaf)) {
+                Copy-Artifact $source $bundle86
+            } elseif (Test-Path -LiteralPath $target -PathType Leaf) {
+                Remove-Item -LiteralPath $target -Force
+            }
         }
         # A neutral default INI ships only when the bundle has none.
         $bundleIni = Join-Path $distLauncherBundle 'SteamShim.ini'

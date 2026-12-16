@@ -75,11 +75,46 @@ partial class Program
                 && document.RootElement.GetProperty("4").GetProperty("name").GetString() == "",
             "skip scalar property groups and preserve the null-string fallback"
         );
+        foreach (
+            var original in new[]
+            {
+                """{"3":false}""",
+                """{"4":{"name":null}}""",
+                """{"4":{},"4":{"name":"other"}}""",
+            }
+        )
+        {
+            File.WriteAllText(path, original);
+            var partial = new LocalInventory(definitionsPath, path);
+            var active = partial.Create(callbacks);
+            Check(
+                !partial.Submit(callbacks, (ulong)active) && File.ReadAllText(path) == original,
+                "partial inventory reads never erase unsupported data"
+            );
+            partial.Destroy(active);
+        }
         File.WriteAllText(path, """{"4":{"name":"one","name":"two"}}""");
-        ExpectException<ArgumentException>(
-            () => new LocalInventory(definitionsPath, path),
-            "duplicate property keys remain invalid"
+        var damaged = File.ReadAllBytes(path);
+        var guarded = new LocalInventory(definitionsPath, path);
+        var id = guarded.Create(callbacks);
+        guarded.SetProperty((ulong)id, 4, "name", "edited");
+        Check(!guarded.Submit(callbacks, (ulong)id), "damaged properties reject saving");
+        Check(
+            guarded.Available && damaged.SequenceEqual(File.ReadAllBytes(path)),
+            "duplicate saved keys protect the damaged document while definitions still load"
         );
+        var broken = Path.Combine(root, "bad-definitions.json");
+        foreach (
+            var json in new[] { "{", "[]", """{"item_definition_ids":{} }""", """{"items_count":"bad"}""" }
+        )
+        {
+            File.WriteAllText(broken, json);
+            var disabled = new LocalInventory(broken, path);
+            Check(
+                !disabled.Available && disabled.DefinitionIds.Length == 0,
+                "invalid inventory definitions stay isolated"
+            );
+        }
         var irregular = Path.Combine(root, "irregular.json");
         File.WriteAllText(
             irregular,

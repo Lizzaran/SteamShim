@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using SteamShim;
 
 partial class Program
@@ -6,6 +7,8 @@ partial class Program
     {
         TestIniRoundTrip(root);
         TestIniSyntax();
+        TestStorageDirectoryRecovery(root);
+        TestSharedQuota(root);
         TestStoragePathsAndStreams(root);
         TestStorageRootWithTrailingSeparator(root);
         TestStatsFallbacks(root);
@@ -29,6 +32,80 @@ partial class Program
         Check(File.ReadAllText(path) == expected, "INI order, spelling and blank lines");
     }
 
+    static void TestStorageDirectoryRecovery(string root)
+    {
+        var path = Path.Combine(root, "vanished-saves");
+        var storage = new LocalStorage(path);
+        Directory.Delete(path);
+        Check(
+            storage.Files().Length == 0
+                && storage.AvailableBytes() == LocalStorage.QuotaBytes
+                && !Directory.Exists(path),
+            "enumerating a missing save folder is read-only and reports no occupied bytes"
+        );
+        Check(
+            storage.Write("nested/save.dat", [7, 8]) && storage.Size("nested/save.dat") == 2,
+            "a write can restore a missing storage root"
+        );
+
+        var occupied = Path.Combine(root, "blocked-saves");
+        File.WriteAllText(occupied, "keep");
+        var blocked = new LocalStorage(occupied);
+        Check(
+            blocked.Files().Length == 0
+                && blocked.AvailableBytes() == 0
+                && !blocked.Write("one", [1])
+                && File.ReadAllText(occupied) == "keep",
+            "a file occupying a save folder remains untouched"
+        );
+        var nestedRoot = Path.Combine(occupied, "parent", "saves") + Path.DirectorySeparatorChar;
+        var nested = new LocalStorage(nestedRoot);
+        Check(
+            nested.AvailableBytes() == 0
+                && nested.Files().Length == 0
+                && !nested.Write("one", [1])
+                && File.ReadAllText(occupied) == "keep",
+            "a file blocking a parent folder cannot have free quota"
+        );
+        File.Delete(occupied);
+        Check(
+            nested.AvailableBytes() == LocalStorage.QuotaBytes
+                && !Directory.Exists(nestedRoot)
+                && nested.Write("one", [2])
+                && nested.AvailableBytes() == LocalStorage.QuotaBytes - 1,
+            "after repair only a write creates the missing parents"
+        );
+        Check(
+            blocked.Write("one", [1]) && blocked.Exists("one"),
+            "repair makes the same storage usable again"
+        );
+    }
+
+    static void TestSharedQuota(string root)
+    {
+        var first = new LocalStorage(Path.Combine(root, "quota-shared"));
+        var second = new LocalStorage(first.Root + Path.DirectorySeparatorChar);
+        var chunk = new byte[1024 * 1024];
+        using (var large = File.Create(Path.Combine(first.Root, "external")))
+            large.SetLength((long)LocalStorage.QuotaBytes - chunk.Length);
+        using var start = new Barrier(2);
+        bool Write(LocalStorage storage, string name)
+        {
+            if (!start.SignalAndWait(TimeSpan.FromSeconds(10)))
+                throw new TimeoutException("Timed out waiting for second writer");
+            return storage.Write(name, chunk);
+        }
+        var a = Task.Factory.StartNew(() => Write(first, "one"), TaskCreationOptions.LongRunning);
+        var b = Task.Factory.StartNew(() => Write(second, "two"), TaskCreationOptions.LongRunning);
+        Task.WaitAll(a, b);
+        Check(
+            a.Result != b.Result
+                && first.Exists("one") != second.Exists("two")
+                && first.AvailableBytes() == 0,
+            "two instances sharing one folder cannot both reserve the last free megabyte"
+        );
+    }
+
     static void TestStoragePathsAndStreams(string root)
     {
         var saves = new LocalStorage(Path.Combine(root, "files"));
@@ -39,10 +116,114 @@ partial class Program
             saves.Files().SequenceEqual(new[] { "A.txt", "a/z", "z/a" }),
             "ordinal paths with forward slashes"
         );
-        foreach (var invalid in new[] { "../a", "a//b", @"a\.\b", "C:relative", " " })
+        foreach (
+            var invalid in new[]
+            {
+                "../a",
+                "a//b",
+                @"a\.\b",
+                "C:relative",
+                " ",
+                "name.",
+                "folder /file",
+                "folder./file",
+                "file ",
+            }
+        )
         {
             ExpectException<ArgumentException>(() => saves.Exists(invalid), $"reject path {invalid}");
         }
+        var quota = new LocalStorage(Path.Combine(root, "quota"));
+        quota.Write("file", [1, 2]);
+        using (var large = File.Create(Path.Combine(quota.Root, "external")))
+            large.SetLength((long)LocalStorage.QuotaBytes - 3);
+        Check(
+            quota.AvailableBytes() == 1 && quota.Write("file", [3, 4, 5]),
+            "overwrites count only file growth"
+        );
+        Check(
+            !quota.Write("file", [6, 7, 8, 9]) && quota.Size("file") == 3 && quota.AvailableBytes() == 0,
+            "over-quota replacement leaves prior bytes intact"
+        );
+        var replacement = quota.OpenStream("file");
+        try
+        {
+            var original = new byte[3];
+            Check(
+                !quota.WriteStream(replacement, [9, 8, 7, 6])
+                    && quota.Read("file", original) == 3
+                    && original.AsSpan().SequenceEqual(new byte[] { 3, 4, 5 })
+                    && quota.AvailableBytes() == 0,
+                "a rejected first stream chunk preserves an existing save"
+            );
+            Check(
+                quota.WriteStream(replacement, [])
+                    && quota.WriteStream(replacement, [7])
+                    && quota.AvailableBytes() == 2
+                    && quota.Size("file") == 1
+                    && quota.Read("file", original) == 1
+                    && original[0] == 7,
+                "successful replacement trims the old tail and credits only the original bytes"
+            );
+            Check(
+                quota.WriteStream(replacement, [8, 9]) && !quota.WriteStream(replacement, [10]),
+                "later chunks append without double credit"
+            );
+        }
+        finally
+        {
+            quota.CloseStream(replacement);
+        }
+        var unopened = quota.OpenStream("file");
+        quota.CloseStream(unopened);
+        Check(
+            File.ReadAllBytes(Path.Combine(quota.Root, "file")).SequenceEqual(new byte[] { 7, 8, 9 }),
+            "opening and closing a stream without data preserves the existing save"
+        );
+        var chunk = quota.OpenStream("chunk");
+        try
+        {
+            Check(!quota.WriteStream(chunk, [1]), "stream cannot grow beyond the quota");
+            Check(
+                quota.Delete("file") && quota.WriteStream(chunk, [1, 2, 3]),
+                "deleting a file frees storage"
+            );
+            Check(
+                quota.AvailableBytes() == 0 && !quota.WriteStream(chunk, [4]),
+                "stream quota tracks flushed chunks"
+            );
+            var other = new LocalStorage(quota.Root + Path.DirectorySeparatorChar);
+            Check(
+                other.AvailableBytes() == 0 && !other.Write("extra", [1]),
+                "a second instance counts a flushed open file against the same quota"
+            );
+            var executable = Environment.ProcessPath
+                ?? throw new InvalidOperationException("Missing test host path.");
+            var start = new ProcessStartInfo(executable)
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WorkingDirectory = quota.Root,
+            };
+            // Support both dotnet run (apphost) and dotnet <test assembly>.
+            if (
+                Path.GetFileNameWithoutExtension(executable)
+                    .Equals("dotnet", StringComparison.OrdinalIgnoreCase)
+            )
+                start.ArgumentList.Add(typeof(Program).Assembly.Location);
+            start.ArgumentList.Add("--check-shared-quota");
+            using var peer = Process.Start(start)
+                ?? throw new InvalidOperationException("Missing test process.");
+            Check(
+                peer.WaitForExit(30000) && peer.ExitCode == 0,
+                "a separate test process sees the flushed size while the stream remains open"
+            );
+        }
+        finally
+        {
+            quota.CloseStream(chunk);
+        }
+        Check(quota.Size("chunk") == 3, "rejected chunk leaves prior bytes intact");
         var pending = saves.OpenStream("pending");
         try
         {
@@ -60,7 +241,7 @@ partial class Program
         }
         var stream = saves.OpenStream("stream");
         Check(
-            !saves.WriteStream(stream, [])
+            saves.WriteStream(stream, [])
                 && saves.WriteStream(stream, [1])
                 && saves.CloseStream(stream)
                 && !saves.CloseStream(stream)

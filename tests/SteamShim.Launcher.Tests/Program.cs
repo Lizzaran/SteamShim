@@ -341,23 +341,34 @@ if (flags.Contains("--probe") && probePlan is not null)
 {
     var bundle = Path.Combine(repoRoot, "artifacts", "launcher-dist", "bundle");
     var bundleIni = Path.Combine(bundle, "SteamShim.ini");
-    var iniBackup = File.Exists(bundleIni) ? File.ReadAllText(bundleIni) : null;
-    Console.WriteLine();
-    Console.WriteLine($"Live probe: {probePlan.Record.Title} via SteamShim.Loader ( 25 s ) …");
-    var probe = GameAutoConfig
-        .TestLaunchAsync(probePlan.Record, bundle, seconds: 25)
-        .GetAwaiter()
-        .GetResult();
-    foreach (var line in probe.Evidence)
+    var iniBackup = File.Exists(bundleIni) ? File.ReadAllBytes(bundleIni) : null;
+    try
     {
-        Console.WriteLine($"      - {line}");
-    }
+        Console.WriteLine();
+        Console.WriteLine($"Live probe: {probePlan.Record.Title} via SteamShim.Loader ( 25 s ) …");
+        var probe = GameAutoConfig
+            .TestLaunchAsync(probePlan.Record, bundle, seconds: 25)
+            .GetAwaiter()
+            .GetResult();
+        foreach (var line in probe.Evidence)
+        {
+            Console.WriteLine($"      - {line}");
+        }
 
-    Check(probe.Passed, "live probe: attach + CreateInterface + liveness");
-    // Restore the neutral bundle INI so the dist stays reproducible.
-    if (iniBackup is not null)
+        Check(probe.Passed, "live probe: attach + CreateInterface + liveness");
+    }
+    finally
     {
-        File.WriteAllText(bundleIni, iniBackup);
+        // Preserve the exact bytes, including BOM and any legacy encoding.
+        // Leave edits made by someone else while the check was running alone.
+        var expected = System.Text.Encoding.UTF8.GetBytes(probePlan.Record.IniText);
+        if (File.Exists(bundleIni) && File.ReadAllBytes(bundleIni).AsSpan().SequenceEqual(expected))
+        {
+            if (iniBackup != null)
+                SteamShim.AtomicFile.WriteIfUnchanged(bundleIni, iniBackup, expected);
+            else
+                File.Delete(bundleIni);
+        }
     }
 }
 else

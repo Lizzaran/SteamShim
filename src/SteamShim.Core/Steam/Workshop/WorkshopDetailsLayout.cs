@@ -9,8 +9,9 @@ public sealed partial class LocalWorkshop
     private static class DetailsLayout
     {
         public const int Result = 8;
-        public const int ConsumerAppId = 0x10;
-        public const int CreatorAppId = 0x14;
+        public const int FileType = 12;
+        public const int CreatorAppId = 0x10;
+        public const int ConsumerAppId = 0x14;
         public const int Title = 0x18;
         public const int TitleCapacity = 0x81;
         public const int Description = 0x99;
@@ -37,13 +38,15 @@ public sealed partial class LocalWorkshop
         public const int VotesUpAndDown = 0x261c;
         public const int Score = 0x2624;
         public const int ChildCount = 0x2628;
+        public const int TotalFilesSize = 0x2630;
     }
 
     public static void FillDetails(Span<byte> destination, WorkshopItem item, uint appId, ulong steamId)
     {
         // Write in field order. Short buffers retain the fields completed before the failure.
-        // The success record clears four reserved bytes following the 32-bit result.
-        BinaryPrimitives.WriteUInt64LittleEndian(destination[DetailsLayout.Result..], Success);
+        BinaryPrimitives.WriteUInt64LittleEndian(destination, item.Id);
+        BinaryPrimitives.WriteInt32LittleEndian(destination[DetailsLayout.Result..], Success);
+        BinaryPrimitives.WriteInt32LittleEndian(destination[DetailsLayout.FileType..], 0);
         BinaryPrimitives.WriteUInt32LittleEndian(destination[DetailsLayout.ConsumerAppId..], appId);
         BinaryPrimitives.WriteUInt32LittleEndian(destination[DetailsLayout.CreatorAppId..], appId);
 
@@ -62,6 +65,10 @@ public sealed partial class LocalWorkshop
         BinaryPrimitives.WriteUInt64LittleEndian(destination[DetailsLayout.VotesUpAndDown..], 1337);
         BinaryPrimitives.WriteSingleLittleEndian(destination[DetailsLayout.Score..], 1337f);
         BinaryPrimitives.WriteUInt32LittleEndian(destination[DetailsLayout.ChildCount..], 0);
+        BinaryPrimitives.WriteUInt64LittleEndian(
+            destination[DetailsLayout.TotalFilesSize..],
+            ContentSize(item)
+        );
     }
 
     private static void WriteMetadata(Span<byte> destination, ulong steamId)

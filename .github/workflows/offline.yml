@@ -1,0 +1,32 @@
+name: Windows offline checks
+
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  local-data-and-editor:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - name: Restore Core checks
+        run: dotnet restore tests/SteamShim.Core.Tests
+      - name: Restore desktop tests with pinned dependencies
+        run: dotnet restore tests/Desktop.slnf --locked-mode
+      - name: Restore demo tests with pinned dependencies
+        run: dotnet restore tests/SteamShim.Demo.Tests --locked-mode
+      - name: Check local storage, demo, desktop profiles and text fixtures
+        run: ./tests/Check-Offline.ps1 -NoRestore

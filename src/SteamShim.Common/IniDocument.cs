@@ -15,49 +15,37 @@ public sealed class IniDocument
     private readonly Dictionary<string, IniSection> sections = new(StringComparer.OrdinalIgnoreCase);
     public bool IsEmpty => sections.Count == 0;
 
-    public static IniDocument Parse(string text)
+    public static IniDocument Parse(string text) => Parse(text, out _);
+
+    // Keep tolerant reads for legacy documents. Persistence needs to know when
+    // normalizing the parsed values would silently discard or merge entries.
+    internal static IniDocument Parse(string text, out bool malformed)
     {
+        malformed = false;
         var document = new IniDocument();
-        if (text.Length == 0)
-        {
-            return document;
-        }
-
-        var currentSection = "";
+        var reader = new IniReader(text);
         IniSection? entries = null;
-        var source = text.AsSpan();
-        foreach (var range in source.Split('\n'))
+        while (reader.MoveNext())
         {
-            var line = source[range].Trim().TrimStart('\uFEFF').TrimStart();
-            if (line.IsEmpty || line[0] is ';' or '#')
-            {
-                continue;
-            }
-
-            if (IsSectionHeader(line))
-            {
-                currentSection = line[1..^1].Trim().ToString();
+            if (reader.IsUnrecognized || reader.Raw.Contains('\r') || reader.Raw.Contains('\0'))
+                malformed = true;
+            if (reader.IsHeader)
                 entries = null;
-                continue;
-            }
-
-            var separatorIndex = line.IndexOf('=');
-            if (separatorIndex < 0)
+            else if (reader.Key is { } key)
             {
-                continue;
+                entries ??= document.GetOrAddSection(reader.Section);
+                var value = IniReader.Value(reader.Raw);
+                if (!ValidKey(key))
+                    malformed = true;
+                if (!entries.TryAdd(key, value))
+                {
+                    malformed = true;
+                    entries[key] = value;
+                }
             }
-
-            var key = line[..separatorIndex].Trim();
-            entries ??= document.GetOrAddSection(currentSection);
-            entries[key.ToString()] = ReadValue(line[(separatorIndex + 1)..]);
         }
-
         return document;
     }
-
-    // Both INI readers treat [] as an explicit return to the default section.
-    internal static bool IsSectionHeader(ReadOnlySpan<char> trimmed) =>
-        trimmed.Length >= 2 && trimmed[0] == '[' && trimmed[^1] == ']';
 
     // Only strip a single enclosing pair. Preserve embedded or unmatched quotes
     // literally, including a sequence of separately quoted words.
@@ -86,7 +74,10 @@ public sealed class IniDocument
     internal static string WriteValue(string value) =>
         NeedsQuotes(value) ? "\"" + value.Replace("\"", "\"\"") + "\"" : value;
 
-    public static IniDocument Load(string path) => File.Exists(path) ? Parse(File.ReadAllText(path)) : new();
+    public static IniDocument Load(string path) =>
+        File.Exists(path)
+            ? Parse(IniFile.DecodeText(File.ReadAllBytes(path), out _, allowLegacy: true))
+            : new();
 
     public string Get(string section, string key, string fallback = "") =>
         sections.TryGetValue(section, out var entries) && entries.TryGetValue(key, out var value)
@@ -94,7 +85,9 @@ public sealed class IniDocument
             : fallback;
 
     public IReadOnlyDictionary<string, string> Section(string section) =>
-        sections.TryGetValue(section, out var entries) ? entries : EmptySection;
+        sections.TryGetValue(section, out var entries)
+            ? new ReadOnlyDictionary<string, string>(entries)
+            : EmptySection;
 
     private IniSection GetOrAddSection(string section)
     {
@@ -107,7 +100,39 @@ public sealed class IniDocument
         return entries;
     }
 
-    public void Set(string section, string key, string value) => GetOrAddSection(section)[key] = value;
+    internal static bool ValidKey(string key) =>
+        !string.IsNullOrWhiteSpace(key)
+        && key.Length == key.AsSpan().Trim().Length
+        && key[0] is not (';' or '#' or '\uFEFF')
+        && (key[0] != '[' || key[^1] == ']')
+        && !key.AsSpan().ContainsAny('\r', '\n', '=')
+        && !key.Contains('\0');
+
+    internal static void ValidateEntry(string section, string key, string value)
+    {
+        if (section.Length != section.AsSpan().Trim().Length)
+            throw new ArgumentException(
+                "Section names cannot start or end with whitespace.",
+                nameof(section)
+            );
+        if (!ValidKey(key))
+            throw new ArgumentException(
+                "Enter a nonempty INI key without a comment prefix, line break or '='.",
+                nameof(key)
+            );
+        if (section.AsSpan().ContainsAny('\r', '\n', '\0') || value.AsSpan().ContainsAny('\r', '\n', '\0'))
+            throw new ArgumentException(
+                "INI sections and values must fit on one line and contain no NUL characters."
+            );
+        if (key[0] == '[' && value.EndsWith(']'))
+            throw new ArgumentException("This INI entry would be read as a section header.");
+    }
+
+    public void Set(string section, string key, string value)
+    {
+        ValidateEntry(section, key, value);
+        GetOrAddSection(section)[key] = value;
+    }
 
     public void RemoveSection(string section) => sections.Remove(section);
 

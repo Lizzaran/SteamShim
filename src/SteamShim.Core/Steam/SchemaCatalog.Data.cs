@@ -42,11 +42,7 @@ public sealed partial class SchemaCatalog
     public IReadOnlyList<AchievementDefinition> Achievements => LoadedSnapshot().Achievements;
     public IReadOnlyList<string> Stats => LoadedSnapshot().Stats;
 
-    private Snapshot LoadedSnapshot()
-    {
-        loadTask.GetAwaiter().GetResult();
-        return Volatile.Read(ref snapshot);
-    }
+    private Snapshot LoadedSnapshot() => Volatile.Read(ref snapshot);
 
     public bool TryGetSnapshot(
         out IReadOnlyList<string> stats,

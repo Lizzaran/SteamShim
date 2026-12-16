@@ -24,11 +24,13 @@ partial class Program
         dispatcher.AddEvent(101, [3]);
         dispatcher.AddEvent(102, [4]);
         Check(
-            dispatcher.TryDequeue(out var newest)
-                && newest!.CallbackId == 102
-                && dispatcher.TryDequeue(out var previous)
-                && previous!.CallbackId == 101,
-            "callback events are delivered last in, first out"
+            dispatcher.TryDequeue(out var first)
+                && first!.CallbackId == 99
+                && dispatcher.TryDequeue(out var next)
+                && next!.CallbackId == 101
+                && dispatcher.TryDequeue(out var last)
+                && last!.CallbackId == 102,
+            "callback events follow publication order"
         );
         var bounded = new CallbackDispatcher();
         for (ulong i = CallbackDispatcher.FirstHandle; i <= CallbackDispatcher.LastHandle; i++)
@@ -41,11 +43,7 @@ partial class Program
             "handle exhaustion never overwrites live results"
         );
 
-        // DestroyResult releases the completed slot: a destroyed inventory
-        // result handle becomes reusable, so long-running sessions survive.
-        // The cursor has moved past the recycled handle, so reuse is proven
-        // deterministically on the EXHAUSTED pool where it is the only free
-        // slot left.
+        // Exercise both public release modes on an otherwise full pool.
         var recycled = CallbackDispatcher.FirstHandle + 1;
         bounded.Forget(recycled);
         var reserved = bounded.AllocateOpaque();

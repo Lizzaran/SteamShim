@@ -25,6 +25,17 @@ internal sealed record PendingProfileMove(
 [JsonSerializable(typeof(PendingProfileMove))]
 internal sealed partial class MoveJsonContext : JsonSerializerContext;
 
+internal sealed class ActiveProfileMove(FileStream journal, long gameId, string backupPath) : IDisposable
+{
+    internal string Name => journal.Name;
+    internal string BackupPath => backupPath;
+
+    internal bool Owns(GameLibrary library, long id) =>
+        journal.CanRead && gameId == id && Name == library.ProfileMovePath;
+
+    public void Dispose() => journal.Dispose();
+}
+
 internal static partial class GameProfiles
 {
     private static string Fingerprint(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
@@ -36,7 +47,22 @@ internal static partial class GameProfiles
 
     private static string FolderHash(GameRecord game) => Fingerprint(Encoding.UTF8.GetBytes(GameIni(game)));
 
-    internal static FileStream BeginMove(
+    private static string BackupPath(GameLibrary library, PendingProfileMove move) =>
+        Path.Combine(LibraryFolder(library), "ProfileBackups", $"{move.GameId}-{move.Ticket:N}.ini");
+
+    private static void EnsureBackup(string path, byte[] original)
+    {
+        var existing = ReadExisting(path);
+        if (existing == null)
+        {
+            AtomicFile.Create(path, original);
+            VerifyFile(path, original);
+        }
+        else if (!existing.AsSpan().SequenceEqual(original))
+            throw new IOException("The settings backup has changed. Check the backup and retry the move.");
+    }
+
+    internal static ActiveProfileMove BeginMove(
         GameLibrary library,
         GameRecord game,
         Preferences settings,
@@ -54,23 +80,34 @@ internal static partial class GameProfiles
             Digest(exported)
         );
         heldPath = GameIni(game) + $".{entry.Ticket:N}.pending";
-        var journal = library.LibraryPath + ".profile-move";
+        var journal = library.ProfileMovePath;
         using var writer = library.AcquireWriter();
+        library.RequireNoPendingMove();
+        var current = library.LoadGames().FirstOrDefault(entry => entry.Id == game.Id);
+        if (game.EditStamp == null || !ReferenceEquals(game.EditStamp, current?.EditStamp))
+            throw new AtomicFile.DocumentChangedException();
+        var backup = BackupPath(library, entry);
+        if (original != null)
+            EnsureBackup(backup, original);
         AtomicFile.Create(
             journal,
             JsonSerializer.SerializeToUtf8Bytes(entry, MoveJsonContext.Default.PendingProfileMove)
         );
         // Recovery can only read this file after the active writer has closed it.
-        return File.Open(journal, FileMode.Open, FileAccess.Read, FileShare.Delete);
+        return new ActiveProfileMove(
+            File.Open(journal, FileMode.Open, FileAccess.Read, FileShare.Delete),
+            game.Id,
+            backup
+        );
     }
 
     internal static void RecoverInterruptedMove(GameLibrary library)
     {
-        var journal = library.LibraryPath + ".profile-move";
-        if (!File.Exists(journal))
+        var journal = library.ProfileMovePath;
+        if (!library.HasPendingMove)
             return;
         using var writer = library.AcquireWriter();
-        if (!File.Exists(journal))
+        if (!library.HasPendingMove)
             return;
         PendingProfileMove? move;
         try
@@ -111,7 +148,8 @@ internal static partial class GameProfiles
         var path = GameIni(game);
         using var editor = AtomicFile.AcquireDocumentWriter(path);
         var heldPath = path + $".{move.Ticket:N}.pending";
-        var current = Digest(ReadExisting(path));
+        var currentBytes = ReadExisting(path);
+        var current = Digest(currentBytes);
         var held = Digest(ReadExisting(heldPath));
         if (held != null && held != move.Original)
             throw Conflict();
@@ -132,6 +170,7 @@ internal static partial class GameProfiles
             {
                 if (held != null || current != move.Original)
                     throw Conflict();
+                EnsureBackup(BackupPath(library, move), currentBytes!);
                 File.Move(path, heldPath);
                 held = Digest(ReadExisting(heldPath));
                 if (held != move.Original)
@@ -153,7 +192,16 @@ internal static partial class GameProfiles
         }
 
         if (held != null)
+        {
+            // Comments and unknown fields may exist only in the held original.
+            // A legacy journal may not yet have a backup named after its ticket.
+            var original = ReadExisting(heldPath);
+            if (original == null || Fingerprint(original) != move.Original)
+                throw Conflict();
+            EnsureBackup(BackupPath(library, move), original);
+            VerifyFile(heldPath, original);
             File.Delete(heldPath);
+        }
         File.Delete(journal);
     }
 }

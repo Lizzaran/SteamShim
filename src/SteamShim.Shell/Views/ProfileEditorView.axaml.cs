@@ -211,11 +211,16 @@ public partial class ProfileEditorView : UserControl
             || sender is not Button { Tag: string key }
         )
             return Task.CompletedTask;
+        if (key == nameof(model.DataDirectory))
+            return DesktopWindow.PathAction(
+                host,
+                copy && model.DataDirectory.Length > 0 ? model.DataDirectory : model.DataPath,
+                copy
+            );
         string path = key switch
         {
             nameof(model.InstallDir) => model.InstallDir,
             nameof(model.WorkingFolder) => model.WorkingFolder,
-            nameof(model.DataDirectory) => model.DataDirectory,
             nameof(model.Executable) => model.Executable,
             _ => "",
         };

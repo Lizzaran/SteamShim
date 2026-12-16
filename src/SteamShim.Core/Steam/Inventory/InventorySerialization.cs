@@ -18,13 +18,13 @@ public sealed partial class LocalInventory
 
     public byte[]? Serialize(int handle)
     {
-        var result = Find(handle);
-        if (handle == 0 || result == null)
+        ReadOnlyMemory<byte> json;
+        lock (data)
         {
-            return null;
+            if (!results.TryGetValue(handle, out var result))
+                return null;
+            json = SerializeResultJson(result.Value);
         }
-
-        var json = SerializeResultJson(result);
         var bytes = new byte[json.Length + EnvelopeOverhead];
         Signature.CopyTo(bytes);
         BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(TimestampOffset), Timestamp());

@@ -188,21 +188,7 @@ public static unsafe partial class Native
 
             var ini = Path.Combine(Path.GetDirectoryName(moduleFilePath)!, "SteamShim.ini");
             var config = FixConfiguration.Load(ini);
-            var data = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.CommonDocuments),
-                "SteamShim",
-                config.RealAppId.ToString()
-            );
-            // [Storage] is the section name since the debrand; profiles written
-            // by earlier builds keep the legacy [Reconstruction] name.
-            var dataOverride =
-                config.SourceIni.Get("Storage", "DataDirectory").Length > 0
-                    ? config.SourceIni.Get("Storage", "DataDirectory")
-                    : config.SourceIni.Get("Reconstruction", "DataDirectory");
-            if (dataOverride.Length > 0)
-            {
-                data = Path.GetFullPath(dataOverride, config.SourceDirectory);
-            }
+            var data = config.ResolveDataDirectory();
 
             var initialize = (delegate* unmanaged[Cdecl]<nint, nint, nint, byte>)&Initialize;
             if (initialize(GetUtf8Pointer(ini), GetUtf8Pointer(data), 0) == 0)

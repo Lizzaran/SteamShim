@@ -11,6 +11,11 @@ public sealed partial class ProfileEditorViewModel : ObservableObject
     private Preferences draft = new();
     private bool updatingInterfaces;
 
+    // Dialogs can finish after the editor has switched documents, even when
+    // the same Profile instance is loaded a second time.
+    private long documentVersion;
+    private long draftVersion;
+
     public ProfileEditorViewModel()
         : this(new Profile()) { }
 
@@ -18,17 +23,26 @@ public sealed partial class ProfileEditorViewModel : ObservableObject
     {
         profile = source;
         ResetCommand = new RelayCommand(key => Reset(key as string));
-        BrowseInstallDirCommand = Browse("Installation directory", p => InstallDir = p);
-        BrowseDataDirCommand = Browse("Data directory", p => DataDirectory = p);
-        BrowseFolderCommand = Browse("Working directory", p => WorkingFolder = p);
-        BrowseGameCommand = new RelayCommand(async () =>
-        {
-            if (
-                dialogs != null
-                && await dialogs.PickOpenFile("Select game file", "Application", "*.exe") is string p
-            )
-                Executable = p;
-        });
+        BrowseInstallDirCommand = Browse(
+            d => d.PickDirectory("Installation directory"),
+            () => InstallDir,
+            p => InstallDir = p
+        );
+        BrowseDataDirCommand = Browse(
+            d => d.PickDirectory("Data directory"),
+            () => DataDirectory,
+            p => DataDirectory = p
+        );
+        BrowseFolderCommand = Browse(
+            d => d.PickDirectory("Working directory"),
+            () => WorkingFolder,
+            p => WorkingFolder = p
+        );
+        BrowseGameCommand = Browse(
+            d => d.PickOpenFile("Select game file", "Application", "*.exe"),
+            () => Executable,
+            p => Executable = p
+        );
         OpenCommand = new RelayCommand(async () => await OpenAsync());
         SaveCommand = new RelayCommand(async () => await SaveAsync(false), () => IsDirty);
         SaveAsCommand = new RelayCommand(async () => await SaveAsync(true));
@@ -36,11 +50,27 @@ public sealed partial class ProfileEditorViewModel : ObservableObject
         Load(source);
     }
 
-    private RelayCommand Browse(string title, Action<string> assign) =>
+    private RelayCommand Browse(
+        Func<IDialogs, Task<string?>> pick,
+        Func<string> current,
+        Action<string> assign
+    ) =>
         new(async () =>
         {
-            if (dialogs != null && await dialogs.PickDirectory(title) is string directory)
-                assign(directory);
+            if (dialogs is not { } host)
+                return;
+            var version = documentVersion;
+            var original = current();
+            try
+            {
+                if (await pick(host) is { } path && version == documentVersion && current() == original)
+                    assign(path);
+            }
+            catch (Exception error)
+            {
+                if (version == documentVersion)
+                    await DesktopInfo.ReportAsync(host, "profile-browse", "Selection failed", error);
+            }
         });
 
     public void AttachDialogs(IDialogs d) => dialogs = d;
@@ -275,6 +305,29 @@ public sealed partial class ProfileEditorViewModel : ObservableObject
 
     public string FilePath => profile.Path ?? "";
 
+    public string DefaultDataDirectory =>
+        uint.TryParse(AppId, System.Globalization.CultureInfo.InvariantCulture, out var appId) && appId != 0
+            ? DataDirectoryPath.Default(appId)
+            : "";
+
+    public string DataPath
+    {
+        get
+        {
+            var value = DataDirectory.Length == 0 ? DefaultDataDirectory : DataDirectory;
+            if (value.Length == 0 || DataError != null)
+                return "";
+            try
+            {
+                return profile.ResolveDataPath(value);
+            }
+            catch (Exception error) when (error is IOException or ArgumentException or NotSupportedException)
+            {
+                return "";
+            }
+        }
+    }
+
     internal string ExplorerPath(string value) => profile.ExplorerPath(value, InstallDir);
 
     public string ProfileName =>
@@ -302,6 +355,7 @@ public sealed partial class ProfileEditorViewModel : ObservableObject
 
     private void Changed()
     {
+        draftVersion++;
         // One comparison per edit, independent of how often the UI reads the property.
         UpdateFields();
         var changed =
@@ -318,11 +372,25 @@ public sealed partial class ProfileEditorViewModel : ObservableObject
     {
         if (!IsDirty)
             return true;
-        if (dialogs == null)
+        if (dialogs is not { } host)
             return false;
-        return await dialogs.AskUnsavedAsync() switch
+        var version = draftVersion;
+        UnsavedChoice choice;
+        try
         {
-            UnsavedChoice.Save => await SaveAsync(false),
+            choice = await host.AskUnsavedAsync();
+        }
+        catch (Exception error)
+        {
+            if (version == draftVersion)
+                await DesktopInfo.ReportAsync(host, "profile-prompt", "Could not confirm changes", error);
+            return false;
+        }
+        if (version != draftVersion)
+            return false;
+        return choice switch
+        {
+            UnsavedChoice.Save => await SaveAsync(false) && !IsDirty,
             UnsavedChoice.Discard => true,
             _ => false,
         };
@@ -330,6 +398,8 @@ public sealed partial class ProfileEditorViewModel : ObservableObject
 
     internal void Load(Profile source)
     {
+        documentVersion++;
+        draftVersion++;
         // Keep the bound collection stable. Replacing it lets the two-way ComboBox
         // write the old selection into a profile that has just been opened.
         if (!LanguageOptions.Contains(source.Saved.Language))
@@ -356,8 +426,15 @@ public sealed partial class ProfileEditorViewModel : ObservableObject
             return;
         try
         {
+            var version = documentVersion;
+            var active = profile;
             var path = await dialogs.PickOpenFile("Open profile", "Profiles", "*.ini", "*.json");
-            if (path == null || !await CanLeaveAsync())
+            if (
+                path == null
+                || version != documentVersion
+                || !await CanLeaveAsync()
+                || !ReferenceEquals(active, profile)
+            )
                 return;
             Load(Profile.Open(path));
         }
@@ -378,12 +455,17 @@ public sealed partial class ProfileEditorViewModel : ObservableObject
     {
         if (dialogs == null)
             return false;
-        try
+        void ValidatePaths()
         {
             if (InvalidEditedPath is { } field)
                 throw new InvalidDataException(
                     $"Correct the invalid Windows path in “{field}” before saving."
                 );
+        }
+        try
+        {
+            ValidatePaths();
+            var version = documentVersion;
             var path = profile.Path;
             if (saveAs || path == null)
             {
@@ -396,15 +478,19 @@ public sealed partial class ProfileEditorViewModel : ObservableObject
                     "*.ini",
                     "*.json"
                 );
+                if (path == null || version != documentVersion)
+                    return false;
+                // A field may have changed while the native picker was open.
+                ValidatePaths();
             }
-            if (path == null)
-                return false;
             // A picker cannot confirm overwriting a different filename we construct afterwards.
             var appendExtension = Path.GetExtension(path) == "";
             if (appendExtension)
                 path += ".ini";
             // A pending catalog request can finish while the native picker is open.
             profile.Save(path, CurrentValues(), requireNew: appendExtension);
+            documentVersion++;
+            draftVersion++;
             draft = profile.Saved;
             foreach (var item in Interfaces)
                 item.Original = item.Enabled;

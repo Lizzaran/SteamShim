@@ -235,6 +235,81 @@ public sealed partial class ShellTests
     }
 
     [TestMethod]
+    public async Task CheckStorageSnapshotDuringReplacement()
+    {
+        var path = root.CreateSubdirectory("snapshot").FullName;
+        var storage = new LocalStorage(path);
+        var pending = Path.Combine(path, "staged.tmp");
+        using var started = new ManualResetEventSlim();
+        using var finished = new ManualResetEventSlim();
+        Task<string[]> listing;
+        // Hold the writer reservation on this thread until the replacement is visible.
+        using (AtomicFile.AcquireStorageWriter(path + Path.DirectorySeparatorChar))
+        {
+            File.WriteAllText(pending, "content");
+            listing = Task.Factory.StartNew(
+                () =>
+                {
+                    started.Set();
+                    try
+                    {
+                        return storage.Files();
+                    }
+                    finally
+                    {
+                        finished.Set();
+                    }
+                },
+                CancellationToken.None,
+                TaskCreationOptions.LongRunning,
+                TaskScheduler.Default
+            );
+            Check(started.Wait(TimeSpan.FromSeconds(10)), "reader started on its own thread");
+            Check(!finished.Wait(TimeSpan.FromMilliseconds(150)), "a listing waits for the writer");
+            File.Move(pending, Path.Combine(path, "save.dat"));
+        }
+        Check((await listing).SequenceEqual(["save.dat"]), "storage only lists the final file");
+    }
+
+    [TestMethod]
+    public void CheckConflictSurvivesConditionalSave()
+    {
+        foreach (var name in new[] { "Stats.ini", "Achievements.ini" })
+        {
+            var dir = root.CreateSubdirectory("conflict-" + name).FullName;
+            var state = new LocalStats(dir);
+            state.SetInt("score", 10);
+            state.SetAchievement("local", true, 11);
+            state.Store();
+            var conflict = Path.Combine(dir, name);
+            var otherName = name == "Stats.ini" ? "Achievements.ini" : "Stats.ini";
+            var other = Path.Combine(dir, otherName);
+            var original = File.ReadAllBytes(conflict);
+            const string external = "; changed in another editor\n";
+            File.WriteAllText(conflict, external);
+            state.Store();
+            Check(state.LastSaveError?.Contains(name) == true, "an explicit store detects a conflict");
+            File.WriteAllText(other, external);
+            state.StoreIfChanged();
+            Check(
+                state.LastSaveError?.Contains(name) == true
+                    && !state.LastSaveError.Contains(otherName)
+                    && File.ReadAllText(conflict) == external
+                    && File.ReadAllText(other) == external,
+                "the conflict stays visible and a clean sibling is not retried"
+            );
+            File.WriteAllBytes(conflict, original);
+            state.StoreIfChanged();
+            Check(
+                state.LastSaveError == null
+                    && File.ReadAllBytes(conflict).SequenceEqual(original)
+                    && File.ReadAllText(other) == external,
+                "only the resolved conflict is retried"
+            );
+        }
+    }
+
+    [TestMethod]
     public void CheckSaveRetry()
     {
         var dir = root.CreateSubdirectory("retry-documents").FullName;

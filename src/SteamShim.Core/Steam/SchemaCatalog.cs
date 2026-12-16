@@ -13,8 +13,8 @@ public sealed partial class SchemaCatalog
     );
 
     // Small local caches remain immediately available. Only network loading is
-    // asynchronous. Existing getters retain their original wait-for-load contract;
-    // polling callers can use TryGetSnapshot without blocking.
+    // asynchronous. Readers see an empty snapshot until publication. Callers
+    // that require a final result can await Completion.
     public SchemaCatalog(FixConfiguration configuration)
     {
         // [Storage] is the section name since the debrand; profiles written by

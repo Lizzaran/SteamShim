@@ -103,13 +103,13 @@ public sealed partial class LauncherTests
         }
 
         string stage;
-        using (GameProfiles.BeginMove(library, Current(), values, original, exported, out stage))
+        using (var move = GameProfiles.BeginMove(library, Current(), values, original, exported, out stage))
         {
             File.Move(path, stage);
             File.WriteAllBytes(path, exported);
             var active = Current();
             active.ProfileMode = "Standalone";
-            library.UpdateDesktopProfile(active);
+            library.UpdateDesktopProfile(active, move);
         }
         Restart();
         Check(
@@ -117,7 +117,7 @@ public sealed partial class LauncherTests
             "committed export completed"
         );
         var activeValues = GameProfiles.ForGame(Current(), library).Saved;
-        using (GameProfiles.BeginMove(library, Current(), activeValues, exported, null, out stage))
+        using (var move = GameProfiles.BeginMove(library, Current(), activeValues, exported, null, out stage))
         {
             var active = Current();
             active.ProfileMode = "Managed";
@@ -125,7 +125,7 @@ public sealed partial class LauncherTests
                 activeValues,
                 ProfileJsonContext.Default.Preferences
             );
-            library.UpdateDesktopProfile(active);
+            library.UpdateDesktopProfile(active, move);
         }
         File.WriteAllText(path, "changed by user");
         Throws<IOException>(Restart, "recovery refuses a file edited after interruption");

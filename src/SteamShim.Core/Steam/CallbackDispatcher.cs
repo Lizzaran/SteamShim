@@ -12,10 +12,88 @@ public sealed class CallbackDispatcher
     private ulong nextHandle = FirstHandle;
     private readonly object syncRoot = new();
 
-    // Reading or popping an event does not consume its separately addressable result.
-    private readonly Dictionary<ulong, CallbackResult> completedResults = [];
-    private readonly HashSet<ulong> reservedHandles = [];
-    private readonly Stack<CallbackResult> pendingEvents = [];
+    // A successful result read allows recycling on wraparound, never before.
+    // Keep an index into the FIFO so polling consumers cannot leave stale
+    // notifications for a handle that has since been reused.
+    internal readonly record struct Notification(CallbackResult Result, Group? Owner = null);
+
+    private readonly Dictionary<ulong, LinkedListNode<Notification>> completedResults = [];
+    private readonly HashSet<ulong> readResults = [];
+    private readonly Dictionary<ulong, Group?> reservedHandles = [];
+    private readonly HashSet<ulong> building = [];
+
+    // A transfer can finish before or after its header is read.
+    private readonly Dictionary<ulong, bool> transfers = [];
+    private readonly LinkedList<Notification> pendingEvents = [];
+
+    // A query or inventory result owns its events, even when the numeric handles wrap.
+    // All group state is protected by the dispatcher's existing lock.
+    internal sealed class Group(CallbackDispatcher dispatcher)
+    {
+        internal CallbackDispatcher Dispatcher => dispatcher;
+        private bool closed;
+        private HashSet<ulong>? calls;
+        private HashSet<LinkedListNode<Notification>>? events;
+        private ulong reservation;
+
+        internal ulong Reserve()
+        {
+            lock (dispatcher.syncRoot)
+            {
+                if (closed || reservation != 0)
+                    throw new InvalidOperationException("The reservation is no longer available.");
+                return reservation = dispatcher.AllocateOpaque(this);
+            }
+        }
+
+        internal ulong Complete(int callbackId, ReadOnlySpan<byte> payload)
+        {
+            lock (dispatcher.syncRoot)
+            {
+                if (closed)
+                    return 0;
+                var handle = dispatcher.FindAvailableHandle(NoCallHandles);
+                dispatcher.Publish(new CallbackResult(handle, callbackId, payload.ToArray(), false), this);
+                (calls ??= []).Add(handle);
+                return handle;
+            }
+        }
+
+        internal void Post(int callbackId, ReadOnlySpan<byte> payload)
+        {
+            lock (dispatcher.syncRoot)
+            {
+                if (closed)
+                    return;
+                var result = new CallbackResult(0, callbackId, payload.ToArray(), false);
+                (events ??= []).Add(dispatcher.pendingEvents.AddLast(new Notification(result, this)));
+            }
+        }
+
+        internal void UnlinkCall(ulong handle) => calls?.Remove(handle);
+
+        internal void UnlinkEvent(LinkedListNode<Notification> node) => events?.Remove(node);
+
+        internal void Close()
+        {
+            lock (dispatcher.syncRoot)
+            {
+                if (closed)
+                    return;
+                closed = true;
+                if (reservation != 0)
+                    dispatcher.reservedHandles.Remove(reservation);
+                if (events != null)
+                    foreach (var node in events)
+                        dispatcher.pendingEvents.Remove(node);
+                if (calls != null)
+                    foreach (var handle in calls.ToArray())
+                        dispatcher.Forget(handle);
+                events = null;
+                calls = null;
+            }
+        }
+    }
 
     public static bool IsLocal(ulong handle) => handle is >= FirstHandle and <= LastHandle;
 
@@ -36,23 +114,43 @@ public sealed class CallbackDispatcher
             var handle = FindAvailableHandle(NoCallHandles);
             // A factory may reenter and wrap the entire handle range. Reserve its
             // handle until it returns, without publishing an incomplete event.
-            reservedHandles.Add(handle);
+            building.Add(handle);
             try
             {
                 return Publish(new CallbackResult(handle, callbackId, payload(handle), failed));
             }
             finally
             {
-                reservedHandles.Remove(handle);
+                building.Remove(handle);
             }
         }
     }
 
-    // Both indexes must see the same object while the caller holds syncRoot.
-    private ulong Publish(CallbackResult result)
+    // A read callback reports the byte count first. Until the separate buffer
+    // transfer is consumed its handle must remain live even after TryGet.
+    internal ulong CompleteWithTransfer(int callbackId, Func<ulong, byte[]> payload)
     {
-        completedResults.Add(result.Handle, result);
-        pendingEvents.Push(result);
+        lock (syncRoot)
+        {
+            var handle = CompleteWithHandle(callbackId, payload);
+            transfers.Add(handle, false);
+            return handle;
+        }
+    }
+
+    internal void EndTransfer(ulong handle)
+    {
+        lock (syncRoot)
+        {
+            if (transfers.Remove(handle, out var headerRead) && headerRead)
+                readResults.Add(handle);
+        }
+    }
+
+    // Both indexes must see the same object while the caller holds syncRoot.
+    private ulong Publish(CallbackResult result, Group? owner = null)
+    {
+        completedResults.Add(result.Handle, pendingEvents.AddLast(new Notification(result, owner)));
         return result.Handle;
     }
 
@@ -66,7 +164,7 @@ public sealed class CallbackDispatcher
                 return false;
             }
 
-            failed = result.Failed;
+            failed = result.Value.Result.Failed;
             return true;
         }
     }
@@ -78,15 +176,19 @@ public sealed class CallbackDispatcher
             failed = true;
             if (
                 !completedResults.TryGetValue(handle, out var result)
-                || result.CallbackId != expectedId
-                || destination.Length != result.Payload.Length
+                || result.Value.Result.CallbackId != expectedId
+                || destination.Length != result.Value.Result.Payload.Length
             )
             {
                 return false;
             }
 
-            result.Payload.CopyTo(destination);
-            failed = result.Failed;
+            result.Value.Result.Payload.CopyTo(destination);
+            if (transfers.ContainsKey(handle))
+                transfers[handle] = true;
+            else
+                readResults.Add(handle);
+            failed = result.Value.Result.Failed;
             return true;
         }
     }
@@ -95,7 +197,14 @@ public sealed class CallbackDispatcher
     {
         lock (syncRoot)
         {
-            return pendingEvents.TryPop(out result);
+            var first = pendingEvents.First;
+            result = first?.Value.Result;
+            if (first == null)
+                return false;
+
+            pendingEvents.RemoveFirst();
+            first.Value.Owner?.UnlinkEvent(first);
+            return true;
         }
     }
 
@@ -103,32 +212,43 @@ public sealed class CallbackDispatcher
     {
         lock (syncRoot)
         {
-            pendingEvents.Push(new(0, callbackId, payload.ToArray(), false));
+            pendingEvents.AddLast(
+                new Notification(new CallbackResult(0, callbackId, payload.ToArray(), false))
+            );
         }
     }
 
-    public ulong AllocateOpaque()
+    public ulong AllocateOpaque() => AllocateOpaque(null);
+
+    private ulong AllocateOpaque(Group? owner)
     {
         lock (syncRoot)
         {
             var handle = FindAvailableHandle(NoOpaqueHandles);
-            reservedHandles.Add(handle);
+            reservedHandles.Add(handle, owner);
             return handle;
         }
     }
 
     /// <summary>
-    /// Releases a completed result or reserved handle so its slot can be
-    /// reused. Consumers call this when the owning object is destroyed (
-    /// e.g. Inventory DestroyResult ): without it, long-running sessions
-    /// exhaust the fixed [1337, 20000] range.
+    /// Releases a completed result or an unowned reservation. Pending transfers
+    /// and reservations owned by a group have their own completion operations.
     /// </summary>
     public void Forget(ulong handle)
     {
         lock (syncRoot)
         {
-            completedResults.Remove(handle);
-            reservedHandles.Remove(handle);
+            if (transfers.ContainsKey(handle))
+                return;
+            if (completedResults.Remove(handle, out var node))
+            {
+                if (node.List != null)
+                    pendingEvents.Remove(node);
+                node.Value.Owner?.UnlinkCall(handle);
+            }
+            readResults.Remove(handle);
+            if (reservedHandles.TryGetValue(handle, out var owner) && owner == null)
+                reservedHandles.Remove(handle);
         }
     }
 
@@ -136,7 +256,10 @@ public sealed class CallbackDispatcher
     private ulong FindAvailableHandle(string exhaustionMessage)
     {
         const ulong handleCount = LastHandle - FirstHandle + 1;
-        if ((ulong)(completedResults.Count + reservedHandles.Count) >= handleCount)
+        if (
+            (ulong)(completedResults.Count - readResults.Count + reservedHandles.Count + building.Count)
+            >= handleCount
+        )
         {
             throw new InvalidOperationException(exhaustionMessage);
         }
@@ -145,7 +268,13 @@ public sealed class CallbackDispatcher
         {
             var handle = nextHandle;
             nextHandle = nextHandle == LastHandle ? FirstHandle : nextHandle + 1;
-            if (!completedResults.ContainsKey(handle) && !reservedHandles.Contains(handle))
+            if (readResults.Contains(handle))
+                Forget(handle);
+            if (
+                !completedResults.ContainsKey(handle)
+                && !reservedHandles.ContainsKey(handle)
+                && !building.Contains(handle)
+            )
             {
                 return handle;
             }

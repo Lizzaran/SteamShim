@@ -37,6 +37,29 @@ public sealed class GameLibrary : IDisposable
     public static GameLibrary CreateTemporary() => new(Directory.CreateTempSubdirectory("LibraryTest-"));
 
     internal string LibraryPath => path;
+    internal string ProfileMovePath => path + ".profile-move";
+
+    internal bool HasPendingMove => HasEntry(ProfileMovePath);
+
+    // Directories also occupy a profile name. Do not equate access errors with absence.
+    private static bool HasEntry(string candidate)
+    {
+        try
+        {
+            _ = File.GetAttributes(candidate);
+            return true;
+        }
+        catch (IOException error) when (error is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    internal void RequireNoPendingMove()
+    {
+        if (HasPendingMove)
+            throw new IOException("A settings change is pending. Refresh the library before editing.");
+    }
 
     public bool HasLegacyDatabase =>
         File.Exists(Path.Combine(directory, "launcher.db"))
@@ -172,11 +195,22 @@ public sealed class GameLibrary : IDisposable
         return File.Open(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
     }
 
-    private void Change(Action<LibraryDocument> change, GameRecord? edited = null, long? removed = null)
+    private void Change(
+        Action<LibraryDocument> change,
+        GameRecord? edited = null,
+        long? removed = null,
+        ActiveProfileMove? move = null
+    )
     {
         lock (gate)
         {
             using var writer = AcquireWriter();
+            // The move is still recoverable after a crash. Only its own commit
+            // or rollback may change the library until the journal is cleared.
+            if (move == null)
+                RequireNoPendingMove();
+            else if (edited == null || !move.Owns(this, edited.Id) || !HasPendingMove)
+                throw new IOException("The settings change is no longer active.");
             var source = Read();
             var current = ReadBytes();
             if (!MatchesSnapshot(current))
@@ -348,7 +382,7 @@ public sealed class GameLibrary : IDisposable
                 // A restored snapshot can predate profiles that still exist on disk.
                 // Their IDs remain reserved even if the corresponding game is absent.
                 copy.Id = doc.NextId;
-                while (File.Exists(Path.Combine(directory, "Profiles", $"{copy.Id}.ini")))
+                while (HasEntry(Path.Combine(directory, "Profiles", $"{copy.Id}.ini")))
                     copy.Id = checked(copy.Id + 1);
                 doc.NextId = checked(copy.Id + 1);
                 doc.Games.Add(copy);
@@ -372,7 +406,7 @@ public sealed class GameLibrary : IDisposable
     }
 
     // Saving a GUI profile must not rebuild the separate DLC index or change installation data.
-    internal void UpdateDesktopProfile(GameRecord game) =>
+    internal void UpdateDesktopProfile(GameRecord game, ActiveProfileMove? move = null) =>
         Change(
             doc =>
             {
@@ -384,7 +418,8 @@ public sealed class GameLibrary : IDisposable
                 existing.PreferredMode = game.PreferredMode;
                 existing.IniText = game.IniText;
             },
-            edited: game
+            edited: game,
+            move: move
         );
 
     public void Update(GameRecord game) =>
@@ -409,11 +444,24 @@ public sealed class GameLibrary : IDisposable
             edited: game
         );
 
-    public void Delete(long gameId) =>
+    public void Delete(long gameId) => Delete(gameId, null);
+
+    internal void Delete(GameRecord confirmed) => Delete(confirmed.Id, confirmed);
+
+    private void Delete(long gameId, GameRecord? confirmed) =>
         Change(
             doc =>
             {
-                doc.Games.Remove(Existing(doc, gameId));
+                var current = Existing(doc, gameId);
+                if (
+                    confirmed != null
+                    && (
+                        confirmed.EditStamp == null
+                        || !ReferenceEquals(current.EditStamp, confirmed.EditStamp)
+                    )
+                )
+                    throw new IOException("This game has changed. Review it before removing it.");
+                doc.Games.Remove(current);
                 doc.Dlc.RemoveAll(d => d.GameId == gameId);
             },
             removed: gameId

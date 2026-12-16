@@ -3,9 +3,9 @@ using System.Text;
 namespace SteamShim;
 
 /// <summary>
-/// Lossless INI round-trip: comments, blank lines and unknown keys are kept
-/// byte-identical; only the keys managed by the configurator are replaced in
-/// their own lines or appended at the end of their section.
+/// The editor preserves comments, blank lines and unknown keys. It retains
+/// the original encoding unless an edit would cause a legacy file to reopen
+/// with different characters. That case is written as explicit UTF-8.
 /// </summary>
 public sealed class IniFile
 {
@@ -120,78 +120,48 @@ public sealed class IniFile
     public static IniFile Parse(string text)
     {
         var ini = new IniFile { finalNewline = text.Length == 0 || text.EndsWith('\n') };
-        string section = "";
-        for (int start = 0; start < text.Length; )
+        var reader = new IniReader(text);
+        while (reader.MoveNext())
         {
-            int lf = text.IndexOf('\n', start);
-            int end = lf < 0 ? text.Length : lf;
-            if (lf > start && text[end - 1] == '\r')
-            {
-                end--;
-            }
-            var raw = text[start..end];
-            var ending = lf < 0 ? null : text[end..(lf + 1)];
-            if (start == 0 && ending is not null)
-            {
-                ini.newline = ending;
-            }
-            start = lf < 0 ? text.Length : lf + 1;
-            string trimmed = raw.Trim().TrimStart('\uFEFF').TrimStart();
-            if (IniDocument.IsSectionHeader(trimmed))
-            {
-                section = trimmed[1..^1].Trim();
-                ini._lines.Add(Line.Header(section, raw, ending));
-                continue;
-            }
-
-            int eq = trimmed.IndexOf('=');
-            if (eq > 0 && !trimmed.StartsWith(";") && !trimmed.StartsWith("#"))
-            {
-                ini._lines.Add(
-                    new Line
-                    {
-                        Kind = LineKind.KeyValue,
-                        Text = raw,
-                        Ending = ending,
-                        Section = section,
-                        Key = trimmed[..eq].Trim(),
-                    }
-                );
-            }
-            else
-            {
-                ini._lines.Add(
-                    new Line
-                    {
-                        Text = raw,
-                        Ending = ending,
-                        Kind = LineKind.Raw,
-                    }
-                );
-            }
+            if (ini._lines.Count == 0 && reader.Ending != null)
+                ini.newline = reader.Ending;
+            ini._lines.Add(
+                new Line
+                {
+                    Kind =
+                        reader.IsHeader ? LineKind.Header
+                        : reader.Key == null ? LineKind.Raw
+                        : LineKind.KeyValue,
+                    Text = reader.Raw.ToString(),
+                    Ending = reader.Ending,
+                    Section = reader.Section,
+                    Key = reader.Key ?? "",
+                }
+            );
         }
 
         return ini;
     }
 
     /// <summary>Do not silently edit just one occurrence of an ambiguous key.</summary>
-    public void ValidateForEditing() => ValidateForEditing(checkSectionHeaders: false);
-
-    internal void ValidateForEditing(bool checkSectionHeaders)
+    public void ValidateForEditing()
     {
         var sections = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
         foreach (var line in _lines)
         {
+            if (line.Text.AsSpan().ContainsAny('\0', '\r'))
+                throw new InvalidDataException("An INI line contains an embedded NUL or carriage return.");
             // A broken header would silently attach all following keys to the previous section.
             if (
-                checkSectionHeaders
-                && line.Kind != LineKind.Header
+                line.Kind != LineKind.Header
                 && line.Text.AsSpan().TrimStart().TrimStart('\uFEFF').TrimStart().StartsWith("[")
                 && !(line.Kind == LineKind.KeyValue && line.Key.EndsWith(']'))
             )
                 throw new InvalidDataException(
                     "Malformed INI section header. Check the square brackets before editing."
                 );
+            if (line.Kind == LineKind.KeyValue && line.Key.Length == 0)
+                throw new InvalidDataException("An INI key cannot be empty.");
             if (line.Kind != LineKind.KeyValue)
             {
                 continue;
@@ -213,16 +183,17 @@ public sealed class IniFile
 
     public string? Get(string section, string key)
     {
-        foreach (Line line in _lines)
+        // Match IniDocument for read-only access. Editing still rejects duplicate keys.
+        for (var index = _lines.Count - 1; index >= 0; index--)
         {
+            var line = _lines[index];
             if (
                 line.Kind == LineKind.KeyValue
                 && string.Equals(line.Section, section, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(line.Key, key, StringComparison.OrdinalIgnoreCase)
             )
             {
-                int eq = line.Text.IndexOf('=');
-                return IniDocument.ReadValue(line.Text.AsSpan(eq + 1));
+                return IniReader.Value(line.Text);
             }
         }
 
@@ -239,6 +210,7 @@ public sealed class IniFile
     {
         if (string.IsNullOrEmpty(value))
         {
+            IniDocument.ValidateEntry(section, key, "");
             Remove(section, key);
             return;
         }
@@ -246,19 +218,10 @@ public sealed class IniFile
         SetValue(section, key, value);
     }
 
-    /// <summary>Store a value, including an explicit empty value such as a missing display name.</summary>
-    public void SetValue(string section, string key, string value)
+    private int FindForEdit(string section, string key, out int lastIndexOfSection)
     {
-        if (
-            section.AsSpan().ContainsAny('\r', '\n')
-            || key.AsSpan().ContainsAny('\r', '\n')
-            || value.AsSpan().ContainsAny('\r', '\n')
-        )
-        {
-            throw new ArgumentException("INI sections, keys and values must fit on a single line.");
-        }
-
-        int lastIndexOfSection = -1;
+        lastIndexOfSection = -1;
+        int existing = -1;
         for (int i = 0; i < _lines.Count; i++)
         {
             Line line = _lines[i];
@@ -273,11 +236,25 @@ public sealed class IniFile
                 && string.Equals(line.Key, key, StringComparison.OrdinalIgnoreCase)
             )
             {
-                _lines[i] = line.WithValue(value);
-                return;
+                if (existing >= 0)
+                    throw new InvalidDataException($"Duplicate key '{key}' in [{section}].");
+                existing = i;
             }
         }
 
+        return existing;
+    }
+
+    /// <summary>Store a value, including an explicit empty value such as a missing display name.</summary>
+    public void SetValue(string section, string key, string value)
+    {
+        IniDocument.ValidateEntry(section, key, value);
+        var existing = FindForEdit(section, key, out var lastIndexOfSection);
+        if (existing >= 0)
+        {
+            _lines[existing] = _lines[existing].WithValue(value);
+            return;
+        }
         var formatted = IniDocument.WriteValue(value);
         if (lastIndexOfSection < 0)
         {
@@ -333,7 +310,11 @@ public sealed class IniFile
     /// <summary>Replace an ordered section in one pass over its slots, leaving comments and other sections intact.</summary>
     internal void ReplaceSectionValues(string section, IEnumerable<KeyValuePair<string, string>> values)
     {
-        if (string.IsNullOrWhiteSpace(section) || section.AsSpan().ContainsAny('\r', '\n'))
+        if (
+            string.IsNullOrWhiteSpace(section)
+            || section != section.Trim()
+            || section.AsSpan().ContainsAny('\r', '\n', '\0')
+        )
             throw new ArgumentException("A section name must fit on one line.", nameof(section));
 
         bool InSection(Line line) =>
@@ -345,11 +326,9 @@ public sealed class IniFile
         foreach (var (key, value) in values)
         {
             if (
-                string.IsNullOrWhiteSpace(key)
-                || key != key.Trim()
-                || key[0] is ';' or '#' or '['
-                || key.AsSpan().ContainsAny('\r', '\n', '=')
-                || value.AsSpan().ContainsAny('\r', '\n')
+                !IniDocument.ValidKey(key)
+                || key[0] == '['
+                || value.AsSpan().ContainsAny('\r', '\n', '\0')
                 || !seen.Add(key)
             )
                 throw new InvalidDataException($"Invalid or duplicate key in [{section}].");
@@ -413,18 +392,9 @@ public sealed class IniFile
 
     public void Remove(string section, string key)
     {
-        for (int i = _lines.Count - 1; i >= 0; i--)
-        {
-            Line line = _lines[i];
-            if (
-                line.Kind == LineKind.KeyValue
-                && string.Equals(line.Section, section, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(line.Key, key, StringComparison.OrdinalIgnoreCase)
-            )
-            {
-                _lines.RemoveAt(i);
-            }
-        }
+        var existing = FindForEdit(section, key, out _);
+        if (existing >= 0)
+            _lines.RemoveAt(existing);
     }
 
     public bool HasSection(string section) => _lines.Any(line => line.IsHeader(section));
@@ -454,19 +424,16 @@ public sealed class IniFile
     /// <summary>Lists the key/value pairs of a section (without duplicates).</summary>
     public IEnumerable<KeyValuePair<string, string>> Section(string section)
     {
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var entries = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (Line line in _lines)
         {
             if (
                 line.Kind == LineKind.KeyValue
                 && string.Equals(line.Section, section, StringComparison.OrdinalIgnoreCase)
-                && seen.Add(line.Key)
             )
-            {
-                int eq = line.Text.IndexOf('=');
-                yield return new(line.Key, IniDocument.ReadValue(line.Text.AsSpan(eq + 1)));
-            }
+                entries[line.Key] = IniReader.Value(line.Text);
         }
+        return entries;
     }
 
     public override string ToString()
@@ -494,10 +461,31 @@ public sealed class IniFile
 
     public void Save(string path) => Save(path, createOnly: false);
 
+    internal byte[] ToBytes() => Encode(out _);
+
+    private byte[] Encode(out Encoding output)
+    {
+        var text = ToString();
+        output = encoding;
+        var payload = output.GetBytes(text);
+        // An edit can remove the last invalid UTF-8 byte in a legacy file. A
+        // subsequent open would then reinterpret unrelated Windows-1252 text.
+        // Mark this ambiguous case explicitly, preserving the decoded characters.
+        if (
+            output.CodePage == 1252
+            && !Ascii.IsValid(payload)
+            && DetectEncoding(payload, allowLegacy: true).CodePage != 1252
+        )
+        {
+            output = new UTF8Encoding(true, true);
+            payload = output.GetBytes(text);
+        }
+        return output.Preamble.IsEmpty ? payload : [.. output.Preamble, .. payload];
+    }
+
     internal void Save(string path, bool createOnly)
     {
-        var payload = encoding.GetBytes(ToString());
-        byte[] bytes = encoding.Preamble.IsEmpty ? payload : [.. encoding.Preamble, .. payload];
+        var bytes = Encode(out var output);
         var fullPath = System.IO.Path.GetFullPath(path);
         var comparison = OperatingSystem.IsWindows()
             ? StringComparison.OrdinalIgnoreCase
@@ -510,6 +498,8 @@ public sealed class IniFile
                 bytes,
                 fullPath.Equals(Path, comparison) ? originalBytes : null
             );
+        // A failed save must keep the original encoding and comparison baseline.
+        encoding = output;
         originalBytes = bytes;
         Path = fullPath;
     }

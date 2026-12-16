@@ -316,6 +316,117 @@ public sealed partial class LauncherTests
     }
 
     [TestMethod]
+    public void CheckScannerMetadata()
+    {
+        var location = root.CreateSubdirectory("metadata").FullName;
+        var ini = Path.Combine(location, "SteamShim.ini");
+        const string text =
+            "[Other]\r\nRealAppId=19\r\n[Main]\r\nRealAppIdBackup=3\r\nRealAppId=\"41\"\r\nTitle=Grüße";
+        File.WriteAllText(ini, text, CodePagesEncodingProvider.Instance.GetEncoding(1252)!);
+        Check(
+            GameScanner.ImportExistingIni(location) == text && GameScanner.DetectAppId(location) == 41,
+            "legacy encoding, exact INI section and complete key"
+        );
+        var bad = Path.Combine(location, "bad.exe");
+        File.WriteAllBytes(bad, [1, 2, 3]);
+        Check(GameScanner.ScanExecutables(location).Count == 0, "ignore a truncated executable");
+        var missing = Path.Combine(location, "gone.exe");
+        Check(GameScanner.SuggestTitle(missing) == "metadata", "missing version data falls back to folder");
+    }
+
+    [TestMethod]
+    public void CheckStandaloneFileSafety()
+    {
+        var bundle = root.CreateSubdirectory("samples").FullName;
+        var target = root.CreateSubdirectory("target").FullName;
+        var game = new GameRecord { Folder = target, IniText = "[Main]\nTitle=Test" };
+        foreach (
+            var name in new[]
+            {
+                "SteamShim.Loader.exe",
+                "SteamShim.Loader.x86.exe",
+                "SteamShim.dll",
+                "SteamShim.Overlay.dll",
+                @"x86\SteamShim.dll",
+                @"x86\SteamShim.Overlay.dll",
+            }
+        )
+        {
+            var path = Path.Combine(bundle, name);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, "placeholder");
+        }
+        var blocked = Path.Combine(bundle, "x86", "SteamShim.Overlay.dll");
+        using (File.Open(blocked, FileMode.Open, FileAccess.Read, FileShare.None))
+            Throws<IOException>(
+                () => GameRunner.DeployStandalone(game, bundle),
+                "failure after copying several files"
+            );
+        Check(
+            !Directory.EnumerateFiles(target, "*", SearchOption.AllDirectories).Any()
+                && game.FileHashes == null,
+            "a failed copy rolls back only its own files"
+        );
+        GameRunner.DeployStandalone(game, bundle);
+        var ini = Path.Combine(target, "SteamShim.ini");
+        var hash = game.FileHashes![ini];
+        File.WriteAllText(ini, "user edits");
+        GameRunner.RevertStandalone(game);
+        Check(
+            game.FileHashes is { Count: 1 }
+                && game.FileHashes[ini] == hash
+                && File.ReadAllText(ini) == "user edits",
+            "revert keeps modified files and their original receipts"
+        );
+        File.WriteAllText(ini, game.IniText);
+        GameRunner.RevertStandalone(game);
+        Check(
+            !File.Exists(ini) && game.FileHashes == null,
+            "retry can finish after the original is restored"
+        );
+
+        game.FileHashes = new() { [ini] = hash };
+        GameRunner.RevertStandalone(game);
+        Check(game.FileHashes == null, "an absent file retires its receipt");
+        File.WriteAllText(ini, game.IniText);
+        GameRunner.RevertStandalone(game);
+        Check(File.Exists(ini), "an identical later replacement belongs to the user");
+
+        game.FileHashes = new() { [ini] = hash };
+        using (File.Open(ini, FileMode.Open, FileAccess.Read, FileShare.None))
+            Throws<IOException>(() => GameRunner.RevertStandalone(game), "locked files need a retry");
+        Check(game.FileHashes?[ini] == hash && File.Exists(ini), "a lock does not retire the receipt");
+    }
+
+    [TestMethod]
+    public void CheckTrackedIniEdit()
+    {
+        var folder = root.CreateSubdirectory("receipt").FullName;
+        var path = Path.Combine(folder, "SteamShim.ini");
+        const string input = "; Grüße\n[Other]\nExe=keep\n[SteamShim]\nExe=\n";
+        var encoding = CodePagesEncodingProvider.Instance.GetEncoding(1252)!;
+        File.WriteAllText(path, input, encoding);
+        var game = new GameRecord
+        {
+            Folder = folder,
+            Exe = Path.Combine(folder, "test.exe"),
+            FileHashes = new() { [path] = FileOwnership.Fingerprint(path) },
+        };
+        GameRunner.WriteLoaderSection(game, path);
+        Check(
+            FileOwnership.IsUnchanged(game, path)
+                && File.ReadAllText(path, encoding) == input.Replace("Exe=\n", "Exe=test.exe\n"),
+            "tracked edits preserve legacy encoding, section and line endings and update their receipt"
+        );
+        File.WriteAllText(path, input, encoding);
+        Throws<IOException>(
+            () => GameRunner.WriteLoaderSection(game, path),
+            "untracked replacement is protected"
+        );
+        Check(File.ReadAllText(path, encoding) == input, "refused edit changes no bytes");
+    }
+
+    [TestMethod]
     public void CheckFileOwnership()
     {
         var location = root.CreateSubdirectory("ownership").FullName;

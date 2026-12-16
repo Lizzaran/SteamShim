@@ -5,6 +5,7 @@
         <Description>INI documents, settings schema and atomic file operations.</Description>
     </PropertyGroup>
     <ItemGroup>
+        <InternalsVisibleTo Include="SteamShim.Core" />
         <InternalsVisibleTo Include="SteamShim.Shell" />
         <InternalsVisibleTo Include="SteamShim.Launcher" />
         <InternalsVisibleTo Include="SteamShim.Launcher.Tests" />

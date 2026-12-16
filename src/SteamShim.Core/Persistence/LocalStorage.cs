@@ -10,14 +10,31 @@ public sealed class LocalStorage
     private readonly string rootPrefix;
     private readonly ReaderWriterLockSlim gate = new();
     private readonly Dictionary<ulong, FileStream> streams = [];
-    private Dictionary<string, int>? writerPaths;
+    private readonly Dictionary<string, FileStream> writerPaths = new(
+        OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal
+    );
     private ulong nextStream = 1;
 
     public LocalStorage(string root)
     {
         Root = Path.GetFullPath(root);
         rootPrefix = Root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        Directory.CreateDirectory(Root);
+        TryEnsureRoot();
+    }
+
+    private bool TryEnsureRoot()
+    {
+        try
+        {
+            Directory.CreateDirectory(Root);
+            return true;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // A blocked saves folder must not prevent use of independent local data.
+            // A later write retries after the folder has been repaired.
+            return false;
+        }
     }
 
     private string Resolve(string name)
@@ -30,7 +47,8 @@ public sealed class LocalStorage
         var input = name.AsSpan();
         foreach (var range in input.SplitAny("/\\"))
         {
-            if (input[range] is ".." or "." or "")
+            var part = input[range];
+            if (part.IsEmpty || part[^1] is '.' or ' ')
                 throw new ArgumentException("Invalid path component");
         }
 
@@ -70,12 +88,124 @@ public sealed class LocalStorage
         gate.EnterWriteLock();
         try
         {
-            AtomicFile.Write(Resolve(name), bytes);
+            using var reservation = AtomicFile.AcquireStorageWriter(rootPrefix);
+            var path = Resolve(name);
+            if ((!Directory.Exists(Root) && !TryEnsureRoot()) || !FitsQuota(bytes.Length, Size64(name)))
+                return false;
+            AtomicFile.Write(path, bytes);
             return true;
         }
         finally
         {
             gate.ExitWriteLock();
+        }
+    }
+
+    // Include externally created files and flushed stream writes. Use the same
+    // link policy as Files(), and do not count the old contents twice on replacement.
+    private long CurrentLength(ref FileSystemEntry entry)
+    {
+        // A Windows directory listing can retain a stale size for a file held
+        // open in another instance. Query the actual file for its current length.
+        if (!OperatingSystem.IsWindows())
+            return entry.Length;
+        var path = entry.ToFullPath();
+        try
+        {
+            return writerPaths.TryGetValue(path, out var stream) ? stream.Length : new FileInfo(path).Length;
+        }
+        catch (IOException error) when (error is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return 0;
+        }
+    }
+
+    private FileSystemEnumerable<long> FileLengths() =>
+        new(
+            Root,
+            CurrentLength,
+            new EnumerationOptions
+            {
+                RecurseSubdirectories = true,
+                AttributesToSkip = FileAttributes.ReparsePoint,
+                IgnoreInaccessible = false,
+            }
+        )
+        {
+            ShouldIncludePredicate = static (ref FileSystemEntry entry) => !entry.IsDirectory,
+        };
+
+    private bool FitsQuota(int added, long replaced = 0)
+    {
+        if (added <= replaced)
+            return true;
+        var remaining = (long)QuotaBytes - added + replaced;
+        foreach (var size in FileLengths())
+        {
+            if (size > remaining)
+                return false;
+            remaining -= size;
+        }
+        return remaining >= 0;
+    }
+
+    private enum RootState
+    {
+        Present,
+        Missing,
+        Blocked,
+    }
+
+    private RootState InspectRoot()
+    {
+        // A missing child can mean that one of its parents is a regular file.
+        // Look up the nearest existing component without creating directories.
+        var root = Path.TrimEndingDirectorySeparator(Root);
+        for (string? path = root; path != null; path = Path.GetDirectoryName(path))
+        {
+            try
+            {
+                if ((File.GetAttributes(path) & FileAttributes.Directory) == 0)
+                    return RootState.Blocked;
+                return path == root ? RootState.Present : RootState.Missing;
+            }
+            catch (IOException error) when (error is FileNotFoundException or DirectoryNotFoundException)
+            {
+                // Check the parent. A missing drive has no usable ancestor.
+            }
+        }
+        return RootState.Blocked;
+    }
+
+    internal ulong AvailableBytes()
+    {
+        gate.EnterReadLock();
+        try
+        {
+            using var reservation = AtomicFile.AcquireStorageWriter(rootPrefix);
+            switch (InspectRoot())
+            {
+                case RootState.Blocked:
+                    return 0;
+                case RootState.Missing:
+                    return QuotaBytes;
+            }
+            var remaining = (long)QuotaBytes;
+            foreach (var size in FileLengths())
+            {
+                if (size >= remaining)
+                    return 0;
+                remaining -= size;
+            }
+            return (ulong)remaining;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return 0;
+        }
+        finally
+        {
+            gate.ExitReadLock();
         }
     }
 
@@ -95,7 +225,7 @@ public sealed class LocalStorage
                 // Windows checks sharing in both directions. Allow our existing writer
                 // only for its own path. WriteStream flushes under this same lock.
                 var sharing = FileShare.Read;
-                if (writerPaths?.ContainsKey(path) == true)
+                if (writerPaths.ContainsKey(path))
                 {
                     sharing |= FileShare.Write;
                 }
@@ -134,6 +264,7 @@ public sealed class LocalStorage
         gate.EnterWriteLock();
         try
         {
+            using var reservation = AtomicFile.AcquireStorageWriter(rootPrefix);
             var path = Resolve(name);
             if (!File.Exists(path))
             {
@@ -179,6 +310,11 @@ public sealed class LocalStorage
         gate.EnterReadLock();
         try
         {
+            // Other storage instances must finish their atomic replacements
+            // before a directory snapshot can expose transient files.
+            using var reservation = AtomicFile.AcquireStorageWriter(rootPrefix);
+            if (InspectRoot() != RootState.Present)
+                return [];
             // Project the enumeration records directly. Each call still sees external changes.
             var files = new FileSystemEnumerable<string>(
                 Root,
@@ -194,6 +330,10 @@ public sealed class LocalStorage
                 ShouldIncludePredicate = static (ref FileSystemEntry entry) => !entry.IsDirectory,
             };
             relativePaths = files.ToArray();
+        }
+        catch (DirectoryNotFoundException) when (InspectRoot() != RootState.Present)
+        {
+            return [];
         }
         finally
         {
@@ -228,18 +368,21 @@ public sealed class LocalStorage
         gate.EnterWriteLock();
         try
         {
+            using var reservation = AtomicFile.AcquireStorageWriter(rootPrefix);
             var path = Resolve(name);
+            if (writerPaths.ContainsKey(path))
+                throw new IOException("A write stream for this file is already open.");
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.Read);
+            // The first nonempty block may still be rejected. Leave an existing save
+            // intact until there is replacement data that fits the quota.
+            var stream = new FileStream(path, FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read);
             var handle = nextStream++;
             bool registered = false;
             try
             {
                 streams.Add(handle, stream);
                 registered = true;
-                writerPaths ??= new(StringComparer.OrdinalIgnoreCase);
-                writerPaths.TryGetValue(path, out var writers);
-                writerPaths[path] = writers + 1;
+                writerPaths.Add(path, stream);
                 return handle;
             }
             catch
@@ -275,9 +418,19 @@ public sealed class LocalStorage
                 return false;
             }
 
+            if (bytes.IsEmpty)
+                return true;
+            // A new stream starts at offset zero. Only its first block replaces
+            // existing bytes. Subsequent blocks are charged as pure growth.
+            using var reservation = AtomicFile.AcquireStorageWriter(rootPrefix);
+            var replaced = stream.Position == 0 ? stream.Length : 0;
+            if (!FitsQuota(bytes.Length, replaced))
+                return false;
             stream.Write(bytes);
+            if (bytes.Length < replaced)
+                stream.SetLength(bytes.Length);
             stream.Flush();
-            return bytes.Length != 0;
+            return true;
         }
         finally
         {
@@ -296,17 +449,7 @@ public sealed class LocalStorage
                 return false;
             }
 
-            if (writerPaths!.TryGetValue(stream.Name, out var writers))
-            {
-                if (writers == 1)
-                {
-                    writerPaths.Remove(stream.Name);
-                }
-                else
-                {
-                    writerPaths[stream.Name] = writers - 1;
-                }
-            }
+            writerPaths.Remove(stream.Name);
             stream.Dispose();
             return true;
         }

@@ -290,6 +290,8 @@ public sealed partial class ProfileEditorViewModel
         nameof(LingerError),
         nameof(InstallError),
         nameof(DataError),
+        nameof(DefaultDataDirectory),
+        nameof(DataPath),
         nameof(WorkingError),
         nameof(ExecutableError),
         nameof(LanguageChanged),

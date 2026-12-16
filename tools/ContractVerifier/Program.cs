@@ -96,7 +96,7 @@ static void VerifyLayouts(Assembly assembly)
         ),
         ["NativeCallbackMessage"] = (
             24,
-            [("User", 0), ("CallbackId", 4), ("Payload", 8), ("PayloadSize", 16), ("Reserved", 20)]
+            [("User", 0), ("CallbackId", 4), ("Payload", 8), ("PayloadSize", 16)]
         ),
     };
     foreach (var (name, layout) in expected)

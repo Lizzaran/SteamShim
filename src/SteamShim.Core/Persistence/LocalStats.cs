@@ -18,9 +18,12 @@ public sealed class LocalStats
     private long statsVersion;
     private long achievementsVersion;
 
-    // Loaded documents start clean. StoreCore checks missing files separately.
-    private long savedStatsVersion;
-    private long savedAchievementsVersion;
+    // A failed explicit save invalidates just that document's clean version.
+    // Retry it even when its in-memory values haven't changed.
+    private long? savedStatsVersion = 0;
+    private long? savedAchievementsVersion = 0;
+    private readonly bool malformedStats;
+    private readonly bool malformedAchievements;
     private byte[]? statsOriginal;
     private byte[]? achievementsOriginal;
     private string? lastSaveError;
@@ -41,23 +44,30 @@ public sealed class LocalStats
         var directory = Path.GetFullPath(Path.Combine(root, "."));
         statsPath = Path.Combine(directory, "Stats.ini");
         achievementsPath = Path.Combine(directory, "Achievements.ini");
-        stats = Load(statsPath, out statsOriginal);
-        achievements = Load(achievementsPath, out achievementsOriginal);
+        stats = Load(statsPath, out statsOriginal, out malformedStats);
+        achievements = Load(achievementsPath, out achievementsOriginal, out malformedAchievements);
     }
 
-    private static IniDocument Load(string path, out byte[]? original)
+    private static IniDocument Load(string path, out byte[]? original, out bool malformed)
     {
-        if (!File.Exists(path))
+        malformed = false;
+        original = null;
+        try
         {
-            original = null;
+            var bytes = File.ReadAllBytes(path);
+            var document = IniDocument.Parse(
+                IniFile.DecodeText(bytes, out _, allowLegacy: true),
+                out malformed
+            );
+            original = bytes;
+            return document;
+        }
+        catch (Exception error)
+            when (error is IOException or UnauthorizedAccessException or System.Text.DecoderFallbackException)
+        {
+            // With no baseline WriteIfUnchanged uses Create, never overwriting unreadable data.
             return new();
         }
-        original = File.ReadAllBytes(path);
-        using var reader = new StreamReader(
-            new MemoryStream(original),
-            detectEncodingFromByteOrderMarks: true
-        );
-        return IniDocument.Parse(reader.ReadToEnd());
     }
 
     public void SetInt(string name, int value)
@@ -80,7 +90,7 @@ public sealed class LocalStats
     // existing six-decimal float representation, rather than unrounded numbers.
     private void SetStat(string name, string value)
     {
-        if (stats.Get(StatsSection, name) != value)
+        if (IniDocument.ValidKey(name) && stats.Get(StatsSection, name) != value)
         {
             stats.Set(StatsSection, name, value);
             statsVersion++;
@@ -136,6 +146,13 @@ public sealed class LocalStats
 
     public void SetAchievement(string name, bool unlocked, uint? unixTime = null)
     {
+        if (
+            string.IsNullOrWhiteSpace(name)
+            || name.AsSpan().ContainsAny('\r', '\n', '\0')
+            || name.Length != name.AsSpan().Trim().Length
+        )
+            return;
+
         lock (gate)
         {
             if (!unlocked)
@@ -180,8 +197,8 @@ public sealed class LocalStats
     // documents, while StoreIfChanged skips clean files that still exist.
     public void Store() => StoreCore(onlyChanges: false);
 
-    // This opt-in path tracks in-memory edits and missing documents; it does
-    // not detect or overwrite external content edits to otherwise unchanged files.
+    // Retry failed documents and save edits or missing files. Skip other clean files
+    // even if another editor changed them on disk.
     public void StoreIfChanged() => StoreCore(onlyChanges: true);
 
     private void StoreCore(bool onlyChanges)
@@ -213,25 +230,30 @@ public sealed class LocalStats
             // A failed write must not prevent the second document from being saved.
             var statsFailure = statsBytes is null
                 ? null
-                : TrySave(statsBytes, statsPath, missingStats ? null : statsOriginal);
+                : TrySave(statsBytes, statsPath, missingStats ? null : statsOriginal, malformedStats);
             var achievementsFailure = achievementsBytes is null
                 ? null
                 : TrySave(
                     achievementsBytes,
                     achievementsPath,
-                    missingAchievements ? null : achievementsOriginal
+                    missingAchievements ? null : achievementsOriginal,
+                    malformedAchievements
                 );
             lock (gate)
             {
-                if (statsBytes is not null && statsFailure is null)
+                if (statsBytes is not null)
                 {
-                    savedStatsVersion = statsSnapshotVersion;
-                    statsOriginal = statsBytes;
+                    savedStatsVersion = statsFailure is null ? statsSnapshotVersion : null;
+                    if (statsFailure is null)
+                        statsOriginal = statsBytes;
                 }
-                if (achievementsBytes is not null && achievementsFailure is null)
+                if (achievementsBytes is not null)
                 {
-                    savedAchievementsVersion = achievementsSnapshotVersion;
-                    achievementsOriginal = achievementsBytes;
+                    savedAchievementsVersion = achievementsFailure is null
+                        ? achievementsSnapshotVersion
+                        : null;
+                    if (achievementsFailure is null)
+                        achievementsOriginal = achievementsBytes;
                 }
                 lastSaveError =
                     statsFailure is null ? achievementsFailure
@@ -241,8 +263,10 @@ public sealed class LocalStats
         }
     }
 
-    private static string? TrySave(byte[] content, string path, byte[]? original)
+    private static string? TrySave(byte[] content, string path, byte[]? original, bool malformed)
     {
+        if (malformed)
+            return $"{Path.GetFileName(path)} contains invalid or duplicate entries. Repair and reload before saving.";
         try
         {
             AtomicFile.WriteIfUnchanged(path, content, original);

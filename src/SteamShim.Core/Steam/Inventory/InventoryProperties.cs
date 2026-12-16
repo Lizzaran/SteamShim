@@ -4,12 +4,18 @@ namespace SteamShim;
 
 public sealed partial class LocalInventory
 {
-    // The property API takes a 64-bit handle, but results are keyed by its low 32 bits.
-    private Result? FindUpdateResult(ulong handle) => handle == 0 ? null : Find(unchecked((int)handle));
+    private Result? FindUpdateResult(ulong handle) =>
+        CallbackDispatcher.IsLocal(handle) ? Find((int)handle) : null;
 
     public bool RemoveProperty(ulong handle, ulong item, string name)
     {
-        if (item == 0 || FindUpdateResult(handle) is null)
+        lock (data)
+            return RemovePropertyCore(handle, item, name);
+    }
+
+    private bool RemovePropertyCore(ulong handle, ulong item, string name)
+    {
+        if (item is 0 or > int.MaxValue || FindUpdateResult(handle) is null)
         {
             return false;
         }
@@ -20,13 +26,21 @@ public sealed partial class LocalInventory
 
     public bool SetProperty(ulong handle, ulong item, string name, string value)
     {
+        lock (data)
+            return SetPropertyCore(handle, item, name, value);
+    }
+
+    private bool SetPropertyCore(ulong handle, ulong item, string name, string value)
+    {
         var result = FindUpdateResult(handle);
-        if (item == 0 || result is null)
+        // Saved property keys and the result's signed item list must refer to
+        // the same ID. Reject a lossy conversion before mutating either.
+        if (item is 0 or > int.MaxValue || result is null)
         {
             return false;
         }
 
-        var definitionId = unchecked((int)item);
+        var definitionId = (int)item;
         if (!result.Items.Contains(definitionId))
         {
             result.Items = [.. result.Items, definitionId];
@@ -64,22 +78,32 @@ public sealed partial class LocalInventory
 
     public bool Submit(CallbackDispatcher callbacks, ulong handle)
     {
-        var result = FindUpdateResult(handle);
-        if (result is null)
+        CallbackDispatcher.Group owner;
+        lock (data)
         {
-            return false;
+            if (
+                !data.CanSave
+                || !CallbackDispatcher.IsLocal(handle)
+                || !results.TryGetValue((int)handle, out var result)
+                || result.Owner.Dispatcher != callbacks
+            )
+                return false;
+            try
+            {
+                var bytes = SerializeSavedProperties().ToArray();
+                AtomicFile.WriteIfUnchanged(data.SavedPath, bytes, data.SavedBytes);
+                data.SavedBytes = bytes;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                // Keep pending edits for a retry, but never report the save as successful.
+                return false;
+            }
+            result.Value.Timestamp = Timestamp();
+            owner = result.Owner;
         }
 
-        result.Timestamp = Timestamp();
-        try
-        {
-            AtomicFile.Write(data.SavedPath, SerializeSavedProperties().Span);
-        }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
-
-        // The result is published even when the file could not be written.
-        Ready(callbacks, result.Id);
+        Ready(callbacks, (int)handle, owner);
         return true;
     }
 }

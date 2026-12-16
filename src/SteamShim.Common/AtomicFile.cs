@@ -41,19 +41,33 @@ public static class AtomicFile
     }
 
     // Saving, moving and recovering the same file share this lock. It must stay on one thread.
-    internal static IDisposable AcquireDocumentWriter(string fullPath)
+    internal static IDisposable AcquireDocumentWriter(string fullPath) =>
+        AcquireWriter(
+            fullPath,
+            "SteamShim-Ini-",
+            0,
+            "Another editor is saving this file. Reload it or save a separate copy."
+        );
+
+    // Storage checks and the corresponding writes must use a single lock per
+    // normalized root across instances and cooperating processes in this session.
+    internal static IDisposable AcquireStorageWriter(string root) =>
+        AcquireWriter(
+            root,
+            "SteamShim-Storage-",
+            5000,
+            "Another writer is still updating the storage folder."
+        );
+
+    private static IDisposable AcquireWriter(string fullPath, string prefix, int timeout, string busyMessage)
     {
         var key = OperatingSystem.IsWindows() ? fullPath.ToUpperInvariant() : fullPath;
         var id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
-        var writer = new Mutex(false, "SteamShim-Ini-" + id);
+        var writer = new Mutex(false, prefix + id);
         try
         {
-            if (!writer.WaitOne(0))
-            {
-                throw new IOException(
-                    "Another editor is saving this file. Reload it or save a separate copy."
-                );
-            }
+            if (!writer.WaitOne(timeout))
+                throw new IOException(busyMessage);
         }
         catch (AbandonedMutexException)
         {

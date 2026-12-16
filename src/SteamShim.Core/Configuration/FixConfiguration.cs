@@ -32,20 +32,16 @@ public sealed class FixConfiguration
         }
 
         var ini = IniDocument.Load(path);
-        // Configuration flags use this grammar; saved achievement flags also accept "on".
         // Strict by design: invalid values abort with a precise error message.
         bool ReadBoolean(string section, string key, bool fallback = false)
         {
             var raw = ini.Get(section, key, fallback ? "true" : "false");
-            return raw.ToLowerInvariant() switch
-            {
-                "true" or "1" or "yes" => true,
-                "false" or "0" or "no" => false,
-                _ => throw new FormatException(
+            if (!IniSchema.IsValidBool(raw))
+                throw new FormatException(
                     $"[{section}] {key}: invalid boolean value '{raw}' "
-                        + "(allowed: true, false, 1, 0, yes, no)"
-                ),
-            };
+                        + "(allowed: true, false, 1, 0, yes, no, on, off)"
+                );
+            return IniSchema.FromIni(raw);
         }
 
         uint ReadMainUInt32(string key, uint fallback = 0) =>
@@ -97,6 +93,18 @@ public sealed class FixConfiguration
                 StringComparer.OrdinalIgnoreCase
             ),
         };
+    }
+
+    internal string ResolveDataDirectory()
+    {
+        var value = DataDirectoryPath.Select(
+            SourceIni.Get("Storage", "DataDirectory"),
+            SourceIni.Get("Reconstruction", "DataDirectory")
+        );
+        return DataDirectoryPath.Resolve(
+            value.Length == 0 ? DataDirectoryPath.Default(RealAppId) : value,
+            SourceDirectory
+        );
     }
 
     public IReadOnlyDictionary<string, string> InitialEnvironment() =>

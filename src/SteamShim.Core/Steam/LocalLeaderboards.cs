@@ -10,6 +10,8 @@ public sealed class LocalLeaderboards(CallbackDispatcher callbacks)
     }
 
     private readonly Dictionary<ulong, Board> boards = [];
+    private readonly Dictionary<string, Board> byName = new(StringComparer.Ordinal);
+    private readonly Dictionary<ulong, (Board Board, CallbackDispatcher.Group Owner)> downloads = [];
     private readonly object gate = new();
 
     public Board? Find(ulong id)
@@ -25,10 +27,17 @@ public sealed class LocalLeaderboards(CallbackDispatcher callbacks)
         // The call handle must be allocated before its board handle.
         return callbacks.CompleteWithHandle(SteamCallbackIds.LeaderboardFound, _ =>
         {
-            var boardHandle = callbacks.AllocateOpaque();
+            // CompleteWithHandle owns the dispatcher lock throughout this factory.
+            ulong boardHandle;
             lock (gate)
             {
-                boards.Add(boardHandle, new(boardHandle, name, sort, display));
+                if (!byName.TryGetValue(name, out var board))
+                {
+                    board = new(new CallbackDispatcher.Group(callbacks).Reserve(), name, sort, display);
+                    boards.Add(board.Handle, board);
+                    byName.Add(name, board);
+                }
+                boardHandle = board.Handle;
             }
             const int foundOffset = 8;
             var payload = new byte[16];
@@ -40,15 +49,17 @@ public sealed class LocalLeaderboards(CallbackDispatcher callbacks)
 
     public ulong Download(ulong board)
     {
+        if (Find(board) == null)
+            return 0;
         return callbacks.CompleteWithHandle(SteamCallbackIds.LeaderboardScoresDownloaded, _ =>
         {
-            var entriesHandle = callbacks.AllocateOpaque();
+            var owner = new CallbackDispatcher.Group(callbacks);
+            var entriesHandle = owner.Reserve();
             lock (gate)
             {
-                if (boards.TryGetValue(board, out var leaderboard))
-                {
-                    leaderboard.Entries = entriesHandle;
-                }
+                var leaderboard = boards[board];
+                leaderboard.Entries = entriesHandle;
+                downloads.Add(entriesHandle, (leaderboard, owner));
             }
 
             const int entriesOffset = 8;
@@ -65,13 +76,17 @@ public sealed class LocalLeaderboards(CallbackDispatcher callbacks)
     {
         // Never acquire the callback lock while holding gate. Writers acquire
         // these in callback-then-board order through their payload factories.
+        CallbackDispatcher.Group owner;
         lock (gate)
         {
-            if (!boards.Values.Any(board => board.Entries == entries))
-            {
+            if (!downloads.Remove(entries, out var download))
                 return null;
-            }
+            if (download.Board.Entries == entries)
+                download.Board.Entries = 0;
+            owner = download.Owner;
         }
+        // This local service returns one entry per download. Reading it consumes the list.
+        owner.Close();
 
         const int rankOffset = 8;
         const int scoreOffset = 12;

@@ -388,8 +388,8 @@
       "None System.String root,None SteamShim.IniDocument configuration"
     ],
     "Fields": [
-      "Public, Static, Literal, HasDefault System.Int32 DetailsCallbackSize = 9784",
-      "Public, Static, Literal, HasDefault System.Int32 DetailsSize = 9776"
+      "Public, Static, Literal, HasDefault System.Int32 DetailsCallbackSize = 9792",
+      "Public, Static, Literal, HasDefault System.Int32 DetailsSize = 9784"
     ],
     "Properties": [
       "System.Collections.Generic.IReadOnlyList\u00601[SteamShim.WorkshopItem] Items get=True set=False"

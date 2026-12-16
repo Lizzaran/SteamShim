@@ -3,6 +3,7 @@
         <Project Path="../src/SteamShim.Common/SteamShim.Common.csproj" />
         <Project Path="../src/SteamShim.Configurator/SteamShim.Configurator.csproj" />
         <Project Path="../src/SteamShim.Core/SteamShim.Core.csproj" />
+        <Project Path="../src/SteamShim.Demo/SteamShim.Demo.csproj" />
         <Project Path="../src/SteamShim.Launcher/SteamShim.Launcher.csproj" />
         <Project Path="../src/SteamShim.Loader/SteamShim.Loader.csproj" />
         <Project Path="../src/SteamShim.Native/SteamShim.Native.csproj" />
@@ -17,6 +18,7 @@
         <File Path="Desktop.slnf" />
         <File Path="QUALITY.md" />
         <Project Path="SteamShim.Core.Tests/SteamShim.Core.Tests.csproj" />
+        <Project Path="SteamShim.Demo.Tests/SteamShim.Demo.Tests.csproj" />
         <Project Path="SteamShim.Launcher.Tests/SteamShim.Launcher.Tests.csproj" />
         <Project Path="SteamShim.Native.Tests/SteamShim.Native.Tests.csproj" />
         <Project Path="SteamShim.Overlay.Tests/SteamShim.Overlay.Tests.csproj" />

@@ -29,7 +29,6 @@ public static unsafe partial class Native
         public int CallbackId;
         public nint Payload;
         public int PayloadSize;
-        public int Reserved;
     }
 
     [StructLayout(LayoutKind.Sequential)]

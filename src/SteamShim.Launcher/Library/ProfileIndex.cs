@@ -45,7 +45,9 @@ internal readonly record struct FileStamp(long Size, long Written, long Changed,
     internal static FileStamp Read(string path, FileStamp? settled, bool keepBytes, out byte[]? bytes)
     {
         bytes = null;
-        if (!File.Exists(path))
+        // A directory occupying a legacy profile name is an error. Reporting it
+        // as missing would show embedded defaults that the editor cannot open.
+        if (!Path.Exists(path))
             return new(-1, 0, 0);
         try
         {

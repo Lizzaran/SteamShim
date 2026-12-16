@@ -52,7 +52,7 @@ try {
     [xml]$trx=Get-Content -LiteralPath (Join-Path $reports 'offline.trx') -Raw
     $counts=$trx.TestRun.ResultSummary.Counters
     $run.offline=[int]$counts.passed
-    if ($run.offline -lt 100 -or $run.offline -ne [int]$counts.total) {throw 'Incomplete offline suite.'}
+    if ($run.offline -ne 105 -or $run.offline -ne [int]$counts.total) {throw 'Incomplete offline suite.'}
     $bench=& $dotnet "$managed\bin\SteamShim.Overlay.Tests\Release\net11.0-windows\win-x64\SteamShim.Overlay.Tests.dll" --benchmark
     if ($LASTEXITCODE -ne 0) {throw 'Polling benchmark failed.'}
     $run.benchmark=$bench | ConvertFrom-Json

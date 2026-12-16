@@ -5,7 +5,9 @@ real Steam client. It mirrors the real client's vtables slot by slot and
 intercepts only what ownership emulation needs: AppID, ownership/SubscribedApp
 queries, DLC and persona. It never fabricates a response: any slot that is not
 explicitly verified as owned by our intercept registry runs through raw to the
-original client. SteamShim supports x64 and x86 (WOW64) targets.
+original client. The desktop applications target Windows x64.
+The optional x86 (WOW64) components have known runtime limitations.
+The offline tests provide no x86 compatibility guarantee.
 
 ## Project structure
 
@@ -89,9 +91,10 @@ configuration, reuses up-to-date build intermediates and skips the development
 test fixtures. It assembles the package separately and only replaces the
 previous folder once assembly succeeds. The console reports elapsed time,
 unpacked size and per-file changes from the previous release.
-The MinHook notice stays in `artifacts/steamshim-dist/MinHook-LICENSE.txt`.
-The release folder and ZIP omit it. Before redistributing binaries, see
-clause 2 of the [MinHook license](dependencies/MinHook/LICENSE.txt).
+The distribution, launcher bundle, release folder and ZIP include
+`MinHook-LICENSE.txt`. See the [MinHook license](dependencies/MinHook/LICENSE.txt).
+The distribution INI is refreshed from `config/SteamShim.ini` on each build.
+Keep local settings outside the generated output directories.
 
 - `-Clean` compiles into a fresh temporary directory. This leaves the usual
   compilation cache intact and does not run code generation or the test suite.
@@ -111,6 +114,13 @@ with the compiler and linker on the path.
 
 ## Library and file safety
 
+Local game data defaults to `%LOCALAPPDATA%\SteamShim\<RealAppId>` for each Windows user.
+Existing shared saves stay in their previous location. To keep using them, set
+`DataDirectory` under `[Storage]` to the existing absolute directory.
+Only a leading `%LOCALAPPDATA%` path component expands. Relative paths start at the INI directory.
+
+The local save folder has a 100 MiB quota. Instances in the same Windows session coordinate writes to the same folder. The first accepted nonempty stream block replaces the previous contents. An empty stream or a rejected first block leaves the old save intact. Other programs that edit files directly can still change the amount of free space.
+
 Use `Ctrl+F` in the launcher to search the library by title, executable name or App ID. Press `Esc` in the search field to clear the filter. Arrow keys move the selection in the list. Missing artwork falls back to a local illustration. See the [artwork cache settings](src/SteamShim.Shell/README.md#library-actions-and-artwork) for details.
 
 The library stores a previous version when updating an existing JSON file. The first save has no previous version. Library edits retain unknown JSON fields and reject duplicate folder paths. Reload the library before retrying a conflicting save.
@@ -128,13 +138,12 @@ The editor asks whether to save, discard or cancel before switching files or clo
 
 ## Verification chain
 
+- **Offline checks** (`./tests/Check-Offline.ps1`) cover the storage template, Core, both desktop suites and package assembly with disposable test data.
 - **Library and editor checks** (`tests/SteamShim.Launcher.Tests` and `tests/SteamShim.Shell.Tests`) use disposable directories. See [test notes](tests/QUALITY.md).
 - **Core checks** (`tests/SteamShim.Core.Tests`) cover callbacks, inventory, workshop and storage.
 - **Native checks** (`tests/SteamShim.Native.Tests`) cover the native interfaces, configuration and UTF-8 buffers.
 - **Overlay checks** (`tests/SteamShim.Overlay.Tests`) run offline with test doubles.
-- **11/11 loader suite** (`tests/SteamShim.Loader.Tests/run-loader-checks.ps1`):
-  direct launch, launcher injection, debug mode, x86 delegation, all four
-  injection methods and the zero-argument INI start.
+- **Loader tests** are a separate suite. The offline checks do not run them.
 - **Full pipeline** (`./build-release.ps1 Test`) runs generation → build → contracts →
   NativeAOT publish → PE finalization/verification → native smoke, the SDK
   lifetime probe and the protocol snapshot against the frozen contract.

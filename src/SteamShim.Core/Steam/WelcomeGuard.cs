@@ -10,7 +10,7 @@ public interface IWelcomePlatform
 /// The one-time welcome: a short auto-closing "SteamShim is active" dialog
 /// shown whenever a NEW game build initializes for the first time on this
 /// machine. The marker file lives in the per-game data directory
-/// ( Public Documents\SteamShim\&lt;RealAppId&gt; ) and stores the target
+/// ( %LOCALAPPDATA%\SteamShim\&lt;RealAppId&gt; ) and stores the target
 /// executable's fingerprint ( size + last-write UTC ) - a game update or any
 /// other exe change makes the welcome reappear once for that build.
 /// The historical guard machinery ( icon hashes, hardware hashes, strict
@@ -27,19 +27,36 @@ public static class WelcomeGuard
 
     public static void RunOnce(string dataDirectory, string targetExePath, IWelcomePlatform platform)
     {
+        if (string.IsNullOrWhiteSpace(dataDirectory))
+        {
+            platform.ShowWelcome();
+            return;
+        }
+
         var marker = Path.Combine(dataDirectory, MarkerFileName);
         var fingerprint = BuildFingerprint(targetExePath);
         try
         {
-            if (File.Exists(marker) && File.ReadAllText(marker).Trim() == fingerprint)
+            if (File.ReadAllText(marker).Trim() == fingerprint)
             {
                 return;
             }
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        catch (IOException error) when (error is FileNotFoundException or DirectoryNotFoundException)
         {
-            // An unreadable marker must not block initialization; in the worst
-            // case the welcome shows again.
+            // A first visit has no marker yet.
+        }
+        catch (Exception error)
+            when (error
+                    is IOException
+                        or UnauthorizedAccessException
+                        or ArgumentException
+                        or NotSupportedException
+            )
+        {
+            // Read and write permissions are independent. Keep an unreadable marker intact.
+            platform.ShowWelcome();
+            return;
         }
 
         platform.ShowWelcome();
@@ -48,7 +65,13 @@ public static class WelcomeGuard
             Directory.CreateDirectory(dataDirectory);
             File.WriteAllText(marker, fingerprint);
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        catch (Exception error)
+            when (error
+                    is IOException
+                        or UnauthorizedAccessException
+                        or ArgumentException
+                        or NotSupportedException
+            )
         {
             // Persistence failure never breaks the game - the welcome may
             // reappear on the next launch, which is acceptable.
@@ -75,7 +98,8 @@ public static class WelcomeGuard
             var info = new FileInfo(targetExePath);
             return info.Exists ? $"{info.Length}:{info.LastWriteTimeUtc.Ticks}" : "missing";
         }
-        catch (Exception error) when (error is IOException or ArgumentException)
+        catch (Exception error)
+            when (error is IOException or UnauthorizedAccessException or ArgumentException)
         {
             return "missing";
         }

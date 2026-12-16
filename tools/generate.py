@@ -414,7 +414,7 @@ def rule(m, cs_call):
             )
         if name == "GetQuota":
             return (
-                "if (p0 != 0) *(ulong*)p0 = LocalStorage.QuotaBytes; if (p1 != 0) *(ulong*)p1 = LocalStorage.QuotaBytes; return ToNativeBool(p0 != 0 || p1 != 0);",
+                "if (p0 != 0) *(ulong*)p0 = LocalStorage.QuotaBytes; if (p1 != 0) *(ulong*)p1 = Runtime.Storage.AvailableBytes(); return ToNativeBool(p0 != 0 || p1 != 0);",
                 "recovered_local",
             )
         if name == "FileWriteAsync":

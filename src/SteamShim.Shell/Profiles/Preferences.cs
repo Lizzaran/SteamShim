@@ -98,7 +98,9 @@ public sealed record Preferences
     }
 
     internal static string? BuildError(string? value) =>
-        Number(value, out _) ? null : "Enter a whole number from 0 to 4294967295.";
+        int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out _)
+            ? null
+            : "Enter a whole number from 0 to 2147483647.";
 
     internal static string? AppError(string value) =>
         value.Length == 0 || Number(value, out var id) && id > 0

@@ -1,0 +1,40 @@
+<Project>
+    <!-- One ECDSA key per publish. Only its public coordinates enter generated source or build output. -->
+    <UsingTask
+        TaskName="DemoPackageSignature"
+        TaskFactory="RoslynCodeTaskFactory"
+        AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll"
+    >
+        <ParameterGroup>
+            <Executable ParameterType="System.String" />
+            <PublicKey ParameterType="System.String" Output="true" />
+        </ParameterGroup>
+        <Task>
+            <Using Namespace="System.IO" />
+            <Using Namespace="System.Security.Cryptography" />
+            <Code Type="Fragment" Language="cs">
+                <![CDATA[
+                const RegisteredTaskObjectLifetime scope = RegisteredTaskObjectLifetime.Build;
+                if (string.IsNullOrEmpty(Executable))
+                {
+                    var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+                    var point = key.ExportParameters(false).Q;
+                    PublicKey = Convert.ToBase64String(point.X) + "." + Convert.ToBase64String(point.Y);
+                    BuildEngine4.RegisterTaskObject(PublicKey, key, scope, false);
+                }
+                else
+                {
+                    using (var key = (ECDsa)BuildEngine4.UnregisterTaskObject(PublicKey, scope))
+                    using (var stream = File.OpenRead(Executable))
+                    {
+                        if (key == null)
+                            throw new InvalidOperationException("The private key must come from this publish.");
+                        var signature = key.SignData(stream, HashAlgorithmName.SHA256);
+                        File.WriteAllBytes(Executable + ".sig", signature);
+                    }
+                }
+            ]]>
+            </Code>
+        </Task>
+    </UsingTask>
+</Project>

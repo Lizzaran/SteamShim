@@ -35,15 +35,51 @@ partial class Program
                 .SequenceEqual(reloaded.Serialize(reloadedHandle)!.AsSpan(8)),
             "saved properties override definitions identically after reload"
         );
+        const string external = """{"10":{"name":"changed outside"}}""";
+        File.WriteAllText(saved, external);
+        Check(
+            !reloaded.Submit(callbacks, (ulong)reloadedHandle),
+            "external changes prevent a successful submit"
+        );
+        Check(File.ReadAllText(saved) == external, "inventory save never replaces external changes");
     }
 
     static void CheckUpdateHandles(string root, string definitionsPath)
     {
+        var originalDirectory = Environment.CurrentDirectory;
+        var source = Directory.CreateDirectory(Path.Combine(root, "inventory-source")).FullName;
+        var other = Directory.CreateDirectory(Path.Combine(root, "inventory-other")).FullName;
+        try
+        {
+            Directory.SetCurrentDirectory(source);
+            var relative = new LocalInventory(definitionsPath, "properties.json");
+            var dispatcher = new CallbackDispatcher();
+            var active = relative.Create(dispatcher);
+            Directory.SetCurrentDirectory(other);
+            Check(
+                relative.Submit(dispatcher, (ulong)active)
+                    && File.Exists(Path.Combine(source, "properties.json"))
+                    && !File.Exists(Path.Combine(other, "properties.json")),
+                "relative inventory saves remain anchored across a working directory change"
+            );
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(originalDirectory);
+        }
         var savedPath = Path.Combine(root, "handle-properties.json");
         var inventory = new LocalInventory(definitionsPath, savedPath);
         var callbacks = new CallbackDispatcher();
         var handle = inventory.Create(callbacks);
         var wideHandle = (1UL << 32) | (uint)handle;
+        var before = inventory.Find(handle)!.Items.ToArray();
+        foreach (var item in new[] { (ulong)int.MaxValue + 1, (1UL << 32) + 10, ulong.MaxValue })
+            Check(
+                !inventory.SetProperty((ulong)handle, item, "Name", "ignored")
+                    && !inventory.RemoveProperty((ulong)handle, item, "Name")
+                    && before.SequenceEqual(inventory.Find(handle)!.Items),
+                "out-of-range item IDs cannot alias a different local item"
+            );
         Check(
             !inventory.SetProperty(0, 10, "x", "a")
                 && !inventory.RemoveProperty(0, 10, "x")
@@ -52,10 +88,18 @@ partial class Program
             "zero handles never write to disk"
         );
         Check(
-            inventory.SetProperty(wideHandle, 10, "DisplayName", "α")
-                && inventory.SetProperty(wideHandle, 10, "Name", "β")
-                && inventory.Submit(callbacks, wideHandle),
-            "property operations use the low 32 bits of nonzero handles"
+            !inventory.SetProperty(wideHandle, 10, "Name", "ignored")
+                && !inventory.RemoveProperty(wideHandle, 10, "Name")
+                && !inventory.Submit(callbacks, wideHandle)
+                && !inventory.Submit(new CallbackDispatcher(), (ulong)handle)
+                && !File.Exists(savedPath),
+            "wide aliases and foreign dispatchers cannot save an unrelated result"
+        );
+        Check(
+            inventory.SetProperty((ulong)handle, 10, "DisplayName", "α")
+                && inventory.SetProperty((ulong)handle, 10, "Name", "β")
+                && inventory.Submit(callbacks, (ulong)handle),
+            "valid property handle can persist"
         );
         using var saved = JsonDocument.Parse(File.ReadAllBytes(savedPath));
         var properties = saved.RootElement.GetProperty("10");
@@ -65,11 +109,12 @@ partial class Program
             "substring matches do not append another property name"
         );
         Check(
-            inventory.RemoveProperty(wideHandle, 10, "NAME")
-                && !inventory.RemoveProperty(wideHandle, 10, "name"),
+            inventory.RemoveProperty((ulong)handle, 10, "NAME")
+                && !inventory.RemoveProperty((ulong)handle, 10, "name"),
             "property removal normalizes the name and reports a missing second removal"
         );
         inventory.Destroy(handle);
+        Check(!callbacks.TryDequeue(out _), "destroy cancels all pending notifications for the result");
         Check(
             !inventory.Submit(callbacks, wideHandle) && !inventory.SetProperty(wideHandle, 10, "name", "a"),
             "destroyed handles cannot be reused through a wider value"
@@ -119,21 +164,29 @@ partial class Program
 
     static void TestInventorySaveFailure(string root, string definitionsPath)
     {
-        // A directory in place of the destination file forces a local write failure.
-        var blocked = Directory.CreateDirectory(Path.Combine(root, "blocked")).FullName;
+        var blocked = Path.Combine(root, "blocked");
         var inventory = new LocalInventory(definitionsPath, blocked);
         var callbacks = new CallbackDispatcher();
-        var handle = inventory.Create(callbacks);
+        var handle = inventory.Create(callbacks, timestamp: 42);
+        Directory.CreateDirectory(blocked);
         Check(
             callbacks.TryDequeue(out var initial)
                 && initial is not null
-                && inventory.Submit(callbacks, (ulong)handle)
-                && callbacks.TryDequeue(out var ready)
-                && ready is not null
-                && ready.CallbackId == initial.CallbackId
-                && ready.Payload.SequenceEqual(initial.Payload)
+                && inventory.SetProperty((ulong)handle, 10, "Example", "pending")
+                && !inventory.Submit(callbacks, (ulong)handle)
+                && inventory.Find(handle)?.Timestamp == 42
                 && !callbacks.TryDequeue(out _),
-            "a failed save still publishes one result-ready notification"
+            "failed save retains the old timestamp and posts no success"
+        );
+        Directory.Delete(blocked);
+        Check(
+            inventory.Submit(callbacks, (ulong)handle)
+                && callbacks.TryDequeue(out var ready)
+                && ready?.CallbackId == initial!.CallbackId
+                && ready!.Payload.SequenceEqual(initial.Payload)
+                && !callbacks.TryDequeue(out _)
+                && File.ReadAllText(blocked).Contains("pending"),
+            "retry persists the pending edit and posts one notification"
         );
         Check(
             !Directory.EnumerateFiles(root, "blocked.*.tmp").Any(),

@@ -77,17 +77,26 @@ unsafe partial class Program
                 && *(uint*)(payload + 12) == 2,
             "async read callback reports the requested offset"
         );
-        byte* output = stackalloc byte[2];
+        byte* output = stackalloc byte[] { 0, 0, 99 };
+        var complete = (delegate* unmanaged[Cdecl]<nint, ulong, nint, uint, byte>)table[4];
         Check(
-            ((delegate* unmanaged[Cdecl]<nint, ulong, nint, uint, byte>)table[4])(
-                storage,
-                handle,
-                (nint)output,
-                2
-            ) == 1
-                && output[0] == 10
-                && output[1] == 20,
-            "async completion preserves the original read-from-start behavior"
+            complete(storage, handle, (nint)output, 1) == 0 && output[0] == 0,
+            "short async destination allows retry"
+        );
+        Check(
+            complete(storage, handle, (nint)output, 3) == 1
+                && output[0] == 30
+                && output[1] == 40
+                && output[2] == 99
+                && complete(storage, handle, (nint)output, 2) == 0,
+            "async completion applies the offset, respects request size and consumes the transfer"
+        );
+        var read = (delegate* unmanaged[Cdecl]<nint, nint, uint, uint, ulong>)table[3];
+        handle = read(storage, file, 3, 5);
+        Check(
+            getResult(1, handle, (nint)payload, 24, 1332, (nint)(&failed)) == 1
+                && *(uint*)(payload + 16) == 1,
+            "read near EOF reports only available bytes"
         );
         var otherStorage = Native.Wrap(original, "STEAMREMOTESTORAGE_INTERFACE_VERSION016");
         var otherTable = *(nint**)otherStorage;
@@ -100,11 +109,24 @@ unsafe partial class Program
             ) == 0,
             "async filenames belong to their wrapper context"
         );
+        Check(
+            complete(storage, handle, (nint)output, 1) == 1
+                && output[0] == 40
+                && read(storage, file, 5, 1) == 0,
+            "foreign completion cannot consume the transfer and invalid offsets are rejected"
+        );
         ulong quota = 0;
         Check(
             ((delegate* unmanaged[Cdecl]<nint, nint, nint, byte>)table[20])(storage, (nint)(&quota), 0) == 1
                 && quota == LocalStorage.QuotaBytes,
             "64-bit quota accepts one output pointer"
+        );
+        ulong available = 0;
+        Check(
+            ((delegate* unmanaged[Cdecl]<nint, nint, nint, byte>)table[20])(storage, 0, (nint)(&available))
+                == 1
+                && available == LocalStorage.QuotaBytes - 4,
+            "available bytes reflect the file"
         );
         storage = Native.Wrap(original, "STEAMREMOTESTORAGE_INTERFACE_VERSION001");
         table = *(nint**)storage;

@@ -117,40 +117,21 @@ partial class Program
                 && pendingAchievements.Count == 0,
             "explicit snapshot polling does not wait for an unfinished load"
         );
-        IReadOnlyList<string>? observed = null;
-        Exception? readerFailure = null;
-        var reader = new Thread(() =>
-        {
-            try
-            {
-                observed = catalog.Stats;
-            }
-            catch (Exception error)
-            {
-                readerFailure = error;
-            }
-        })
-        {
-            IsBackground = true,
-        };
-        reader.Start();
-        var waiting = SpinWait.SpinUntil(
-            () => (reader.ThreadState & System.Threading.ThreadState.WaitSleepJoin) != 0 || !reader.IsAlive,
-            TimeSpan.FromSeconds(5)
+        var reader = Task.Run(() =>
+            catalog.Stats.Count == 0
+            && catalog.Achievements.Count == 0
+            && catalog.Attribute("a", "name") == ""
         );
-        Check(waiting && reader.IsAlive, "existing schema getters retain wait-for-load semantics");
+        Check(
+            reader.Wait(TimeSpan.FromSeconds(2)) && reader.Result,
+            "schema getters return while the download is pending"
+        );
         source.SetResult(
             Encoding.UTF8.GetBytes(
                 """{"game":{"availableGameStats":{"stats":[{"name":"score"}],"achievements":[{"name":"a","displayName":"first"},{"name":"a","displayName":"second"}]}}}"""
             )
         );
         catalog.Completion.GetAwaiter().GetResult();
-        Check(
-            reader.Join(TimeSpan.FromSeconds(5))
-                && readerFailure is null
-                && observed?.SequenceEqual(new[] { "score" }) == true,
-            "waiting getter receives the completed data"
-        );
         Check(
             !catalog.IsLoading && catalog.LastError is null && catalog.Stats.SequenceEqual(new[] { "score" }),
             "completed schema is published"

@@ -9,6 +9,7 @@ partial class Program
         var query = workshop.Create([42]);
         CheckQueryCallback(workshop, query);
         CheckWorkshopTextFields();
+        CheckWorkshopSelection(root);
         var buffer = Enumerable.Repeat((byte)0xa5, LocalWorkshop.DetailsSize).ToArray();
         var untouched = buffer.ToArray();
         Check(
@@ -30,6 +31,24 @@ partial class Program
             "workshop score preserves its exact floating-point representation"
         );
 
+        Check(
+            LocalWorkshop.DetailsSize == 0x2638
+                && BitConverter.ToInt32(buffer, 12) == 0
+                && BitConverter.ToUInt64(buffer, 0x2630) == 3,
+            "UGC021 file type and total content size"
+        );
+        var callbacks = new CallbackDispatcher();
+        var handle = workshop.RequestDetails(callbacks, 42, 1, 2);
+        var payload = new byte[0x2640];
+        Check(
+            !callbacks.TryGet(handle, 3402, new byte[0x2638], out _)
+                && callbacks.TryGet(handle, 3402, payload, out _)
+                && BitConverter.ToUInt64(payload) == 42
+                && BitConverter.ToUInt64(payload, 0x2630) == 3
+                && payload[0x2638] == 0,
+            "UGC021 callback exact size includes cache flag and trailing padding"
+        );
+
         const int updatedOffset = 0x1fec;
         var truncated = Enumerable.Repeat((byte)0xa5, updatedOffset + 3).ToArray();
         ExpectException<ArgumentOutOfRangeException>(
@@ -40,6 +59,65 @@ partial class Program
             truncated.AsSpan(0, updatedOffset).SequenceEqual(buffer.AsSpan(0, updatedOffset))
                 && truncated.AsSpan(updatedOffset).SequenceEqual(new byte[] { 0xa5, 0xa5, 0xa5 }),
             "earlier fields are visible but a truncated timestamp is untouched"
+        );
+    }
+
+    static void CheckWorkshopSelection(string root)
+    {
+        var path = Path.Combine(root, "selection");
+        foreach (var name in new[] { "90", "7", "12", "other" })
+            Directory.CreateDirectory(Path.Combine(path, name));
+        var workshop = new LocalWorkshop(path, new());
+        var all = workshop.Create();
+        var bytes = new byte[LocalWorkshop.DetailsSize];
+        Check(
+            workshop.QueryResult(all, 0, bytes, 1, 2)
+                && BitConverter.ToUInt64(bytes) == 7
+                && workshop.QueryResult(all, 1, bytes, 1, 2)
+                && BitConverter.ToUInt64(bytes) == 12,
+            "query all returns numeric order and actual published IDs"
+        );
+        ulong[] ids = [90, 999, 7];
+        var selected = workshop.Create(ids);
+        ids[0] = 12;
+        var callbacks = new CallbackDispatcher();
+        var payload = new byte[280];
+        Check(
+            callbacks.TryGet(workshop.Send(callbacks, selected), 3401, payload, out _)
+                && BitConverter.ToUInt32(payload, 12) == 2
+                && BitConverter.ToUInt32(payload, 16) == 2
+                && workshop.QueryResult(selected, 0, bytes, 1, 2)
+                && BitConverter.ToUInt64(bytes) == 90
+                && bytes.AsSpan(0x18).StartsWith("90\0"u8)
+                && workshop.QueryResult(selected, 1, bytes, 1, 2)
+                && BitConverter.ToUInt64(bytes) == 7
+                && !workshop.QueryResult(selected, 2, bytes, 1, 2),
+            "requested IDs and counts share a filtered snapshot"
+        );
+        Check(
+            workshop.Release(selected) && workshop.Send(callbacks, selected) == 0,
+            "cannot send a released query"
+        );
+        Parallel.For(0, 1000, i =>
+        {
+            var id = workshop.Create([7]);
+            if (!workshop.Exists(id) || !workshop.Release(id))
+                throw new InvalidOperationException("Lost a workshop query.");
+        });
+        Check(workshop.Exists(all), "parallel create/release leaves independent queries intact");
+        for (var i = 0; i < 100; ++i)
+        {
+            var racing = workshop.Create([7]);
+            ulong call = 0;
+            Parallel.Invoke(() => call = workshop.Send(callbacks, racing), () => workshop.Release(racing));
+            if (callbacks.IsCompleted(call, out _) || callbacks.TryDequeue(out _))
+                throw new InvalidOperationException("A released query posted a late callback.");
+        }
+        Check(!callbacks.TryDequeue(out _), "parallel send and release leave no pending results");
+        Directory.Delete(Path.Combine(path, "90"));
+        Check(
+            workshop.InstallInfo(90) == null && !Directory.Exists(Path.Combine(path, "90")),
+            "missing workshop folders are not recreated"
         );
     }
 

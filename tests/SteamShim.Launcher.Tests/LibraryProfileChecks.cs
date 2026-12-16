@@ -6,6 +6,49 @@ using SteamShim.Shell.Profiles;
 public sealed partial class LauncherTests
 {
     [TestMethod]
+    public void CheckManagedDataDirectoryRoundTrip()
+    {
+        using var library = GameLibrary.CreateTemporary();
+        var game = new GameRecord
+        {
+            Title = "Storage",
+            Folder = root.CreateSubdirectory("storage-transfer").FullName,
+            ProfileMode = "Managed",
+            IniText = "[Main]\nRealAppId=42\n[Storage]\nDataDirectory=\n[Reconstruction]\nDataDirectory=old",
+        };
+        library.Insert(game);
+        var managed = GameProfiles.ForGame(game, library);
+        Check(managed.Saved.DataDirectory == "old", "legacy data path imported into managed profile");
+        const string token = @"%LOCALAPPDATA%\SteamShim\42";
+        managed.Save(managed.Path!, managed.Saved with { DataDirectory = token });
+        var current = library.LoadGames().Single();
+        GameProfiles.MoveSettings(library, current, true);
+        var file = Path.Combine(game.Folder, "SteamShim.ini");
+        var runtime = IniDocument.Load(file);
+        Check(
+            runtime.Get("Main", "RealAppId") == "42"
+                && runtime.Get("Storage", "DataDirectory") == token
+                && runtime.Get("Reconstruction", "DataDirectory") == "",
+            "standalone export uses the active managed data path in the runtime sections"
+        );
+        GameProfiles.MoveSettings(library, library.LoadGames().Single(), false);
+        var imported = GameProfiles.ForGame(library.LoadGames().Single(), library);
+        Check(
+            imported.Saved.DataDirectory == token && !File.Exists(file),
+            "reimport retains the portable path"
+        );
+        imported.Save(imported.Path!, imported.Saved with { DataDirectory = "" });
+        GameProfiles.MoveSettings(library, library.LoadGames().Single(), true);
+        var cleared = IniDocument.Load(file);
+        Check(
+            cleared.Get("Storage", "DataDirectory") == ""
+                && cleared.Get("Reconstruction", "DataDirectory") == ""
+                && Profile.Open(file).Saved.DataDirectory == "",
+            "clearing a managed override cannot resurrect the embedded legacy path"
+        );
+    }
+
+    [TestMethod]
     public void CheckLibraryReadDigest()
     {
         using var library = GameLibrary.CreateTemporary();

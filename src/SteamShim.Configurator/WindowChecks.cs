@@ -30,6 +30,21 @@ internal static class WindowChecks
             && language.SelectedItem is "custom-language";
         model.Load(new Profile());
         ok &= !model.IsDirty && language.SelectedItem is "english";
+        var data = main.GetVisualDescendants().OfType<TextBox>().Single(x => x.Name == "FieldDataDirectory");
+        var actions = main.GetVisualDescendants()
+            .OfType<Button>()
+            .Where(x => x.Tag is "DataDirectory")
+            .ToArray();
+        model.AppId = "42";
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+        ok &=
+            string.IsNullOrEmpty(data.Text)
+            && data.PlaceholderText == @"%LOCALAPPDATA%\SteamShim\42"
+            && actions.Length == 2
+            && actions.All(x => x.IsEnabled);
+        model.AppId = "";
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+        ok &= string.IsNullOrEmpty(data.PlaceholderText) && actions.All(x => !x.IsEnabled) && !model.IsDirty;
         model.Executable = @"C:\Games\invalid:name.exe";
         ok &= model.InvalidEditedPath != null;
         model.ResetCommand.Execute("Executable");

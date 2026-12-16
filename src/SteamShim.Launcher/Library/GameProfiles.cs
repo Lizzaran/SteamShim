@@ -143,7 +143,7 @@ internal static partial class GameProfiles
                 AppId = fallbackId,
             };
         var doc = IniFile.Parse(game.IniText);
-        doc.ValidateForEditing(checkSectionHeaders: true);
+        doc.ValidateForEditing();
         // The profile INI carries the start data in the runtime keys
         // ( [Loader] Exe, [Main] RealAppId ); the library record fills the
         // gaps when a game folder ships a plain shim INI without them.
@@ -189,7 +189,7 @@ internal static partial class GameProfiles
         if (string.IsNullOrEmpty(text))
             return text;
         var original = IniFile.Parse(text);
-        original.ValidateForEditing(checkSectionHeaders: true);
+        original.ValidateForEditing();
         original.RemoveKeys(Profile.IsProfileKey);
         var remaining = original.ToString();
         return remaining
@@ -214,7 +214,10 @@ internal static partial class GameProfiles
     {
         try
         {
-            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+            var attributes = File.GetAttributes(path);
+            if ((attributes & FileAttributes.Directory) != 0)
+                throw new IOException("A directory occupies the expected settings file.");
+            if ((attributes & FileAttributes.ReparsePoint) != 0)
                 throw new IOException("Cannot move settings through a file link.");
             return File.ReadAllBytes(path);
         }
@@ -307,7 +310,34 @@ internal static partial class GameProfiles
         library.Update(edited);
     }
 
-    public static void MoveSettings(GameLibrary library, GameRecord game, bool toStandalone)
+    private sealed record MoveFiles(string? GameIniHash, string? LegacyHash);
+
+    private static MoveFiles ObserveMoveFiles(GameLibrary library, GameRecord game, byte[]? gameIni) =>
+        new(
+            Digest(gameIni),
+            game.GuiSettings == null && !UsesGameIni(game)
+                ? Digest(ReadExisting(LegacyProfilePath(library, game)))
+                : null
+        );
+
+    // A native confirmation dialog must not hold any file locks. Save only
+    // fingerprints and verify them under the normal document locks afterwards.
+    internal static Action PrepareMove(GameLibrary library, GameRecord game, bool toStandalone)
+    {
+        var entry = game.Copy();
+        var files = ObserveMoveFiles(library, entry, ReadExisting(GameIni(entry)));
+        return () => MoveSettings(library, entry, toStandalone, files);
+    }
+
+    public static void MoveSettings(GameLibrary library, GameRecord game, bool toStandalone) =>
+        MoveSettings(library, game, toStandalone, null);
+
+    private static void MoveSettings(
+        GameLibrary library,
+        GameRecord game,
+        bool toStandalone,
+        MoveFiles? confirmed
+    )
     {
         if (UsesGameIni(game) == toStandalone)
             return;
@@ -321,6 +351,10 @@ internal static partial class GameProfiles
         using var legacy = LockLegacySource(library, game);
         using var editor = AtomicFile.AcquireDocumentWriter(path);
         var old = ReadExisting(path);
+        if (confirmed != null && confirmed != ObserveMoveFiles(library, game, old))
+            throw new IOException(
+                "The profile files changed. Check the current files before switching modes."
+            );
         if (!toStandalone && old == null)
             throw new FileNotFoundException($"No settings file to import.\n\n{path}", path);
         var source = ForGame(game, library);
@@ -337,18 +371,6 @@ internal static partial class GameProfiles
         var next = WithSettings(game, toStandalone ? null : values);
         if (exported != null)
             next.IniText = WithoutExportedValues(game.IniText);
-
-        // A byte-for-byte recovery copy also keeps comments and non-profile fields.
-        if (old != null)
-        {
-            var backup = FilePath.Combine(
-                LibraryFolder(library),
-                "ProfileBackups",
-                $"{game.Id}-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.ini"
-            );
-            AtomicFile.Create(backup, old);
-            VerifyFile(backup, old);
-        }
 
         using var journal = BeginMove(library, game, values, old, exported, out var heldPath);
         bool held = false;
@@ -370,7 +392,7 @@ internal static partial class GameProfiles
                 created = true;
                 VerifyFile(path, exported);
             }
-            library.UpdateDesktopProfile(next);
+            library.UpdateDesktopProfile(next, journal);
             committed = true;
             VerifyLibrary(library, next, toStandalone ? null : values);
             if (!toStandalone)
@@ -379,6 +401,7 @@ internal static partial class GameProfiles
                 VerifyFile(path, exported!);
             if (held)
             {
+                EnsureBackup(journal.BackupPath, old!);
                 VerifyFile(heldPath, old!);
                 File.Delete(heldPath);
             }
@@ -391,7 +414,7 @@ internal static partial class GameProfiles
                 {
                     var previous = game.Copy();
                     previous.EditStamp = next.EditStamp;
-                    library.UpdateDesktopProfile(previous);
+                    library.UpdateDesktopProfile(previous, journal);
                 }
                 if (created)
                 {

@@ -48,7 +48,6 @@ public static unsafe partial class Native
                     CallbackId = id,
                     Payload = currentCallbackBuffer,
                     PayloadSize = payload.Length,
-                    Reserved = 0,
                 };
                 isCurrentCallbackLocal = true;
                 return 1;

@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace SteamShim.Launcher.Library;
 
@@ -55,21 +57,48 @@ public static class GameRunner
             FileOwnership.RequireAbsent(target);
         }
 
-        var hashes = new Dictionary<string, string>();
-        foreach (var (source, target) in files)
+        var prior = game.FileHashes;
+        var created = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        void WriteNew(string path, byte[] bytes)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.Copy(source, target, overwrite: false);
-            hashes[Path.GetFullPath(target)] = FileOwnership.Fingerprint(target);
+            var fullPath = Path.GetFullPath(path);
+            var fingerprint = Convert.ToHexString(SHA256.HashData(bytes));
+            AtomicFile.Create(fullPath, bytes);
+            created.Add(fullPath, fingerprint);
         }
 
-        using (var stream = new FileStream(iniPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-        using (var writer = new StreamWriter(stream))
+        try
         {
-            writer.Write(string.IsNullOrWhiteSpace(game.IniText) ? DefaultIni(game) : game.IniText);
+            foreach (var (source, target) in files)
+                WriteNew(target, File.ReadAllBytes(source));
+
+            var text = string.IsNullOrWhiteSpace(game.IniText) ? DefaultIni(game) : game.IniText;
+            WriteNew(iniPath, Encoding.UTF8.GetBytes(text));
+            if (prior != null)
+            {
+                foreach (var (path, hash) in prior)
+                    created.TryAdd(path, hash);
+            }
+            game.FileHashes = created;
         }
-        hashes[Path.GetFullPath(iniPath)] = FileOwnership.Fingerprint(iniPath);
-        game.FileHashes = hashes;
+        catch
+        {
+            // Roll back only content committed by this invocation. Keep receipts
+            // for any files that changed or became inaccessible during the copy.
+            var partial = game.Copy();
+            partial.FileHashes = created;
+            try
+            {
+                RevertStandalone(partial);
+            }
+            finally
+            {
+                game.FileHashes = prior;
+                foreach (var (path, hash) in created)
+                    (game.FileHashes ??= [])[path] = hash;
+            }
+            throw;
+        }
     }
 
     /// <summary>
@@ -134,73 +163,70 @@ public static class GameRunner
     /// <summary>Removes the deployed standalone set from a game folder ( back to managed mode ).</summary>
     public static void RevertStandalone(GameRecord game)
     {
-        foreach (
-            var name in RuntimeSet.Select(f =>
-                f.X86Relative is null ? f.Source : f.X86Relative + "\\" + Path.GetFileName(f.Source)
-            )
-        )
+        if (game.FileHashes is not { } hashes)
+            return;
+
+        List<Exception> failures = [];
+        foreach (var name in RuntimeSet.Select(file => file.Source).Append("SteamShim.ini"))
         {
-            var target = Path.Combine(game.Folder, name);
-            if (FileOwnership.IsUnchanged(game, target))
+            var target = Path.GetFullPath(Path.Combine(game.Folder, name));
+            if (!hashes.ContainsKey(target))
+                continue;
+            try
             {
+                // Retire missing files. An identical user-created replacement must
+                // never inherit an old receipt on a later cleanup attempt.
+                _ = File.GetAttributes(target);
+                if (!FileOwnership.IsUnchanged(game, target))
+                    continue;
+
                 File.Delete(target);
+                hashes.Remove(target);
+            }
+            catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+            {
+                hashes.Remove(target);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                failures.Add(error);
             }
         }
-
-        var deployedIni = Path.Combine(game.Folder, "SteamShim.ini");
-        if (FileOwnership.IsUnchanged(game, deployedIni))
-        {
-            File.Delete(deployedIni);
-        }
-        game.FileHashes = null;
+        if (hashes.Count == 0)
+            game.FileHashes = null;
+        if (failures.Count > 0)
+            throw new IOException(
+                "Some files could not be removed. Their fingerprints were retained.",
+                new AggregateException(failures)
+            );
     }
 
     /// <summary>Writes the per-game INI text to the given path ( the DLL/ loader read it there ).</summary>
     private static void WriteGameIni(GameRecord game, string path) =>
         File.WriteAllText(path, string.IsNullOrWhiteSpace(game.IniText) ? DefaultIni(game) : game.IniText);
 
-    /// <summary>
-    /// Ensures the [SteamShim] section of an INI points at the game exe
-    /// ( relative form for the standalone zero-argument mode ).
-    /// </summary>
-    private static void WriteLoaderSection(GameRecord game, string iniPath)
+    // Only fill a missing value in an unchanged, tracked document. Preserve
+    // its original encoding, line endings and unrelated keys.
+    internal static void WriteLoaderSection(GameRecord game, string iniPath)
     {
-        var lines = File.Exists(iniPath) ? File.ReadAllLines(iniPath).ToList() : [];
-        var exeName = Path.GetFileName(game.Exe);
-        var written = false;
-        for (int i = 0; i < lines.Count; i++)
-        {
-            if (lines[i].Trim().Equals("Exe=", StringComparison.OrdinalIgnoreCase))
-            {
-                lines[i] = "Exe=" + exeName;
-                written = true;
-            }
-        }
-
-        if (!written && !lines.Any(l => l.Trim().StartsWith("Exe=", StringComparison.OrdinalIgnoreCase)))
-        {
-            var section = lines.FindIndex(l =>
-                l.Trim().Equals("[Loader]", StringComparison.OrdinalIgnoreCase)
-            );
-            if (section < 0)
-            {
-                lines.Add("");
-                lines.Add("[Loader]");
-                section = lines.Count - 1;
-            }
-
-            lines.Insert(section + 1, "Exe=" + exeName);
-        }
-
-        if (!written && File.Exists(iniPath) && File.ReadLines(iniPath).SequenceEqual(lines))
-        {
+        var fullPath = Path.GetFullPath(iniPath);
+        var original = File.ReadAllBytes(fullPath);
+        var ini = IniFile.FromBytes(fullPath, original);
+        ini.ValidateForEditing();
+        var section = ini.HasSection("Loader") || !ini.HasSection("SteamShim") ? "Loader" : "SteamShim";
+        if (!string.IsNullOrWhiteSpace(ini.Get(section, "Exe")))
             return;
-        }
-        if (!FileOwnership.IsUnchanged(game, iniPath))
-        {
+
+        if (
+            !FileOwnership.IsUnchanged(game, fullPath)
+            || Convert.ToHexString(SHA256.HashData(original)) != game.FileHashes![fullPath]
+        )
             throw new IOException("Cannot change an untracked or modified settings file.");
-        }
-        File.WriteAllLines(iniPath, lines);
+
+        ini.Set(section, "Exe", Path.GetFileName(game.Exe));
+        var updated = ini.ToBytes();
+        AtomicFile.WriteIfUnchanged(fullPath, updated, original);
+        game.FileHashes[fullPath] = Convert.ToHexString(SHA256.HashData(updated));
     }
 
     /// <summary>Neutral default INI for games without an existing one.</summary>

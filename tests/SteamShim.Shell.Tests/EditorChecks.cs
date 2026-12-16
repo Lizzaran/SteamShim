@@ -45,6 +45,200 @@ public sealed partial class ShellTests
     }
 
     [TestMethod]
+    public async Task CheckSavePickerDocumentSwitch()
+    {
+        var path = Path.Combine(root.FullName, "copy.ini");
+        var selected = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dialogs = new FakeDialogs { SavePicker = () => selected.Task };
+        var editor = new ProfileEditorViewModel { Language = "french" };
+        editor.AttachDialogs(dialogs);
+        var pending = editor.SaveAsync(true);
+        var next = new Profile();
+        editor.Load(next);
+        editor.Language = "german";
+        selected.SetResult(path);
+        Check(
+            !await pending
+                && !File.Exists(path)
+                && editor.FilePath == ""
+                && editor.IsDirty
+                && editor.Language == "german",
+            "a pending picker cannot save the next profile"
+        );
+    }
+
+    [TestMethod]
+    public async Task CheckSavePickerPathChange()
+    {
+        var path = Path.Combine(root.FullName, "edited.ini");
+        var selected = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var editor = new ProfileEditorViewModel { Language = "german" };
+        editor.AttachDialogs(new FakeDialogs { SavePicker = () => selected.Task });
+        var pending = editor.SaveAsync(true);
+        editor.DataDirectory = "invalid?folder";
+        selected.SetResult(path);
+        Check(
+            !await pending && !File.Exists(path) && editor.IsDirty && editor.DataError != null,
+            "a path changed during the picker must pass the same validation"
+        );
+    }
+
+    [TestMethod]
+    public async Task CheckStaleOpenPicker()
+    {
+        var path = Path.Combine(root.FullName, "old-selection.ini");
+        File.WriteAllText(path, "[Main]\nLanguage=older");
+        var selected = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dialogs = new FakeDialogs { OpenPicker = () => selected.Task, Choice = UnsavedChoice.Discard };
+        var editor = new ProfileEditorViewModel();
+        editor.AttachDialogs(dialogs);
+        var pending = editor.OpenAsync();
+        editor.Load(new Profile());
+        editor.Language = "current";
+        selected.SetResult(path);
+        await pending;
+        Check(
+            editor.IsDirty && editor.Language == "current" && dialogs.Prompts == 0,
+            "a stale open picker cannot prompt for or replace the current profile"
+        );
+    }
+
+    [TestMethod]
+    public async Task CheckStaleUnsavedChoice()
+    {
+        var file = Path.Combine(root.FullName, "choice.ini");
+        File.WriteAllText(file, "[Main]\nLanguage=original");
+        foreach (var answer in new[] { UnsavedChoice.Discard, UnsavedChoice.Save })
+        {
+            var pending = new TaskCompletionSource<UnsavedChoice>(
+                TaskCreationOptions.RunContinuationsAsynchronously
+            );
+            var editor = new ProfileEditorViewModel(Profile.Open(file)) { Language = "old" };
+            editor.AttachDialogs(new FakeDialogs { UnsavedPrompt = () => pending.Task });
+            var leave = editor.CanLeaveAsync();
+            editor.Language = "newer";
+            pending.SetResult(answer);
+            Check(
+                !await leave
+                    && editor.IsDirty
+                    && editor.Language == "newer"
+                    && Profile.Open(file).Saved.Language == "original",
+                "a decision on an earlier draft cannot authorize leaving a newer draft"
+            );
+        }
+    }
+
+    [TestMethod]
+    public void CheckStaleFolderSelection()
+    {
+        var editor = new ProfileEditorViewModel();
+        editor.AttachDialogs(
+            new FakeDialogs
+            {
+                DirectoryPicker = () =>
+                {
+                    editor.Load(new Profile());
+                    return Task.FromResult<string?>(root.FullName);
+                },
+            }
+        );
+        editor.BrowseDataDirCommand.Execute(null);
+        Check(!editor.IsDirty && editor.DataDirectory == "", "a selection from another document is ignored");
+    }
+
+    [TestMethod]
+    public void CheckFolderSelectionAfterTyping()
+    {
+        var editor = new ProfileEditorViewModel();
+        var typedPath = Path.Combine(root.FullName, "typed");
+        var dialogs = new FakeDialogs
+        {
+            DirectoryPicker = () =>
+            {
+                editor.DataDirectory = typedPath;
+                return Task.FromResult<string?>(root.FullName);
+            },
+        };
+        editor.AttachDialogs(dialogs);
+        editor.BrowseDataDirCommand.Execute(null);
+        Check(
+            editor.IsDirty && editor.DataDirectory == typedPath,
+            "a late selection cannot replace a typed path"
+        );
+        dialogs.DirectoryPicker = () =>
+        {
+            editor.Language = "other";
+            return Task.FromResult<string?>(root.FullName);
+        };
+        editor.BrowseDataDirCommand.Execute(null);
+        Check(
+            editor.Language == "other" && editor.DataDirectory == root.FullName,
+            "unrelated changes can coexist with a selection"
+        );
+    }
+
+    [TestMethod]
+    public async Task CheckClosedErrorDialog()
+    {
+        var editor = new ProfileEditorViewModel { Language = "draft" };
+        editor.AttachDialogs(
+            new FakeDialogs
+            {
+                SavePicker = () => Task.FromException<string?>(new IOException("Picker unavailable")),
+                ErrorDialogUnavailable = true,
+            }
+        );
+        Check(
+            !await editor.SaveAsync(true) && editor.IsDirty && editor.Language == "draft",
+            "a second failure while reporting a dialog error cannot close the editor or mark the save successful"
+        );
+    }
+
+    [TestMethod]
+    public async Task CheckFailedUnsavedPrompt()
+    {
+        var editor = new ProfileEditorViewModel { Language = "draft" };
+        var dialogs = new FakeDialogs
+        {
+            UnsavedPrompt = () => Task.FromException<UnsavedChoice>(new IOException("Prompt unavailable")),
+        };
+        editor.AttachDialogs(dialogs);
+        Check(
+            !await editor.CanLeaveAsync()
+                && editor.IsDirty
+                && editor.Language == "draft"
+                && dialogs.Error != null,
+            "a failed close prompt keeps the draft open and reports the error"
+        );
+        dialogs.Error = null;
+        dialogs.UnsavedPrompt = () => Task.FromCanceled<UnsavedChoice>(new CancellationToken(true));
+        Check(
+            !await editor.CanLeaveAsync() && editor.IsDirty && dialogs.Error == null,
+            "canceling the prompt keeps the draft without an error"
+        );
+        dialogs.UnsavedPrompt = () => Task.FromResult(UnsavedChoice.Discard);
+        Check(await editor.CanLeaveAsync(), "another explicit attempt can leave");
+    }
+
+    [TestMethod]
+    public async Task CheckSavePickerReopenedDocument()
+    {
+        var same = new Profile();
+        var editor = new ProfileEditorViewModel(same) { Language = "previous" };
+        var path = Path.Combine(root.FullName, "stale-save.ini");
+        var selected = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        editor.AttachDialogs(new FakeDialogs { SavePicker = () => selected.Task });
+        var pending = editor.SaveAsync(true);
+        editor.Load(same);
+        editor.Language = "reloaded";
+        selected.SetResult(path);
+        Check(
+            !await pending && !File.Exists(path) && editor.IsDirty && editor.Language == "reloaded",
+            "reloading even the same profile invalidates a pending save destination"
+        );
+    }
+
+    [TestMethod]
     public void CheckQuotes()
     {
         foreach (

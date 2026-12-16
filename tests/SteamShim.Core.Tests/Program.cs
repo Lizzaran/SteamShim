@@ -1,9 +1,15 @@
 partial class Program
 {
-    static int Main()
+    static int Main(string[] args)
     {
         try
         {
+            // The parent holds a flushed stream open in its disposable working directory.
+            if (args is ["--check-shared-quota"])
+            {
+                var storage = new SteamShim.LocalStorage(Environment.CurrentDirectory);
+                return storage.Size("chunk") == 3 && storage.AvailableBytes() == 0 ? 0 : 1;
+            }
             RunChecks();
             return 0;
         }
@@ -32,6 +38,7 @@ partial class Program
             TestPersistence(root);
             TestSchemaSnapshots(root);
             TestRegressions(root);
+            TestFileSafety(root);
             Console.WriteLine($"PASS: {checks} offline Core checks");
         }
         finally

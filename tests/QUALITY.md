@@ -6,6 +6,8 @@ Run these commands from the repository root in PowerShell 7.
 
 | Command | Coverage |
 | --- | --- |
+| `./tests/Check-Offline.ps1 -NoRestore` | Check the storage example, Core, demo, both desktop suites, desktop staging and package assembly with temporary text files. Restore dependencies first or omit `-NoRestore`. |
+| `dotnet test tests/SteamShim.Demo.Tests -c Release` | Test the standalone demo offline. See the [demo instructions](../src/SteamShim.Demo/README.md#automatische-tests) for NativeAOT and live overlay checks. |
 | `./build-release.ps1 Test -Quick` | Launcher and Shell tests plus cleanup of temporary publish folders. No published EXEs or live services required. Add `-NoRestore` after restoring dependencies. |
 | `dotnet test tests/Desktop.slnf -c Release` | Both MSTest projects in one build. Use `--filter Name=CheckParallelIniSaves` to select an individual case. |
 | `./tests/Check-Desktop.ps1` | The quick checks, performance checks and isolated window tests. Publish both desktop applications first. |
@@ -15,11 +17,12 @@ Run these commands from the repository root in PowerShell 7.
 
 ## Test projects
 
-Run `dotnet build tests/Quality.slnx -c Release` from the repository root to build the test projects, both desktop applications, their dependencies, the loader fixtures and ContractVerifier. The solution uses the same component names as `src/`. Launcher, Shell and Overlay expose MSTest cases to `dotnet test`.
+Run `dotnet build tests/Quality.slnx -c Release` from the repository root to build the test projects, both desktop applications, their dependencies, the loader fixtures and ContractVerifier. The solution uses the same component names as `src/`. Demo, Launcher, Shell and Overlay expose MSTest cases to `dotnet test`.
 
 | Directory | Coverage | Runner |
 | --- | --- | --- |
 | `SteamShim.Core.Tests` | Managed behavior, storage and persistence | Console |
+| `SteamShim.Demo.Tests` | Flight, licenses, command line, reports and package checks | MSTest, console and PowerShell |
 | `SteamShim.Launcher.Tests` | Library, profile integration, artwork and launcher smoke tests | MSTest and console |
 | `SteamShim.Loader.Tests` | Loader fixtures | PowerShell |
 | `SteamShim.Native.Tests` | Native interfaces and protocol checks | Console and native fixtures |
@@ -28,7 +31,19 @@ Run `dotnet build tests/Quality.slnx -c Release` from the repository root to bui
 
 `Shared/CoreTestSupport.cs` contains helpers shared by Core and Native. The suites run different test cases. Reference snapshots live in `Shared/Contracts`. The two top-level desktop scripts test both applications.
 
-Launcher, Shell and Overlay use [Shared/MSTest.props](Shared/MSTest.props). The two desktop suites import it through [Shared/DesktopTests.props](Shared/DesktopTests.props), which also links their isolated test runner and local dialog and store substitutes. Change the test SDK and MSTest versions there, then restore all three projects to update their lock files. Run `dotnet restore tests/Quality.slnx --locked-mode` to verify the pinned dependencies. Test results default to `artifacts/managed/TestResults/<project>`.
+Demo, Launcher, Shell and Overlay use [Shared/MSTest.props](Shared/MSTest.props). The two desktop suites import it through [Shared/DesktopTests.props](Shared/DesktopTests.props), which also links their isolated test runner and local dialog and store substitutes. Change the test SDK and MSTest versions in the shared file, then restore all four projects to update their lock files. Run `dotnet restore tests/Quality.slnx --locked-mode` to verify the pinned dependencies. Test results default to `artifacts/managed/TestResults/<project>`.
+
+## Scope of the offline checks
+
+The [Windows workflow](../.github/workflows/offline.yml) uses this script on pushes, pull requests and manual runs in GitHub Actions. It restores the Core project and the locked desktop and demo test dependencies first. The workflow has read-only repository access. It does not publish any files.
+
+The offline script runs on Windows x64 with the SDK selected by [global.json](../global.json). It stops at a failed check and needs no published desktop applications. It leaves out native integration, the loader, live games and release publishing. The package checks use substitute input files.
+
+Core covers both transfer completion orders, polling and cancellation across a full handle range, and failed inventory writes followed by retries. Two storage instances compete for the last free megabyte. A separate copy of the Core test host measures the remaining quota while a flushed stream is still open. An over-quota first chunk and an empty stream leave an existing save intact. Statistics with ambiguous entries remain readable and require repair and a reload before they can be stored again. The editor tests compare the same INI text through both data models. They also check that clearing a storage override restores the per-user default even in a file with a legacy storage section. Further cases cover a failed encoding transition and reopening edited Windows-1252 files.
+
+Storage tests remove a save folder, block it or its parent with a regular file, and retry after repair. A concurrent reader checks that a staged file stays out of the directory listing. The statistics tests keep a save conflict visible across conditional saves and verify that the other file stays untouched. Simulated dialogs cover reloading the same profile, switching profiles, typing a path during selection, editing a draft during confirmation and failures while reporting errors.
+
+The native API has separate limitations. The inventory result ID check does not verify the expected account. Property update handles created by the native API have no complete update lifecycle. A successful local property test does not establish native support for either operation. The x86 layout checks cover the structures named in the fixture only.
 
 ## Library and editor checks
 
@@ -37,6 +52,8 @@ Run `dotnet test tests/SteamShim.Shell.Tests -c Release` or `dotnet test tests/S
 The desktop suites use temporary directories, synthetic documents and a simulated dialog service. They cover concurrent edits, recovery of missing or damaged JSON, backup changes during confirmation, unknown fields, folder aliases, metadata, ownership checks, INI encoding, validation, change notifications and decisions before closing or switching documents. Store tests use local responses for product types, duplicate IDs and errors. The isolated tests do not open real windows, launch a game or access the normal user library.
 
 The catalog regression test replaces and clears 2,500 entries, reopens the file and checks the order, unrelated sections, comments, line endings and encoding. The concurrent save tests wait for both writers to be ready and check that exactly one edit survives a competing save, file creation or rename.
+
+[LibraryRecoveryChecks.cs](SteamShim.Launcher.Tests/LibraryRecoveryChecks.cs) exercises interrupted imports and exports, missing or changed backups, competing library writes, changes during confirmation and occupied legacy profile paths. On Windows, the Core checks deny read access to a disposable welcome marker while allowing writes. The test restores the original file permissions in a finally block.
 
 The game information cache tests cover truncated and oversized files, malformed tags, canceled refreshes, recovery after a successful refresh and memory reuse when the cache directory is unavailable.
 
@@ -49,6 +66,19 @@ The library round trip and `--seed` in SteamShim.Launcher.Tests use disposable l
 ## API snapshots
 
 The `Test` task runs [ContractVerifier](../tools/README.md#api-snapshots) in read-only mode against `tests/Shared/Contracts`. Run `pwsh -File tests/Check-ContractVerifier.ps1` to test its command line, comparisons and file updates independently. The checks use a sample class and disposable snapshots.
+
+## Local data and callback checks
+
+The offline core tests exercise filtered workshop queries, metadata, callback order,
+full handle pools, quota boundaries and unreadable save files. A separate Shell test
+opens an INI, saves a profile edit and reloads the result through Core.
+The launcher tests use placeholder files to check rollback and file fingerprints.
+
+The C++ fixture `SteamShim.Native.Tests/callback_layout.cpp` uses the SDK headers
+directly. Compile it with MSVC in both x64 and x86 developer environments using
+`cl /nologo /std:c++17 /Zs /I"<SDK>\public\steam" tests\SteamShim.Native.Tests\callback_layout.cpp`.
+The assertions target UGC021. No client, linker or game is required.
+`CSteamID` has its own one-byte packing, also inside Windows callbacks.
 
 ## Build scripts
 

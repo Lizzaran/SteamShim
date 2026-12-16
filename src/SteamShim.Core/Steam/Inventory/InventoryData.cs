@@ -9,31 +9,66 @@ public sealed partial class LocalInventory
     private sealed class InventoryData
     {
         internal bool Available { get; }
-        internal int[] DefinitionIds { get; }
+        internal int[] DefinitionIds { get; } = [];
         internal int DefinitionCount { get; }
         internal string SavedPath { get; }
         internal SortedDictionary<string, JsonElement> Definitions { get; } = new(StringComparer.Ordinal);
         internal SortedDictionary<string, PropertyValues> Properties { get; } = new(StringComparer.Ordinal);
 
+        internal bool CanSave { get; } = true;
+        internal byte[]? SavedBytes { get; set; }
+
         internal InventoryData(string definitionsPath, string savedPath)
         {
             SavedPath = savedPath;
-            Available = File.Exists(definitionsPath);
-            if (Available)
+            try
             {
-                ReadDefinitions(definitionsPath);
+                if (File.Exists(definitionsPath))
+                {
+                    ReadDefinitions(definitionsPath);
+                    DefinitionIds = Definitions.TryGetValue(DefinitionIdsKey, out var ids)
+                        ? ids.EnumerateArray().Select(element => element.GetInt32()).ToArray()
+                        : [];
+                    DefinitionCount = Definitions.TryGetValue(ItemCountKey, out var count)
+                        ? count.GetInt32()
+                        : 0;
+                    Available = true;
+                }
+            }
+            catch (Exception error) when (IsReadFailure(error))
+            {
+                Definitions.Clear();
+                DefinitionIds = [];
             }
 
-            DefinitionIds = Definitions.TryGetValue(DefinitionIdsKey, out var ids)
-                ? ids.EnumerateArray().Select(element => element.GetInt32()).ToArray()
-                : [];
-            // A file can declare a count different from the number of IDs.
-            DefinitionCount = Definitions.TryGetValue(ItemCountKey, out var count) ? count.GetInt32() : 0;
-            if (File.Exists(savedPath))
+            try
             {
-                ReadSavedProperties(savedPath);
+                // Keep later submissions anchored to the file we originally read.
+                SavedPath = Path.GetFullPath(savedPath);
+                CanSave = ReadSavedProperties(SavedPath);
+            }
+            catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+            {
+                // A new inventory has no saved properties yet.
+            }
+            catch (Exception error) when (IsReadFailure(error))
+            {
+                Properties.Clear();
+                // Do not replace an unreadable or damaged document with an empty inventory.
+                CanSave = false;
             }
         }
+
+        private static bool IsReadFailure(Exception error) =>
+            error
+                is IOException
+                    or UnauthorizedAccessException
+                    or JsonException
+                    or InvalidOperationException
+                    or ArgumentException
+                    or FormatException
+                    or OverflowException
+                    or NotSupportedException;
 
         private void ReadDefinitions(string path)
         {
@@ -45,22 +80,34 @@ public sealed partial class LocalInventory
             }
         }
 
-        private void ReadSavedProperties(string path)
+        private bool ReadSavedProperties(string path)
         {
-            using var document = JsonDocument.Parse(File.ReadAllText(path));
+            SavedBytes = File.ReadAllBytes(path);
+            using var document = JsonDocument.Parse(
+                IniFile.DecodeText(SavedBytes, out _, allowLegacy: false)
+            );
+            var lossless = true;
             foreach (var item in document.RootElement.EnumerateObject())
             {
                 if (item.Value.ValueKind != JsonValueKind.Object)
                 {
+                    lossless = false;
                     continue;
                 }
 
-                // Duplicate property keys are invalid, while a later item group replaces an earlier group.
+                // Allow read-only access to legacy data, but do not drop unknown fields,
+                // duplicate groups or null values by rewriting a partial representation.
+                if (
+                    Properties.ContainsKey(item.Name)
+                    || item.Value.EnumerateObject().Any(p => p.Value.ValueKind == JsonValueKind.Null)
+                )
+                    lossless = false;
                 var values = item
                     .Value.EnumerateObject()
                     .ToDictionary(property => property.Name, property => property.Value.GetString() ?? "");
                 Properties[item.Name] = new PropertyValues(values, StringComparer.Ordinal);
             }
+            return lossless;
         }
     }
 }

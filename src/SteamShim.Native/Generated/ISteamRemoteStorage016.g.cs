@@ -387,7 +387,7 @@ public static unsafe partial class Native
             if (pnTotalBytes != 0)
                 *(ulong*)pnTotalBytes = LocalStorage.QuotaBytes;
             if (puAvailableBytes != 0)
-                *(ulong*)puAvailableBytes = LocalStorage.QuotaBytes;
+                *(ulong*)puAvailableBytes = Runtime.Storage.AvailableBytes();
             return ToNativeBool(pnTotalBytes != 0 || puAvailableBytes != 0);
         }
         catch (Exception error)
@@ -1830,7 +1830,7 @@ public static unsafe partial class Native
             if (pnTotalBytes != 0)
                 *(ulong*)pnTotalBytes = LocalStorage.QuotaBytes;
             if (puAvailableBytes != 0)
-                *(ulong*)puAvailableBytes = LocalStorage.QuotaBytes;
+                *(ulong*)puAvailableBytes = Runtime.Storage.AvailableBytes();
             return ToNativeBool(pnTotalBytes != 0 || puAvailableBytes != 0);
         }
         catch (Exception error)

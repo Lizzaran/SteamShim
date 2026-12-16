@@ -1,5 +1,5 @@
 using System.Diagnostics;
-using System.Text;
+using System.Reflection.PortableExecutable;
 
 namespace SteamShim.Launcher.Library;
 
@@ -26,21 +26,26 @@ public static class GameScanner
     public static IList<ExeCandidate> ScanExecutables(string folder)
     {
         var candidates = new List<ExeCandidate>();
-        foreach (var file in Directory.EnumerateFiles(folder, "*.exe", SearchOption.AllDirectories).Take(200))
+        var options = new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            IgnoreInaccessible = true,
+            AttributesToSkip = FileAttributes.ReparsePoint,
+        };
+        foreach (var file in Directory.EnumerateFiles(folder, "*.exe", options))
         {
             try
             {
                 var info = new FileInfo(file);
                 using var stream = File.OpenRead(file);
-                var reader = new BinaryReader(stream);
-                stream.Position = 0x3C;
-                var peOffset = reader.ReadInt32();
-                stream.Position = peOffset + 4;
-                var machine = reader.ReadUInt16();
-                var arch = machine switch
+                using var pe = new PEReader(stream, PEStreamOptions.LeaveOpen);
+                var headers = pe.PEHeaders;
+                if (headers.PEHeader == null || headers.IsDll)
+                    continue;
+                var arch = headers.CoffHeader.Machine switch
                 {
-                    0x8664 => "x64",
-                    0x014C => "x86",
+                    Machine.Amd64 => "x64",
+                    Machine.I386 => "x86",
                     _ => null,
                 };
                 if (arch is null)
@@ -52,7 +57,7 @@ public static class GameScanner
                 var ignored = IgnoredNameParts.Any(part =>
                     name.Contains(part, StringComparison.OrdinalIgnoreCase)
                 );
-                var hasIcon = stream.Length > 0 && HasIcon(stream, reader);
+                var hasIcon = HasIcon(stream, headers);
                 var score = 0;
                 if (!ignored)
                 {
@@ -73,79 +78,69 @@ public static class GameScanner
                     }
                 );
             }
-            catch (IOException)
+            catch (Exception error)
+                when (error is IOException or BadImageFormatException or UnauthorizedAccessException)
             {
                 // Unreadable or locked executables are skipped silently.
             }
         }
 
-        return candidates.OrderByDescending(c => c.Score).ToList();
+        return candidates
+            .OrderByDescending(c => c.Score)
+            .ThenBy(c => c.Path, StringComparer.OrdinalIgnoreCase)
+            .Take(200)
+            .ToList();
     }
 
     /// <summary>RT_ICON presence check: an icon resource usually marks the real game executable.</summary>
-    private static bool HasIcon(FileStream stream, BinaryReader reader)
+    private static bool HasIcon(FileStream stream, PEHeaders headers)
     {
-        try
-        {
-            stream.Position = 0x3C;
-            var peOffset = reader.ReadInt32();
-            stream.Position = peOffset + 4 + 16;
-            var optionalHeaderSize = reader.ReadUInt16();
-            var sectionOffset = peOffset + 4 + 20 + optionalHeaderSize;
-            stream.Position = peOffset + 4 + 20 + 92;
-            var directories = reader.ReadUInt32();
-            stream.Position = peOffset + 4 + 20 + 96 + 8;
-            var resourceRva = reader.ReadUInt32();
-            if (directories < 3 || resourceRva == 0)
-            {
-                return false;
-            }
-
-            stream.Position = sectionOffset;
-            for (int i = 0; i < directories && i < 16; i++)
-            {
-                stream.Position = sectionOffset + i * 40 + 12;
-                var virtualAddress = reader.ReadUInt32();
-                if (virtualAddress != resourceRva)
-                {
-                    continue;
-                }
-
-                stream.Position = sectionOffset + i * 40 + 20;
-                var rawPointer = reader.ReadUInt32();
-                stream.Position = rawPointer + 12 + 4;
-                // Resource tree level 1 is the icon type ( ID 3 ) or cursor ( 1 ).
-                var namedCount = reader.ReadUInt16();
-                var idCount = reader.ReadUInt16();
-                stream.Position = rawPointer + 12 + 16;
-                for (int e = 0; e < idCount; e++)
-                {
-                    if (reader.ReadUInt16() is 3)
-                    {
-                        return true;
-                    }
-
-                    stream.Position += 8;
-                }
-
-                _ = namedCount;
-                return false;
-            }
-
+        var resources = headers.PEHeader!.ResourceTableDirectory;
+        if (
+            resources.Size < 16
+            || !headers.TryGetDirectoryOffset(resources, out var start)
+            || start < 0
+            || start > stream.Length - resources.Size
+        )
             return false;
-        }
-        catch (IOException)
-        {
+
+        using var reader = new BinaryReader(stream, System.Text.Encoding.UTF8, leaveOpen: true);
+        stream.Position = start + 12L;
+        var namedCount = reader.ReadUInt16();
+        var idCount = reader.ReadUInt16();
+        if (16 + 8 * (namedCount + idCount) > resources.Size)
             return false;
+        stream.Position += 8L * namedCount;
+        for (int i = 0; i < idCount; i++)
+        {
+            var id = reader.ReadUInt32();
+            var target = reader.ReadUInt32();
+            if (id == 3 && (target & 0x80000000) != 0 && (target & 0x7fffffff) <= resources.Size - 16)
+                return true;
         }
+        return false;
     }
 
     /// <summary>Reads the product name from the version resource, used as the default title.</summary>
     public static string SuggestTitle(string exePath)
     {
-        var info = FileVersionInfo.GetVersionInfo(exePath);
-        var product = info.ProductName?.Trim();
-        var description = info.FileDescription?.Trim();
+        FileVersionInfo? info = null;
+        try
+        {
+            info = FileVersionInfo.GetVersionInfo(exePath);
+        }
+        catch (Exception error)
+            when (error
+                    is IOException
+                        or UnauthorizedAccessException
+                        or ArgumentException
+                        or System.ComponentModel.Win32Exception
+            )
+        {
+            // The folder still supplies a title if the file disappears after scanning.
+        }
+        var product = info?.ProductName?.Trim();
+        var description = info?.FileDescription?.Trim();
         // Version resources of engine runtimes often carry generic names
         // ( "Steam Half-Life Launcher", "Unity Player" ) - the folder name is
         // the better identity in those cases.
@@ -173,40 +168,32 @@ public static class GameScanner
     /// <summary>Best-effort AppID import: steam_appid.txt, then the existing INI's RealAppId.</summary>
     public static long DetectAppId(string folder)
     {
-        var appIdFile = Path.Combine(folder, "steam_appid.txt");
-        if (File.Exists(appIdFile))
+        try
         {
-            var text = File.ReadAllText(appIdFile).Trim();
-            if (long.TryParse(text, out var appId) && appId > 0)
-            {
+            var text = File.ReadAllText(Path.Combine(folder, "steam_appid.txt")).Trim();
+            if (uint.TryParse(text, out var appId) && appId > 0)
                 return appId;
-            }
         }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
 
-        var iniPath = Path.Combine(folder, "SteamShim.ini");
-        if (File.Exists(iniPath))
+        try
         {
-            foreach (var line in File.ReadAllLines(iniPath))
-            {
-                var trimmed = line.Trim();
-                if (trimmed.StartsWith("RealAppId", StringComparison.OrdinalIgnoreCase))
-                {
-                    var value = trimmed.Split('=', 2).Last().Trim();
-                    if (long.TryParse(value, out var appId) && appId > 0)
-                    {
-                        return appId;
-                    }
-                }
-            }
+            return ReadAppId(ImportExistingIni(folder));
         }
-
-        return 0;
+        catch (Exception error)
+            when (error is IOException or UnauthorizedAccessException or System.Text.DecoderFallbackException)
+        {
+            return 0;
+        }
     }
+
+    internal static long ReadAppId(string? ini) =>
+        ini != null && uint.TryParse(IniDocument.Parse(ini).Get("Main", "RealAppId"), out var id) ? id : 0;
 
     /// <summary>Imports the game folder's existing SteamShim.ini ( lossless ), or returns null.</summary>
     public static string? ImportExistingIni(string folder)
     {
         var iniPath = Path.Combine(folder, "SteamShim.ini");
-        return File.Exists(iniPath) ? File.ReadAllText(iniPath) : null;
+        return File.Exists(iniPath) ? IniFile.Load(iniPath).ToString() : null;
     }
 }

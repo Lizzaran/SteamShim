@@ -21,10 +21,7 @@ partial class Program
                 && Convert.ToHexString(found.Payload) == "3A050000000000000100000000000000",
             "board allocation order, found flag and padding"
         );
-        Check(
-            boards.Entry(0, userId) is { } initial && Convert.ToHexString(initial) == entry,
-            "a newly created board still matches the zero entries handle"
-        );
+        Check(boards.Entry(0, userId) == null, "zero is not a download handle");
         var downloaded = boards.Download(boardHandle);
         Check(
             downloaded == 1339
@@ -34,16 +31,46 @@ partial class Program
                 && Convert.ToHexString(scores.Payload) == "3A050000000000003C050000000000000100000000000000",
             "downloaded board handle, entries handle, count and padding"
         );
+        var second = boards.Download(boardHandle);
+        var later = boards.Find(boardHandle)!.Entries;
         Check(
-            boards.Entry(0, userId) == null
+            second == 1341
+                && later != entriesHandle
                 && boards.Entry(entriesHandle, userId) is { } current
-                && Convert.ToHexString(current) == entry,
-            "the downloaded entry replaces the initial handle and preserves rank and score"
+                && Convert.ToHexString(current) == entry
+                && boards.Entry(entriesHandle, userId) == null,
+            "a second download does not invalidate the first and consumed lists expire"
         );
-        var missing = boards.Download(999);
         Check(
-            missing == 1341 && boards.Find(999) == null && boards.Entry(1342, userId) == null,
-            "unknown boards consume handles without creating a board"
+            boards.Entry(later, userId) != null && boards.Find(boardHandle)!.Entries == 0,
+            "latest list is independently consumed"
+        );
+        Check(
+            boards.Download(999) == 0 && boards.Find(999) == null,
+            "unknown boards do not allocate handles"
+        );
+        var again = boards.Create("Score", 2, 1);
+        var payload = new byte[16];
+        Check(
+            callbacks.TryGet(again, 1104, payload, out _) && BitConverter.ToUInt64(payload) == boardHandle,
+            "a repeated board lookup reuses the board"
+        );
+
+        var isolated = new CallbackDispatcher();
+        var owned = new LocalLeaderboards(isolated);
+        owned.Create("Test", 1, 1);
+        owned.Download(boardHandle);
+        isolated.Forget(boardHandle);
+        isolated.Forget(entriesHandle);
+        for (ulong i = entriesHandle + 1; i <= CallbackDispatcher.LastHandle; ++i)
+            isolated.AllocateOpaque();
+        ExpectException<InvalidOperationException>(
+            () => isolated.AllocateOpaque(),
+            "a generic release never frees a board or its active download"
+        );
+        Check(
+            owned.Entry(entriesHandle, userId) != null && isolated.AllocateOpaque() == entriesHandle,
+            "consumption releases the download but retains the board"
         );
     }
 
@@ -76,6 +103,30 @@ partial class Program
             "full range rejects a new result"
         );
 
+        dispatcher.Forget(last);
+        var transfer = dispatcher.CompleteWithTransfer(99, _ => [1]);
+        dispatcher.Forget(transfer);
+        Check(dispatcher.TryGet(transfer, 99, new byte[1], out _), "read the transfer header");
+        ExpectException<InvalidOperationException>(
+            () => dispatcher.AllocateOpaque(),
+            "a pending buffer transfer holds its slot after the notification"
+        );
+        dispatcher.EndTransfer(transfer);
+        Check(dispatcher.AllocateOpaque() == transfer, "completed buffer transfer releases its slot");
+
+        dispatcher.Forget(transfer);
+        var bufferFirst = dispatcher.CompleteWithTransfer(99, _ => [2]);
+        dispatcher.EndTransfer(bufferFirst);
+        ExpectException<InvalidOperationException>(
+            () => dispatcher.AllocateOpaque(),
+            "a completed buffer does not consume an unread notification"
+        );
+        Check(
+            dispatcher.TryGet(bufferFirst, 99, new byte[1], out _)
+                && dispatcher.AllocateOpaque() == bufferFirst,
+            "both completion orders allow recycling"
+        );
+
         var retry = new CallbackDispatcher();
         ExpectException<IOException>(
             () => retry.CompleteWithHandle(7, _ => throw new IOException()),
@@ -96,7 +147,7 @@ partial class Program
     {
         TestLastCallbackHandle();
         var dispatcher = new CallbackDispatcher();
-        Check(!dispatcher.TryDequeue(out var empty) && empty == null, "empty callback stack");
+        Check(!dispatcher.TryDequeue(out var empty) && empty == null, "empty callback queue");
         Check(!dispatcher.IsCompleted(0, out var failed) && failed, "unknown handle reports failure");
         var original = new byte[] { 10, 20 };
         var handle = dispatcher.Complete(7, original, failed: true);
@@ -117,7 +168,7 @@ partial class Program
                 && posted?.Handle == handle
                 && !dispatcher.TryDequeue(out empty)
                 && empty == null,
-            "draining the stack clears the output"
+            "draining the queue clears the output"
         );
         Check(dispatcher.IsCompleted(handle, out failed) && failed, "dequeue retains failed result");
 
@@ -142,9 +193,9 @@ partial class Program
         Check(
             nestedHandle == outer + 1
                 && dispatcher.TryDequeue(out var first)
-                && first?.Handle == outer
+                && first?.Handle == nestedHandle
                 && dispatcher.TryDequeue(out var second)
-                && second?.Handle == nestedHandle,
+                && second?.Handle == outer,
             "reentrant factories publish after nested callbacks"
         );
         ExpectException<InvalidOperationException>(

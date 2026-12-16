@@ -15,7 +15,7 @@ public static unsafe partial class Native
 
         if (availableBytesPointer != 0)
         {
-            *(uint*)availableBytesPointer = (uint)LocalStorage.QuotaBytes;
+            *(uint*)availableBytesPointer = (uint)Runtime.Storage.AvailableBytes();
         }
 
         return ToNativeBool(totalBytesPointer != 0 || availableBytesPointer != 0);

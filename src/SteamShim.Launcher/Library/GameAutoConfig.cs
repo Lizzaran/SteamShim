@@ -48,19 +48,7 @@ public static class GameAutoConfig
         long appId = 0;
         if (existingIni is not null)
         {
-            foreach (var line in existingIni.Split('\n'))
-            {
-                var trimmed = line.Trim();
-                if (trimmed.StartsWith("RealAppId", StringComparison.OrdinalIgnoreCase))
-                {
-                    if (long.TryParse(trimmed.Split('=', 2).Last().Trim(), out var parsed) && parsed > 0)
-                    {
-                        appId = parsed;
-                        break;
-                    }
-                }
-            }
-
+            appId = GameScanner.ReadAppId(existingIni);
             var idText = appId > 0 ? appId.ToString() : "not set";
             notes.Add($"Imported the existing SteamShim.ini (AppID {idText}).");
         }
@@ -90,36 +78,14 @@ public static class GameAutoConfig
                         )
                 )
                 {
-                    var siblingIni = Path.Combine(sibling, "SteamShim.ini");
-                    if (!File.Exists(siblingIni))
-                    {
-                        continue;
-                    }
-
-                    foreach (var line in File.ReadAllLines(siblingIni))
-                    {
-                        var trimmed = line.Trim();
-                        if (!trimmed.StartsWith("RealAppId", StringComparison.OrdinalIgnoreCase))
-                        {
-                            continue;
-                        }
-
-                        if (
-                            long.TryParse(trimmed.Split('=', 2).Last().Trim(), out var siblingAppId)
-                            && siblingAppId > 0
-                        )
-                        {
-                            appId = siblingAppId;
-                            notes.Add(
-                                $"Imported AppID {appId} from the sibling fix package '{Path.GetFileName(sibling)}'."
-                            );
-                            existingIni ??= File.ReadAllText(siblingIni);
-                            break;
-                        }
-                    }
-
+                    var siblingIni = GameScanner.ImportExistingIni(sibling);
+                    appId = GameScanner.ReadAppId(siblingIni);
                     if (appId > 0)
                     {
+                        notes.Add(
+                            $"Imported AppID {appId} from the sibling fix package '{Path.GetFileName(sibling)}'."
+                        );
+                        existingIni ??= siblingIni;
                         break;
                     }
                 }

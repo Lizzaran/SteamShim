@@ -32,9 +32,9 @@ function Get-BuildFingerprint([string[]]$Files, [string[]]$Settings = @()) {
 
 function Set-PortableCppToolchain([string]$Root) {
     $msvcRoot = Join-Path $Root 'VC\Tools\MSVC'
-    $compiler = Get-ChildItem -LiteralPath $msvcRoot -Directory | Sort-Object Name -Descending | Select-Object -First 1
+    $compiler = Get-ChildItem -LiteralPath $msvcRoot -Directory | Where-Object { $_.Name -as [version] } | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
     $sdkRoot = Join-Path $Root 'Windows Kits\10'
-    $sdk = Get-ChildItem -LiteralPath (Join-Path $sdkRoot 'Lib') -Directory | Sort-Object Name -Descending | Select-Object -First 1
+    $sdk = Get-ChildItem -LiteralPath (Join-Path $sdkRoot 'Lib') -Directory | Where-Object { $_.Name -as [version] } | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
     $env:PATH = (Join-Path $compiler.FullName 'bin\Hostx64\x64') + ';' + $env:PATH
     $env:LIB = (Join-Path $compiler.FullName 'lib\x64') + ';' + (Join-Path $sdk.FullName 'ucrt\x64') + ';' + (Join-Path $sdk.FullName 'um\x64')
     $includeRoot = Join-Path $sdkRoot ('Include\' + $sdk.Name)

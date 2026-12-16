@@ -96,6 +96,12 @@ internal sealed class Profile
     internal string? GameTitle { get; private set; }
     private string? gameFolder;
 
+    internal string ResolveDataPath(string value)
+    {
+        var folder = IsManaged || Path == null ? gameFolder : System.IO.Path.GetDirectoryName(Path);
+        return DataDirectoryPath.Resolve(value, folder);
+    }
+
     internal string ExplorerPath(string value, string installDir)
     {
         if (value.Length == 0 || System.IO.Path.IsPathRooted(value))
@@ -151,7 +157,7 @@ internal sealed class Profile
     {
         var profile = new Profile(path);
         var doc = IniFile.FromBytes(profile.Path!, bytes);
-        doc.ValidateForEditing(checkSectionHeaders: true);
+        doc.ValidateForEditing();
         profile.Saved = ReadIni(doc);
         profile.Saved.Validate();
         profile.ini = new(doc, profile.Saved);
@@ -166,9 +172,10 @@ internal sealed class Profile
             InstallDir = doc.Get("Main", "InstallDir") ?? "",
             // [Storage] since the debrand; the legacy [Reconstruction] name
             // is honored for profiles written by earlier builds.
-            DataDirectory = doc.Get("Storage", "DataDirectory")
-                ?? doc.Get("Reconstruction", "DataDirectory")
-                ?? "",
+            DataDirectory = DataDirectoryPath.Select(
+                doc.Get("Storage", "DataDirectory"),
+                doc.Get("Reconstruction", "DataDirectory")
+            ),
             Executable = Loader(doc, "Exe") ?? "",
             Arguments = Loader(doc, "Args") ?? "",
             WorkingFolder = Loader(doc, "WorkDir") ?? "",
@@ -198,16 +205,8 @@ internal sealed class Profile
             Dlc = doc.Section("DLC").Select(kv => new AddOn(kv.Key, kv.Value)).ToArray(),
         };
 
-    // [Interfaces] runtime semantics: a MISSING key counts as true - only an
-    // explicit false/0/no disables the family ( exactly what the shim reads ).
     private static bool InterfaceEnabled(IniFile doc, string name) =>
-        doc.Get("Interfaces", name)?.ToLowerInvariant() switch
-        {
-            null => true,
-            "false" or "0" or "no" => false,
-            "true" or "1" or "yes" => true,
-            _ => throw new InvalidDataException($"Invalid value for {name} in [Interfaces]."),
-        };
+        Flag(doc, "Interfaces", name, fallback: true);
 
     // Loader keys live in [Loader]; profiles written by earlier builds carry
     // the legacy section name instead - read whichever exists.
@@ -218,20 +217,19 @@ internal sealed class Profile
         Loader(doc, key) is { } raw ? Truthy(raw, key) : fallback;
 
     private static bool Truthy(string raw, string key) =>
-        raw.ToLowerInvariant() switch
-        {
-            "false" or "0" or "no" => false,
-            "true" or "1" or "yes" => true,
-            _ => throw new InvalidDataException($"Invalid value for {key} in the loader section."),
-        };
+        IniSchema.IsValidBool(raw)
+            ? IniSchema.FromIni(raw)
+            : throw new InvalidDataException($"Invalid value for {key} in the loader section.");
 
-    private static bool Flag(IniFile doc, string section, string key) =>
-        doc.Get(section, key)?.ToLowerInvariant() switch
-        {
-            null or "false" or "0" or "no" => false,
-            "true" or "1" or "yes" => true,
-            _ => throw new InvalidDataException($"Invalid value for {key} in [{section}]."),
-        };
+    private static bool Flag(IniFile doc, string section, string key, bool fallback = false)
+    {
+        var raw = doc.Get(section, key);
+        if (raw is null)
+            return fallback;
+        return IniSchema.IsValidBool(raw)
+            ? IniSchema.FromIni(raw)
+            : throw new InvalidDataException($"Invalid value for {key} in [{section}].");
+    }
 
     private static bool IsIni(string path)
     {
@@ -272,6 +270,8 @@ internal sealed class Profile
         var storage =
             doc.HasSection("Reconstruction") && !doc.HasSection("Storage") ? "Reconstruction" : "Storage";
         Put(storage, "DataDirectory", values.DataDirectory, Saved.DataDirectory);
+        if (values.DataDirectory.Length == 0 && Saved.DataDirectory.Length > 0 && storage == "Storage")
+            doc.Remove("Reconstruction", "DataDirectory");
         // Loader options: write into the section the document already uses
         // ( legacy [SteamShim] ), or [Loader] for fresh and migrated files.
         // The game start data ( Exe/Args/WorkDir ) uses the same keys the

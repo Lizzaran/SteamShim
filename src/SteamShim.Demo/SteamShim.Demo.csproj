@@ -1,0 +1,92 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <OutputType>WinExe</OutputType>
+        <TargetFramework>net11.0-windows</TargetFramework>
+        <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+        <RuntimeFrameworkVersion>$(NativeRuntimeVersion)</RuntimeFrameworkVersion>
+        <SelfContained>true</SelfContained>
+        <PublishAot>true</PublishAot>
+        <DynamicCodeSupport Condition="'$(_IsPublishing)' != 'true'">true</DynamicCodeSupport>
+        <!-- Publish needs its own intermediate assembly with the one-time verification key. -->
+        <OutputPath Condition="'$(_IsPublishing)' == 'true'"
+            >$(BaseOutputPath)native-build/$(Configuration)/</OutputPath>
+        <IntermediateOutputPath Condition="'$(_IsPublishing)' == 'true'"
+            >$(BaseIntermediateOutputPath)native-build/$(Configuration)/</IntermediateOutputPath>
+        <ControlFlowGuard>Guard</ControlFlowGuard>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <InvariantGlobalization>true</InvariantGlobalization>
+        <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+        <Description>Solar Run, a standalone Steamworks demo for Windows x64.</Description>
+        <SteamAppId Condition="'$(SteamAppId)' == ''">480</SteamAppId>
+        <SteamDlcId Condition="'$(SteamDlcId)' == '' and '$(SteamAppId)' == '480'">110902</SteamDlcId>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(_IsPublishing)' == 'true' and '$(Configuration)' == 'Release'">
+        <OptimizationPreference>Size</OptimizationPreference>
+        <IlcFoldIdenticalMethodBodies>true</IlcFoldIdenticalMethodBodies>
+        <DebugType>none</DebugType>
+        <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
+    </PropertyGroup>
+    <ItemGroup>
+        <PackageReference Include="Raylib-cs" Version="7.0.2" />
+        <PackageReference Include="Facepunch.Steamworks.Native" Version="1.65.1" />
+        <InternalsVisibleTo Include="SteamShim.Demo.Tests" />
+        <None
+            Update="steam_appid.txt"
+            Condition="'$(SteamAppId)' == '480'"
+            CopyToOutputDirectory="Always"
+            CopyToPublishDirectory="Always"
+        />
+    </ItemGroup>
+    <Import Project="PackageSignature.targets" />
+    <!-- Steam is loaded at runtime. The import library is not a game asset. -->
+    <Target Name="ExcludeDemoImportLibrary" AfterTargets="ComputeFilesToPublish">
+        <ItemGroup>
+            <ResolvedFileToPublish
+                Remove="@(ResolvedFileToPublish)"
+                Condition="'%(Filename)%(Extension)' == 'steam_api64.lib'"
+            />
+        </ItemGroup>
+    </Target>
+    <Target Name="GenerateSteamIds" BeforeTargets="CoreCompile">
+        <Error
+            Condition="'$(_IsPublishing)' == 'true' and ('$(PublishAot)' != 'true' or '$(RuntimeIdentifier)' != 'win-x64' or '$(ControlFlowGuard)' != 'Guard')"
+            Text="Solar Run requires NativeAOT for win-x64 with Control Flow Guard when published."
+        />
+        <Error
+            Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(SteamAppId)', '^[1-9][0-9]*$')) or !$([System.Text.RegularExpressions.Regex]::IsMatch('$(SteamDlcId)', '^[1-9][0-9]*$')) or '$(SteamAppId)' == '$(SteamDlcId)'"
+            Text="Set distinct positive SteamAppId and SteamDlcId build properties."
+        />
+        <DemoPackageSignature Condition="'$(_IsPublishing)' == 'true' and '$(PublishAot)' == 'true'">
+            <Output TaskParameter="PublicKey" PropertyName="DemoPublicKey" />
+        </DemoPackageSignature>
+        <WriteLinesToFile
+            File="$(IntermediateOutputPath)Product.g.cs"
+            Overwrite="true"
+            WriteOnlyWhenDifferent="true"
+            Lines="namespace SteamShim.Demo%3B internal static class Product { internal static uint AppId => $(SteamAppId)%3B internal static uint DlcId => $(SteamDlcId)%3B internal static string PublicKey => &quot;$(DemoPublicKey)&quot;%3B }"
+        />
+        <ItemGroup>
+            <Compile Include="$(IntermediateOutputPath)Product.g.cs" />
+        </ItemGroup>
+    </Target>
+    <Target Name="RecordPublishedHash" AfterTargets="Publish" Condition="'$(PublishAot)' == 'true'">
+        <Error
+            Condition="'$(DemoPublicKey)' == ''"
+            Text="Run dotnet publish with a fresh compilation to sign the demo."
+        />
+        <GetFileHash Files="$(PublishDir)$(AssemblyName).exe" Algorithm="SHA256">
+            <Output TaskParameter="Hash" PropertyName="PublishedHash" />
+        </GetFileHash>
+        <WriteLinesToFile
+            File="$(PublishDir)$(AssemblyName).exe.sha256"
+            Lines="$(PublishedHash)"
+            Overwrite="true"
+        />
+        <DemoPackageSignature Executable="$(PublishDir)$(AssemblyName).exe" PublicKey="$(DemoPublicKey)" />
+        <PropertyGroup>
+            <DemoPublicKeyFile Condition="'$(DemoPublicKeyFile)' == ''"
+                >$(IntermediateOutputPath)DemoSigningKey.pub</DemoPublicKeyFile>
+        </PropertyGroup>
+        <WriteLinesToFile File="$(DemoPublicKeyFile)" Lines="$(DemoPublicKey)" Overwrite="true" />
+    </Target>
+</Project>

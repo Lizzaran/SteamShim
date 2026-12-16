@@ -592,7 +592,7 @@
                                         Text="Installation directory"
                                         Classes="fieldLabel"
                                         Classes.modified="{Binding InstallChanged}"
-                                        ToolTip.Tip="Folder containing the game."
+                                        ToolTip.Tip="Folder containing the game. Blank resolves to the INI folder."
                                     />
                                     <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
                                         <TextBox
@@ -658,8 +658,8 @@
                                             Text="{Binding DataDirectory,Mode=TwoWay}"
                                             Name="FieldDataDirectory"
                                             Classes.invalid="{Binding DataError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                                            PlaceholderText="Choose a folder"
-                                            ToolTip.Tip="Folder for local profile data."
+                                            PlaceholderText="{Binding DefaultDataDirectory}"
+                                            ToolTip.Tip="Leave blank to use %LOCALAPPDATA% for this app. Relative paths start at the INI folder."
                                             AutomationProperties.Name="Data directory"
                                             Classes.modified="{Binding DataChanged}"
                                         />
@@ -673,7 +673,7 @@
                                             Grid.Column="2"
                                             Classes="flat mini"
                                             Tag="DataDirectory"
-                                            IsEnabled="{Binding DataDirectory, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                            IsEnabled="{Binding DataPath, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                             Click="CopyField"
                                             ToolTip.Tip="Copy path"
                                             AutomationProperties.Name="Copy Data directory"
@@ -684,7 +684,7 @@
                                             Grid.Column="3"
                                             Classes="flat mini"
                                             Tag="DataDirectory"
-                                            IsEnabled="{Binding DataDirectory, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                            IsEnabled="{Binding DataPath, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                             Click="ExploreField"
                                             ToolTip.Tip="Open in Explorer"
                                             AutomationProperties.Name="Open Data directory"

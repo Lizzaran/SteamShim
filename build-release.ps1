@@ -9,7 +9,7 @@
 [CmdletBinding(PositionalBinding = $false)]
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('Release', 'Build', 'Test', 'Desktop', 'Format', 'Generate', 'Help')]
+    [ValidateSet('Release', 'Build', 'Test', 'Desktop', 'Demo', 'Format', 'Generate', 'Help')]
     [string] $Task = 'Release',
     [switch] $Help,
     [switch] $Zip,
@@ -35,11 +35,13 @@ Usage: .\build-release.ps1 [task] [options]
   Test     Generate, format, build and run verification.            -SkipNativeSmoke
   Test -Quick  Run isolated editor and launcher tests without publishing desktop apps.
   Desktop  Publish and check desktop apps.                         -Application Launcher|Configurator|Both
+  Demo     Build and verify the standalone x64 NativeAOT demo.     -Clean -Check -Zip
   Format   Format source files or only check them.                 -Check
   Generate Regenerate sources and format the project.
 
 Release -Clean uses a fresh compilation directory and leaves the normal cache intact.
 Release -Strict requires all requested components, including both desktop apps unless skipped.
+Demo reuses verified output in artifacts/demo. -Clean forces a new publish, -Check adds offline tests.
 Build, Test and Desktop accept -Configuration Debug|Release (default Release).
 Desktop, Test -Quick, Format and Generate accept -NoRestore after dependency restore.
 Only Release replaces release\. Full Test and Generate can modify source files.
@@ -53,6 +55,7 @@ $scriptPath = switch ($Task) {
     Build    { 'build/Publish-Distribution.ps1' }
     Test     { if ($Quick) { 'tests/Check-Desktop.ps1' } else { 'build/Verify.ps1' } }
     Desktop  { 'build/Publish-Desktop.ps1' }
+    Demo     { 'build/Publish-Demo.ps1' }
     Format   { 'build/Format.ps1' }
     Generate { 'build/Generate.ps1' }
 }

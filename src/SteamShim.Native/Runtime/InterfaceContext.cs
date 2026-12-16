@@ -11,7 +11,10 @@ public static unsafe partial class Native
         public readonly LocalInventory Inventory = runtime.Inventory.NewContext();
         public readonly LocalWorkshop Workshop = runtime.Workshop.NewContext();
         public readonly LocalLeaderboards Leaderboards = new(runtime.Callbacks);
-        public readonly Dictionary<ulong, string> AsyncReadFileNames = [];
+        public readonly System.Collections.Concurrent.ConcurrentDictionary<
+            ulong,
+            (string Name, uint Offset, uint Count)
+        > AsyncReads = new();
     }
 
     private static InterfaceContext GetInterfaceContext(nint self) =>
