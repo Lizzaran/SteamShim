@@ -14,5 +14,5 @@ public sealed partial class ShellTests : IsolatedTests
         new UTF32Encoding(true, true),
     ];
 
-    public static Task Main() => RunAsync<ShellTests>();
+    public static Task<int> Main() => RunAsync<ShellTests>();
 }

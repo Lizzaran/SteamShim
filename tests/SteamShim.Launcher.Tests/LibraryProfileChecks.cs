@@ -538,26 +538,11 @@ public sealed partial class LauncherTests
         using var second = new GameLibrary(Path.GetDirectoryName(first.LibraryPath)!);
         var a = first.LoadGames().Single();
         var b = second.LoadGames().Single();
-        using var start = new ManualResetEventSlim();
-        bool Rename(GameLibrary database, GameRecord game, string name)
-        {
-            start.Wait();
-            try
-            {
-                GameProfiles.EditEntry(database, game, name, folder);
-                return true;
-            }
-            catch (IOException)
-            {
-                return false;
-            }
-        }
-        var taskA = Task.Run(() => Rename(first, a, "One"));
-        var taskB = Task.Run(() => Rename(second, b, "Two"));
-        start.Set();
-        var result = await Task.WhenAll(taskA, taskB);
-        Check(result[0] != result[1], "only one competing title edit wins");
-        var expected = result[0] ? "One" : "Two";
+        var firstWon = await FirstWriterWonAsync(
+            () => GameProfiles.EditEntry(first, a, "One", folder),
+            () => GameProfiles.EditEntry(second, b, "Two", folder)
+        );
+        var expected = firstWon ? "One" : "Two";
         Check(
             first.LoadGames().Single().Title == expected && second.LoadGames().Single().Title == expected,
             "both library snapshots refresh to the winner"

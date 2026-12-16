@@ -102,28 +102,12 @@ public sealed partial class ShellTests
         new Profile().Save(file, new Preferences { Arguments = new string('x', 64000) });
         var first = Profile.Open(file);
         var second = Profile.Open(file);
-        using var start = new Barrier(2);
-        bool TrySave(Profile editor, string name)
-        {
-            if (!start.SignalAndWait(TimeSpan.FromSeconds(10)))
-                throw new TimeoutException("Concurrent writers did not start.");
-            try
-            {
-                editor.Save(file, editor.Saved with { Language = name });
-                return true;
-            }
-            catch (IOException)
-            {
-                return false;
-            }
-        }
-        var results = await Task.WhenAll(
-            Task.Run(() => TrySave(first, "one")),
-            Task.Run(() => TrySave(second, "two"))
+        var firstWon = await FirstWriterWonAsync(
+            () => first.Save(file, first.Saved with { Language = "one" }),
+            () => second.Save(file, second.Saved with { Language = "two" })
         );
-        Check(results[0] != results[1], "exactly one JSON profile save succeeds");
-        Check(Profile.Open(file).Saved.Language == (results[0] ? "one" : "two"), "winning JSON edit on disk");
-        var stale = results[0] ? second : first;
+        Check(Profile.Open(file).Saved.Language == (firstWon ? "one" : "two"), "winning JSON edit on disk");
+        var stale = firstWon ? second : first;
         var alias = Path.Combine(root.FullName, ".", Path.GetFileName(file));
         Throws<IOException>(
             () => stale.Save(alias, stale.Saved),

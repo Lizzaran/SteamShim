@@ -60,28 +60,9 @@ public sealed partial class ShellTests
         left.Set("General", "Name", "left");
         right.Set("General", "Name", "right");
 
-        using var start = new Barrier(2);
-        bool TrySave(IniFile ini)
-        {
-            if (!start.SignalAndWait(TimeSpan.FromSeconds(10)))
-            {
-                throw new TimeoutException("Concurrent writers did not start.");
-            }
-            try
-            {
-                ini.Save(file);
-                return true;
-            }
-            catch (IOException)
-            {
-                return false;
-            }
-        }
-
-        var results = await Task.WhenAll(Task.Run(() => TrySave(left)), Task.Run(() => TrySave(right)));
-        Check(results[0] != results[1], "exactly one competing save may succeed");
+        var leftWon = await FirstWriterWonAsync(() => left.Save(file), () => right.Save(file));
         Check(
-            IniFile.Load(file).Get("General", "Name") == (results[0] ? "left" : "right"),
+            IniFile.Load(file).Get("General", "Name") == (leftWon ? "left" : "right"),
             "the accepted edit remains on disk"
         );
     }

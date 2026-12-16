@@ -17,7 +17,7 @@ Launcher, Shell and Overlay use [Shared/MSTest.props](Shared/MSTest.props). The 
 
 ## Library and editor checks
 
-Run `dotnet test tests/SteamShim.Shell.Tests -c Release` or `dotnet test tests/SteamShim.Launcher.Tests -c Release` for one suite. The console entry points run the same isolated tests when called without arguments. [IsolatedTests.cs](Shared/IsolatedTests.cs) discovers parameterless `[TestMethod]` methods and provides a new directory for each case. Add tests to the matching `*Checks.cs` file.
+Run `dotnet test tests/SteamShim.Shell.Tests -c Release` or `dotnet test tests/SteamShim.Launcher.Tests -c Release` for one suite. The console entry points run the same isolated tests when called without arguments. [IsolatedTests.cs](Shared/IsolatedTests.cs) discovers parameterless `[TestMethod]` methods and provides a new directory for each case. The console runner reports each failed test by name, finishes the other cases and exits with code 1 if any failed. Add tests to the matching `*Checks.cs` file.
 
 The desktop suites use temporary directories, synthetic documents and a simulated dialog service. They cover concurrent edits, recovery of missing or damaged JSON, backup changes during confirmation, unknown fields, folder aliases, metadata, ownership checks, INI encoding, validation, change notifications and decisions before closing or switching documents. Store tests use local responses for product types, duplicate IDs and errors. The isolated tests do not open real windows, launch a game or access the normal user library.
 

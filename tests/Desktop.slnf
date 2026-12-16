@@ -1,0 +1,9 @@
+{
+  "solution": {
+    "path": "Quality.slnx",
+    "projects": [
+      "SteamShim.Shell.Tests\\SteamShim.Shell.Tests.csproj",
+      "SteamShim.Launcher.Tests\\SteamShim.Launcher.Tests.csproj"
+    ]
+  }
+}

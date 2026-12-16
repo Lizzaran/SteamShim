@@ -79,27 +79,13 @@ public sealed partial class ShellTests
             "collision does not retarget editor or replace file"
         );
         File.Delete(target);
-        using var start = new ManualResetEventSlim();
-        bool Copy(string language)
-        {
-            var other = Profile.Open(source);
-            start.Wait();
-            try
-            {
-                other.Save(target, values with { Language = language }, requireNew: true);
-                return true;
-            }
-            catch (IOException)
-            {
-                return false;
-            }
-        }
-        var first = Task.Run(() => Copy("one"));
-        var second = Task.Run(() => Copy("two"));
-        start.Set();
-        var result = await Task.WhenAll(first, second);
-        Check(result[0] != result[1], "only one concurrent creation succeeds");
-        var winner = result[0] ? "one" : "two";
+        var first = Profile.Open(source);
+        var second = Profile.Open(source);
+        var firstWon = await FirstWriterWonAsync(
+            () => first.Save(target, values with { Language = "one" }, requireNew: true),
+            () => second.Save(target, values with { Language = "two" }, requireNew: true)
+        );
+        var winner = firstWon ? "one" : "two";
         Check(Profile.Open(target).Saved.Language == winner, "losing writer did not replace new file");
         Check(
             File.ReadAllBytes(target).AsSpan().StartsWith(System.Text.Encoding.Unicode.Preamble)

@@ -2,8 +2,7 @@ using SteamShim.Launcher.Library;
 
 if (args.Length == 0)
 {
-    await IsolatedTests.RunAsync<LauncherTests>();
-    return 0;
+    return await IsolatedTests.RunAsync<LauncherTests>();
 }
 if (args is ["--benchmark"])
 {

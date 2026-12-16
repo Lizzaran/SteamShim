@@ -1,27 +1,36 @@
 #requires -Version 7.0
-param([switch] $NoRestore, [switch] $CheckPackages, [switch] $SkipBenchmarks)
+[CmdletBinding(DefaultParameterSetName = 'Full')]
+param(
+    [ValidateSet('Debug', 'Release')][string] $Configuration = 'Release',
+    [switch] $NoRestore,
+    [Parameter(ParameterSetName = 'Quick')][switch] $Quick,
+    [Parameter(ParameterSetName = 'Full')][switch] $CheckPackages,
+    [Parameter(ParameterSetName = 'Full')][switch] $SkipBenchmarks
+)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-. (Join-Path $root 'build/DesktopSupport.ps1')
 Push-Location -LiteralPath $root
 try {
     & (Join-Path $PSScriptRoot 'Check-DesktopStages.ps1')
-    $desktopProjects = @(Get-DesktopProject)
     $options = @()
     if ($NoRestore) {
         $options += '--no-restore'
     }
-    $suites = 'tests/SteamShim.Shell.Tests/SteamShim.Shell.Tests.csproj', 'tests/SteamShim.Launcher.Tests/SteamShim.Launcher.Tests.csproj'
-    foreach ($suite in $suites) {
-        dotnet test $suite --configuration Release --nologo @options
-        if ($LASTEXITCODE -ne 0) { throw "Desktop tests failed in $suite." }
-    }
+    # Build shared dependencies once and allow the two isolated test hosts to overlap.
+    dotnet test tests/Desktop.slnf --configuration $Configuration --nologo @options
+    if ($LASTEXITCODE -ne 0) { throw 'Desktop tests failed.' }
+    if ($Quick) { return }
+
+    . (Join-Path $root 'build/DesktopSupport.ps1')
+    $desktopProjects = @(Get-DesktopProject -Configuration $Configuration)
     if (!$SkipBenchmarks) {
-        dotnet run --no-build --no-restore -c Release --project tests/SteamShim.Launcher.Tests -- --benchmark
+        dotnet run --no-build --no-restore -c $Configuration --project tests/SteamShim.Launcher.Tests -- --benchmark
         if ($LASTEXITCODE -ne 0) { throw 'Desktop benchmarks failed.' }
     }
     if ($CheckPackages) {
+        $suites = (Get-Content -LiteralPath 'tests/Desktop.slnf' -Raw | ConvertFrom-Json).solution.projects |
+            ForEach-Object { Join-Path $PSScriptRoot $_ }
         $projects = @($desktopProjects.Project) + $suites + @('src/SteamShim.Shell/SteamShim.Shell.csproj','src/SteamShim.Common/SteamShim.Common.csproj')
         foreach ($project in $projects) {
             # The pinned static graphics packages are published as prerelease versions.
@@ -46,7 +55,7 @@ try {
         $file = Join-Path $scratch.FullName $name
         try {
             Copy-Item -LiteralPath $source -Destination $file
-            $digest = Invoke-DesktopWindowCheck -Project $desktop.Project -Executable $file
+            $digest = Invoke-DesktopWindowCheck -Project $desktop.Project -Executable $file -Configuration $Configuration
             Write-Output "$name matched $($digest.Substring(0,8)) and passed the isolated window check."
             if ($app -eq 'Launcher') {
                 $instance = [guid]::NewGuid().ToString('N')
