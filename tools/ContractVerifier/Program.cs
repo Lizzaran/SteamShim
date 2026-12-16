@@ -1,25 +1,42 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Loader;
-using System.Text.Json;
-using System.Text.Json.Nodes;
 
-if (args.Length != 3)
+const string Usage =
+    "ContractVerifier [--verify|--capture] <core.dll> <native-managed.dll> <contracts-directory>";
+if (args is ["--help" or "-h"])
 {
-    Console.Error.WriteLine("Usage: ContractVerifier <core.dll> <native-managed.dll> <contracts-directory>");
+    Console.WriteLine(Usage);
+    Console.WriteLine("--verify checks files without writing. --capture updates both API snapshots.");
+    Console.WriteLine("Without a flag, STEAMSHIM_CAPTURE_CONTRACTS=1 selects capture for legacy callers.");
+    return 0;
+}
+
+var mode = args.Length == 4 ? args[0] : null;
+if (mode is "--capture" or "--verify")
+{
+    args = args[1..];
+}
+
+if (args.Length != 3 || args[0].StartsWith("--", StringComparison.Ordinal))
+{
+    Console.Error.WriteLine(Usage);
     return 2;
 }
 
-var contractsDirectory = Path.GetFullPath(args[2]);
-var capture = Environment.GetEnvironmentVariable("STEAMSHIM_CAPTURE_CONTRACTS") == "1";
+var capture =
+    mode == "--capture"
+    || (mode == null && Environment.GetEnvironmentVariable("STEAMSHIM_CAPTURE_CONTRACTS") == "1");
 var changes = new List<FileChange>();
 try
 {
-    CheckAssembly(args[0], "core", contractsDirectory, capture);
-    CheckAssembly(args[1], "native", contractsDirectory, capture);
+    var directory = Path.GetFullPath(args[2]);
+    CheckAssembly(args[0], "core", directory);
+    CheckAssembly(args[1], "native", directory);
     if (capture)
     {
-        FileChange.Commit(changes);
+        var written = FileChange.Commit(changes);
+        Console.WriteLine($"Updated {written} of {changes.Count} API snapshots in {directory}.");
     }
 }
 catch (Exception error)
@@ -29,7 +46,8 @@ catch (Exception error)
 }
 
 return 0;
-void CheckAssembly(string assemblyPath, string contractName, string contractsDirectory, bool capture)
+
+void CheckAssembly(string assemblyPath, string contractName, string contractsDirectory)
 {
     var path = Path.GetFullPath(assemblyPath);
     var directory = Path.GetDirectoryName(path)!;
@@ -44,42 +62,24 @@ void CheckAssembly(string assemblyPath, string contractName, string contractsDir
         var assembly = context.LoadFromAssemblyPath(path);
         var contract = PublicApi.Describe(assembly);
         var contractPath = Path.Combine(contractsDirectory, "api-" + contractName + ".json");
-        CheckContract(contractPath, contract, capture);
-        if (!capture && contractName == "native")
+        var json = ApiSnapshot.Serialize(contract);
+        if (capture)
+        {
+            changes.Add(ApiSnapshot.Prepare(contractPath, json));
+            return;
+        }
+
+        ApiSnapshot.Verify(contractPath, json);
+        if (contractName == "native")
         {
             VerifyLayouts(assembly);
         }
 
-        if (!capture)
-        {
-            Console.WriteLine($"PASS: {contractName} public API ({contract.Count} types)");
-        }
+        Console.WriteLine($"PASS: {contractName} public API ({contract.Count} types)");
     }
     finally
     {
         context.Unload();
-    }
-}
-
-void CheckContract(string path, SortedDictionary<string, object> contract, bool capture)
-{
-    var json = JsonSerializer.Serialize(contract, new JsonSerializerOptions { WriteIndented = true });
-    if (capture)
-    {
-        changes.Add(
-            new FileChange(
-                path,
-                File.Exists(path) ? File.ReadAllBytes(path) : null,
-                System.Text.Encoding.UTF8.GetBytes(json + "\n")
-            )
-        );
-        return;
-    }
-
-    var expected = JsonNode.Parse(File.ReadAllText(path));
-    if (!JsonNode.DeepEquals(expected, JsonNode.Parse(json)))
-    {
-        throw new InvalidOperationException($"Public API differs from {path}");
     }
 }
 

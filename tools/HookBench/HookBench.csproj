@@ -1,9 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
         <OutputType>Exe</OutputType>
-        <TargetFramework>net11.0</TargetFramework>
-        <Nullable>enable</Nullable>
-        <ImplicitUsings>enable</ImplicitUsings>
         <RootNamespace>SteamShim.HookBench</RootNamespace>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <Description>Hot-path benchmark for the shim's process-global hooks: measures the per-call overhead of RegQueryValueExW and LoadLibraryW through the installed hook chain against the unhooked reference.</Description>

@@ -2,11 +2,16 @@
 // Per-file swaps stay on the original volume.
 internal sealed record FileChange(string Path, byte[]? Original, byte[] Content)
 {
-    internal static void Commit(IEnumerable<FileChange> changes)
+    internal static int Commit(IEnumerable<FileChange> changes)
     {
         var pending = changes
             .Where(c => c.Original == null || !c.Original.AsSpan().SequenceEqual(c.Content))
             .ToArray();
+        if (pending.Length == 0)
+        {
+            return 0;
+        }
+
         foreach (var item in pending)
         {
             item.CheckUnchanged();
@@ -41,6 +46,8 @@ internal sealed record FileChange(string Path, byte[]? Original, byte[] Content)
 
                 replaced.Push(item);
             }
+
+            return replaced.Count;
         }
         catch (Exception failure)
         {
