@@ -7,12 +7,16 @@ namespace SteamShim.Launcher.ViewModels;
 
 public sealed partial class LauncherViewModel
 {
+    private bool creatingShortcut;
+
     internal async Task CreateShortcutAsync(GameCardViewModel card)
     {
-        if (confirming || IsLoading || !Games.Contains(card))
+        if (confirming || IsLoading || creatingShortcut || !Games.Contains(card))
             return;
+        creatingShortcut = true;
         try
         {
+            var icon = await ResolveShortcutIconAsync(card);
             var path = await WriteAsync(() =>
             {
                 var game = library.LoadGames().FirstOrDefault(entry => entry.Id == card.Record.Id)
@@ -21,9 +25,10 @@ public sealed partial class LauncherViewModel
                     throw new DirectoryNotFoundException($"The game folder is missing.\n\n{game.Folder}");
                 return DesktopShortcut.Create(
                     Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
-                    card.Title,
+                    string.IsNullOrWhiteSpace(game.Title) ? game.Folder : game.Title,
                     LauncherCommand.CurrentLauncherPath(),
-                    LauncherCommand.PlayArguments(game.Id)
+                    LauncherCommand.PlayArguments(game.Id),
+                    icon
                 );
             });
             Success($"Desktop shortcut created for {Path.GetFileNameWithoutExtension(path)}");
@@ -37,6 +42,42 @@ public sealed partial class LauncherViewModel
                 error,
                 session.Token
             );
+        }
+        finally
+        {
+            creatingShortcut = false;
+        }
+    }
+
+    private async Task<ShortcutIcon?> ResolveShortcutIconAsync(GameCardViewModel card)
+    {
+        try
+        {
+            var source = await ReadAsync(() =>
+            {
+                var game = library.LoadGames().FirstOrDefault(entry => entry.Id == card.Record.Id)
+                    ?? throw new InvalidOperationException("This game is no longer in the library.");
+                var values = GameProfiles.ForGame(game, library).Saved;
+                return (values.AppId, game.Folder, values.Executable);
+            });
+            return await GameIcon.ForShortcutAsync(
+                source.AppId,
+                source.Folder,
+                source.Executable,
+                GameImage.Covers,
+                session.Token
+            );
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception error)
+        {
+            // An icon is cosmetic. The shortcut can still launch through the
+            // current profile when artwork, icon or profile data is unavailable.
+            DesktopInfo.Record("shortcut-icon", error);
+            return null;
         }
     }
 

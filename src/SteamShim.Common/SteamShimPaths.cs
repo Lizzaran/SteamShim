@@ -9,6 +9,7 @@ public static class SteamShimPaths
     public const string ProductDirectoryName = "SteamShim";
     public const string GamesDirectoryName = "Games";
     public const string ArtworkDirectoryName = "Artwork";
+    public const string ShortcutIconsDirectoryName = "ShortcutIcons";
     public const string MetadataDirectoryName = "Metadata";
 
     public static string LocalRoot =>
@@ -26,6 +27,9 @@ public static class SteamShimPaths
         Path.Combine(GamesRoot, appId.ToString(CultureInfo.InvariantCulture));
 
     public static string ArtworkFolder(uint appId) => Path.Combine(GameFolder(appId), ArtworkDirectoryName);
+
+    public static string ShortcutIconsFolder(uint appId) =>
+        Path.Combine(GameFolder(appId), ShortcutIconsDirectoryName);
 
     public static string MetadataFolder(uint appId) => Path.Combine(GameFolder(appId), MetadataDirectoryName);
 

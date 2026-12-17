@@ -131,6 +131,7 @@ The local data layout is:
 ├─ ProfileBackups\
 └─ Games\<RealAppId>\
    ├─ Artwork\  ( cover.jpg, hero.jpg, icon.jpg and .steamshim-artwork-v1\ )
+   ├─ ShortcutIcons\  ( generated .ico files for desktop shortcuts )
    ├─ Metadata\  ( <country>.json )
    ├─ Saves\
    ├─ Stats\

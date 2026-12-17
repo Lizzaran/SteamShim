@@ -75,23 +75,9 @@ internal static class FileSymbol
 
     internal static Bitmap? Read(string folder, string file)
     {
-        if (!OperatingSystem.IsWindows() || !file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+        if (!TryPath(folder, file, out var path))
             return null;
-        string path;
-        try
-        {
-            path = Path.GetFullPath(file, folder);
-        }
-        catch (Exception e) when (e is ArgumentException or IOException or NotSupportedException)
-        {
-            return null;
-        }
-        if (
-            path.StartsWith(@"\\", StringComparison.Ordinal)
-            || !File.Exists(path)
-            || ExtractIconExW(path, 0, out var icon, IntPtr.Zero, 1) != 1
-            || icon == IntPtr.Zero
-        )
+        if (ExtractIconExW(path, 0, out var icon, IntPtr.Zero, 1) != 1 || icon == IntPtr.Zero)
             return null;
         var dc = IntPtr.Zero;
         var surface = IntPtr.Zero;
@@ -134,5 +120,31 @@ internal static class FileSymbol
                 DeleteDC(dc);
             DestroyIcon(icon);
         }
+    }
+
+    internal static bool HasIcon(string folder, string file)
+    {
+        if (!TryPath(folder, file, out var path))
+            return false;
+        if (ExtractIconExW(path, 0, out var icon, IntPtr.Zero, 1) != 1 || icon == IntPtr.Zero)
+            return false;
+        DestroyIcon(icon);
+        return true;
+    }
+
+    private static bool TryPath(string folder, string file, out string path)
+    {
+        path = "";
+        if (!OperatingSystem.IsWindows() || !file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            return false;
+        try
+        {
+            path = Path.GetFullPath(file, folder);
+        }
+        catch (Exception e) when (e is ArgumentException or IOException or NotSupportedException)
+        {
+            return false;
+        }
+        return !path.StartsWith(@"\\", StringComparison.Ordinal) && File.Exists(path);
     }
 }

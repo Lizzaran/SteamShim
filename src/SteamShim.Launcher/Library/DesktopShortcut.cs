@@ -5,9 +5,17 @@ namespace SteamShim.Launcher.Library;
 
 // Links the launcher with a game ID instead of a game executable or loader.
 // The launcher resolves the current settings mode when the shortcut is used.
+internal sealed record ShortcutIcon(string Path, int Index);
+
 internal static partial class DesktopShortcut
 {
-    internal static string Create(string desktop, string title, string launcher, string arguments)
+    internal static string Create(
+        string desktop,
+        string title,
+        string launcher,
+        string arguments,
+        ShortcutIcon? icon = null
+    )
     {
         if (!Path.IsPathFullyQualified(desktop) || !Directory.Exists(desktop))
             throw new DirectoryNotFoundException("Windows could not find your desktop folder.");
@@ -17,12 +25,14 @@ internal static partial class DesktopShortcut
             || !File.Exists(launcher)
         )
             throw new FileNotFoundException("The launcher executable is missing.", launcher);
+        if (icon != null && (!Path.IsPathFullyQualified(icon.Path) || !File.Exists(icon.Path)))
+            throw new FileNotFoundException("The shortcut icon is missing.", icon.Path);
 
         var name = FileName(title);
         var temporary = Path.Combine(desktop, $".{Guid.NewGuid():N}.lnk");
         try
         {
-            SaveLink(temporary, Path.GetFullPath(launcher), arguments);
+            SaveLink(temporary, Path.GetFullPath(launcher), arguments, icon);
             // Publish without replacing a user's existing shortcut, even if another writer wins the race.
             for (int i = 1; ; i++)
             {
@@ -67,7 +77,7 @@ internal static partial class DesktopShortcut
             : name;
     }
 
-    private static void SaveLink(string path, string target, string arguments)
+    private static void SaveLink(string path, string target, string arguments, ShortcutIcon? icon)
     {
         const int changedApartment = unchecked((int)0x80010106);
         var initialized = CoInitializeEx(0, 0);
@@ -84,6 +94,8 @@ internal static partial class DesktopShortcut
                 link.SetPath(target);
                 link.SetWorkingDirectory(Path.GetDirectoryName(target)!);
                 link.SetArguments(arguments);
+                if (icon != null)
+                    link.SetIconLocation(icon.Path, icon.Index);
                 ((IPersistFile)link).Save(path, 1);
             }
             finally

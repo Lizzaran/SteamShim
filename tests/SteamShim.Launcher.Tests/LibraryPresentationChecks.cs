@@ -84,10 +84,18 @@ public sealed partial class LauncherTests
         var desktop = root.CreateSubdirectory("Test desktop").FullName;
         var launcher = Path.Combine(root.FullName, "SteamShim.Launcher.exe");
         File.Copy(Environment.ProcessPath!, launcher);
+        var icon = Path.Combine(root.FullName, "Example.ico");
+        File.WriteAllBytes(icon, [0, 0, 1, 0, 1, 0]);
         var arguments = LauncherCommand.PlayArguments(42);
         var original = Path.Combine(desktop, "Example Game.lnk");
         File.WriteAllText(original, "untouched");
-        var link = DesktopShortcut.Create(desktop, "Example: Game", launcher, arguments);
+        var link = DesktopShortcut.Create(
+            desktop,
+            "Example: Game",
+            launcher,
+            arguments,
+            new ShortcutIcon(icon, 0)
+        );
         Check(
             link == Path.Combine(desktop, "Example Game (2).lnk")
                 && File.ReadAllText(original) == "untouched",
@@ -98,8 +106,9 @@ public sealed partial class LauncherTests
             BitConverter.ToInt32(bytes) == 76
                 && bytes.AsSpan().IndexOf(Encoding.Unicode.GetBytes(root.FullName)) >= 0
                 && bytes.AsSpan().IndexOf(Encoding.Unicode.GetBytes(Path.GetFileName(launcher))) >= 0
-                && bytes.AsSpan().IndexOf(Encoding.Unicode.GetBytes(arguments)) >= 0,
-            "the Windows shortcut points at the launcher and carries the game ID"
+                && bytes.AsSpan().IndexOf(Encoding.Unicode.GetBytes(arguments)) >= 0
+                && bytes.AsSpan().IndexOf(Encoding.Unicode.GetBytes(icon)) >= 0,
+            "the Windows shortcut points at the launcher, game ID and icon"
         );
         Check(
             DesktopShortcut.FileName("CON.txt") == "_CON.txt" && DesktopShortcut.FileName("...") == "Game",
@@ -114,6 +123,17 @@ public sealed partial class LauncherTests
                     arguments
                 ),
             "a missing launcher cannot produce dead shortcuts"
+        );
+        Throws<FileNotFoundException>(
+            () =>
+                DesktopShortcut.Create(
+                    desktop,
+                    "Missing icon",
+                    launcher,
+                    arguments,
+                    new ShortcutIcon(Path.Combine(root.FullName, "missing.ico"), 0)
+                ),
+            "a missing icon cannot produce a dead shortcut icon"
         );
         Check(Directory.GetFiles(desktop).Length == 2, "no temporary files left behind");
     }
