@@ -171,13 +171,14 @@ public static unsafe partial class Native
     private static bool moduleCloaked;
 
     /// <summary>
-    /// Lazy module cloaking ( [Misc] HideModule=true ): runs exactly once
-    /// AFTER the first successful interface wrap - by that point the
-    /// steam_api has already loaded the module via the registry redirect,
-    /// so a later path load is unlikely. Any failure is only logged; the
-    /// emulation keeps running uncloaked instead of breaking.
+    /// Cloaks the module before the game can enumerate its loader lists. The
+    /// loader announces [Misc] HideModule through STEAMSHIM_EARLY_CLOAK and
+    /// this runs from the module initializer, while the process still sits
+    /// before its first game instruction (loadlib/nt) or inside the APC/hijack
+    /// thread that loaded us. Failures are logged; attach-time cloaking below
+    /// retries and remains the config-driven fallback.
     /// </summary>
-    private static void MaybeCloakModule()
+    internal static void EarlyCloakFromLoader()
     {
         lock (SynchronizationRoot)
         {
@@ -186,6 +187,87 @@ public static unsafe partial class Native
                 return;
             }
 
+            try
+            {
+                EnsureModule();
+                if (moduleHandle == 0)
+                {
+                    return;
+                }
+
+                PinModule();
+                HideModuleEntry(moduleHandle);
+                moduleCloaked = true;
+                DebugLog(
+                    "Module cloaking engaged early (module initializer: PEB unlink, headers kept for GetProcAddress)."
+                );
+            }
+            catch (Exception error)
+            {
+                DebugLog($"Early module cloaking failed (attach-time cloaking retries): {error.Message}");
+            }
+        }
+    }
+
+    private static nint readyEventHandle;
+    private static bool readySignaled;
+
+    /// <summary>
+    /// Tells a waiting loader that the standard module-initializer bootstrap
+    /// finished. The direct launch path uses this instead of a bootstrap call
+    /// through the module list, which a cloaked module no longer appears in.
+    /// </summary>
+    internal static void SignalReady()
+    {
+        if (readySignaled)
+        {
+            return;
+        }
+
+        try
+        {
+            string? name = Environment.GetEnvironmentVariable("STEAMSHIM_READY_EVENT");
+            if (string.IsNullOrEmpty(name))
+            {
+                return;
+            }
+
+            if (readyEventHandle == 0)
+            {
+                readyEventHandle = OpenEventW(EventModifyState, false, name);
+            }
+
+            if (readyEventHandle == 0)
+            {
+                DebugLog(
+                    $"Ready event '{name}' could not be opened (Win32 {Marshal.GetLastWin32Error()}); "
+                        + "loader verification falls back to the module list."
+                );
+                return;
+            }
+
+            readySignaled = SetEvent(readyEventHandle);
+            DebugLog($"Ready event signaled: {readySignaled}.");
+        }
+        catch (Exception error)
+        {
+            DebugLog($"Ready event signaling failed: {error.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Module cloaking ( [Misc] HideModule=true ). The PEB entry disappears at
+    /// attach (or from the module initializer when the loader asks for early
+    /// stealth). The PE headers stay intact: the real steam_api resolves
+    /// CreateInterface from our module handle via GetProcAddress on every
+    /// interface creation and Steam re-initialisation, so erasing them would
+    /// break real games. Any failure is only logged; the emulation keeps
+    /// running uncloaked instead of breaking.
+    /// </summary>
+    private static void MaybeCloakModule()
+    {
+        lock (SynchronizationRoot)
+        {
             var config = Runtime?.Configuration;
             if (config is null || moduleHandle == 0)
             {
@@ -197,24 +279,21 @@ public static unsafe partial class Native
                 return;
             }
 
-            moduleCloaked = true;
-            if (!Environment.Is64BitProcess)
+            if (!moduleCloaked)
             {
-                // CloakModule skips silently on x86 ( no verified PEB layout ):
-                // report the honest state instead of a false "engaged".
-                DebugLog("Module cloaking unavailable on x86 (x64-only PEB walk) - module stays visible.");
-                return;
-            }
-
-            try
-            {
-                CloakModule(moduleHandle);
-                DebugLog("Module cloaking engaged (PEB unlink, name wipe, header cloaking).");
-            }
-            catch (Exception error)
-            {
-                DebugLog($"Module cloaking failed (emulation continues uncloaked): {error.Message}");
-                RecordError(error);
+                try
+                {
+                    PinModule();
+                    HideModuleEntry(moduleHandle);
+                    moduleCloaked = true;
+                    DebugLog("Module cloaking engaged (PEB unlink, name wipe).");
+                }
+                catch (Exception error)
+                {
+                    DebugLog($"Module cloaking failed (emulation continues uncloaked): {error.Message}");
+                    RecordError(error);
+                    return;
+                }
             }
         }
     }

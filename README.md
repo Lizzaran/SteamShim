@@ -67,9 +67,12 @@ Configurator and Launcher each own their entry point. They share the Avalonia co
 - **Module-initializer bootstrap is the standard.** On DLL load, the module
   initializer (the managed `DllMain` equivalent) spawns a worker thread that
   performs the full attach by itself — configuration, hooks, overlay. The
-  loader's explicit `SteamShim_Attach` call remains purely as an idempotent
-  synchronization barrier; any plain `LoadLibrary` injection yields a fully
-  initialized shim.
+  loader's explicit `SteamShim_Attach` call remains as an idempotent
+  synchronization barrier for the paths that need it (`x86`, `--attach`,
+  `--debug`, watch mode and custom bootstrap exports). x64 direct launches
+  announce themselves through a readiness event, so the module initializer can
+  bootstrap and cloak the module before the game's first instruction; any
+  plain `LoadLibrary` injection still yields a fully initialized shim.
 
 ## Build
 
@@ -150,6 +153,11 @@ The editor asks whether to save, discard or cancel before switching files or clo
 - **Live shim checks** (`tests/Check-Shim.ps1`) run the published x64/x86 demo through the
   loader and the explicitly injected Core/Native checks. They need the `Build` and `Demo`
   artifacts plus a running, signed-in Steam client.
+- **Live stealth checks** (`tests/Check-Stealth.ps1`) run the published demo in normal mode
+  with its anti-injection, anti-tamper and anti-debug protection active. They cover every
+  injection method on x64/x86, `HideModule`, overlay, bootstrap, verify, no-wait, parent
+  spoofing, an INI-driven start and the functional `--shim-test`/`--attach`/watch paths.
+  They need the same artifacts and a running, signed-in Steam client.
 - **Live compatibility testing** against third-party games stays OUTSIDE this repository on purpose: the
   compatibility matrix runs against the local games folder of whoever is
   testing ( no game assets or machine-specific paths are committed ).

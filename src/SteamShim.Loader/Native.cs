@@ -42,6 +42,30 @@ internal static unsafe partial class Native
     [DllImport("kernel32.dll", SetLastError = true)]
     public static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
 
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    public static extern IntPtr CreateEventW(
+        IntPtr attributes,
+        bool manualReset,
+        bool initialState,
+        string? name
+    );
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool SetEvent(IntPtr handle);
+
+    public const uint DuplicateSameAccess = 0x00000002;
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool DuplicateHandle(
+        IntPtr sourceProcess,
+        IntPtr sourceHandle,
+        IntPtr targetProcess,
+        out IntPtr targetHandle,
+        uint desiredAccess,
+        bool inheritHandle,
+        uint options
+    );
+
     [DllImport("kernel32.dll", SetLastError = true)]
     public static extern bool GetExitCodeThread(IntPtr thread, out uint exitCode);
 

@@ -283,6 +283,22 @@ function Assert-LoaderSuccess {
         if ($Output -match "Bootstrap: 'SteamShim_Attach' executed") {
             throw 'The loader called SteamShim_Attach although --bootstrap off was requested.'
         }
+    }
+
+    # The x64 direct launch uses the module initializer ( announced through the
+    # loader's readiness event ); x86 and --attach still call the export
+    # explicitly. Both paths must report a completed bootstrap.
+    $selfBootstrap =
+        ($Scenario.Architecture -eq 'x64') -and
+        ($Scenario.Loader -eq 'x64') -and
+        (!$Scenario.Attach)
+    if ($selfBootstrap) {
+        if ($Output -notmatch "Bootstrap: 'SteamShim\.dll' module-initializer completed in the target") {
+            throw 'Loader output does not report the module-initializer bootstrap.'
+        }
+        if ($Output -match "Bootstrap: 'SteamShim_Attach' executed") {
+            throw 'The loader called SteamShim_Attach although the direct launch uses the self-bootstrap.'
+        }
     } elseif ($Output -notmatch "Bootstrap: 'SteamShim_Attach' executed in the target \(return value 1\)") {
         throw 'Loader output does not report the SteamShim_Attach bootstrap.'
     }

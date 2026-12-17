@@ -273,6 +273,52 @@ internal static unsafe partial class Program
         bool direct = o.InjectsStartedExe(exe) && !skipRoot;
         bool watch = o.InjectNames.Count > 0;
 
+        // Direct launches of SteamShim.dll use the module's own initializer
+        // bootstrap. The loader announces itself through a readiness event so
+        // it can wait for a cloaked module that no longer appears in the
+        // loader lists. Only the default/off bootstrap contract fits: a custom
+        // export is still called explicitly through the module list below.
+        bool selfBootstrapTarget =
+            direct
+            && !watch
+            && !o.DebugFollow
+            // x86 NativeAOT does not run the module initializer on load, so the
+            // explicit attach remains the only reliable bootstrap there.
+            && IntPtr.Size == 8
+            && IsLoaderSelfBootstrapName(o.BootstrapName)
+            && !(Environment.GetEnvironmentVariable("STEAMSHIM_DISABLE_SELF_BOOTSTRAP") is "1" or "true")
+            && dlls.Any(d =>
+                string.Equals(Path.GetFileName(d), "SteamShim.dll", StringComparison.OrdinalIgnoreCase)
+            );
+        IntPtr readyEvent = IntPtr.Zero;
+        bool steamEnvironmentSet = false;
+        if (selfBootstrapTarget)
+        {
+            string readyEventName = $"Local\\SteamShim.Ready.{Environment.ProcessId}.{Guid.NewGuid():N}";
+            readyEvent = Native.CreateEventW(IntPtr.Zero, true, false, readyEventName);
+            if (readyEvent != IntPtr.Zero)
+            {
+                inject.ReadyEvent = readyEvent;
+                Environment.SetEnvironmentVariable("STEAMSHIM_READY_EVENT", readyEventName);
+                steamEnvironmentSet = true;
+                string? shimDll = dlls.FirstOrDefault(d =>
+                    string.Equals(Path.GetFileName(d), "SteamShim.dll", StringComparison.OrdinalIgnoreCase)
+                );
+                if (shimDll is not null && ShimConfigHidesModule(shimDll))
+                {
+                    // The shim then hides itself from the module initializer,
+                    // before the first game instruction.
+                    Environment.SetEnvironmentVariable("STEAMSHIM_EARLY_CLOAK", "1");
+                }
+            }
+            else
+            {
+                log.Warn(
+                    "SteamShim readiness event could not be created - using the module list for verification."
+                );
+            }
+        }
+
         // --no-wait returns BEFORE anything could be injected: reject the
         // combination explicitly instead of silently doing nothing. In debug mode
         // the injection only happens inside the loop - never reachable with
@@ -427,6 +473,14 @@ internal static unsafe partial class Program
                 Marshal.FreeHGlobal(envBlock);
             }
 
+            if (steamEnvironmentSet)
+            {
+                // The child captured the environment at CreateProcess time;
+                // do not leak the loader's handshake into later children.
+                Environment.SetEnvironmentVariable("STEAMSHIM_READY_EVENT", null);
+                Environment.SetEnvironmentVariable("STEAMSHIM_EARLY_CLOAK", null);
+            }
+
             if (attrList != IntPtr.Zero)
             {
                 if (attrListInitialized)
@@ -487,6 +541,11 @@ internal static unsafe partial class Program
                 inject.RunPendingBootstrap(pi.hProcess, pid);
             }
 
+            // Release a startup thread that an apc/hijack injection parked
+            // behind LoadLibraryW. It must happen after the deferred bootstrap
+            // and before the hijack cleanup waits for its completion flag.
+            inject.SignalStartupGate();
+
             // Hijack: stub + path block are released in the target now that the
             // call has demonstrably run ( fixed leak, see InjectorHijack ).
             if (inject.HasPendingHijackCleanup)
@@ -529,6 +588,13 @@ internal static unsafe partial class Program
             }
         }
 
+        if (!watch && readyEvent != IntPtr.Zero)
+        {
+            // All direct verification is complete at this point; the event has
+            // no further use for the remaining lifetime of the target.
+            Native.CloseHandle(readyEvent);
+        }
+
         if (o.Hidden)
         {
             Native.FreeConsole();
@@ -561,5 +627,53 @@ internal static unsafe partial class Program
         );
         Native.CloseHandle(pi.hProcess);
         return exit;
+    }
+
+    private static bool IsLoaderSelfBootstrapName(string name) =>
+        name.Length == 0
+        || name.Equals("SteamShim_Attach", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("off", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("aus", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Reads [Misc] HideModule from the INI the shim itself will read ( next to
+    /// the injected DLL ). Only a confirmed true value enables the early cloak
+    /// handshake; every doubt leaves the normal attach-time path in charge.
+    /// </summary>
+    private static bool ShimConfigHidesModule(string dllAbsolutePath)
+    {
+        try
+        {
+            string? directory = Path.GetDirectoryName(dllAbsolutePath);
+            if (directory is null)
+            {
+                return false;
+            }
+
+            string ini = Path.Combine(directory, "SteamShim.ini");
+            if (!File.Exists(ini))
+            {
+                return false;
+            }
+
+            var sections = LoaderIni.Load(ini);
+            if (
+                !sections.TryGetValue("Misc", out Dictionary<string, string>? misc)
+                || !misc.TryGetValue("HideModule", out string? raw)
+            )
+            {
+                return false;
+            }
+
+            return raw.Trim().ToLowerInvariant() switch
+            {
+                "true" or "1" or "yes" or "on" or "ja" => true,
+                _ => false,
+            };
+        }
+        catch
+        {
+            return false;
+        }
     }
 }

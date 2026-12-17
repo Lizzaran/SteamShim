@@ -358,10 +358,7 @@
                                             AutomationProperties.Name="Play"
                                         >
                                             <StackPanel Orientation="Horizontal" Spacing="9">
-                                                <PathIcon
-                                                    Classes="small"
-                                                    Data="{DynamicResource PlayIcon}"
-                                                />
+                                                <PathIcon Classes="small" Data="{DynamicResource PlayIcon}" />
                                                 <TextBlock Text="Play" />
                                             </StackPanel>
                                         </Button>

@@ -98,11 +98,28 @@ internal sealed partial class InjectionService
     /// </summary>
     public bool VerifyModule(int pid, string dllFile, int attempts)
     {
+        if (IsVerified(pid, dllFile))
+        {
+            _log.Info($"Verified: '{dllFile}' is loaded in the target (PID {pid}).");
+            return true;
+        }
+
+        bool usesReady = UsesReadyHandshake(dllFile);
         for (int i = 0; i < attempts; i++)
         {
             if (ProcessList.IsModuleLoaded(pid, dllFile))
             {
+                MarkVerified(pid, dllFile);
                 _log.Info($"Verified: '{dllFile}' is loaded in the target (PID {pid}).");
+                return true;
+            }
+            if (usesReady && WaitForReady(0))
+            {
+                MarkVerified(pid, dllFile);
+                _log.Info(
+                    $"Verified: '{dllFile}' is loaded in the target (PID {pid}) - "
+                        + "module initializer reported ready."
+                );
                 return true;
             }
             Thread.Sleep(100);

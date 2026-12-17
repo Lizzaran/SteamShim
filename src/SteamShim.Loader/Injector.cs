@@ -54,6 +54,8 @@ internal static unsafe partial class Injector
         string dllAbsPath,
         InjectionMethod method,
         Logger log,
+        IntPtr waitFunction,
+        IntPtr waitHandle,
         out IntPtr moduleBase,
         out InjectionMethod usedMethod,
         out string? methodLabel,
@@ -161,7 +163,17 @@ internal static unsafe partial class Injector
                     );
                     break;
                 case InjectionMethod.Apc:
-                    ok = TryApc(hProcess, pid, knownThreadId, loadLibraryW, remote, out labelLocal, out err);
+                    ok = TryApc(
+                        hProcess,
+                        pid,
+                        knownThreadId,
+                        loadLibraryW,
+                        remote,
+                        waitFunction,
+                        waitHandle,
+                        out labelLocal,
+                        out err
+                    );
                     break;
                 case InjectionMethod.Hijack:
                     ok = TryHijack(
@@ -170,6 +182,8 @@ internal static unsafe partial class Injector
                         knownThreadId,
                         loadLibraryW,
                         remote,
+                        waitFunction,
+                        waitHandle,
                         out labelLocal,
                         out err,
                         out hijackLocal

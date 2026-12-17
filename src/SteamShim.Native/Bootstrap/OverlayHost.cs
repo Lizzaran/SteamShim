@@ -5,6 +5,7 @@ namespace SteamShim;
 public static unsafe partial class Native
 {
     private static bool overlayHostStarted;
+    private static readonly ManualResetEventSlim overlayPrepared = new(false);
 
     /// <summary>
     /// [Misc] Overlay=true: loads SteamShim.Overlay.dll from our own directory and
@@ -27,6 +28,14 @@ public static unsafe partial class Native
 
         var thread = new Thread(OverlayWorker) { IsBackground = true, Name = "SteamShim overlay host" };
         thread.Start();
+
+        // With HideModule the game must never see the overlay library either.
+        // Wait (bounded) until it is loaded and cloaked so a direct launch
+        // resumes the game only after both modules are invisible.
+        if (Runtime?.Configuration.HideModule == true && !overlayPrepared.Wait(5000))
+        {
+            DebugLog("Overlay: library did not become ready within 5 s - continuing.");
+        }
     }
 
     private static void OverlayWorker()
@@ -44,6 +53,7 @@ public static unsafe partial class Native
             if (!File.Exists(overlayPath))
             {
                 DebugLog($"Overlay: '{overlayPath}' missing - skipped.");
+                overlayPrepared.Set();
                 return;
             }
 
@@ -62,6 +72,7 @@ public static unsafe partial class Native
             if (overlayModule == 0)
             {
                 DebugLog("Overlay: SteamShim.Overlay.dll could not be loaded - skipped.");
+                overlayPrepared.Set();
                 return;
             }
 
@@ -69,18 +80,59 @@ public static unsafe partial class Native
                 NativeLibrary.GetExport(overlayModule, "SteamShimOverlay_StartRenderer");
             var initialize = (delegate* unmanaged[Cdecl]<int>)
                 NativeLibrary.GetExport(overlayModule, "SteamShimOverlay_Initialize");
+            var isEnabled = (delegate* unmanaged[Cdecl]<int>)
+                NativeLibrary.GetExport(overlayModule, "SteamShimOverlay_IsEnabled");
+
+            // Hide the overlay library immediately after load. Only the PEB
+            // entry is removed: its NativeAOT runtime ( and the game's module
+            // scans ) keep the PE headers intact, while the PEB list is what
+            // the game's module scan enumerates.
+            if (Runtime?.Configuration.HideModule == true)
+            {
+                HideModuleEntry(overlayModule);
+                DebugLog("Overlay: library cloaked (PEB unlink, headers kept for its runtime).");
+            }
+
+            // The loader waits for both modules to be hidden before it resumes
+            // a directly launched game. Renderer and session setup continue
+            // asynchronously; they may take as long as Steam needs.
+            overlayPrepared.Set();
 
             // Load the renderer IMMEDIATELY: GameOverlayRenderer64.dll must be
             // in the process before the game creates its D3D/Vulkan device,
             // otherwise it misses the Present hooks. Failure ( e.g. no Steam
-            // installed ) is not fatal.
-            var renderer = startRenderer();
+            // installed ) is not fatal. The overlay locates Steam through the
+            // registry; let that lookup see the real client, not the shim's
+            // own redirect.
+            bool previousBypass = bypassRegistryHooks;
+            bypassRegistryHooks = true;
+            int renderer;
+            try
+            {
+                renderer = startRenderer();
+            }
+            finally
+            {
+                bypassRegistryHooks = previousBypass;
+            }
             DebugLog($"Overlay: StartRenderer -> {renderer}.");
 
             // Initialize attaches to the game's ACTIVE steam_api; during
-            // startup it is not ready yet, hence the short retry loop.
-            for (int attempt = 0; attempt < 60; attempt++)
+            // startup it is not ready yet, hence the retry loop. Probe first
+            // and initialize only once the game owns a Steam pipe: calling
+            // SteamAPI_InitFlat before that would open an overlay-owned session
+            // and race the game's own initialization.
+            for (int attempt = 0; attempt < 240; attempt++)
             {
+                int probe = isEnabled();
+                if (probe == -9 || probe == -6)
+                {
+                    // NotInitialized / ApiNotLoaded: the game has not opened
+                    // its Steam session yet.
+                    Thread.Sleep(500);
+                    continue;
+                }
+
                 var result = initialize();
                 if (result >= 0)
                 {
@@ -88,7 +140,7 @@ public static unsafe partial class Native
                     return;
                 }
 
-                Thread.Sleep(2000);
+                Thread.Sleep(500);
             }
 
             DebugLog("Overlay: steam_api did not become active within 2 minutes - giving up.");
@@ -97,6 +149,7 @@ public static unsafe partial class Native
         {
             // The overlay is an add-on feature: never endanger the emulation.
             DebugLog($"Overlay: failed ({error.Message}) - continuing without overlay.");
+            overlayPrepared.Set();
         }
     }
 }

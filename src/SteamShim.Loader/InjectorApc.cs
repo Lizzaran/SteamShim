@@ -11,6 +11,8 @@ internal static unsafe partial class Injector
         uint knownThreadId,
         IntPtr loadLibraryW,
         IntPtr remote,
+        IntPtr waitFunction,
+        IntPtr waitHandle,
         out string? label,
         out string? error
     )
@@ -76,6 +78,53 @@ internal static unsafe partial class Injector
                 return false;
             }
 
+            // For a suspended startup thread the loader queues a second APC
+            // behind LoadLibraryW. It blocks the thread until the loader's
+            // deferred bootstrap has completed, so the game cannot reach Steam
+            // init before the shim is attached.
+            if (knownThreadId != 0 && waitHandle != IntPtr.Zero && waitFunction != IntPtr.Zero)
+            {
+                byte[] waitStub = BuildWaitApcStub(waitFunction, waitHandle);
+                IntPtr waitMemory = Native.VirtualAllocEx(
+                    hProcess,
+                    IntPtr.Zero,
+                    (UIntPtr)(uint)waitStub.Length,
+                    Native.MEM_COMMIT | Native.MEM_RESERVE,
+                    PAGE_EXECUTE_READWRITE
+                );
+                if (waitMemory == IntPtr.Zero)
+                {
+                    // The primary APC is already queued; failing the whole
+                    // injection would risk a second injection attempt. The
+                    // game may race the bootstrap, but the injection stands.
+                    return true;
+                }
+
+                bool waitOk;
+                UIntPtr waitWritten;
+                fixed (byte* wp = waitStub)
+                {
+                    waitOk = Native.WriteProcessMemory(
+                        hProcess,
+                        waitMemory,
+                        wp,
+                        (UIntPtr)(uint)waitStub.Length,
+                        out waitWritten
+                    );
+                }
+                if (!waitOk || (uint)waitWritten != (uint)waitStub.Length)
+                {
+                    Native.VirtualFreeEx(hProcess, waitMemory, UIntPtr.Zero, Native.MEM_RELEASE);
+                    return true;
+                }
+
+                if (!Native.QueueUserAPC(waitMemory, hThread, IntPtr.Zero))
+                {
+                    // Same reasoning: do not fall through to another method.
+                    return true;
+                }
+            }
+
             // Success: 'remote' deliberately stays allocated (the APC reads the path later).
             return true;
         }
@@ -83,5 +132,42 @@ internal static unsafe partial class Injector
         {
             Native.CloseHandle(hThread);
         }
+    }
+
+    private static byte[] BuildWaitApcStub(IntPtr waitFunction, IntPtr waitHandle)
+    {
+        var s = new MemoryStream();
+        void B(params byte[] bytes) => s.Write(bytes, 0, bytes.Length);
+        void U32(uint value) => B(BitConverter.GetBytes(value));
+        void U64(ulong value) => B(BitConverter.GetBytes(value));
+
+        // Bounded wait: if the loader disappears before signaling the gate the
+        // game still gets its startup thread back after 20 seconds.
+        const uint GateTimeoutMs = 20000;
+        if (sizeof(IntPtr) == 8)
+        {
+            B(0x48, 0xB9);
+            U64((ulong)waitHandle.ToInt64()); // mov rcx, gate handle
+            B(0xBA);
+            U32(GateTimeoutMs); // mov edx, timeout
+            B(0x48, 0xB8);
+            U64((ulong)waitFunction.ToInt64()); // mov rax, WaitForSingleObject
+            B(0x48, 0x83, 0xEC, 0x28); // sub rsp, 0x28 (shadow space + alignment)
+            B(0xFF, 0xD0); // call rax
+            B(0x48, 0x83, 0xC4, 0x28); // add rsp, 0x28
+            B(0xC3); // ret
+        }
+        else
+        {
+            B(0x68);
+            U32(GateTimeoutMs); // push timeout
+            B(0x68);
+            U32(unchecked((uint)waitHandle.ToInt32())); // push gate handle
+            B(0xB8);
+            U32(unchecked((uint)waitFunction.ToInt32())); // mov eax, WaitForSingleObject
+            B(0xFF, 0xD0); // call eax (stdcall pops both arguments)
+            B(0xC2, 0x04, 0x00); // ret 4 (pop the APC parameter)
+        }
+        return s.ToArray();
     }
 }

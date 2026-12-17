@@ -78,9 +78,36 @@ public static unsafe partial class Native
 
     private static nint RedirectToSelf()
     {
+        // A cloaked module is no longer in the loader lists, so a path-based
+        // LoadLibraryExW would load a second copy. The module is pinned before
+        // cloaking; handing out the existing handle keeps the reference count
+        // safe for the game's later FreeLibrary and never touches the lists.
+        if (moduleHandle == 0)
+        {
+            try
+            {
+                EnsureModule();
+            }
+            catch (Exception error)
+            {
+                DebugLog($"LoadLibrary redirect: module handle unavailable: {error.Message}");
+            }
+        }
+
+        if (moduleHandle != 0)
+        {
+            DebugLog("LoadLibrary('steamclient...') -> own module (already loaded handle).");
+            return moduleHandle;
+        }
+
         // Pin our own module path, wide and permanent (process lifetime).
         if (moduleFilePathWide == 0)
         {
+            if (moduleFilePath.Length == 0)
+            {
+                return 0;
+            }
+
             moduleFilePathWide = Marshal.StringToHGlobalUni(moduleFilePath);
         }
 
@@ -144,6 +171,66 @@ public static unsafe partial class Native
         return true;
     }
 
+    /// <summary>
+    /// Zero-allocation prefilter for the loader's own file name. The registry
+    /// redirect hands the game OUR module path; after cloaking that path is no
+    /// longer in the loader lists, so an unredirected LoadLibrary would map a
+    /// second copy of the shim. The full path is compared only on a hit.
+    /// </summary>
+    private static bool MentionsOwnFile(char* path)
+    {
+        const string Marker = "steamshim";
+        for (int i = 0; path[i] != '\0'; i++)
+        {
+            if ((path[i] | 0x20) != Marker[0])
+            {
+                continue;
+            }
+
+            int j = 0;
+            while (j < Marker.Length && path[i + j] != '\0' && (path[i + j] | 0x20) == Marker[j])
+            {
+                j++;
+            }
+            if (j == Marker.Length)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool MentionsOwnFile(byte* path)
+    {
+        const string Marker = "steamshim";
+        for (int i = 0; path[i] != 0; i++)
+        {
+            if ((path[i] | 0x20) != Marker[0])
+            {
+                continue;
+            }
+
+            int j = 0;
+            while (j < Marker.Length && path[i + j] != 0 && (path[i + j] | 0x20) == Marker[j])
+            {
+                j++;
+            }
+            if (j == Marker.Length)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool IsOwnModulePath(string? path) =>
+        !string.IsNullOrEmpty(path)
+        && moduleFilePath.Length != 0
+        && (
+            path.Equals(moduleFilePath, StringComparison.OrdinalIgnoreCase)
+            || path.Equals("\\\\?\\" + moduleFilePath, StringComparison.OrdinalIgnoreCase)
+        );
+
     [UnmanagedCallersOnly(EntryPoint = "SHIM_LoadLibraryW", CallConvs = [typeof(CallConvStdcall)])]
     public static nint LoadLibraryWideHook(nint fileName)
     {
@@ -155,6 +242,12 @@ public static unsafe partial class Native
 
         try
         {
+            if (MentionsOwnFile((char*)fileName) && IsOwnModulePath(Marshal.PtrToStringUni(fileName)))
+            {
+                DebugLog("LoadLibraryW(own module path) -> existing cloaked module.");
+                return moduleHandle != 0 ? moduleHandle : original(fileName);
+            }
+
             if (!PrefiltersSteamClient((char*)fileName))
             {
                 return original(fileName);
@@ -200,6 +293,12 @@ public static unsafe partial class Native
 
         try
         {
+            if (MentionsOwnFile((char*)fileName) && IsOwnModulePath(Marshal.PtrToStringUni(fileName)))
+            {
+                DebugLog("LoadLibraryExW(own module path) -> existing cloaked module.");
+                return moduleHandle != 0 ? moduleHandle : original(fileName, file, flags);
+            }
+
             if (!PrefiltersSteamClient((char*)fileName))
             {
                 return original(fileName, file, flags);
@@ -241,6 +340,12 @@ public static unsafe partial class Native
 
         try
         {
+            if (MentionsOwnFile((byte*)fileName) && IsOwnModulePath(ReadUtf8String(fileName)))
+            {
+                DebugLog("LoadLibraryA(own module path) -> existing cloaked module.");
+                return moduleHandle != 0 ? moduleHandle : original(fileName);
+            }
+
             if (!PrefiltersSteamClient((byte*)fileName))
             {
                 return original(fileName);
@@ -286,6 +391,12 @@ public static unsafe partial class Native
 
         try
         {
+            if (MentionsOwnFile((byte*)fileName) && IsOwnModulePath(ReadUtf8String(fileName)))
+            {
+                DebugLog("LoadLibraryExA(own module path) -> existing cloaked module.");
+                return moduleHandle != 0 ? moduleHandle : original(fileName, file, flags);
+            }
+
             if (!PrefiltersSteamClient((byte*)fileName))
             {
                 return original(fileName, file, flags);

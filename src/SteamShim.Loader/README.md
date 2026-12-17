@@ -59,9 +59,15 @@ and is THE STANDARD. A module initializer (the managed equivalent of
 block, so it only spawns a bootstrap worker thread and returns immediately.
 The worker is a **deferred fallback**: after a 2 s grace period it performs
 the full attach itself (configuration, hooks, overlay) — but whoever
-initializes first wins. The loader's explicit `SteamShim_Attach` call
-(`--bootstrap SteamShim_Attach` is the default; `--bootstrap off` disables
-it) always wins that race, as does any host that drives
+initializes first wins. For an x64 direct launch the loader creates a
+readiness event before `CreateProcess` ( passed as `STEAMSHIM_READY_EVENT` ),
+lets the module initializer bootstrap immediately and waits for the event
+before it resumes the game. That is what makes the module invisible to a
+game that scans its loader lists before it initializes Steam. The loader's
+explicit `SteamShim_Attach` call (`--bootstrap SteamShim_Attach` is the
+default; `--bootstrap off` disables it) remains the path for x86 targets,
+`--attach`, `--debug`, watch mode and custom bootstrap exports, and is an
+idempotent synchronization barrier for any host that drives
 `SteamShim_Initialize` with its own paths ( e.g. the test suite ). Any
 injector that simply `LoadLibrary`s the DLL still gets a fully initialized
 shim — just two seconds later, well before a game reaches its Steam init.
@@ -75,10 +81,15 @@ variable on to the game). Multiple DLLs are allowed: `--dll "a.dll;b.dll"`
 or INI `Dll=` with semicolons.
 
 **Steam overlay ([Misc] Overlay=true, enabled in the shipped SteamShim.ini):**
-after the first successful interface wrap the emulation loads
+after the hooks are installed the emulation loads
 `SteamShim.Overlay.dll` from its own directory and starts the overlay session as
 soon as the game's steam_api is ready - the same effect the winmm proxy used
 to provide, but without any files in the game folder.
+With `HideModule=true` the overlay library is also removed from the loader
+lists ( its PE headers are kept because its NativeAOT runtime still uses
+them ). The host probes the game's Steam pipe first and only calls
+`SteamShimOverlay_Initialize` once the game owns a session, so the overlay
+never opens a competing session during startup.
 
 **Additional emulation robustness (SteamShim.Native):**
 - `RegQueryValueExW/A` **and** `RegGetValueW/A` are redirected (newer SDKs)
@@ -197,6 +208,16 @@ injection attempt the target's `SetErrorMode` is set to
 `SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX` so a modal "Bad Image"
 system dialog cannot block the remote `LoadLibraryW` thread.
 
+For `apc` and `hijack` on a suspended startup thread the loader inserts a
+startup gate: the APC path queues a small wait stub after the `LoadLibraryW`
+APC, and the hijack stub waits after its `LoadLibraryW` call. Both wait on an
+event the loader releases only after the deferred bootstrap (and, for
+SteamShim, after the readiness event / explicit `SteamShim_Attach`) has
+completed. Without this gate real games can reach Steam initialization before
+the shim has installed its hooks and then give up permanently; the demo's
+start delay in the live checks only masked that race. The wait is bounded
+(20 s) so a vanished loader cannot keep the game suspended forever.
+
 Not ported (deliberately): manual mapping, LdrLoadDll/LdrpLoadDll shellcode,
 SetWindowsHookEx, KernelCallback, FakeVEH — those require PDB symbol
 downloads or a larger shellcode infrastructure; for the SteamShim use case,
@@ -282,9 +303,16 @@ For a live integration run against the signed Solar Run demo, use
 x64 methods, x64-to-x86 delegation, direct x86 loadlib and hijack runs, `--verify`,
 `--no-wait`, `--attach`, `--bootstrap off`, plus a normal `--probe` run without `--shim-test` that must still reject the
 injected DLL as DLL injection. The script needs the `Build` and `Demo` artifacts and a running,
-signed-in Steam client; the deferred apc/hijack scenarios use a start delay so the demo does
-not initialize Steam before the pending bootstrap. See the
+signed-in Steam client; the deferred apc/hijack scenarios additionally use a start delay
+(the loader's startup gate already holds the startup thread until the bootstrap completes). See the
 [demo README](../SteamShim.Demo/README.md) for the full description.
+
+For the detection-side matrix use `tests\Check-Stealth.ps1`. It runs the demo in normal
+`--probe` mode ( no `--shim-test`, so the demo's module audit is active ) through the loader
+for every injection method on x64 and x86, with `HideModule` on and off ( negative control ),
+overlay, bootstrap, verify, no-wait and parent-spoof variants, plus an INI-only zero-argument
+start and the functional `--shim-test`, `--attach` and watch paths. Every stealth scenario
+must report `status=ready`, `integrity.passed=true` and `dllInjection=clear`.
 
 ## Stealth / robustness
 
@@ -295,11 +323,20 @@ not initialize Steam before the pending bootstrap. See the
   automatically falls back to a normal launch - never to an error.
 - **Module cloaking of SteamShim.dll** ([Misc] `HideModule=true`, set in
   `artifacts\steamshim-dist\SteamShim.ini`): PEB unlink from all three loader
-  lists, wiping of the name/path buffers and removal of the PE headers -
+  lists and wiping of the name/path buffers -
   GetModuleHandle, EnumProcessModules and module scans no longer see the
-  DLL afterwards. Lazy, AFTER the first successful interface wrap (the
-  registry redirection still needs the list), failure-tolerant: if the
-  cloaking fails, the emulation simply continues uncloaked.
+  DLL afterwards. The entry is removed at attach; for x64 direct launches the
+  loader also passes `STEAMSHIM_EARLY_CLOAK`, so the module initializer hides
+  it before the game's first instruction ( loadlib/nt ) or as soon as the
+  APC/hijack stub has loaded it. The PE headers stay intact: the game's
+  steam_api resolves `CreateInterface` from the module handle via
+  `GetProcAddress` for every interface creation ( and again after a Steam
+  re-initialisation ), so erasing them would break real games. Later
+  `LoadLibrary` calls for the steam client - bare name or the registry
+  redirect's full path - get the already loaded, pinned handle, so no second
+  copy is mapped. The same x86 layout is supported. The overlay library is
+  hidden as well. Failure-tolerant: if cloaking fails, the emulation simply
+  continues uncloaked.
 - **Debug trace**: `SHIM_DEBUG_LOG=<file>` is passed on to the game so that
   the injected DLL writes its complete trace (bootstrap, hooks, cloaking,
   overlay) into it - without the variable the environment stays untouched.

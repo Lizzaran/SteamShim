@@ -92,6 +92,17 @@ public static unsafe partial class Native
         uint* returned
     );
 
+    // Loader <-> module readiness handshake. The loader creates the event
+    // before CreateProcess and passes its name through STEAMSHIM_READY_EVENT;
+    // a cloaked module cannot be found in the loader lists for verification.
+    private const uint EventModifyState = 0x0002;
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern nint OpenEventW(uint desiredAccess, bool inheritHandle, string name);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetEvent(nint handle);
+
     [DllImport("kernel32.dll")]
     private static extern nint VirtualAlloc(nint address, nuint size, uint allocation, uint protection);
 

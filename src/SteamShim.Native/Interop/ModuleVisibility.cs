@@ -1,22 +1,29 @@
+using System.Runtime.CompilerServices;
+
 namespace SteamShim;
 
 public static unsafe partial class Native
 {
-    // Offsets and pointer counts for the existing Windows x64 loader walk.
+    // Offsets for the native loader walk. The structure sizes differ between
+    // x64 and x86 (LIST_ENTRY is 16 vs. 8 bytes); all offsets are therefore
+    // selected at runtime. Before this existed the walk was x64-only because
+    // PEB.Ldr on x86 (+0x0C) points at ProcessHeap in the x64 layout.
     private static class PebLayout
     {
         public const int ProcessInformationPointers = 6;
         public const int PebPointerIndex = 1;
-        public const int LoaderDataOffset = 0x18;
-        public const int LoadOrderListOffset = 0x10;
-        public const int ModuleBaseOffset = 0x30;
-        public const int LastListLinkOffset = 0x20;
-        public const int ListLinkStride = 0x10;
-        public const int FullDllNameLengthOffset = 0x48;
-        public const int FullDllNameBufferOffset = 0x50;
-        public const int BaseDllNameLengthOffset = 0x58;
-        public const int BaseDllNameBufferOffset = 0x60;
+        public static int LoaderDataOffset => Environment.Is64BitProcess ? 0x18 : 0x0C;
+        public static int LoadOrderListOffset => Environment.Is64BitProcess ? 0x10 : 0x0C;
+        public static int ModuleBaseOffset => Environment.Is64BitProcess ? 0x30 : 0x18;
+        public static int LastListLinkOffset => Environment.Is64BitProcess ? 0x20 : 0x10;
+        public static int ListLinkStride => Environment.Is64BitProcess ? 0x10 : 0x08;
+        public static int FullDllNameLengthOffset => Environment.Is64BitProcess ? 0x48 : 0x24;
+        public static int FullDllNameBufferOffset => Environment.Is64BitProcess ? 0x50 : 0x28;
+        public static int BaseDllNameLengthOffset => Environment.Is64BitProcess ? 0x58 : 0x2C;
+        public static int BaseDllNameBufferOffset => Environment.Is64BitProcess ? 0x60 : 0x30;
     }
+
+    private const uint ModuleHandlePin = 0x00000001;
 
     [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
     private static extern int VirtualProtect(nint address, nint size, uint newProtect, ref uint oldProtect);
@@ -63,27 +70,38 @@ public static unsafe partial class Native
     }
 
     /// <summary>
-    /// Full module cloaking: unlinks the entry from all three PEB lists, wipes
-    /// the entry's path/name buffers and erases the instance's PE headers.
-    /// Invoked lazily, AFTER the steam_api has loaded the module via the
-    /// redirect.
+    /// Pins a module in memory before it leaves the loader lists. A hidden
+    /// module can no longer be found by name, so a later LoadLibrary redirect
+    /// must hand out the already loaded handle; pinning keeps that handle
+    /// alive even if the game later calls FreeLibrary on it.
     /// </summary>
-    internal static void CloakModule(nint module)
+    internal static void PinModule()
     {
-        // The PebLayout below is verified for x64 only ( PEB.Ldr at +0x18 ).
-        // On x86 that offset is ProcessHeap - the walk would dereference heap
-        // memory as PEB_LDR_DATA. Refuse to cloak instead of corrupting memory.
-        if (!Environment.Is64BitProcess)
+        if (
+            !GetModuleHandleExW(
+                ModuleHandlePin | ModuleHandleFromAddress,
+                (nint)(delegate* unmanaged[Cdecl]<nint>)&SteamShimExport,
+                out _
+            )
+        )
         {
-            DebugLog("HideModule: PEB cloaking is x64-only - skipped on x86.");
-            return;
+            DebugLog("Module pinning failed; the module stays loadable only while references exist.");
         }
+    }
 
+    /// <summary>
+    /// Hides the module from the PEB loader lists and wipes the entry's
+    /// name/path buffers. The PE headers stay intact: the real steam_api calls
+    /// GetProcAddress(module, "CreateInterface") on the module handle for every
+    /// interface creation and for Steam re-initialisation. Erasing the headers
+    /// would break real games after their first interface wrap.
+    /// </summary>
+    internal static void HideModuleEntry(nint module)
+    {
         var entry = FindLoaderEntry(module);
         WipeEntryString(entry, PebLayout.FullDllNameLengthOffset, PebLayout.FullDllNameBufferOffset);
         WipeEntryString(entry, PebLayout.BaseDllNameLengthOffset, PebLayout.BaseDllNameBufferOffset);
         UnlinkEntry(entry);
-        EraseModuleHeaders(module);
     }
 
     private static void UnlinkEntry(nint* entry)
@@ -108,13 +126,6 @@ public static unsafe partial class Native
         }
 
         ZeroMemory(buffer, length);
-    }
-
-    private static void EraseModuleHeaders(nint module)
-    {
-        // Erase the PE headers: signature-based module scans and memory dumps
-        // no longer see an 'MZ'/'PE' afterwards; code and IAT stay untouched.
-        ZeroMemory(module, 0x400);
     }
 
     private static void ZeroMemory(nint address, int length)

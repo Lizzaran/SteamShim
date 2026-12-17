@@ -248,11 +248,45 @@ Fehler das Ende an. Die vollständige Referenzkonfiguration samt `schema.json`, 
 und Workshop-Inhalt erzeugt das Skript. Der Shim-Test schreibt Stats, Achievements und Inventar
 in das konfigurierte
 `DataDirectory` und gehört deshalb in eine isolierte Testkonfiguration; ohne
-`[ShimTest] Enable=true` führt er die schreibenden Core-Prüfungen nicht aus. APC und Hijack sind
-asynchrone Injektionsmethoden: Die Demo kann in dieser Zeit bereits laufen. Das Prüfskript wählt
-dort deshalb einen Startverzug; bei eigenen Aufrufen mit `--shim-test` sollte man für diese
-Methoden ebenfalls `--start-delay` setzen, damit die Demo nicht vor `SteamShim_Attach` mit Steam
-beginnt.
+`[ShimTest] Enable=true` führt er die schreibenden Core-Prüfungen nicht aus. APC und Hijack laden
+die DLL auf dem angehaltenen Startthread. Der Loader blendet dort einen Warte-Stub ein (APC) bzw.
+lässt den Hijack-Stub warten, bis das verzögerte Bootstrap abgeschlossen ist; das gilt für x64
+und x86. Das Prüfskript setzt zusätzlich einen Startverzug. Bei eigenständigen Injektionen ohne
+diesen Loader bleibt `--start-delay` die sichere Wahl.
+
+### Stealth-Prüfung gegen die aktive Spielerkennung
+
+`tests/Check-Stealth.ps1` ist die Erkennungsseite der Live-Prüfung. Es startet die Demo
+**ohne** `--shim-test` im normalen `--probe`-Modus, sodass Modulprüfung, IAT-/Hook-Prüfung,
+Code-Integrität und Debugger-Prüfung aktiv sind, und injiziert `SteamShim.dll` über den Loader.
+Jeder Szenario-Lauf muss `status=ready`, `playable=true`, `integrity.passed=true` sowie
+`dllInjection=clear`, `hooking=clear`, `codeIntegrity=clear`, `nativeDebugger=clear`,
+`emulator=clear` und `steamApiSignature=valid` melden; `protectionFinding` muss leer bleiben.
+
+Abgedeckt sind alle Injektionsmethoden (`auto`, `loadlib`, `nt`, `apc`, `hijack`) auf x64 und
+x86, `HideModule=true` mit `Overlay=true` sowie Varianten mit deaktiviertem Overlay,
+`--bootstrap off`, `--no-wait`, `--verify` ohne, `--spoof-parent off`, die Delegation vom
+x64- auf den x86-Loader und ein Start ohne Argumente nur über die INI (`Exe`, `Dll`, `Args`,
+`WorkDir`, `Log`, `Method`, `Verify`, `SpoofParent`). Als Negativkontrolle muss die Demo mit
+`HideModule=false` die Injektion weiterhin erkennen. Zusätzlich laufen die vollständigen
+`--shim-test`-Prüfungen (x64/x86), `--attach` und der Watch-Modus (`--inject`). `--debug` und
+`RemoveSteamAppId` sind bewusst ausgenommen: Der Debug-Loop ist für die Anti-Debug-Prüfung
+sichtbar, und die Demo benötigt ihre `steam_appid.txt`; beides deckt die Loader-Suite mit
+eigenen Zielen ab.
+
+```powershell
+./build-release.ps1 Build
+./build-release.ps1 Demo
+pwsh -File tests/Check-Stealth.ps1
+
+# Nur x64, ohne die funktionalen Zusatzläufe
+pwsh -File tests/Check-Stealth.ps1 -SkipX86 -SkipFunctional
+```
+
+Das Skript benötigt einen laufenden, angemeldeten Steam-Client sowie die Artefakte aus `Build`
+und `Demo`. `-KeepWork` behält Berichte und Spuren; `-SkipFunctional` überspringt die
+`--shim-test`-, `--attach`- und Watch-Läufe. Die Stealth-Läufe schreiben den Bericht in ein
+eigenes temporäres Verzeichnis und verändern die Spielpakete nicht.
 
 ## Lokale Integritätsprüfung
 

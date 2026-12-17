@@ -20,6 +20,8 @@ internal static unsafe partial class Injector
         uint knownThreadId,
         IntPtr loadLibraryW,
         IntPtr remote,
+        IntPtr waitFunction,
+        IntPtr waitHandle,
         out string? label,
         out string? error,
         out HijackCleanup? cleanup
@@ -68,6 +70,8 @@ internal static unsafe partial class Injector
                     hThread,
                     loadLibraryW,
                     remote,
+                    waitFunction,
+                    waitHandle,
                     out stubMem,
                     out flagAddr,
                     out string? err
@@ -112,6 +116,8 @@ internal static unsafe partial class Injector
         IntPtr hThread,
         IntPtr loadLibraryW,
         IntPtr remote,
+        IntPtr waitFunction,
+        IntPtr waitHandle,
         out IntPtr stubMem,
         out IntPtr flagAddr,
         out string? error
@@ -124,7 +130,14 @@ internal static unsafe partial class Injector
         // Two-pass build: the stub layout is address-independent ( movabs and
         // RIP-relative displacements are fixed-width ), so a dummy pass measures
         // the length before the region is allocated.
-        byte[] stub = BuildHijackStub(loadLibraryW, remote, IntPtr.Zero, IntPtr.Zero);
+        byte[] stub = BuildHijackStub(
+            loadLibraryW,
+            remote,
+            IntPtr.Zero,
+            IntPtr.Zero,
+            waitFunction,
+            waitHandle
+        );
         int flagOffset = stub.Length; // the flag byte sits right behind the code.
 
         // Dedicated executable region: code + 16 bytes for the completion flag.
@@ -141,7 +154,7 @@ internal static unsafe partial class Injector
             return false;
         }
         flagAddr = stubMem + flagOffset;
-        stub = BuildHijackStub(loadLibraryW, remote, stubMem, flagAddr);
+        stub = BuildHijackStub(loadLibraryW, remote, stubMem, flagAddr, waitFunction, waitHandle);
 
         bool stubOk;
         UIntPtr stubWritten;
@@ -267,7 +280,14 @@ internal static unsafe partial class Injector
     /// completion flag write ( 'mov' does not touch flags ) sits between the
     /// register restores and popfq/popfd.
     /// </summary>
-    private static byte[] BuildHijackStub(IntPtr loadLibraryW, IntPtr path, IntPtr stubMem, IntPtr flagAddr)
+    private static byte[] BuildHijackStub(
+        IntPtr loadLibraryW,
+        IntPtr path,
+        IntPtr stubMem,
+        IntPtr flagAddr,
+        IntPtr waitFunction,
+        IntPtr waitHandle
+    )
     {
         var s = new MemoryStream();
         void B(params byte[] bytes) => s.Write(bytes, 0, bytes.Length);
@@ -303,6 +323,19 @@ internal static unsafe partial class Injector
             B(0x48, 0xB8);
             U64((ulong)loadLibraryW.ToInt64()); // movabs rax, LoadLibraryW
             B(0xFF, 0xD0); // call rax ( rsp 16-aligned, shadow space present )
+            // Optional startup gate: block the target thread until the loader's
+            // deferred bootstrap has completed. The frame still has the aligned
+            // stack and shadow space, and the volatile registers are already saved.
+            if (waitHandle != IntPtr.Zero && waitFunction != IntPtr.Zero)
+            {
+                B(0x48, 0xB9);
+                U64((ulong)waitHandle.ToInt64()); // movabs rcx, gate handle
+                B(0xBA);
+                U32(20000); // mov edx, timeout
+                B(0x48, 0xB8);
+                U64((ulong)waitFunction.ToInt64()); // movabs rax, WaitForSingleObject
+                B(0xFF, 0xD0); // call rax
+            }
             // --- restore phase ---
             B(0xD9, 0xAC, 0x24, 0x80, 0x00, 0x00, 0x00); // fldcw word ptr [rsp+0x80]
             B(0xF3, 0x0F, 0x6F, 0x44, 0x24, 0x20); // movdqu xmm0, [rsp+0x20]
@@ -349,6 +382,16 @@ internal static unsafe partial class Injector
             B(0xB8);
             U32(unchecked((uint)loadLibraryW.ToInt32())); // mov eax, LoadLibraryW
             B(0xFF, 0xD0); // call eax (stdcall pops the argument)
+            if (waitHandle != IntPtr.Zero && waitFunction != IntPtr.Zero)
+            {
+                B(0x68);
+                U32(20000); // push timeout
+                B(0x68);
+                U32(unchecked((uint)waitHandle.ToInt32())); // push gate handle
+                B(0xB8);
+                U32(unchecked((uint)waitFunction.ToInt32())); // mov eax, WaitForSingleObject
+                B(0xFF, 0xD0); // call eax (stdcall pops both arguments)
+            }
             // --- restore phase ---
             B(0xD9, 0xAC, 0x24, 0x80, 0x00, 0x00, 0x00); // fldcw word ptr [esp+0x80]
             B(0xF3, 0x0F, 0x6F, 0x04, 0x24); // movdqu xmm0, [esp+0x00]

@@ -290,6 +290,8 @@ internal sealed unsafe partial class DebugLoop
                             hThread,
                             loadLibraryW,
                             remote,
+                            IntPtr.Zero,
+                            IntPtr.Zero,
                             out IntPtr stubMem,
                             out IntPtr flagAddr,
                             out string? err

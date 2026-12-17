@@ -119,6 +119,15 @@ public static unsafe partial class Native
             return;
         }
 
+        // x64 direct launches announce [Misc] HideModule through
+        // STEAMSHIM_EARLY_CLOAK after reading the INI, so the loader lists
+        // lose our entry before the game can enumerate them. x86 relies on
+        // the loader's explicit attach before the startup thread resumes.
+        if (Environment.GetEnvironmentVariable("STEAMSHIM_EARLY_CLOAK") is "1" or "true")
+        {
+            EarlyCloakFromLoader();
+        }
+
         var thread = CreateThread(
             0,
             0,
@@ -138,9 +147,15 @@ public static unsafe partial class Native
     {
         _ = argument;
         // Deferred fallback: the grace window lets an explicit attach win the
-        // race ( loader or host ). Only when nobody did does the worker
-        // attach on its own.
-        System.Threading.Thread.Sleep(SelfBootstrapGraceMilliseconds);
+        // race ( loader or host ). The loader announces itself through the
+        // readiness event and starts the bootstrap immediately: its direct
+        // launch paths ( APC/hijack in particular ) must not spend two seconds
+        // with an attached-but-uninitialized module, because a game may scan
+        // its loader lists right at startup.
+        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("STEAMSHIM_READY_EVENT")))
+        {
+            System.Threading.Thread.Sleep(SelfBootstrapGraceMilliseconds);
+        }
         return ((delegate* unmanaged[Stdcall]<nint, uint>)&BootstrapWorker)(0) != 0 ? 0u : 1u;
     }
 
@@ -184,6 +199,7 @@ public static unsafe partial class Native
         {
             if (attached)
             {
+                SignalReady();
                 return 1;
             }
 
@@ -193,7 +209,9 @@ public static unsafe partial class Native
             if (Runtime != null)
             {
                 InstallRegistryHooks();
+                MaybeCloakModule();
                 attached = true;
+                SignalReady();
                 return 1;
             }
 
@@ -208,11 +226,12 @@ public static unsafe partial class Native
             }
 
             DebugLog($"AttachCore: initialization ok (ini='{ini}', data='{data}').");
-            // Module cloaking ( HideModule ) stays LAZY until after the first
-            // successful CreateInterface wrap: unlinking at attach time would
-            // break the steam_api's later path redirect ( LoadLibrary of our
-            // module ), because the loader would no longer find the module in
-            // its list.
+            // Cloak at attach, not after the first interface wrap: a game can
+            // enumerate its modules before it ever calls Steam. The redirect
+            // for the game's later LoadLibrary(steamclient...) returns the
+            // already loaded handle ( pinned in MaybeCloakModule ), so it no
+            // longer depends on the loader lists.
+            MaybeCloakModule();
             InstallRegistryHooks();
             // Start the overlay host IMMEDIATELY ( the renderer must be loaded
             // BEFORE the game creates its D3D/Vulkan device - only then does
@@ -220,6 +239,7 @@ public static unsafe partial class Native
             // idempotent and failure-tolerant.
             EnsureOverlayStarted();
             attached = true;
+            SignalReady();
             DebugLog("AttachCore complete (returning 1).");
             return 1;
         }

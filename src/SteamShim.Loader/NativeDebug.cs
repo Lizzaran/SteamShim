@@ -72,7 +72,7 @@ internal static unsafe partial class Native
     private const uint SE_PRIVILEGE_ENABLED = 0x0002;
 
     [DllImport("kernel32.dll")]
-    private static extern IntPtr GetCurrentProcess();
+    public static extern IntPtr GetCurrentProcess();
 
     [DllImport("advapi32.dll", SetLastError = true)]
     private static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
