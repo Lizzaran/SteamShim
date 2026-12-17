@@ -178,9 +178,7 @@ internal sealed partial class InjectionService
 
     /// <summary>True if the bootstrap export should be called at all.</summary>
     public bool BootstrapEnabled() =>
-        _bootstrapName.Length > 0
-        && !_bootstrapName.Equals("off", StringComparison.OrdinalIgnoreCase)
-        && !_bootstrapName.Equals("aus", StringComparison.OrdinalIgnoreCase);
+        _bootstrapName.Length > 0 && !_bootstrapName.Equals("off", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Path of the matching sibling loader. Two layouts are probed in order:

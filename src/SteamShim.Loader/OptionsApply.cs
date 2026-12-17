@@ -18,8 +18,8 @@ internal sealed partial class Options
             if (!IsBoolValue(raw))
             {
                 IniWarnings.Add(
-                    $"INI key '{iniName}': invalid boolean value '{raw}' - counted as false "
-                        + "(allowed: true/false, 1/0, yes/no, on/off, ja)."
+                    $"INI key '{iniName}' has an invalid boolean value '{raw}'. Treating it as false. "
+                        + "Use true/false, 1/0, yes/no, or on/off."
                 );
             }
             return ParseBool(raw);
@@ -102,12 +102,10 @@ internal sealed partial class Options
         return n;
     }
 
-    // Accepted truthy values: true/1/ja/yes/on (case-insensitive). 'ja' is kept for
-    // compatibility with existing SteamShim.ini files.
+    // Boolean values are case-insensitive.
     internal static bool ParseBool(string v) =>
         v.Equals("true", StringComparison.OrdinalIgnoreCase)
         || v.Equals("1", StringComparison.OrdinalIgnoreCase)
-        || v.Equals("ja", StringComparison.OrdinalIgnoreCase)
         || v.Equals("yes", StringComparison.OrdinalIgnoreCase)
         || v.Equals("on", StringComparison.OrdinalIgnoreCase);
 
@@ -117,8 +115,7 @@ internal sealed partial class Options
         || v.Equals("false", StringComparison.OrdinalIgnoreCase)
         || v.Equals("0", StringComparison.OrdinalIgnoreCase)
         || v.Equals("no", StringComparison.OrdinalIgnoreCase)
-        || v.Equals("off", StringComparison.OrdinalIgnoreCase)
-        || v.Equals("aus", StringComparison.OrdinalIgnoreCase);
+        || v.Equals("off", StringComparison.OrdinalIgnoreCase);
 
     internal static void AddPatterns(List<string> list, string value)
     {

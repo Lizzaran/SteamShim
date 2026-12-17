@@ -86,8 +86,8 @@ internal sealed class Display : IDisposable
         Label(logo, "RUN", 193, 20, 42, Peach);
         DrawLine(283, 32, 283, 59, Edge);
         Label(text, "Steamworks Demo", 305, 32, 23, Soft);
-        Label(mono, $"Lizenzprüfungen {steam.LicenseChecks}", 520, 25, 16, Cyan, limit: 192);
-        Label(mono, $"Lizenzereignisse {steam.LicenseEvents}", 520, 46, 16, Soft, limit: 192);
+        Label(mono, $"License checks {steam.LicenseChecks}", 520, 25, 16, Cyan, limit: 192);
+        Label(mono, $"License events {steam.LicenseEvents}", 520, 46, 16, Soft, limit: 192);
         Label(
             mono,
             (files.NativeAot ? "NATIVE AOT  /  WIN-" : "DEVELOPMENT  /  WIN-")
@@ -100,14 +100,7 @@ internal sealed class Display : IDisposable
         );
         DrawRectangleRounded(new(963, 26, 169, 38), 1, 16, Rgb(0x152338));
         DrawCircle(985, 45, 5, steam.Playable ? Mint : Peach);
-        Label(
-            bold,
-            steam.Playable ? "Lizenz gültig" : "Spiel gesperrt",
-            1001,
-            32,
-            21,
-            steam.Playable ? Mint : Peach
-        );
+        Label(bold, steam.Playable ? "Licensed" : "Game locked", 1001, 32, 21, steam.Playable ? Mint : Peach);
 
         BeginScissorMode(28, 94, Flight.Width, Flight.Height);
         BeginMode2D(new Camera2D(new(28, 94), Vector2.Zero, 0, 1));
@@ -124,30 +117,30 @@ internal sealed class Display : IDisposable
         {
             string headline =
                 !steam.Playable ? Failure(files.Failure ?? steam.Status)
-                : flight.Finished ? "Alle Kristalle gesammelt!"
-                : "Pause";
+                : flight.Finished ? "All crystals collected!"
+                : "Paused";
             string detail =
                 !steam.Playable
                     ? steam.Error
                         ?? (
                             files.PackageFailure is null && files.ProtectionFinding is { } finding
                                 ? finding
-                                : "Prüfe die Diagnose und starte das Spiel erneut."
+                                : "Check the diagnostics and restart the game."
                         )
-                : flight.Finished ? $"Zeit {flight.Seconds:0.00} s    /    R für einen neuen Flug"
-                : steam.OverlayActive ? "Steam-Overlay aktiv"
-                : "Zum Weiterspielen ins Fenster wechseln";
+                : flight.Finished ? $"Time {flight.Seconds:0.00} s    /    Press R to fly again"
+                : steam.OverlayActive ? "Steam Overlay open"
+                : "Return to the game window to resume";
             DrawRectangle(28, 94, Flight.Width, Flight.Height, Fade(Ink, 0.68f));
             Label(bold, headline, 66, 223, 35, White);
             Label(text, detail, 68, 274, 21, Soft, limit: 657);
         }
         else if (flight.Seconds == 0)
-            Label(bold, $"Sammle alle {flight.Total} Kristalle", 49, 409, 21, White);
+            Label(bold, $"Collect all {flight.Total} crystals", 49, 409, 21, White);
 
-        Key(29, "WASD", 67, "Fliegen");
-        Key(200, "R", 33, "Neustart");
-        Key(353, "TAB", 52, steam.DlcUnlocked ? "Strecke wechseln" : "DLC gesperrt");
-        Key(603, "ESC", 50, "Beenden");
+        Key(29, "WASD", 67, "Fly");
+        Key(200, "R", 33, "Restart");
+        Key(353, "TAB", 52, steam.DlcUnlocked ? "Switch courses" : "DLC locked");
+        Key(603, "ESC", 50, "Quit");
         Diagnostics(files, shim);
         SteamPanel(steam, hovering);
     }
@@ -162,30 +155,30 @@ internal sealed class Display : IDisposable
     private static string Failure(string status) =>
         status switch
         {
-            "noLicense" => "Lizenz für das Grundspiel fehlt",
-            "invalidAccount" => "Steam-Konto nicht verfügbar",
-            "accountChanged" => "Kontowechsel · Spiel neu starten",
-            "steamIpcFailure" => "Steam-Verbindung unterbrochen",
-            "ownerMismatch" => "Lizenzinhaber nicht bestätigt",
-            "trialExpired" => "Testzeit abgelaufen",
-            "wrongApp" => "Steam meldet eine andere App-ID",
-            "invalidAppFile" => "Ungültige steam_appid.txt",
-            "integrityFailed" => "Schutzprüfung fehlgeschlagen",
-            "buildType" => "Build-Typ nicht veröffentlicht",
-            "executable" => "EXE-Prüfsumme abweichend",
-            "signature" => "EXE-Signatur ungültig",
-            "dllRestrictions" => "DLL-Schutz unvollständig",
-            "controlFlowGuard" => "Control Flow Guard fehlt",
-            "raylib" => "raylib.dll abweichend",
-            "steamApi" => "Steam-API abweichend",
-            "debugger" => "Debugger erkannt",
-            "hooking" => "API-Hooks erkannt",
-            "dllInjection" => "DLL-Injection erkannt",
-            "codeIntegrity" => "Code-Manipulation erkannt",
-            "steamApiSignature" => "Steam-API-Signatur ungültig",
-            "emulator" => "Steam-API manipuliert",
-            "apiLoadFailed" => "Steam-API konnte nicht geladen werden",
-            _ => "Steam nicht verfügbar",
+            "noLicense" => "Base game license missing",
+            "invalidAccount" => "Steam account unavailable",
+            "accountChanged" => "Account changed · Restart the game",
+            "steamIpcFailure" => "Lost connection to Steam",
+            "ownerMismatch" => "License owner unverified",
+            "trialExpired" => "Trial expired",
+            "wrongApp" => "Steam reported a different App ID",
+            "invalidAppFile" => "Invalid steam_appid.txt",
+            "integrityFailed" => "Integrity check failed",
+            "buildType" => "Unpublished build",
+            "executable" => "EXE checksum mismatch",
+            "signature" => "Invalid EXE signature",
+            "dllRestrictions" => "DLL protection incomplete",
+            "controlFlowGuard" => "Control Flow Guard unavailable",
+            "raylib" => "raylib.dll mismatch",
+            "steamApi" => "Steam API mismatch",
+            "debugger" => "Debugger detected",
+            "hooking" => "API hooks detected",
+            "dllInjection" => "DLL injection detected",
+            "codeIntegrity" => "Code tampering detected",
+            "steamApiSignature" => "Invalid Steam API signature",
+            "emulator" => "Steam API tampering detected",
+            "apiLoadFailed" => "Could not load the Steam API",
+            _ => "Steam unavailable",
         };
 
     private void Diagnostics(Integrity files, ShimTestResult? shim)
@@ -194,22 +187,22 @@ internal sealed class Display : IDisposable
         var windows = files.Windows;
         string title = Page switch
         {
-            1 => "Windows-Schutz",
-            2 => "Shim-Test",
-            _ => "Diagnose",
+            1 => "Windows security",
+            2 => "Shim test",
+            _ => "Diagnostics",
         };
         string next = Page switch
         {
-            0 => "F3    Windows-Details",
-            1 => shim is null ? "F3    Zur Diagnose" : "F3    Shim-Test",
-            _ => "F3    Zur Diagnose",
+            0 => "F3    Windows details",
+            1 => shim is null ? "F3    Diagnostics" : "F3    Shim test",
+            _ => "F3    Diagnostics",
         };
         Label(bold, title, 50, 534, 25, White);
         if (Page == 2)
         {
             Label(
                 bold,
-                $"{shim?.PassedCount ?? 0}/{shim?.Checks.Length ?? 0} bestanden",
+                $"{shim?.PassedCount ?? 0}/{shim?.Checks.Length ?? 0} passed",
                 398,
                 539,
                 18,
@@ -218,7 +211,7 @@ internal sealed class Display : IDisposable
             );
             Label(
                 bold,
-                $"{shim?.FailedCount ?? 0} Fehler",
+                $"{shim?.FailedCount ?? 0} failed",
                 491,
                 539,
                 18,
@@ -232,7 +225,7 @@ internal sealed class Display : IDisposable
         {
             Label(
                 bold,
-                windows.DllRestrictionsActive ? "DLL-Ladeschutz aktiv" : "DLL-Schutz unvollständig",
+                windows.DllRestrictionsActive ? "DLL rules active" : "DLL rules missing",
                 382,
                 539,
                 18,
@@ -241,7 +234,7 @@ internal sealed class Display : IDisposable
             );
             Label(
                 bold,
-                windows.ControlFlowGuard ? "CFG aktiv" : "CFG aus",
+                windows.ControlFlowGuard ? "CFG on" : "CFG off",
                 491,
                 539,
                 18,
@@ -259,25 +252,25 @@ internal sealed class Display : IDisposable
             int y = 580 + row * 59;
             var (caption, color) = value switch
             {
-                "match" => ("Stimmt überein", Mint),
-                "valid" => ("Gültig", Mint),
-                "invalid" => ("Ungültig", Peach),
-                "enabled" => ("Aktiv", Mint),
-                "blocked" => ("Blockiert", Mint),
-                "off" => ("Nicht aktiv", Gold),
-                "missing" => ("Datei fehlt", Peach),
-                "unreadable" => ("Nicht lesbar", Peach),
-                "mismatch" => ("Abweichung", Peach),
-                "clear" => ("Nicht erkannt", Mint),
-                "detected" => ("Erkannt", Peach),
-                "unavailable" => ("Nicht verfügbar", Gold),
-                "passed" => ("Bestanden", Mint),
-                "failed" => ("Fehler", Peach),
-                "development" => ("Dev-Build", Soft),
-                "attached" => ("Verbunden", Gold),
-                "detached" => ("Nicht verbunden", Soft),
-                "notApplied" => ("Nicht aktiv", Soft),
-                _ => ("Nicht geprüft", Soft),
+                "match" => ("Match", Mint),
+                "valid" => ("Valid", Mint),
+                "invalid" => ("Invalid", Peach),
+                "enabled" => ("Enabled", Mint),
+                "blocked" => ("Blocked", Mint),
+                "off" => ("Off", Gold),
+                "missing" => ("File missing", Peach),
+                "unreadable" => ("Unreadable", Peach),
+                "mismatch" => ("Mismatch", Peach),
+                "clear" => ("Not detected", Mint),
+                "detected" => ("Detected", Peach),
+                "unavailable" => ("Unavailable", Gold),
+                "passed" => ("Passed", Mint),
+                "failed" => ("Failed", Peach),
+                "development" => ("Dev build", Soft),
+                "attached" => ("Attached", Gold),
+                "detached" => ("Detached", Soft),
+                "notApplied" => ("Not applied", Soft),
+                _ => ("Not checked", Soft),
             };
             Label(text, label, x, y, 18, Soft);
             Label(bold, caption, x, y + 20, 20, color);
@@ -287,7 +280,7 @@ internal sealed class Display : IDisposable
         {
             if (shim is null)
             {
-                Label(text, "Für diesen Lauf nicht ausgeführt.", 50, 590, 20, Soft);
+                Label(text, "No shim test ran in this session.", 50, 590, 20, Soft);
                 return;
             }
 
@@ -312,8 +305,8 @@ internal sealed class Display : IDisposable
                 string label = category switch
                 {
                     "setup" => "Fixture",
-                    "native" => "Native-API",
-                    "stats" => "UserStats",
+                    "native" => "Native API",
+                    "stats" => "User stats",
                     _ => char.ToUpperInvariant(category[0]) + category[1..],
                 };
                 Item(
@@ -328,28 +321,28 @@ internal sealed class Display : IDisposable
 
         if (Page == 1)
         {
-            Item(0, 0, "EXE-Signatur (P-256)", files.Signature);
+            Item(0, 0, "EXE signature (P-256)", files.Signature);
             Item(1, 0, "Control Flow Guard", windows.ControlFlowGuard ? "enabled" : "off");
-            Item(2, 0, "Begrenzte DLL-Suche", windows.RestrictedDllSearch ? "enabled" : "off");
-            Item(3, 0, "Alte Erweiterungen", windows.LegacyExtensionsDisabled ? "blocked" : "off");
-            Item(0, 1, "Netzwerk-DLLs", windows.BlockRemoteImages ? "blocked" : "off");
-            Item(1, 1, "Niedrige Integrität", windows.BlockLowIntegrityImages ? "blocked" : "off");
-            Item(2, 1, "System32 bevorzugt", windows.PreferSystem32 ? "enabled" : "off");
-            Item(3, 1, "Steam-API-Signatur", files.SteamApiSignature);
+            Item(2, 0, "DLL search limits", windows.RestrictedDllSearch ? "enabled" : "off");
+            Item(3, 0, "Legacy extensions", windows.LegacyExtensionsDisabled ? "blocked" : "off");
+            Item(0, 1, "Network DLLs", windows.BlockRemoteImages ? "blocked" : "off");
+            Item(1, 1, "Low integrity", windows.BlockLowIntegrityImages ? "blocked" : "off");
+            Item(2, 1, "Prefer System32", windows.PreferSystem32 ? "enabled" : "off");
+            Item(3, 1, "Steam API signature", files.SteamApiSignature);
             return;
         }
 
-        Item(0, 0, "EXE + Signatur", files.Executable == "match" ? files.Signature : files.Executable);
+        Item(0, 0, "EXE + signature", files.Executable == "match" ? files.Signature : files.Executable);
         Item(1, 0, SteamApi.Library, files.SteamApi);
         Item(2, 0, "raylib.dll", files.Raylib);
         if (files.NativeAot)
-            Item(3, 0, "Nativer Debugger", files.NativeDebugger);
+            Item(3, 0, "Native debugger", files.NativeDebugger);
         else
-            Item(3, 0, ".NET-Debugger", files.ManagedDebuggerAttached ? "attached" : "detached");
-        Item(0, 1, "Code-Integrität", files.CodeIntegrity);
-        Item(1, 1, "DLL-Injection", files.DllInjection);
+            Item(3, 0, ".NET debugger", files.ManagedDebuggerAttached ? "attached" : "detached");
+        Item(0, 1, "Code integrity", files.CodeIntegrity);
+        Item(1, 1, "DLL injection", files.DllInjection);
         Item(2, 1, "Hooks", files.Hooking);
-        Item(3, 1, "Emulator / Ersatz-API", files.Emulator);
+        Item(3, 1, "Emulator / API swap", files.Emulator);
     }
 
     private void SteamPanel(SteamSession steam, bool hovering)
@@ -371,8 +364,8 @@ internal sealed class Display : IDisposable
         static string Yes(bool? flag) =>
             flag switch
             {
-                true => "Ja",
-                false => "Nein",
+                true => "Yes",
+                false => "No",
                 _ => "-",
             };
         void Rule(int y) => DrawLine(812, y, 1107, y, Edge);
@@ -380,30 +373,30 @@ internal sealed class Display : IDisposable
         Header(
             108,
             "Steam",
-            data == null ? "Getrennt"
+            data == null ? "Disconnected"
                 : data.LoggedOn ? "Online"
                 : "Offline",
             data?.LoggedOn == true ? Mint : Soft
         );
-        Row(142, "Spieler", data?.Player);
+        Row(142, "Player", data?.Player);
         Row(168, "SteamID", data?.SteamId);
         Rule(202);
 
         var launch = steam.Launch switch
         {
-            "developmentFile" => "Testdatei",
+            "developmentFile" => "Test file",
             "steam" => "Steam",
             _ => "-",
         };
-        Header(210, "Grundspiel", $"App {Product.AppId} · {launch}");
-        Row(240, "App-ID / Build", data == null ? null : $"{data.AppId} / {data.BuildId}");
-        Row(263, "Sprache", data?.Language);
-        Row(286, "Abo / Lizenz", $"{Yes(data?.Subscribed)} / {Yes(data?.AppLicensed)}");
-        Row(309, "Eigene Lizenz", Yes(data?.OwnLicense));
-        Row(332, "Familie / Gratis-WE", $"{Yes(data?.FamilySharing)} / {Yes(data?.FreeWeekend)}");
+        Header(210, "Base game", $"App {Product.AppId} · {launch}");
+        Row(240, "App ID / build", data == null ? null : $"{data.AppId} / {data.BuildId}");
+        Row(263, "Language", data?.Language);
+        Row(286, "Subscription / license", $"{Yes(data?.Subscribed)} / {Yes(data?.AppLicensed)}");
+        Row(309, "Own license", Yes(data?.OwnLicense));
+        Row(332, "Family / free weekend", $"{Yes(data?.FamilySharing)} / {Yes(data?.FreeWeekend)}");
         Row(
             355,
-            "Testzeit",
+            "Trial time",
             data?.Trial is { } trial ? $"{trial.PlayedSeconds} / {trial.AllowedSeconds} s" : "-"
         );
         Rule(384);
@@ -411,28 +404,28 @@ internal sealed class Display : IDisposable
         Header(
             394,
             "Aurora Pass",
-            steam.DlcUnlocked ? "Freigeschaltet" : "Gesperrt",
+            steam.DlcUnlocked ? "Unlocked" : "Locked",
             steam.DlcUnlocked ? Mint : Gold
         );
-        Row(428, "DLC-ID / Anzahl", $"{Product.DlcId} / {data?.DlcCount.ToString() ?? "-"}");
-        Row(454, "Steam-Name", data?.DlcName);
-        Row(480, "Lizenz / Installiert", $"{Yes(data?.DlcLicensed)} / {Yes(data?.DlcInstalled)}");
+        Row(428, "DLC ID / count", $"{Product.DlcId} / {data?.DlcCount.ToString() ?? "-"}");
+        Row(454, "Steam name", data?.DlcName);
+        Row(480, "Licensed / installed", $"{Yes(data?.DlcLicensed)} / {Yes(data?.DlcInstalled)}");
         Rule(516);
 
         bool enabled = data?.OverlayEnabled == true;
         Header(
             528,
-            "Steam-Overlay",
-            steam.OverlayActive ? "Offen"
-                : enabled ? "Bereit"
-                : "Nicht bereit",
+            "Steam Overlay",
+            steam.OverlayActive ? "Open"
+                : enabled ? "Ready"
+                : "Not ready",
             enabled ? Mint : Soft
         );
-        Row(562, "Anfrage / Ereignisse", $"{Yes(steam.OverlayRequested)} / {steam.OverlayEvents}");
-        Row(588, "Tastenkürzel", "Shift + Tab");
+        Row(562, "Requested / events", $"{Yes(steam.OverlayRequested)} / {steam.OverlayEvents}");
+        Row(588, "Shortcut", "Shift + Tab");
         var button = GameWindow.Friends;
         DrawRectangleRounded(button, 0.36f, 8, enabled ? (hovering ? White : Cyan) : Edge);
-        Label(bold, "Freunde öffnen", 835, 637, 22, enabled ? Ink : Soft);
+        Label(bold, "Open friends", 835, 637, 22, enabled ? Ink : Soft);
         Label(mono, "F2", 1087, 641, 19, enabled ? Ink : Soft, true);
     }
 

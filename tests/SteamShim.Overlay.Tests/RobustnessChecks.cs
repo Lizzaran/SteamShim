@@ -24,9 +24,9 @@ internal static partial class Program
         [
             ("DriveRoot", @"E:\"),
             ("Spaces", @"C:\Program Files (x86)\Steam"),
-            ("Unicode", @"F:\Österreich\東京\Игры"),
+            ("Unicode", @"F:\Café\City 東\Games Ж"),
             ("TrailingSeparator", @"S:\Steam\"),
-            ("LongPath", @"G:\" + string.Concat(Enumerable.Repeat(@"Spiele und Apps\", 21)) + "Steam"),
+            ("LongPath", @"G:\" + string.Concat(Enumerable.Repeat(@"Games and Apps\", 21)) + "Steam"),
             ("Normalized", @"C:\Games\Old\..\Steam"),
         ];
         foreach (var (label, root) in roots)

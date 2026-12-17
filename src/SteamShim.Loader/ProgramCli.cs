@@ -269,8 +269,8 @@ MAIN OPTIONS
   --spoof-parent <x>  Spoof the parent process (default explorer.exe; 'off'
                       disables)
   --bootstrap <name>  Export the loader calls in the target after the DLL is
-                      loaded (default SteamShim_Attach; 'off'/'aus' skips the
-                      call)
+                      loaded. The default is SteamShim_Attach. Use 'off'
+                      to skip the call.
   --args <text>       Everything after this is passed 1:1 to the game as its
                       command line ( '--args=<text>' passes the inline value
                       verbatim )

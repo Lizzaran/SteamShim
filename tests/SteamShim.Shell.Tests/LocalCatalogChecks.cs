@@ -10,7 +10,7 @@ public sealed partial class ShellTests
         const string schema = """
             {"game":{"availableGameStats":{
                 "stats":[{},{"name":null},{"name":"Score 😀"}],
-                "achievements":[{"name":"a","displayName":"Größe","description":"説明","hidden":-1},
+                "achievements":[{"name":"a","displayName":"Size × 2","description":"Description ★","hidden":-1},
                                 {"name":"a","displayName":"second"}]
             }}}
             """;
@@ -28,8 +28,8 @@ public sealed partial class ShellTests
                 $"schema data preserved for {encoding.WebName}"
             );
             Check(
-                catalog.Attribute("a", "name") == "Größe"
-                    && catalog.Attribute("a", "desc") == "説明"
+                catalog.Attribute("a", "name") == "Size × 2"
+                    && catalog.Attribute("a", "desc") == "Description ★"
                     && catalog.Attribute("a", "hidden") == "1",
                 "first name wins in the lookup index"
             );

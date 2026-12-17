@@ -261,11 +261,11 @@ internal static class Program
                     MessageBoxW(
                         0,
                         files.PackageFailure is not null
-                            ? $"Paketprüfung fehlgeschlagen ({files.Failure}).\n"
-                                + $"EXE {files.Executable} · Signatur {files.Signature}\n"
-                                + $"Steam-API {files.SteamApi} · raylib.dll {files.Raylib}\n"
-                                + $"DLL-Schutz {windows.DllRestrictionsActive} · CFG {windows.ControlFlowGuard}"
-                            : $"Laufzeitschutz hat angeschlagen ({files.Failure}).\n"
+                            ? $"Package verification failed ({files.Failure}).\n"
+                                + $"EXE {files.Executable} · Signature {files.Signature}\n"
+                                + $"Steam API {files.SteamApi} · raylib.dll {files.Raylib}\n"
+                                + $"DLL protection {windows.DllRestrictionsActive} · CFG {windows.ControlFlowGuard}"
+                            : $"Runtime protection detected a problem ({files.Failure}).\n"
                                 + files.ProtectionFinding,
                         "Solar Run",
                         16

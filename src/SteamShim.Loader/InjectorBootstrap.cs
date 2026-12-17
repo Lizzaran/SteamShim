@@ -17,11 +17,7 @@ internal static unsafe partial class Injector
         Logger log
     )
     {
-        if (
-            exportName.Length == 0
-            || exportName.Equals("off", StringComparison.OrdinalIgnoreCase)
-            || exportName.Equals("aus", StringComparison.OrdinalIgnoreCase)
-        )
+        if (exportName.Length == 0 || exportName.Equals("off", StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }

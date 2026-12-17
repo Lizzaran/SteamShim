@@ -23,7 +23,7 @@ internal static class GameWindow
         SetConfigFlags(ConfigFlags.Msaa4xHint | ConfigFlags.AlwaysRunWindow);
         InitWindow(Width, Height, "Solar Run  /  SteamShim.Demo");
         if (!IsWindowReady())
-            throw new InvalidOperationException("OpenGL-Fenster konnte nicht geöffnet werden.");
+            throw new InvalidOperationException("Could not open the OpenGL window.");
 
         bool paused = false;
         try
@@ -94,7 +94,7 @@ internal static class GameWindow
                     bool ok = ExportImage(image, options.Capture);
                     UnloadImage(image);
                     if (!ok)
-                        throw new IOException("PNG konnte nicht gespeichert werden.");
+                        throw new IOException("Could not save the PNG screenshot.");
                     captured = true;
                 }
 

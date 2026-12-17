@@ -406,7 +406,7 @@ public sealed partial class LauncherTests
         var location = root.CreateSubdirectory("metadata").FullName;
         var ini = Path.Combine(location, "SteamShim.ini");
         const string text =
-            "[Other]\r\nRealAppId=19\r\n[Main]\r\nRealAppIdBackup=3\r\nRealAppId=\"41\"\r\nTitle=Grüße";
+            "[Other]\r\nRealAppId=19\r\n[Main]\r\nRealAppIdBackup=3\r\nRealAppId=\"41\"\r\nTitle=Café";
         File.WriteAllText(ini, text, CodePagesEncodingProvider.Instance.GetEncoding(1252)!);
         Check(
             GameScanner.ImportExistingIni(location) == text && GameScanner.DetectAppId(location) == 41,
@@ -488,7 +488,7 @@ public sealed partial class LauncherTests
     {
         var folder = root.CreateSubdirectory("receipt").FullName;
         var path = Path.Combine(folder, "SteamShim.ini");
-        const string input = "; Grüße\n[Other]\nExe=keep\n[SteamShim]\nExe=\n";
+        const string input = "; Café\n[Other]\nExe=keep\n[SteamShim]\nExe=\n";
         var encoding = CodePagesEncodingProvider.Instance.GetEncoding(1252)!;
         File.WriteAllText(path, input, encoding);
         var game = new GameRecord

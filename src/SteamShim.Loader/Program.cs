@@ -632,8 +632,7 @@ internal static unsafe partial class Program
     private static bool IsLoaderSelfBootstrapName(string name) =>
         name.Length == 0
         || name.Equals("SteamShim_Attach", StringComparison.OrdinalIgnoreCase)
-        || name.Equals("off", StringComparison.OrdinalIgnoreCase)
-        || name.Equals("aus", StringComparison.OrdinalIgnoreCase);
+        || name.Equals("off", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Reads [Misc] HideModule from the INI the shim itself will read ( next to
@@ -667,7 +666,7 @@ internal static unsafe partial class Program
 
             return raw.Trim().ToLowerInvariant() switch
             {
-                "true" or "1" or "yes" or "on" or "ja" => true,
+                "true" or "1" or "yes" or "on" => true,
                 _ => false,
             };
         }

@@ -74,7 +74,7 @@ internal static class PeInfo
                 return false;
             }
 
-            fs.Position = lfanew + 0x5C; // OptionalHeader.Subsystem (PE32 und PE32+)
+            fs.Position = lfanew + 0x5C; // OptionalHeader.Subsystem (PE32 and PE32+)
             return br.ReadUInt16() == SubsystemWindowsGui;
         }
         catch

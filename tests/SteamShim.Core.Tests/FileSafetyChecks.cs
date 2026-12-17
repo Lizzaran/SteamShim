@@ -115,9 +115,9 @@ partial class Program
         var statsPath = Path.Combine(folder, "Stats.ini");
         var bytes = System
             .Text.CodePagesEncodingProvider.Instance.GetEncoding(1252)!
-            .GetBytes("[Stats]\nGrüße=7");
+            .GetBytes("[Stats]\nCafé=7");
         File.WriteAllBytes(statsPath, bytes);
-        Check(IniDocument.Load(statsPath).Get("Stats", "Grüße") == "7", "CP1252 INI read");
+        Check(IniDocument.Load(statsPath).Get("Stats", "Café") == "7", "CP1252 INI read");
         var stats = new LocalStats(folder);
         stats.SetInt("X\n[other]", 9);
         stats.SetAchievement("invalid\r\n[other]", true);
@@ -126,7 +126,7 @@ partial class Program
         stats.SetInt("valid", 8);
         stats.Store();
         Check(
-            new LocalStats(folder).GetInt("Grüße") == 7 && !File.ReadAllText(statsPath).Contains("[other]"),
+            new LocalStats(folder).GetInt("Café") == 7 && !File.ReadAllText(statsPath).Contains("[other]"),
             "legacy stats survive UTF-8 normalization"
         );
         Check(

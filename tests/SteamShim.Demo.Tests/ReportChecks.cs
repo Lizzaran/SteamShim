@@ -10,7 +10,7 @@ public sealed partial class DemoTests
             Development,
             Game with
             {
-                Player = "Jörg \"🚀\"\n飛行",
+                Player = "Zoë \"🚀\"\nFlight ★",
                 Trial = new(120, 45),
             },
             OverlayRequested: true,

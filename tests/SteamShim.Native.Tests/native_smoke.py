@@ -88,7 +88,7 @@ def returned(pointer, wide=False):
 
 
 check(
-    returned(api(0, c.c_void_p, c.c_char_p)(fix, "Grüße".encode()), True) == "Grüße",
+    returned(api(0, c.c_void_p, c.c_char_p)(fix, "Café".encode()), True) == "Café",
     "allocated UTF-8 to UTF-16 conversion",
 )
 check(

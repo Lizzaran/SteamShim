@@ -7,7 +7,7 @@ internal static partial class Program
 {
     private static void CheckInstallation()
     {
-        const string installed = @"C:\Spiele\Änderung 1";
+        const string installed = @"C:\Games\Café 1";
         static bool UnexpectedProbe(string path) =>
             throw new InvalidOperationException($"Unexpected probe of {path}");
 
@@ -37,14 +37,14 @@ internal static partial class Program
             );
         }
 
-        const string client = @"C:\Spiele\Änderung 1\SteamClient.DLL";
+        const string client = @"C:\Games\Café 1\SteamClient.DLL";
         Expect(
             OverlayInstallation.InspectInstallation(client, installed, path => path == client),
             OverlayResult.RendererMissing
         );
         Expect(
             OverlayInstallation.InspectInstallation(client, installed, path =>
-                path == client || path == @"C:\Spiele\Änderung 1\GameOverlayRenderer64.dll"
+                path == client || path == @"C:\Games\Café 1\GameOverlayRenderer64.dll"
             ),
             OverlayResult.Ok
         );
@@ -135,7 +135,7 @@ internal static partial class Program
     private static void CheckRegisteredLocations()
     {
         const string old = @"C:\OldSteam";
-        const string moved = @"F:\Spiele und Apps\蒸汽\Österreich";
+        const string moved = @"F:\Games and Apps\Steam ★\Austria";
         const string client = moved + @"\steamclient64.dll";
         const string renderer = moved + @"\GameOverlayRenderer64.dll";
         const string stale = old + @"\steamclient.dll";

@@ -106,7 +106,7 @@ internal static class OpenGlPreflight
     {
         var window = CreateWindowEx(0, "STATIC", "", 0, 0, 0, 1, 1, 0, 0, 0, 0);
         if (window == 0)
-            throw new InvalidOperationException("Die OpenGL-Vorprüfung konnte kein Fenster erstellen.");
+            throw new InvalidOperationException("The OpenGL check could not create a window.");
 
         nint dc = 0;
         nint legacy = 0;
@@ -117,9 +117,7 @@ internal static class OpenGlPreflight
         {
             dc = GetDC(window);
             if (dc == 0)
-                throw new InvalidOperationException(
-                    "Die OpenGL-Vorprüfung konnte keinen Gerätekontext öffnen."
-                );
+                throw new InvalidOperationException("The OpenGL check could not get a device context.");
 
             var descriptor = new PixelFormatDescriptor
             {
@@ -131,21 +129,19 @@ internal static class OpenGlPreflight
             };
             var format = ChoosePixelFormat(dc, ref descriptor);
             if (format == 0 || !SetPixelFormat(dc, format, ref descriptor))
-                throw new InvalidOperationException(
-                    "Die OpenGL-Vorprüfung konnte kein Pixelformat auswählen."
-                );
+                throw new InvalidOperationException("The OpenGL check could not select a pixel format.");
 
             legacy = wglCreateContext(dc);
             if (legacy == 0 || !wglMakeCurrent(dc, legacy))
                 throw new InvalidOperationException(
-                    "Für die Demo wird ein OpenGL-3.3-Kontext benötigt. Die aktuelle Sitzung stellt keinen OpenGL-Kontext bereit."
+                    "The demo requires OpenGL 3.3. This session does not provide an OpenGL context."
                 );
             legacyCurrent = true;
 
             var address = wglGetProcAddress("wglCreateContextAttribsARB");
             if (address == 0)
                 throw new InvalidOperationException(
-                    "Für die Demo wird ein OpenGL-3.3-Kontext benötigt. Die aktuelle Sitzung unterstützt wglCreateContextAttribsARB nicht (z. B. GDI Generic in einer getrennten RDP-Sitzung)."
+                    "The demo requires OpenGL 3.3. This session does not support wglCreateContextAttribsARB. This can happen when a disconnected Remote Desktop session uses GDI Generic."
                 );
             var create = Marshal.GetDelegateForFunctionPointer<CreateContextAttribs>(address);
             int[] attributes =
@@ -161,7 +157,7 @@ internal static class OpenGlPreflight
             modern = create(dc, 0, attributes);
             if (modern == 0 || !wglMakeCurrent(dc, modern))
                 throw new InvalidOperationException(
-                    "Für die Demo wird ein OpenGL-3.3-Kontext benötigt. Die aktuelle Sitzung kann keinen solchen Kontext erstellen."
+                    "This session could not create the OpenGL 3.3 context required by the demo."
                 );
             modernCurrent = true;
 
@@ -169,7 +165,7 @@ internal static class OpenGlPreflight
             var renderer = ReadString(GlRenderer);
             if (!SupportsVersion(version))
                 throw new InvalidOperationException(
-                    $"Für die Demo wird OpenGL 3.3 oder neuer benötigt (gefunden: {version}, {renderer}). Die Demo benötigt eine aktive Desktop-Sitzung mit hardwarebeschleunigtem OpenGL."
+                    $"The demo requires OpenGL 3.3 or later. Detected {version} on {renderer}. Use an active desktop session with hardware-accelerated OpenGL."
                 );
         }
         finally
@@ -204,6 +200,6 @@ internal static class OpenGlPreflight
     private static string ReadString(uint name)
     {
         var pointer = glGetString(name);
-        return pointer == 0 ? "unbekannt" : Marshal.PtrToStringAnsi(pointer) ?? "unbekannt";
+        return pointer == 0 ? "unknown" : Marshal.PtrToStringAnsi(pointer) ?? "unknown";
     }
 }

@@ -133,6 +133,5 @@ internal sealed partial class Options
     /// <summary>True if the target's parent process should be spoofed.</summary>
     public bool SpoofParentEnabled() =>
         !string.IsNullOrWhiteSpace(SpoofParent)
-        && !SpoofParent.Equals("off", StringComparison.OrdinalIgnoreCase)
-        && !SpoofParent.Equals("aus", StringComparison.OrdinalIgnoreCase);
+        && !SpoofParent.Equals("off", StringComparison.OrdinalIgnoreCase);
 }

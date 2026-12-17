@@ -257,7 +257,7 @@ SteamShim.Loader.exe <game.exe> [--inject <pattern>] [options]
 --method <name>     auto = loadlib, on failure nt, apc, hijack - or a fixed
                     loadlib|nt|apc|hijack (INI: Method)
 --bootstrap <name>  Export called in the target after the DLL is loaded
-                    (default SteamShim_Attach; 'off'/'aus' skips the call)
+                    Defaults to SteamShim_Attach. Use 'off' to skip the call.
 --args <text>       Rest of the line goes 1:1 to the game (INI: Args)
 --debug             Intercept child processes before their first
                     instruction (INI: Debug)

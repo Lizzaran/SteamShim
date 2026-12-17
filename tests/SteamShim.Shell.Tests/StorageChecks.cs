@@ -10,11 +10,11 @@ public sealed partial class ShellTests
     public void CheckProfileEncoding()
     {
         var file = Path.Combine(root.FullName, "encoding.gui.json");
-        const string text = """{"Language":"Grüße 世界"}""";
+        const string text = """{"Language":"Café ★"}""";
         foreach (var encoding in UnicodeEncodings)
         {
             File.WriteAllText(file, text, encoding);
-            Check(Profile.Open(file).Saved.Language == "Grüße 世界", "valid profile " + encoding.WebName);
+            Check(Profile.Open(file).Saved.Language == "Café ★", "valid profile " + encoding.WebName);
             var bytes = File.ReadAllBytes(file);
             int offset = encoding.GetPreamble().Length + encoding.GetByteCount("{\"Language\":\"");
             // Corrupt one character within the string while keeping the JSON delimiters intact.

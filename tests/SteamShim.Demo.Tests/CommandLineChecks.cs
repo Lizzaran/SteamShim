@@ -4,7 +4,7 @@ public sealed partial class DemoTests
     public void WindowAndProbeOptionsResolvePathsFromTheCaller()
     {
         Check(Options.Parse([]) == new Options(false, null, 0, null, false), "Default interactive launch");
-        const string report = "test output/Übersicht.JSON";
+        const string report = "test output/Overview ★.JSON";
         const string image = "test output/flight.PnG";
         Check(
             Options.Parse(["--report", report, "--probe"])

@@ -13,7 +13,7 @@ partial class Program
     {
         var id = (ulong)handle;
         Check(
-            inventory.SetProperty(id, 10, "Rarity", "Grüße")
+            inventory.SetProperty(id, 10, "Rarity", "Rare ★")
                 && inventory.SetProperty(id, 10, "Other", "line\n")
                 && inventory.Submit(callbacks, id),
             "property update persistence"
@@ -22,7 +22,7 @@ partial class Program
         var item = properties.RootElement.GetProperty("10");
         Check(
             item.GetProperty("available_properties").GetString() == "\"rarity\",other"
-                && item.GetProperty("rarity").GetString() == "Grüße"
+                && item.GetProperty("rarity").GetString() == "Rare ★"
                 && item.GetProperty("other").GetString() == "line\n",
             "quoted property list and UTF-8 data"
         );

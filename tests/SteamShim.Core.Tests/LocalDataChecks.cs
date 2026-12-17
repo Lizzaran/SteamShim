@@ -283,15 +283,15 @@ partial class Program
     static void TestIniSyntax()
     {
         var ini = IniDocument.Parse(
-            "\uFEFF\uFEFF[ Ä ]\r\n=empty key\r\nA=first=second # literal\nB=\u3000\n"
-                + "bad line\n[foo=bar]\n Name = Grüße 😀\n[ä]\nX=1\rY=2\n"
+            "\uFEFF\uFEFF[ É ]\r\n=empty key\r\nA=first=second # literal\nB=\u3000\n"
+                + "bad line\n[foo=bar]\n Name = Café 😀\n[é]\nX=1\rY=2\n"
         );
-        Check(ini.Get("ä", "") == "empty key", "the empty key remains valid");
-        Check(ini.Get("Ä", "a") == "first=second # literal", "comment markers in values are literal");
-        Check(ini.Get("Ä", "B", "missing") == "", "Unicode whitespace trims to an empty value");
-        Check(ini.Get("foo=bar", "NAME") == "Grüße 😀", "section syntax takes priority over equals");
-        Check(ini.Get("Ä", "X") == "1\rY=2", "only line feeds split INI records");
-        Check(ini.Section("Ä").Count == 4, "a repeated section keeps earlier entries");
+        Check(ini.Get("é", "") == "empty key", "the empty key remains valid");
+        Check(ini.Get("É", "a") == "first=second # literal", "comment markers in values are literal");
+        Check(ini.Get("É", "B", "missing") == "", "Unicode whitespace trims to an empty value");
+        Check(ini.Get("foo=bar", "NAME") == "Café 😀", "section syntax takes priority over equals");
+        Check(ini.Get("É", "X") == "1\rY=2", "only line feeds split INI records");
+        Check(ini.Section("É").Count == 4, "a repeated section keeps earlier entries");
         Check(IniDocument.Parse("").Get("", "key", "missing") == "missing", "empty document fallback");
     }
 

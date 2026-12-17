@@ -10,7 +10,7 @@ public sealed partial class ShellTests
         var file = Path.Combine(root.FullName, "legacy.ini");
         var legacy = CodePagesEncodingProvider.Instance.GetEncoding(1252)!;
         // The last non-UTF-8 byte is in a different entry from the ambiguous byte pair.
-        const string text = "[User]\r\nNote=\u00c2\u00a9\r\nLanguage=Grüße\r\n";
+        const string text = "[User]\r\nNote=\u00c2\u00a9\r\nLanguage=Café\r\n";
         File.WriteAllBytes(file, legacy.GetBytes(text));
         var doc = IniFile.Load(file);
         var note = doc.Get("User", "Note");
@@ -36,7 +36,7 @@ public sealed partial class ShellTests
             File.ReadAllBytes(file).SequenceEqual(legacy.GetBytes(text)),
             "failed transition leaves bytes intact"
         );
-        doc.SetValue("User", "Language", "日本語");
+        doc.SetValue("User", "Language", "Japanese あ");
         Throws<EncoderFallbackException>(
             () => doc.Save(file),
             "a failed transition keeps the loaded encoding"
@@ -52,10 +52,10 @@ public sealed partial class ShellTests
                 && IniDocument.Load(file).Get("User", "Note") == note,
             "an unrelated edit cannot change the interpretation of untouched characters"
         );
-        doc.SetValue("User", "Language", "日本語");
+        doc.SetValue("User", "Language", "Japanese あ");
         doc.Save(file);
         Check(
-            IniFile.Load(file).Get("User", "Language") == "日本語"
+            IniFile.Load(file).Get("User", "Language") == "Japanese あ"
                 && IniFile.Load(file).Get("User", "Note") == note,
             "the successful transition to Unicode is retained by the open editor"
         );
@@ -67,7 +67,7 @@ public sealed partial class ShellTests
         foreach (
             var source in new[]
             {
-                "\uFEFFroot = abc=def\r\n; omitted=yes\n[Ä]\n Key=one\n[empty]\n[ä]\nkEy=two\nname=😀\n",
+                "\uFEFFroot = abc=def\r\n; omitted=yes\n[É]\n Key=one\n[empty]\n[é]\nkEy=two\nname=😀\n",
                 "[foo=bar]\r\n[attribute]=\"a \"\"quote\"\"\"\n# ignored=1\n[]\r\nkey=last",
                 "\uFEFF\uFEFF [ S ]\n=legacy\nbad\nk=one\rtwo=2\nx=  #literal\n",
             }
@@ -76,7 +76,7 @@ public sealed partial class ShellTests
             var editor = IniFile.Parse(source);
             var document = IniDocument.Parse(source);
             Check(editor.ToString() == source, "preserve raw lines and line endings");
-            foreach (var section in new[] { "", "ä", "empty", "foo=bar", "s" })
+            foreach (var section in new[] { "", "é", "empty", "foo=bar", "s" })
             {
                 var entries = document.Section(section);
                 Check(
@@ -93,7 +93,7 @@ public sealed partial class ShellTests
     public void CheckIni()
     {
         var file = Path.Combine(root.FullName, "sample.ini");
-        const string input = "; Grüße\r\n[General]\nName=Elise\r\nMode=dark";
+        const string input = "; Café\r\n[General]\nName=Elise\r\nMode=dark";
         foreach (
             var encoding in UnicodeEncodings.Append(CodePagesEncodingProvider.Instance.GetEncoding(1252)!)
         )
@@ -111,7 +111,7 @@ public sealed partial class ShellTests
             );
         }
         var unrepresentable = IniFile.Load(file);
-        unrepresentable.Set("General", "Name", "東京");
+        unrepresentable.Set("General", "Name", "Tokyo ★");
         var before = File.ReadAllBytes(file);
         Throws<EncoderFallbackException>(() => unrepresentable.Save(file), "reject lossy re-encoding");
         Check(File.ReadAllBytes(file).SequenceEqual(before), "failed encoding preserves original");

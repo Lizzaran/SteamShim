@@ -6,7 +6,7 @@ internal static partial class Program
 {
     private static unsafe void CheckDiagnostics()
     {
-        const string operation = "Grüße 😀";
+        const string operation = "Café 😀";
         Expect(
             OverlayExports.Invoke(static () => OverlayResult.RendererMissing, operation),
             (int)OverlayResult.RendererMissing

@@ -12,6 +12,6 @@ public sealed partial class DemoTests
         );
         Check(!OpenGlPreflight.SupportsVersion("3.2.1"), "OpenGL 3.2 is rejected");
         Check(!OpenGlPreflight.SupportsVersion(null), "missing version information is rejected");
-        Check(!OpenGlPreflight.SupportsVersion("unbekannt"), "unreadable version information is rejected");
+        Check(!OpenGlPreflight.SupportsVersion("unknown"), "unreadable version information is rejected");
     }
 }

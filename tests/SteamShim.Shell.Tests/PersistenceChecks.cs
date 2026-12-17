@@ -54,23 +54,23 @@ public sealed partial class ShellTests
     public void CheckNormalizedDocument()
     {
         var doc = IniDocument.Parse(
-            "\uFEFFroot = abc=def\r\n; omitted\n[Ä]\n Key=one\n[empty]\n[ä]\nkEy=two\nname=😀\n"
+            "\uFEFFroot = abc=def\r\n; omitted\n[É]\n Key=one\n[empty]\n[é]\nkEy=two\nname=😀\n"
         );
         Check(
-            doc.Section("ä").Count == 2 && doc.Get("Ä", "KEY") == "two",
+            doc.Section("é").Count == 2 && doc.Get("É", "KEY") == "two",
             "duplicate INI keys keep the last value"
         );
         var expected = new StringBuilder()
             .AppendLine("[]")
             .AppendLine("root=abc=def")
             .AppendLine()
-            .AppendLine("[Ä]")
+            .AppendLine("[É]")
             .AppendLine("Key=two")
             .AppendLine("name=😀");
         for (int i = 0; i < 2500; i++)
         {
             var value = $" \t{i} = \"quoted\" 雪🪐 ";
-            doc.Set("Ä", $"k{i}", value);
+            doc.Set("É", $"k{i}", value);
             expected.AppendLine($"k{i}=\" \t{i} = \"\"quoted\"\" 雪🪐 \"");
         }
         expected.AppendLine();
@@ -81,7 +81,7 @@ public sealed partial class ShellTests
         );
         var reloaded = IniDocument.Parse(Encoding.UTF8.GetString(bytes));
         Check(reloaded.ToUtf8Bytes().AsSpan().SequenceEqual(bytes), "normalized INI round trip is stable");
-        doc.RemoveSection("Ä");
+        doc.RemoveSection("É");
         doc.RemoveSection("");
         Check(doc.IsEmpty && doc.ToUtf8Bytes().Length == 0, "empty headers stay omitted");
         Check(reloaded.ToUtf8Bytes().AsSpan().SequenceEqual(bytes), "independent serialization results");
@@ -92,7 +92,7 @@ public sealed partial class ShellTests
     {
         var path = root.CreateSubdirectory("file-list").FullName;
         var storage = new LocalStorage(path + Path.DirectorySeparatorChar);
-        var expected = new List<string> { "A.txt", "a/note", "深い/ö/雪.dat", "X/one/two/item", ".hidden" };
+        var expected = new List<string> { "A.txt", "a/note", "nested/é/雪.dat", "X/one/two/item", ".hidden" };
         expected.AddRange(Enumerable.Range(0, 100).Select(i => $"set/{i % 5}/file{i}.dat"));
         foreach (var name in expected)
             storage.Write(name, [42]);
