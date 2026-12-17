@@ -142,7 +142,7 @@
     <Style Selector="shell|WindowHeader.compact">
         <Setter Property="Padding" Value="18,13,6,13" />
     </Style>
-    <Style Selector="shell|WindowHeader.compact /template/ Border#Divider, shell|WindowHeader.compact /template/ Button#Minimize, shell|WindowHeader.compact /template/ Button#Maximize">
+    <Style Selector="shell|WindowHeader.closeOnly /template/ Border#Divider, shell|WindowHeader.closeOnly /template/ Button#Minimize, shell|WindowHeader.closeOnly /template/ Button#Maximize">
         <Setter Property="IsVisible" Value="False" />
     </Style>
     <Style Selector="Border.panel">

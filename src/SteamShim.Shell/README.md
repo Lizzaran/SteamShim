@@ -15,7 +15,7 @@ Both apps use the Windows Segoe UI font. Skia renders through the Windows OpenGL
 | Unsaved changes | 420 × 160 | Fits content | 420 × 240 |
 | Messages and confirmations | 500 × 168 | Fits content | 500 × 460 |
 
-Dimensions are in logical units. Both limits adjust to the current monitor's work area and display scaling. None of the application windows can be maximized. The first four windows support resizing from their edges and show a disabled maximize button. The smaller dialogs have a fixed width and adjust their height to the content. Windows manages the native file and folder pickers.
+Dimensions are in logical units. Both limits adjust to the current monitor's work area and display scaling. None of the application windows can be maximized. The first four windows support resizing from their edges. Add game shows only the close button in its title bar. The launcher, configurator and store search keep their minimize and disabled maximize buttons. The smaller dialogs have a fixed width and adjust their height to the content. Windows manages the native file and folder pickers.
 
 The launcher allows one window per Windows user and session. A second launch signals the existing window, which restores itself if minimized and requests focus. The separate configurator can run in multiple windows. Select the information icon or press **F1** for the version and short build ID. Hover over the version for the full build ID. Press **Esc** or select **×** to close the dialog. The two applications use the same version from [Desktop.props](../../build/Desktop.props).
 
@@ -51,6 +51,8 @@ Position and size are saved separately in `%LOCALAPPDATA%\SteamShim\desktop-laun
 The header shows the selected game or file. The footer shows the storage mode, file path and unsaved changes. Use **Ctrl+F** and type a setting name. Choose a result with **↑** or **↓** and press **Enter** to focus it. Press **Esc** or click outside the results to dismiss the search.
 
 The language list keeps existing custom language values. Amber markers identify edited fields and sections. Invalid IDs and duplicate DLC rows show an inline message. The curved arrow restores an individual default. Copy and folder buttons act on the displayed path. **Ctrl+O** opens a profile, **Ctrl+S** saves and **Ctrl+Shift+S** saves a copy.
+
+Leave **Watch interval** and **Linger after exit** blank to use the loader defaults (25 ms and 5 s). Entering a default value or resetting the field keeps the override out of the profile.
 
 Hover over an interface switch for a description. Its reset button turns just that switch off. The arrow on a DLC row restores its ID and name to the last saved values. A new row uses the values it had when added. Resetting a row leaves the other entries in place.
 

@@ -324,10 +324,10 @@ public sealed partial class ProfileEditorViewModel : ObservableObject
         get => draft.Debug;
         set => Update(draft with { Debug = value });
     }
-    public bool Hidden
+    public bool ShowConsole
     {
-        get => draft.Hidden;
-        set => Update(draft with { Hidden = value });
+        get => draft.ShowConsole;
+        set => Update(draft with { ShowConsole = value });
     }
     public bool Minimize
     {

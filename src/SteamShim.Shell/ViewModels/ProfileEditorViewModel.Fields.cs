@@ -142,7 +142,7 @@ public sealed partial class ProfileEditorViewModel
     public bool LingerChanged => Linger != profile.Saved.Linger;
     public bool VerifyChanged => Verify != profile.Saved.Verify;
     public bool DebugChanged => Debug != profile.Saved.Debug;
-    public bool HiddenChanged => Hidden != profile.Saved.Hidden;
+    public bool ShowConsoleChanged => ShowConsole != profile.Saved.ShowConsole;
     public bool MinimizeChanged => Minimize != profile.Saved.Minimize;
     public bool NoWaitChanged => NoWait != profile.Saved.NoWait;
     public bool VerboseChanged => Verbose != profile.Saved.Verbose;
@@ -157,7 +157,7 @@ public sealed partial class ProfileEditorViewModel
         || ArgumentsChanged
         || WorkingChanged
         || MinimizeChanged
-        || HiddenChanged
+        || ShowConsoleChanged
         || NoWaitChanged;
     public bool EmulationDirty =>
         LanguageChanged
@@ -259,8 +259,8 @@ public sealed partial class ProfileEditorViewModel
             case nameof(Debug):
                 Debug = defaults.Debug;
                 break;
-            case nameof(Hidden):
-                Hidden = defaults.Hidden;
+            case nameof(ShowConsole):
+                ShowConsole = defaults.ShowConsole;
                 break;
             case nameof(Minimize):
                 Minimize = defaults.Minimize;
@@ -318,7 +318,7 @@ public sealed partial class ProfileEditorViewModel
         nameof(LingerChanged),
         nameof(VerifyChanged),
         nameof(DebugChanged),
-        nameof(HiddenChanged),
+        nameof(ShowConsoleChanged),
         nameof(MinimizeChanged),
         nameof(NoWaitChanged),
         nameof(VerboseChanged),

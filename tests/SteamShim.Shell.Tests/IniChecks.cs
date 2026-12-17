@@ -193,7 +193,7 @@ public sealed partial class ShellTests
             args: "",
             skip: "",
             linger: 5,
-            hidden: false,
+            showConsole: false,
             noWait: false,
             log: ""
         );
@@ -216,13 +216,14 @@ public sealed partial class ShellTests
             args: "",
             skip: "",
             linger: 5,
-            hidden: false,
+            showConsole: true,
             noWait: false,
             log: ""
         );
         Check(
             active.Contains("--bootstrap=SteamShim_Attach", StringComparison.Ordinal)
-                && active.Contains("--spoof-parent=explorer.exe", StringComparison.Ordinal),
+                && active.Contains("--spoof-parent=explorer.exe", StringComparison.Ordinal)
+                && active.Contains("--show-console", StringComparison.Ordinal),
             "active values keep rendering"
         );
     }

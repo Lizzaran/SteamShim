@@ -214,7 +214,8 @@ public static class GameRunner
     public static Process LaunchManaged(GameRecord game, string bundleFolder) =>
         WithBundleIniLock(bundleFolder, () =>
         {
-            WriteGameIni(game, Path.Combine(bundleFolder, "SteamShim.ini"));
+            var iniText = WriteGameIni(game, Path.Combine(bundleFolder, "SteamShim.ini"));
+            var showConsole = ShowsLoaderConsole(iniText);
             var loaderPath = Path.Combine(bundleFolder, "SteamShim.Loader.exe");
             if (!File.Exists(loaderPath))
             {
@@ -231,15 +232,79 @@ public static class GameRunner
             }
 
             return Process.Start(
-                new ProcessStartInfo
-                {
-                    FileName = loaderPath,
-                    Arguments = $"--exe=\"{game.Exe}\" --dll=\"{dllPath}\"",
-                    WorkingDirectory = game.Folder,
-                    UseShellExecute = false,
-                }
+                CreateLoaderStartInfo(
+                    loaderPath,
+                    $"--exe=\"{game.Exe}\" --dll=\"{dllPath}\"",
+                    game.Folder,
+                    showConsole
+                )
             ) ?? throw new InvalidOperationException("The loader process did not start.");
         });
+
+    /// <summary>
+    /// The profile's ShowConsole option decides whether the loader gets a console
+    /// window. Without it the loader runs windowless; a visible loader console
+    /// would stay open while the game runs and would keep the foreground,
+    /// leaving the game window behind it.
+    /// </summary>
+    internal static ProcessStartInfo CreateLoaderStartInfo(
+        string loaderPath,
+        string arguments,
+        string workingDirectory,
+        bool showConsole
+    ) =>
+        new()
+        {
+            FileName = loaderPath,
+            Arguments = arguments,
+            WorkingDirectory = workingDirectory,
+            UseShellExecute = false,
+            CreateNoWindow = !showConsole,
+            WindowStyle = showConsole ? ProcessWindowStyle.Normal : ProcessWindowStyle.Hidden,
+        };
+
+    internal static bool ShowsLoaderConsole(string? iniText)
+    {
+        if (string.IsNullOrWhiteSpace(iniText))
+            return false;
+        try
+        {
+            return ReadsShowConsole(IniFile.Parse(iniText));
+        }
+        catch (Exception error) when (error is InvalidDataException or FormatException or ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    private static bool ShowsLoaderConsoleFile(string path)
+    {
+        try
+        {
+            return ReadsShowConsole(IniFile.Load(path));
+        }
+        catch (Exception error)
+            when (error
+                    is IOException
+                        or UnauthorizedAccessException
+                        or InvalidDataException
+                        or FormatException
+                        or ArgumentException
+                        or System.Text.DecoderFallbackException
+            )
+        {
+            return false;
+        }
+    }
+
+    // Message the loader's key-wise precedence: flat keys < [SteamShim] < [Loader].
+    private static bool ReadsShowConsole(IniFile document)
+    {
+        var raw = document.Get("Loader", "ShowConsole")
+            ?? document.Get("SteamShim", "ShowConsole")
+            ?? document.Get("", "ShowConsole");
+        return raw is not null && IniSchema.IsValidBool(raw) && IniSchema.FromIni(raw);
+    }
 
     private static readonly TimeSpan BundleIniLockTimeout = TimeSpan.FromSeconds(30);
 
@@ -318,16 +383,12 @@ public static class GameRunner
         // The loader resolves the INI key 'Exe' relative to its own folder, so
         // a relative name is the robust standalone contract. An empty record
         // exe must not erase an Exe value that is already present in the INI.
+        var iniPath = Path.Combine(game.Folder, "SteamShim.ini");
         if (!string.IsNullOrWhiteSpace(game.Exe))
-            WriteLoaderSection(game, Path.Combine(game.Folder, "SteamShim.ini"));
-        return Process.Start(
-            new ProcessStartInfo
-            {
-                FileName = loaderPath,
-                WorkingDirectory = game.Folder,
-                UseShellExecute = false,
-            }
-        ) ?? throw new InvalidOperationException("The loader process did not start.");
+            WriteLoaderSection(game, iniPath);
+        var showConsole = ShowsLoaderConsoleFile(iniPath);
+        return Process.Start(CreateLoaderStartInfo(loaderPath, "", game.Folder, showConsole))
+            ?? throw new InvalidOperationException("The loader process did not start.");
     }
 
     /// <summary>Removes the deployed standalone set from a game folder ( back to managed mode ).</summary>
@@ -388,8 +449,12 @@ public static class GameRunner
     }
 
     /// <summary>Writes the per-game INI text to the given path ( the DLL/ loader read it there ).</summary>
-    private static void WriteGameIni(GameRecord game, string path) =>
-        File.WriteAllText(path, string.IsNullOrWhiteSpace(game.IniText) ? DefaultIni(game) : game.IniText);
+    private static string WriteGameIni(GameRecord game, string path)
+    {
+        var text = string.IsNullOrWhiteSpace(game.IniText) ? DefaultIni(game) : game.IniText;
+        File.WriteAllText(path, text);
+        return text;
+    }
 
     /// <summary>
     /// The 'Exe' value the loader resolves for the record's executable. The

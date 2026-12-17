@@ -30,9 +30,11 @@ public sealed partial class LauncherViewModel
                 // The loader may correct the standalone [Loader] Exe value and
                 // thereby change the receipt of the game INI. Persist that
                 // change while the write operation still owns the library.
+                var loaderFolder = standalone ? launch.Folder : GameRunner.DefaultBundleFolder();
+                var startedAt = DateTime.UtcNow;
                 using var process = standalone
                     ? GameRunner.LaunchStandalone(launch)
-                    : GameRunner.LaunchManaged(launch, GameRunner.DefaultBundleFolder());
+                    : GameRunner.LaunchManaged(launch, loaderFolder);
                 if (standalone && !GameProfiles.SameReceipts(launch.FileHashes, game.FileHashes))
                 {
                     game.FileHashes = launch.FileHashes is null
@@ -41,10 +43,24 @@ public sealed partial class LauncherViewModel
                     library.Update(game);
                 }
                 library.MarkPlayed(game.Id);
-                return process.Id;
+                return (
+                    Id: process.Id,
+                    StartedAt: startedAt,
+                    Folder: launch.Folder,
+                    Exe: launch.Exe,
+                    LoaderPath: Path.Combine(loaderFolder, "SteamShim.Loader.exe")
+                );
             });
             await ReloadAsync(card.Record.Id);
-            Success($"Game launched · PID {launched}");
+            _ = GameWindowActivator.ActivateAsync(
+                launched.Folder,
+                launched.Exe,
+                launched.StartedAt,
+                owner.TryGetPlatformHandle()?.Handle ?? 0,
+                launched.LoaderPath,
+                session.Token
+            );
+            Success($"Game launched · PID {launched.Id}");
         }
         catch (Exception error)
         {

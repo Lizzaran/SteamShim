@@ -25,7 +25,7 @@ public partial class ProfileEditorView : UserControl
         new("Game arguments   ·   Launch", 0, "FieldArguments"),
         new("Working directory   ·   Launch", 0, "FieldWorkingFolder"),
         new("Start minimized   ·   Launch", 0, "FieldMinimize"),
-        new("Hide console window   ·   Launch", 0, "FieldHidden"),
+        new("Show console window   ·   Launch", 0, "FieldShowConsole"),
         new("Exit after launch   ·   Launch", 0, "FieldNoWait"),
         new("Language   ·   Emulation", 1, "FieldLanguage"),
         new("Build ID   ·   Emulation", 1, "FieldBuildId"),

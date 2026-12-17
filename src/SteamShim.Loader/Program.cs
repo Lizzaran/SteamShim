@@ -188,13 +188,18 @@ internal static unsafe partial class Program
                 $"Target is {PeInfo.Describe(exeArch)} - delegating the entire launch to {Path.GetRelativePath(AppContext.BaseDirectory, sib)}."
             );
             using Process? p = Process.Start(
-                new ProcessStartInfo(sib, RebuildChildCommandLine(o)) { UseShellExecute = false }
+                new ProcessStartInfo(sib, RebuildChildCommandLine(o))
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = !o.ShowConsole,
+                }
             );
             if (p is null)
             {
                 log.Error("Could not start the sibling loader.");
                 return ExitLaunchError;
             }
+            HideConsoleIfRequested(o, log);
             p.WaitForExit();
             return p.ExitCode;
         }
@@ -595,12 +600,7 @@ internal static unsafe partial class Program
             Native.CloseHandle(readyEvent);
         }
 
-        if (o.Hidden)
-        {
-            Native.FreeConsole();
-            log.ConsoleOut = false;
-            log.Info("Console window hidden - the loader keeps running in the background.");
-        }
+        HideConsoleIfRequested(o, log);
 
         if (o.NoWait)
         {
@@ -639,6 +639,16 @@ internal static unsafe partial class Program
     /// the injected DLL ). Only a confirmed true value enables the early cloak
     /// handshake; every doubt leaves the normal attach-time path in charge.
     /// </summary>
+    private static void HideConsoleIfRequested(Options o, Logger log)
+    {
+        if (o.ShowConsole || Native.GetConsoleWindow() == IntPtr.Zero)
+            return;
+        Native.FreeConsole();
+        if (!Console.IsOutputRedirected)
+            log.ConsoleOut = false;
+        log.Info("Console window hidden - the loader keeps running in the background.");
+    }
+
     private static bool ShimConfigHidesModule(string dllAbsolutePath)
     {
         try

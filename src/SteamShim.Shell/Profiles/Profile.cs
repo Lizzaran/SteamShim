@@ -48,7 +48,7 @@ internal sealed class Profile
         "Linger",
         "Verify",
         "Debug",
-        "Hidden",
+        "ShowConsole",
         "Minimize",
         "NoWait",
         "Verbose",
@@ -119,7 +119,7 @@ internal sealed class Profile
     public Profile(string? path = null, Preferences? initial = null)
     {
         Path = path == null ? null : System.IO.Path.GetFullPath(path);
-        Saved = initial ?? new();
+        Saved = (initial ?? new()).Normalized();
     }
 
     public static Profile Open(string path)
@@ -130,8 +130,10 @@ internal sealed class Profile
         try
         {
             var text = IniFile.DecodeText(profile.json, out _, allowLegacy: false);
-            profile.Saved = JsonSerializer.Deserialize(text, ProfileJsonContext.Default.Preferences)
-                ?? throw new InvalidDataException("Invalid preferences file.");
+            profile.Saved = (
+                JsonSerializer.Deserialize(text, ProfileJsonContext.Default.Preferences)
+                ?? throw new InvalidDataException("Invalid preferences file.")
+            ).Normalized();
         }
         catch (DecoderFallbackException error)
         {
@@ -193,11 +195,11 @@ internal sealed class Profile
             Bootstrap = Loader(doc, "Bootstrap") ?? "",
             SpoofParent = Loader(doc, "SpoofParent") ?? "",
             Log = Loader(doc, "Log") ?? "",
-            PollMs = Loader(doc, "PollMs") ?? "25",
-            Linger = Loader(doc, "Linger") ?? "5",
+            PollMs = Loader(doc, "PollMs") ?? "",
+            Linger = Loader(doc, "Linger") ?? "",
             Verify = LoaderFlag(doc, "Verify", true),
             Debug = LoaderFlag(doc, "Debug", false),
-            Hidden = LoaderFlag(doc, "Hidden", false),
+            ShowConsole = LoaderFlag(doc, "ShowConsole", false),
             Minimize = LoaderFlag(doc, "Minimize", false),
             NoWait = LoaderFlag(doc, "NoWait", false),
             Verbose = LoaderFlag(doc, "Verbose", false),
@@ -205,7 +207,7 @@ internal sealed class Profile
             RemoveSteamAppId = LoaderFlag(doc, "RemoveSteamAppId", false),
             Interfaces = InterfaceNames.Where(name => InterfaceEnabled(doc, name)).ToArray(),
             Dlc = doc.Section("DLC").Select(kv => new AddOn(kv.Key, kv.Value)).ToArray(),
-        };
+        }.Normalized();
 
     private static bool InterfaceEnabled(IniFile doc, string name) =>
         Flag(doc, "Interfaces", name, fallback: true);
@@ -247,6 +249,7 @@ internal sealed class Profile
 
     internal IniFile ComposeIni(Preferences values)
     {
+        values = values.Normalized();
         var doc = ini?.Document.Copy() ?? IniFile.Parse("");
         void Put(string section, string key, string value, string old)
         {
@@ -299,14 +302,17 @@ internal sealed class Profile
         Put(loader, "Bootstrap", values.Bootstrap, Saved.Bootstrap);
         Put(loader, "SpoofParent", values.SpoofParent, Saved.SpoofParent);
         Put(loader, "Log", values.Log, Saved.Log);
-        Put(loader, "PollMs", values.PollMs, Saved.PollMs);
-        Put(loader, "Linger", values.Linger, Saved.Linger);
+        PutOptionalLoader(doc, loader, "PollMs", values.PollMs, Saved.PollMs);
+        PutOptionalLoader(doc, loader, "Linger", values.Linger, Saved.Linger);
         // Verify defaults to TRUE when the key is absent: false must be
         // written explicitly, or the INI round-trip would read it back as true.
         if (ini == null || Saved.Verify != values.Verify)
             doc.Set(loader, "Verify", values.Verify ? "true" : "false");
         PutFlag(doc, loader, "Debug", values.Debug, Saved.Debug);
-        PutFlag(doc, loader, "Hidden", values.Hidden, Saved.Hidden);
+        PutFlag(doc, loader, "ShowConsole", values.ShowConsole, Saved.ShowConsole);
+        // Migrate the old inverted key away when the profile is saved.
+        doc.Remove("Loader", "Hidden");
+        doc.Remove("SteamShim", "Hidden");
         PutFlag(doc, loader, "Minimize", values.Minimize, Saved.Minimize);
         PutFlag(doc, loader, "NoWait", values.NoWait, Saved.NoWait);
         PutFlag(doc, loader, "Verbose", values.Verbose, Saved.Verbose);
@@ -317,6 +323,22 @@ internal sealed class Profile
         {
             if (ini == null || old != value)
                 document.Set(section, key, value ? "true" : null);
+        }
+        // A blank timing means "loader default", so drop the key from both the
+        // current and the legacy loader section instead of leaving an older
+        // explicit value behind.
+        void PutOptionalLoader(IniFile document, string section, string key, string value, string old)
+        {
+            if (value.Length == 0)
+            {
+                document.Remove(section, key);
+                document.Remove(
+                    section.Equals("Loader", StringComparison.OrdinalIgnoreCase) ? "SteamShim" : "Loader",
+                    key
+                );
+                return;
+            }
+            Put(section, key, value, old);
         }
         // Interface switches use the runtime [Interfaces] semantics: a missing
         // key counts as true, so only disabled families are written as false.
@@ -341,6 +363,7 @@ internal sealed class Profile
 
     public void Save(string path, Preferences values, bool requireNew = false)
     {
+        values = values.Normalized();
         values.Validate();
         path = System.IO.Path.GetFullPath(path);
         var same = string.Equals(

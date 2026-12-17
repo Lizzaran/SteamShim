@@ -270,7 +270,8 @@ SteamShim.Loader.exe <game.exe> [--inject <pattern>] [options]
 --pollms <ms>       Watch poll interval, 10..5000 (INI: PollMs)
 --linger <sec>      Follow-up after process exit (INI: Linger; default 5)
 --no-wait           Exit immediately after launch + injection (INI: NoWait)
---hidden            Hide the console window (INI: Hidden)
+--show-console      Keep the loader console window visible (INI: ShowConsole;
+                    default off: the console is hidden after the start)
 --minimize          Start the game minimized without focus change (INI:
                     Minimize)
 --log <file>        Additional logging (INI: Log)

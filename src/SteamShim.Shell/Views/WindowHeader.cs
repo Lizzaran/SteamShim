@@ -160,7 +160,7 @@ public sealed class WindowHeader : ContentControl
         window.Content = null;
         var header = new WindowHeader
         {
-            Classes = { "compact" },
+            Classes = { "compact", "closeOnly" },
             Content = new TextBlock
             {
                 Text = window.Title,

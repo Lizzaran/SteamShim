@@ -346,13 +346,13 @@ public static class GameAutoConfig
                 {
                     FileName = loaderPath,
                     // --minimize: the game starts minimized without stealing
-                    // focus ( the desktop stays usable during test launches );
-                    // --hidden: the loader console disappears right after the
-                    // launch. Both are diagnostics-neutral - the probe verdicts
-                    // come from the trace, not from windows.
-                    Arguments = $"--exe=\"{game.Exe}\" --dll=\"{dllPath}\" --minimize --hidden",
+                    // focus ( the desktop stays usable during test launches ).
+                    // The probe always starts the loader windowless, even when
+                    // the user profile asks for a visible loader console.
+                    Arguments = $"--exe=\"{game.Exe}\" --dll=\"{dllPath}\" --minimize",
                     WorkingDirectory = game.Folder,
                     UseShellExecute = false,
+                    CreateNoWindow = true,
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
                 };

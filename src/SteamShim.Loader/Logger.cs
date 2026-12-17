@@ -73,7 +73,7 @@ internal sealed class Logger : IDisposable
                 }
                 catch
                 {
-                    // The console may already be detached (--hidden).
+                    // The console may be absent or already detached.
                 }
             }
             _file?.WriteLine(line);

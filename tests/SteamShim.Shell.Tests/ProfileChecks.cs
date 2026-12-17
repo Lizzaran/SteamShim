@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SteamShim;
 using SteamShim.Shell.Profiles;
@@ -6,6 +7,40 @@ using SteamShim.Shell.ViewModels;
 
 public sealed partial class ShellTests
 {
+    [TestMethod]
+    public void CheckConsoleOptionIsShowConsole()
+    {
+        var path = Path.Combine(root.FullName, "console.ini");
+        File.WriteAllText(path, "[Loader]\nShowConsole=true\n");
+        var profile = Profile.Open(path);
+        Check(profile.Saved.ShowConsole, "ShowConsole is read from the loader section");
+        profile.Save(path, profile.Saved with { ShowConsole = false });
+        Check(
+            IniFile.Load(path).Get("Loader", "ShowConsole") is null,
+            "ShowConsole=false is the default and removes the key"
+        );
+
+        File.WriteAllText(path, "[Loader]\nHidden=true\n");
+        var legacy = Profile.Open(path);
+        Check(!legacy.Saved.ShowConsole, "legacy Hidden=true means the console is hidden");
+        legacy.Save(path, legacy.Saved with { ShowConsole = true });
+        var saved = IniFile.Load(path);
+        Check(
+            saved.Get("Loader", "Hidden") is null && saved.Get("Loader", "ShowConsole") == "true",
+            "saving replaces the legacy Hidden key with ShowConsole"
+        );
+
+        var old = JsonSerializer.Deserialize("""{"Hidden":false}""", ProfileJsonContext.Default.Preferences)!;
+        Check(!old.ShowConsole && old.Normalized().LegacyHidden is null, "legacy JSON Hidden is accepted");
+        var json = JsonSerializer.Serialize(old.Normalized(), ProfileJsonContext.Default.Preferences);
+        Check(
+            !json.Contains("\"Hidden\"", StringComparison.Ordinal)
+                && json.Contains("\"ShowConsole\": false", StringComparison.Ordinal),
+            "saving writes ShowConsole instead of the legacy Hidden property"
+        );
+        Check(!new Preferences().ShowConsole, "the loader console is hidden by default");
+    }
+
     [TestMethod]
     public void CheckClearedTextStaysEmptyAfterReopening()
     {
@@ -143,6 +178,79 @@ public sealed partial class ShellTests
                 "clearing an override never reactivates an older directory"
             );
         }
+    }
+
+    [TestMethod]
+    public void CheckImplicitLoaderTimings()
+    {
+        var path = Path.Combine(root.FullName, "timings.ini");
+        File.WriteAllText(path, "[Main]\nRealAppId=42\n[Loader]\nExe=Game.exe\n");
+        var profile = Profile.Open(path);
+        Check(
+            profile.Saved.PollMs == "" && profile.Saved.Linger == "",
+            "missing timing keys stay implicit for the loader defaults"
+        );
+        var model = new ProfileEditorViewModel(profile);
+        Check(
+            model.PollError == null
+                && model.LingerError == null
+                && !model.InjectionDirty
+                && model.PollMs == ""
+                && model.Linger == "",
+            "blank timing fields are valid and rest on the defaults"
+        );
+        model.PollMs = "40";
+        model.Linger = "3";
+        Check(model.InjectionDirty, "custom timings mark the injection tab as edited");
+        model.ResetCommand.Execute(nameof(model.PollMs));
+        model.ResetCommand.Execute(nameof(model.Linger));
+        Check(
+            model.PollMs == "" && model.Linger == "" && !model.InjectionDirty,
+            "reset returns to the implicit defaults"
+        );
+
+        profile.Save(path, profile.Saved with { PollMs = "25", Linger = "5" });
+        Check(
+            !File.ReadAllText(path).Contains("PollMs")
+                && !File.ReadAllText(path).Contains("Linger")
+                && Profile.Open(path).Saved is { PollMs: "", Linger: "" },
+            "entering the defaults does not write explicit overrides"
+        );
+        profile.Save(path, profile.Saved with { PollMs = "40", Linger = "0" });
+        Check(
+            Profile.Open(path).Saved is { PollMs: "40", Linger: "0" },
+            "custom timings are written and reopened"
+        );
+        var custom = Profile.Open(path);
+        custom.Save(path, custom.Saved with { PollMs = "", Linger = "" });
+        Check(
+            !File.ReadAllText(path).Contains("PollMs")
+                && !File.ReadAllText(path).Contains("Linger")
+                && Profile.Open(path).Saved is { PollMs: "", Linger: "" },
+            "clearing the fields removes the overrides"
+        );
+
+        File.WriteAllText(path, "[SteamShim]\nExe=Game.exe\nPollMs=25\nLinger=6\nOther=keep\n");
+        var legacy = Profile.Open(path);
+        Check(
+            legacy.Saved.PollMs == "" && legacy.Saved.Linger == "6",
+            "legacy defaults become implicit while a custom linger stays"
+        );
+        legacy.Save(path, legacy.Saved with { Linger = "" });
+        var legacyText = File.ReadAllText(path);
+        Check(
+            !legacyText.Contains("PollMs")
+                && !legacyText.Contains("Linger")
+                && legacyText.Contains("Other=keep"),
+            "clearing removes timing overrides from the legacy loader section"
+        );
+
+        var jsonPath = Path.Combine(root.FullName, "timings.json");
+        File.WriteAllText(jsonPath, """{"PollMs":"25","Linger":"5"}""");
+        Check(
+            Profile.Open(jsonPath).Saved is { PollMs: "", Linger: "" },
+            "stored default timings from an older profile stay implicit"
+        );
     }
 
     [TestMethod]

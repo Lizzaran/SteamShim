@@ -272,24 +272,24 @@
                         </Grid>
                         <Grid ColumnDefinitions="*,Auto,Auto" Classes="switchRow">
                             <TextBlock
-                                Text="Hide console window"
+                                Text="Show console window"
                                 Classes="fieldLabel"
-                                Classes.modified="{Binding HiddenChanged}"
-                                ToolTip.Tip="Hide the game's console window after the start."
+                                Classes.modified="{Binding ShowConsoleChanged}"
+                                ToolTip.Tip="Show the SteamShim Loader's console window while the game runs."
                             />
                             <ToggleSwitch
                                 Grid.Column="1"
-                                Name="FieldHidden"
-                                IsChecked="{Binding Hidden}"
-                                ToolTip.Tip="Hide the game's console window after the start."
-                                AutomationProperties.Name="Hide console window"
+                                Name="FieldShowConsole"
+                                IsChecked="{Binding ShowConsole}"
+                                ToolTip.Tip="Show the SteamShim Loader's console window while the game runs."
+                                AutomationProperties.Name="Show console window"
                             />
                             <Button
                                 Grid.Column="2"
                                 Classes="flat mini reset"
                                 Command="{Binding ResetCommand}"
-                                CommandParameter="Hidden"
-                                AutomationProperties.Name="Reset hide console window"
+                                CommandParameter="ShowConsole"
+                                AutomationProperties.Name="Reset show console window"
                             />
                         </Grid>
                         <Grid ColumnDefinitions="*,Auto,Auto" Classes="switchRow">
@@ -982,13 +982,14 @@
                                             Text="Watch interval in ms"
                                             Classes="fieldLabel"
                                             Classes.modified="{Binding PollMsChanged}"
-                                            ToolTip.Tip="Injection watch poll interval. The default is 25."
+                                            ToolTip.Tip="Injection watch poll interval. Leave blank for the default 25."
                                         />
                                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                             <TextBox
                                                 Text="{Binding PollMs,Mode=TwoWay}"
                                                 Name="FieldPollMs"
-                                                ToolTip.Tip="Injection watch poll interval. The default is 25."
+                                                PlaceholderText="25"
+                                                ToolTip.Tip="Injection watch poll interval. Leave blank for the default 25."
                                                 AutomationProperties.Name="Watch interval"
                                                 Classes.modified="{Binding PollMsChanged}"
                                                 Classes.invalid="{Binding PollError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
@@ -1012,13 +1013,14 @@
                                             Text="Linger after exit in s"
                                             Classes="fieldLabel"
                                             Classes.modified="{Binding LingerChanged}"
-                                            ToolTip.Tip="Seconds the loader stays after the game exits. The default is 5."
+                                            ToolTip.Tip="Seconds the loader stays after the game exits. Leave blank for the default 5."
                                         />
                                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                             <TextBox
                                                 Text="{Binding Linger,Mode=TwoWay}"
                                                 Name="FieldLinger"
-                                                ToolTip.Tip="Seconds the loader stays after the game exits. The default is 5."
+                                                PlaceholderText="5"
+                                                ToolTip.Tip="Seconds the loader stays after the game exits. Leave blank for the default 5."
                                                 AutomationProperties.Name="Linger after exit"
                                                 Classes.modified="{Binding LingerChanged}"
                                                 Classes.invalid="{Binding LingerError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"

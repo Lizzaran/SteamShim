@@ -291,7 +291,8 @@ MAIN OPTIONS
                       PollMs)
   --linger <sec>      Seconds the loader stays after all processes exit (INI:
                       Linger)
-  --hidden            Hide the console window after the start (keeps running)
+  --show-console      Show the loader console window after the start
+                      (INI: ShowConsole; default off = hidden)
   --remove-steam-appid Move an EXISTING steam_appid.txt aside while the game
                       runs (GoldSrc games otherwise trigger a Steam relaunch
                       without emulation) and move it back afterwards (default

@@ -122,6 +122,9 @@ internal static unsafe partial class Native
     [DllImport("kernel32.dll", SetLastError = true)]
     public static extern bool FreeConsole();
 
+    [DllImport("kernel32.dll")]
+    public static extern IntPtr GetConsoleWindow();
+
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     public static extern unsafe bool CreateProcessW(
         IntPtr applicationName,

@@ -207,8 +207,10 @@ internal static partial class GameProfiles
     internal static Preferences ReadLibraryValues(GameRecord game)
     {
         if (game.GuiSettings is { } stored)
-            return stored.Deserialize(ProfileJsonContext.Default.Preferences)
-                ?? throw new InvalidDataException("Invalid library profile.");
+            return (
+                stored.Deserialize(ProfileJsonContext.Default.Preferences)
+                ?? throw new InvalidDataException("Invalid library profile.")
+            ).Normalized();
 
         var fallbackId = game.AppId > 0 ? game.AppId.ToString(CultureInfo.InvariantCulture) : "";
         if (game.IniText.Length == 0)
@@ -254,6 +256,7 @@ internal static partial class GameProfiles
 
     private static byte[] Export(Preferences values)
     {
+        values = values.Normalized();
         values.Validate();
         var text = new Profile().ComposeIni(values).ToString();
         var check = IniFile.Parse(text);

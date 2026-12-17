@@ -44,6 +44,59 @@ public sealed partial class LauncherTests
     }
 
     [TestMethod]
+    public void CheckLoaderStartsWithoutConsoleWindow()
+    {
+        var hidden = GameRunner.CreateLoaderStartInfo(
+            @"C:\bundle\SteamShim.Loader.exe",
+            "--exe=\"Game.exe\"",
+            @"C:\game",
+            showConsole: false
+        );
+        Check(
+            !hidden.UseShellExecute
+                && hidden.CreateNoWindow
+                && hidden.WindowStyle == ProcessWindowStyle.Hidden
+                && hidden.FileName == @"C:\bundle\SteamShim.Loader.exe"
+                && hidden.Arguments == "--exe=\"Game.exe\""
+                && hidden.WorkingDirectory == @"C:\game",
+            "the launcher starts the console loader without a console window by default"
+        );
+        var visible = GameRunner.CreateLoaderStartInfo(
+            @"C:\bundle\SteamShim.Loader.exe",
+            "--exe=\"Game.exe\"",
+            @"C:\game",
+            showConsole: true
+        );
+        Check(
+            !visible.CreateNoWindow && visible.WindowStyle == ProcessWindowStyle.Normal,
+            "ShowConsole gives the loader a visible console window"
+        );
+        Check(
+            GameRunner.ShowsLoaderConsole("[Loader]\nShowConsole=true\n")
+                && !GameRunner.ShowsLoaderConsole("[Loader]\nShowConsole=false\n")
+                && !GameRunner.ShowsLoaderConsole("[Loader]\n"),
+            "the launcher honors the ShowConsole option from the profile INI"
+        );
+    }
+
+    [TestMethod]
+    public void CheckFocusHelperRecognizesOwnLoaderConsole()
+    {
+        const string loader =
+            @"C:\Users\Developer\AppData\Local\Temp\showconsole\bundle\SteamShim.Loader.exe";
+        Check(
+            GameWindowActivator.IsLoaderConsoleTitle(
+                @"C:\Users\DEVELO~1\AppData\Local\Temp\showconsole\bundle\SteamShim.Loader.exe",
+                loader
+            )
+                && GameWindowActivator.IsLoaderConsoleTitle("SteamShim.Loader.exe", loader)
+                && !GameWindowActivator.IsLoaderConsoleTitle("How They Built the Pyramids", loader)
+                && !GameWindowActivator.IsLoaderConsoleTitle(@"C:\Other\SteamShim.Loader.exe", loader),
+            "the focus helper only reclaims focus from its own loader console"
+        );
+    }
+
+    [TestMethod]
     public void CheckModeSwitchSupportsFlatReleaseLayout()
     {
         // The release package keeps the 32-bit sibling as

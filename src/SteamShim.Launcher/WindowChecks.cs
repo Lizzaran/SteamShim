@@ -360,6 +360,16 @@ internal static class WindowChecks
                 return false;
             if (!await DesktopSession.CheckLimitsAsync(dialog, new Size(800, 660), new Size(1280, 960)))
                 return false;
+            var captionButtons = dialog
+                .GetVisualDescendants()
+                .OfType<Button>()
+                .Where(button => button.IsEffectivelyVisible && button.Classes.Contains("caption"))
+                .ToArray();
+            if (
+                OperatingSystem.IsWindows()
+                && captionButtons is not [{ Name: "CloseWindow", IsEffectivelyEnabled: true }]
+            )
+                return false;
             dialog.DlcFilter.Text = "Sound";
             await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(
                 () => dialog.UpdateLayout(),

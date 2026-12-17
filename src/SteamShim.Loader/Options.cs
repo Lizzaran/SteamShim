@@ -27,7 +27,7 @@ internal sealed partial class Options
     public bool Verify;
     public bool Verbose;
     public bool Quiet;
-    public bool Hidden;
+    public bool ShowConsole;
     public bool NoWait;
     public bool Minimize;
 

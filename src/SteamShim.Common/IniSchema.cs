@@ -55,7 +55,7 @@ public static class IniSchema
         string args,
         string skip,
         int linger,
-        bool hidden,
+        bool showConsole,
         bool noWait,
         string log,
         bool removeSteamAppId = false,
@@ -124,9 +124,9 @@ public static class IniSchema
             parts.Add("--pollms=" + pollMs);
         }
 
-        if (hidden)
+        if (showConsole)
         {
-            parts.Add("--hidden");
+            parts.Add("--show-console");
         }
 
         if (minimize)

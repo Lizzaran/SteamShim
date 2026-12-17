@@ -1,9 +1,17 @@
+using System.Text.Json.Serialization;
+
 namespace SteamShim.Shell.Profiles;
 
 public sealed record AddOn(string Id, string Name);
 
 public sealed record Preferences
 {
+    // The loader treats a missing PollMs/Linger key as its default. Keep that
+    // default implicit in the editor so blank fields mean "use the default"
+    // and saving never writes a redundant override.
+    public const string DefaultPollMs = "25";
+    public const string DefaultLinger = "5";
+
     public string Language { get; init; } = "english";
     public string BuildId { get; init; } = "0";
     public string InstallDir { get; init; } = "";
@@ -32,11 +40,11 @@ public sealed record Preferences
     public string Bootstrap { get; init; } = "";
     public string SpoofParent { get; init; } = "";
     public string Log { get; init; } = "";
-    public string PollMs { get; init; } = "25";
-    public string Linger { get; init; } = "5";
+    public string PollMs { get; init; } = "";
+    public string Linger { get; init; } = "";
     public bool Verify { get; init; } = true;
     public bool Debug { get; init; }
-    public bool Hidden { get; init; }
+    public bool ShowConsole { get; init; }
     public bool Minimize { get; init; }
     public bool NoWait { get; init; }
     public bool Verbose { get; init; }
@@ -45,6 +53,12 @@ public sealed record Preferences
 
     public string[] Interfaces { get; init; } = [];
     public AddOn[] Dlc { get; init; } = [];
+
+    // Older profile JSON stored the inverted "Hidden" flag. Accept it so
+    // existing libraries still open; saving writes only ShowConsole.
+    [JsonPropertyName("Hidden")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? LegacyHidden { get; init; }
 
     public void Validate()
     {
@@ -116,14 +130,29 @@ public sealed record Preferences
             : "Choose one of: " + string.Join(", ", LoaderMethods) + ".";
 
     internal static string? PollError(string? value) =>
-        ProfileNumbers.TryNonNegativeInt(value, out var poll) && poll >= 10 && poll <= 5000
+        string.IsNullOrEmpty(value)
+        || ProfileNumbers.TryNonNegativeInt(value, out var poll) && poll >= 10 && poll <= 5000
             ? null
-            : "Enter a whole number from 10 to 5000.";
+            : $"Enter a whole number from 10 to 5000, or leave blank for the default {DefaultPollMs}.";
 
     internal static string? LingerError(string? value) =>
-        ProfileNumbers.TryNonNegativeInt(value, out _)
+        string.IsNullOrEmpty(value) || ProfileNumbers.TryNonNegativeInt(value, out _)
             ? null
-            : "Enter a whole number of seconds ( 0 or more ).";
+            : $"Enter a whole number of seconds ( 0 or more ), or leave blank for the default {DefaultLinger}.";
+
+    // Values equal to the loader default carry no information: store them as
+    // an empty field so the INI key can be omitted and the GUI shows the
+    // placeholder instead of a prefilled number.
+    internal Preferences Normalized() =>
+        this with
+        {
+            PollMs = PollMs is null ? PollMs! : Normalize(PollMs, DefaultPollMs),
+            Linger = Linger is null ? Linger! : Normalize(Linger, DefaultLinger),
+            LegacyHidden = null,
+        };
+
+    private static string Normalize(string value, string fallback) =>
+        value.Length == 0 || value == fallback ? "" : value;
 
     internal static bool Number(string? text, out uint value) => ProfileNumbers.TryUInt32(text, out value);
 }
