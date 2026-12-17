@@ -97,6 +97,72 @@ public sealed partial class LauncherTests
     }
 
     [TestMethod]
+    public void CheckRuntimeIniMapHandshake()
+    {
+        var name = IniMap.NewName();
+        const string text = "[Main]\nRealAppId=42\n[Loader]\nShowConsole=true\n";
+        using var launcherMap = IniMap.Create(name, text);
+        Check(!launcherMap.IsReady, "a fresh runtime mapping is not marked ready");
+        using var loaderMap = IniMap.Open(name);
+        Check(
+            loaderMap.ReadText() == text && !loaderMap.IsReady,
+            "the loader reads the exact runtime INI text"
+        );
+        loaderMap.MarkReady();
+        Check(launcherMap.IsReady, "the loader's ready mark reaches the launcher");
+        Check(IniMap.Read(name) == text, "the injected shim can read the mapping by name");
+    }
+
+    [TestMethod]
+    public void CheckPerProcessIniMapNamesAreOpaqueAndDeterministic()
+    {
+        string first = IniMap.NameForProcess(987654);
+        string second = IniMap.NameForProcess(987654);
+        string other = IniMap.NameForProcess(987655);
+        Check(
+            first == second
+                && first != other
+                && !first.Contains("SteamShim", StringComparison.OrdinalIgnoreCase)
+                && first.StartsWith(@"Local\", StringComparison.Ordinal),
+            "the HideModule transport derives an opaque per-process mapping name from the PID"
+        );
+
+        const string text = "[Main]\nRealAppId=42\n";
+        using var map = IniMap.CreateForProcess(987654, text);
+        Check(
+            IniMap.ReadForProcess(987654) == text && IniMap.ReadForProcess(987655) is null,
+            "the shim-side lookup reads only the mapping derived from its own PID"
+        );
+    }
+
+    [TestMethod]
+    public void CheckManagedLaunchPassesConfigurationWithoutIniFile()
+    {
+        var bundle = CreateRuntimeBundle("managed-map-bundle");
+        var folder = root.CreateSubdirectory("managed-map-game").FullName;
+        const string text = "[Main]\nRealAppId=42\n[Loader]\nArgs=-managed-map\n";
+        var game = new GameRecord
+        {
+            Title = "Managed map",
+            Folder = folder,
+            Exe = "Game.exe",
+            IniText = text,
+        };
+        var (start, map) = GameRunner.PrepareManagedLaunch(game, bundle);
+        using (map)
+        {
+            Check(
+                start.Arguments.Contains($"--ini-map={map.Name}", StringComparison.Ordinal)
+                    && start.Arguments.Contains($"--exe=\"{game.Exe}\"", StringComparison.Ordinal)
+                    && map.ReadText() == text
+                    && !File.Exists(Path.Combine(bundle, "SteamShim.ini"))
+                    && !File.Exists(Path.Combine(folder, "SteamShim.ini")),
+                "managed launches pass the runtime INI in memory and write no INI file"
+            );
+        }
+    }
+
+    [TestMethod]
     public void CheckModeSwitchSupportsFlatReleaseLayout()
     {
         // The release package keeps the 32-bit sibling as
@@ -483,56 +549,6 @@ public sealed partial class LauncherTests
                 && duplicateKept.Record.IniText.Contains($"Exe={exe}", StringComparison.Ordinal),
             "duplicate Exe keys: a correct LAST value is left untouched ( no rewrite of the stale first one )"
         );
-    }
-
-    [TestMethod]
-    public void CheckBundleIniLock()
-    {
-        var bundle = root.CreateSubdirectory("bundle-lock").FullName;
-        var gate = new object();
-        var active = 0;
-        var peak = 0;
-        void Critical()
-        {
-            GameRunner.WithBundleIniLock(bundle, () =>
-            {
-                lock (gate)
-                {
-                    active++;
-                    peak = Math.Max(peak, active);
-                }
-
-                Thread.Sleep(250);
-                lock (gate)
-                {
-                    active--;
-                }
-            });
-        }
-
-        // Two writers of the same bundle INI must never overlap - the named
-        // mutex serializes them exactly like two parallel managed launches.
-        void CriticalUpperCase()
-        {
-            // The same folder spelled in upper case must hit the SAME mutex.
-            GameRunner.WithBundleIniLock(bundle.ToUpperInvariant(), () =>
-            {
-                lock (gate)
-                {
-                    active++;
-                    peak = Math.Max(peak, active);
-                }
-
-                Thread.Sleep(250);
-                lock (gate)
-                {
-                    active--;
-                }
-            });
-        }
-
-        Parallel.Invoke(Critical, Critical, CriticalUpperCase);
-        Check(peak == 1, "concurrent bundle-INI writers are serialized ( case-variant paths included )");
     }
 
     [TestMethod]

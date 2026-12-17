@@ -216,7 +216,7 @@ public static unsafe partial class Native
             }
 
             var ini = Path.Combine(Path.GetDirectoryName(moduleFilePath)!, "SteamShim.ini");
-            var config = FixConfiguration.Load(ini);
+            var config = FixConfiguration.LoadConfigured(ini);
             var data = config.ResolveDataDirectory();
 
             var initialize = (delegate* unmanaged[Cdecl]<nint, nint, nint, byte>)&Initialize;

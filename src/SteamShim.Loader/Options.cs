@@ -19,6 +19,7 @@ internal sealed partial class Options
     public string? WorkDir;
     public string? LogFile;
     public string? IniPath;
+    public string? IniMapName;
     public string? MethodName;
     public string BootstrapName = "SteamShim_Attach";
     public string SpoofParent = "explorer.exe";
@@ -32,6 +33,7 @@ internal sealed partial class Options
     public bool Minimize;
 
     public bool RemoveSteamAppId;
+    public bool HideModule;
     public int PollMs = 25;
     public int LingerSec = 5;
     public int AttachPid;

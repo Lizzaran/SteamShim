@@ -8,8 +8,8 @@ namespace SteamShim.Launcher.Library;
 /// Deploys the standalone bundle into a game folder ( loader, shim, overlay,
 /// configurator, per-game SteamShim.ini ) and starts
 /// games either standalone ( via the deployed loader ) or managed ( the
-/// launcher copies the per-game INI into its own dist bundle and starts the
-/// loader from there ).
+/// launcher passes the per-game INI in memory and starts the loader from its
+/// own dist bundle ).
 /// </summary>
 public static class GameRunner
 {
@@ -207,39 +207,98 @@ public static class GameRunner
     }
 
     /// <summary>
-    /// Managed launch: mirrors the per-game INI into the launcher's bundle
-    /// ( the DLL reads the INI next to itself ) and starts the loader with
-    /// explicit --exe and --dll arguments. Returns the spawned process.
+    /// Managed launch: passes the per-game runtime INI to the loader through a
+    /// named memory mapping and starts it with explicit --exe and --dll
+    /// arguments. No INI file is written. Returns the spawned process.
     /// </summary>
-    public static Process LaunchManaged(GameRecord game, string bundleFolder) =>
-        WithBundleIniLock(bundleFolder, () =>
+    public static Process LaunchManaged(GameRecord game, string bundleFolder)
+    {
+        var (start, map) = PrepareManagedLaunch(game, bundleFolder);
+        using (map)
         {
-            var iniText = WriteGameIni(game, Path.Combine(bundleFolder, "SteamShim.ini"));
-            var showConsole = ShowsLoaderConsole(iniText);
-            var loaderPath = Path.Combine(bundleFolder, "SteamShim.Loader.exe");
-            if (!File.Exists(loaderPath))
-            {
-                throw new FileNotFoundException($"Bundle loader missing: '{loaderPath}'.", loaderPath);
-            }
+            var process = Process.Start(start)
+                ?? throw new InvalidOperationException("The loader process did not start.");
+            WaitForLoaderIniMap(map, process);
+            return process;
+        }
+    }
 
-            // The x86 sibling handles 32-bit targets via bitness delegation; the
-            // DLL path is chosen by architecture so the loader does not need to.
-            var dllName = game.Arch == "x86" ? "x86\\SteamShim.dll" : "SteamShim.dll";
-            var dllPath = Path.Combine(bundleFolder, dllName);
-            if (!File.Exists(dllPath))
-            {
-                throw new FileNotFoundException($"Bundle shim missing: '{dllPath}'.", dllPath);
-            }
+    internal static (ProcessStartInfo Start, IniMap Map) PrepareManagedLaunch(
+        GameRecord game,
+        string bundleFolder
+    )
+    {
+        var iniText = string.IsNullOrWhiteSpace(game.IniText) ? DefaultIni(game) : game.IniText;
+        var showConsole = ShowsLoaderConsole(iniText);
+        var loaderPath = Path.Combine(bundleFolder, "SteamShim.Loader.exe");
+        if (!File.Exists(loaderPath))
+        {
+            throw new FileNotFoundException($"Bundle loader missing: '{loaderPath}'.", loaderPath);
+        }
 
-            return Process.Start(
+        // The x86 sibling handles 32-bit targets via bitness delegation; the
+        // DLL path is chosen by architecture so the loader does not need to.
+        var dllName = game.Arch == "x86" ? "x86\\SteamShim.dll" : "SteamShim.dll";
+        var dllPath = Path.Combine(bundleFolder, dllName);
+        if (!File.Exists(dllPath))
+        {
+            throw new FileNotFoundException($"Bundle shim missing: '{dllPath}'.", dllPath);
+        }
+
+        var map = IniMap.Create(IniMap.NewName(), iniText);
+        try
+        {
+            return (
                 CreateLoaderStartInfo(
                     loaderPath,
-                    $"--exe=\"{game.Exe}\" --dll=\"{dllPath}\"",
+                    $"--exe=\"{game.Exe}\" --dll=\"{dllPath}\" --ini-map={map.Name}",
                     game.Folder,
                     showConsole
-                )
-            ) ?? throw new InvalidOperationException("The loader process did not start.");
-        });
+                ),
+                map
+            );
+        }
+        catch
+        {
+            map.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// The loader opens the configuration mapping and marks it ready before it
+    /// parses anything. Keep the launcher's handle until that handshake; the
+    /// loader then owns its own handle (and releases the handoff early in the
+    /// HideModule per-process transport).
+    /// </summary>
+    internal static void WaitForLoaderIniMap(IniMap map, Process loader)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(15);
+        while (!map.IsReady)
+        {
+            if (loader.HasExited)
+            {
+                throw new InvalidOperationException(
+                    $"The loader exited before reading the runtime configuration (exit code {loader.ExitCode})."
+                );
+            }
+            if (DateTime.UtcNow >= deadline)
+            {
+                try
+                {
+                    loader.Kill(entireProcessTree: true);
+                }
+                catch
+                {
+                    // The launch already failed; do not mask the timeout.
+                }
+                throw new InvalidOperationException(
+                    "The loader did not read the runtime configuration in time."
+                );
+            }
+            Thread.Sleep(10);
+        }
+    }
 
     /// <summary>
     /// The profile's ShowConsole option decides whether the loader gets a console
@@ -304,68 +363,6 @@ public static class GameRunner
             ?? document.Get("SteamShim", "ShowConsole")
             ?? document.Get("", "ShowConsole");
         return raw is not null && IniSchema.IsValidBool(raw) && IniSchema.FromIni(raw);
-    }
-
-    private static readonly TimeSpan BundleIniLockTimeout = TimeSpan.FromSeconds(30);
-
-    /// <summary>
-    /// Serializes every writer of a bundle's shared SteamShim.ini: managed
-    /// launches and auto-config probes of the same installation race their
-    /// per-game texts into one file. The lock spans the write and the
-    /// loader start so a queued writer cannot clobber the configuration
-    /// first.
-    /// </summary>
-    internal static T WithBundleIniLock<T>(string bundleFolder, Func<T> action)
-    {
-        using var mutex = new Mutex(
-            false,
-            @"Local\SteamShim-LaunchIni-"
-                + Convert.ToHexString(
-                    SHA256.HashData(Encoding.UTF8.GetBytes(NormalizeBundleFolder(bundleFolder)))
-                )
-        );
-        try
-        {
-            if (!mutex.WaitOne(BundleIniLockTimeout))
-            {
-                throw new IOException("Another launch or probe still holds the shared bundle configuration.");
-            }
-        }
-        catch (AbandonedMutexException)
-        {
-            // The previous holder crashed - the mutex is owned now.
-        }
-
-        try
-        {
-            return action();
-        }
-        finally
-        {
-            try
-            {
-                mutex.ReleaseMutex();
-            }
-            catch (ApplicationException)
-            {
-                // Ownership was never acquired - nothing to release.
-            }
-        }
-    }
-
-    internal static void WithBundleIniLock(string bundleFolder, Action action) =>
-        WithBundleIniLock<object?>(bundleFolder, () =>
-        {
-            action();
-            return null;
-        });
-
-    // Same normalization family as AtomicFile.AcquireWriter: on Windows the
-    // case of a path never splits the lock.
-    private static string NormalizeBundleFolder(string bundleFolder)
-    {
-        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(bundleFolder));
-        return OperatingSystem.IsWindows() ? full.ToUpperInvariant() : full;
     }
 
     /// <summary>Standalone launch: the loader next to the game exe handles everything via its own INI.</summary>
@@ -446,14 +443,6 @@ public static class GameRunner
                 "Some files could not be removed. Their fingerprints were retained.",
                 new AggregateException(failures)
             );
-    }
-
-    /// <summary>Writes the per-game INI text to the given path ( the DLL/ loader read it there ).</summary>
-    private static string WriteGameIni(GameRecord game, string path)
-    {
-        var text = string.IsNullOrWhiteSpace(game.IniText) ? DefaultIni(game) : game.IniText;
-        File.WriteAllText(path, text);
-        return text;
     }
 
     /// <summary>

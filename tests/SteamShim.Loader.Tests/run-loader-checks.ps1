@@ -241,6 +241,88 @@ Invoke-Scenario 'A: direct start (x64) with --verify' {
     & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--linger=1' '--verify'
 } -ExpectInOutput @('Injected:', 'Verified:') -ExpectMarkers @('target_*.txt') -MaxInjects 1
 
+# A-map: launcher-managed configuration transport. The complete INI lives in
+# a named memory mapping instead of SteamShim.ini. The marker must show the
+# arguments from that mapping and the readiness flag must be set by the loader.
+$mapText = @"
+[Main]
+RealAppId=480
+
+[Loader]
+Exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')
+Dll=$(Join-Path $distTests64 'LoaderTestDll.dll')
+Args=-map-args
+Verify=true
+Linger=1
+"@
+$mapPayload = [Text.Encoding]::UTF8.GetBytes($mapText)
+$mapCapacity = 8 + $mapPayload.Length
+$mapName = 'Local\SteamShim.LoaderTests.' + [Guid]::NewGuid().ToString('N')
+$mapFile = [IO.MemoryMappedFiles.MemoryMappedFile]::CreateNew(
+    $mapName,
+    $mapCapacity
+)
+$mapView = $mapFile.CreateViewAccessor(
+    0,
+    $mapCapacity,
+    [IO.MemoryMappedFiles.MemoryMappedFileAccess]::ReadWrite
+)
+$mapHeader = [byte[]]::new(8)
+[BitConverter]::GetBytes([int]$mapPayload.Length).CopyTo($mapHeader, 0)
+$mapView.WriteArray(0, $mapHeader, 0, 8)
+$mapView.WriteArray(8, $mapPayload, 0, $mapPayload.Length)
+$mapView.Flush()
+try {
+    Invoke-Scenario 'A-map: named in-memory configuration' {
+        & $loader "--ini-map=$mapName"
+    } -ExpectInOutput @('Injected:', 'Verified:', "args='-map-args'") -ExpectMarkers @('target_*.txt') -MaxInjects 1
+    if ($mapView.ReadByte(4) -ne 1) {
+        Write-Host '  FAIL: the loader did not mark the configuration mapping ready' -ForegroundColor Red
+        $script:Failed++
+    }
+} finally {
+    $mapView.Dispose()
+    $mapFile.Dispose()
+}
+
+# A-map-x86: the x64 loader delegates the launch to the x86 sibling. The map
+# name travels through the original command line, so the sibling sees the same
+# Args/Verify values without any INI file.
+$map86Text = @"
+[Main]
+RealAppId=480
+
+[Loader]
+Args=-map-x86-args
+Verify=true
+Linger=1
+"@
+$map86Payload = [Text.Encoding]::UTF8.GetBytes($map86Text)
+$map86Capacity = 8 + $map86Payload.Length
+$map86Name = 'Local\SteamShim.LoaderTests.' + [Guid]::NewGuid().ToString('N')
+$map86File = [IO.MemoryMappedFiles.MemoryMappedFile]::CreateNew(
+    $map86Name,
+    $map86Capacity
+)
+$map86View = $map86File.CreateViewAccessor(
+    0,
+    $map86Capacity,
+    [IO.MemoryMappedFiles.MemoryMappedFileAccess]::ReadWrite
+)
+$map86Header = [byte[]]::new(8)
+[BitConverter]::GetBytes([int]$map86Payload.Length).CopyTo($map86Header, 0)
+$map86View.WriteArray(0, $map86Header, 0, 8)
+$map86View.WriteArray(8, $map86Payload, 0, $map86Payload.Length)
+$map86View.Flush()
+try {
+    Invoke-Scenario 'A-map-x86: delegated x86 launch reads the same map' {
+        & $loader "--exe=$(Join-Path $distTests86 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTests86 'LoaderTestDll.dll')" "--ini-map=$map86Name" '--verify'
+    } -ExpectInOutput @('delegating the entire launch to SteamShim.Loader.x86.exe', 'Injected:', 'Verified:', "args='-map-x86-args'") -ExpectMarkers @('target_*.txt') -MaxInjects 1
+} finally {
+    $map86View.Dispose()
+    $map86File.Dispose()
+}
+
 # B: launcher -> game, inject ONLY into the named target
 Invoke-Scenario 'B: launcher with --inject target (poll watch)' {
     & $loader "--exe=$(Join-Path $distTests64 'LoaderTestLauncher.exe')" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--inject=LoaderTestTarget.exe' '--linger=1' '--verbose'

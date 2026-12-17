@@ -326,7 +326,6 @@ public static class GameAutoConfig
 
         var tracePath = Path.Combine(Path.GetTempPath(), $"steamshim-probe-{Guid.NewGuid():N}.log");
         var gameProcessName = Path.GetFileNameWithoutExtension(game.Exe);
-        var bundleIni = Path.Combine(bundleFolder, "SteamShim.ini");
         Process? loader = null;
         var console = new ProcessOutputPump();
         // A game instance the user already had open is NOT evidence that this
@@ -336,30 +335,28 @@ public static class GameAutoConfig
         seconds = Math.Max(1, seconds);
         try
         {
-            loader = GameRunner.WithBundleIniLock(bundleFolder, () =>
+            using var map = IniMap.Create(IniMap.NewName(), game.IniText);
+            var start = new ProcessStartInfo
             {
-                // The DLL reads the INI next to itself - mirror the per-game
-                // text under the bundle lock, then start the loader before a
-                // concurrent launch or probe can replace the file.
-                File.WriteAllText(bundleIni, game.IniText);
-                var start = new ProcessStartInfo
-                {
-                    FileName = loaderPath,
-                    // --minimize: the game starts minimized without stealing
-                    // focus ( the desktop stays usable during test launches ).
-                    // The probe always starts the loader windowless, even when
-                    // the user profile asks for a visible loader console.
-                    Arguments = $"--exe=\"{game.Exe}\" --dll=\"{dllPath}\" --minimize",
-                    WorkingDirectory = game.Folder,
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                };
-                start.Environment["SHIM_DEBUG_LOG"] = tracePath;
-                start.Environment["STEAMSHIM_QUIET"] = "1";
-                return Process.Start(start);
-            });
+                FileName = loaderPath,
+                // --minimize: the game starts minimized without stealing
+                // focus ( the desktop stays usable during test launches ).
+                // The probe always starts the loader windowless, even when
+                // the user profile asks for a visible loader console.
+                Arguments = $"--exe=\"{game.Exe}\" --dll=\"{dllPath}\" --minimize --ini-map={map.Name}",
+                WorkingDirectory = game.Folder,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+            start.Environment["SHIM_DEBUG_LOG"] = tracePath;
+            start.Environment["STEAMSHIM_QUIET"] = "1";
+            loader = Process.Start(start);
+            if (loader is not null)
+            {
+                GameRunner.WaitForLoaderIniMap(map, loader);
+            }
             if (loader is null)
             {
                 return new ProbeResult(false, ["The loader process did not start."]);

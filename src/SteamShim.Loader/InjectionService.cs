@@ -31,7 +31,11 @@ internal sealed partial class InjectionService
     private readonly IReadOnlyList<string> _dllPaths;
     private readonly string _bootstrapName;
     private readonly string? _iniPath;
+    private readonly string? _iniMapName;
     private readonly string? _logFile;
+    private readonly string? _hiddenIniText;
+    private readonly Dictionary<int, IniMap> _hiddenMaps = new();
+    private readonly object _hiddenMapsSync = new();
     private readonly List<PendingBootstrap> _pendingBootstrap = new();
     private readonly List<PendingHijack> _pendingHijack = new();
 
@@ -107,20 +111,58 @@ internal sealed partial class InjectionService
         return Native.WaitForSingleObject(ReadyEvent, (uint)timeoutMs) == 0;
     }
 
+    private void EnsureHiddenMap(int pid)
+    {
+        if (_hiddenIniText is null)
+        {
+            return;
+        }
+
+        lock (_hiddenMapsSync)
+        {
+            if (_hiddenMaps.ContainsKey(pid))
+            {
+                return;
+            }
+
+            _hiddenMaps[pid] = IniMap.CreateForProcess(pid, _hiddenIniText);
+            _log.Detail($"HideModule: per-process configuration mapping created for PID {pid}.");
+        }
+    }
+
+    private void ReleaseHiddenMap(int pid)
+    {
+        IniMap? map;
+        lock (_hiddenMapsSync)
+        {
+            if (!_hiddenMaps.Remove(pid, out map))
+            {
+                return;
+            }
+        }
+
+        map.Dispose();
+        _log.Detail($"HideModule: per-process configuration mapping for PID {pid} released.");
+    }
+
     public InjectionService(
         Logger log,
         IReadOnlyList<string> dllAbsPaths,
         InjectionMethod method,
         string bootstrapName,
         string? iniPath,
-        string? logFile = null
+        string? iniMapName,
+        string? logFile = null,
+        string? hiddenIniText = null
     )
     {
         _log = log;
         _dllPaths = dllAbsPaths;
         _bootstrapName = bootstrapName;
         _iniPath = iniPath;
+        _iniMapName = iniMapName;
         _logFile = logFile;
+        _hiddenIniText = hiddenIniText;
         Method = method;
     }
 
@@ -297,6 +339,14 @@ internal sealed partial class InjectionService
                 return TryInjectViaSibling(pid, procName, injectable, forX86: !SelfIs32, verify);
             }
 
+            bool injectsShim = injectable.Any(d =>
+                string.Equals(Path.GetFileName(d), "SteamShim.dll", StringComparison.OrdinalIgnoreCase)
+            );
+            if (injectsShim)
+            {
+                EnsureHiddenMap(pid);
+            }
+
             // apc/hijack on the suspended startup thread load the module only
             // after ResumeThread, so the game thread can reach Steam init
             // before the shim has installed its hooks. Queue a wait stub after
@@ -354,9 +404,12 @@ internal sealed partial class InjectionService
             // 3) Direct injection: every DLL in turn; a single failure does not
             //    abort the rest, the result is true only if ALL of them worked.
             bool allOk = true;
+            bool holdHiddenMap = false;
+            bool releaseHiddenMap = false;
             foreach (string dllAbs in injectable)
             {
                 string dllFile = Path.GetFileName(dllAbs);
+                bool isShim = string.Equals(dllFile, "SteamShim.dll", StringComparison.OrdinalIgnoreCase);
                 if (
                     !Injector.TryInjectRemote(
                         hProcess,
@@ -377,6 +430,10 @@ internal sealed partial class InjectionService
                 {
                     _log.Warn($"Injecting '{dllFile}' into '{procName}' (PID {pid}) failed: {err}");
                     allOk = false;
+                    if (isShim)
+                    {
+                        releaseHiddenMap = true;
+                    }
                     continue;
                 }
 
@@ -398,6 +455,10 @@ internal sealed partial class InjectionService
                 string basis = moduleBase != IntPtr.Zero ? $" (base 0x{moduleBase:X})" : "";
                 if (deferredLoad)
                 {
+                    if (isShim)
+                    {
+                        holdHiddenMap = true;
+                    }
                     lock (_pendingSync)
                     {
                         _pendingBootstrap.Add(
@@ -422,6 +483,7 @@ internal sealed partial class InjectionService
                 else
                 {
                     string? boot = null;
+                    bool selfBootstrapReady = false;
                     if (selfBootstrap)
                     {
                         // The module initializer runs as soon as the module is
@@ -430,6 +492,7 @@ internal sealed partial class InjectionService
                         // start before the shim is initialized and cloaked.
                         if (WaitForReady(15000))
                         {
+                            selfBootstrapReady = true;
                             MarkVerified(pid, dllFile);
                             _log.Info(
                                 $"Bootstrap: '{dllFile}' module-initializer completed in the target (PID {pid})."
@@ -481,6 +544,31 @@ internal sealed partial class InjectionService
                         }
                     }
 
+                    if (isShim)
+                    {
+                        // Deferred entries keep the map until their readiness
+                        // handshake has completed in RunPendingBootstrap.
+                        if (selfBootstrap)
+                        {
+                            if (selfBootstrapReady)
+                            {
+                                releaseHiddenMap = true;
+                            }
+                            else
+                            {
+                                holdHiddenMap = true;
+                            }
+                        }
+                        else if (boot is not null)
+                        {
+                            releaseHiddenMap = true;
+                        }
+                        else
+                        {
+                            holdHiddenMap = true;
+                        }
+                    }
+
                     string bootNote = boot != null ? $" + Bootstrap({boot})" : "";
                     _log.Info(
                         $"Injected: '{procName}' (PID {pid}) -> {dllFile} via {label}{basis}{bootNote}."
@@ -517,6 +605,10 @@ internal sealed partial class InjectionService
                 // The deferred (apc/hijack) verification runs after ResumeThread
                 // in RunPendingBootstrap; a verification failure makes the
                 // injection a FAILURE ( exit 4 ).
+            }
+            if (releaseHiddenMap && !holdHiddenMap)
+            {
+                ReleaseHiddenMap(pid);
             }
             return allOk;
         }
@@ -601,6 +693,10 @@ internal sealed partial class InjectionService
                 Injector.TryCallBootstrap(hProcess, pid, b.DllAbsPath, b.DllFile, _bootstrapName, _log);
             }
         }
+
+        // All deferred entries for this PID have completed (or were dropped);
+        // the per-process configuration map is no longer needed afterwards.
+        ReleaseHiddenMap(pid);
     }
 
     /// <summary>

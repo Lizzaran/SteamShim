@@ -288,16 +288,20 @@ try:
         api(12, c.c_uint8, c.c_void_p)(fix, c.cast(target, c.c_void_p)) == 1 and target(4) == 25,
         "hook removal",
     )
-    if args.hide_module:
-        # Modern Windows also has loader indexes. GetModuleHandle is therefore
-        # not a valid test - the loader lists themselves must be clean.
-        check(not in_loader_lists(library._handle), "HideModule PEB list unlink")
-        check(
-            in_loader_lists(mock_lib._handle)
-            and api(6, c.c_uint8, c.c_void_p)(fix, mock_lib._handle) == 1
-            and not in_loader_lists(mock_lib._handle),
-            "SteamShim hide-module method",
-        )
+    # Modern Windows also has loader indexes. GetModuleHandle is therefore
+    # not a valid test - the loader lists themselves must be clean. Run the
+    # same two checks in both modes: normal proves the negative control,
+    # --hide-module proves the unlink.
+    check(
+        (not in_loader_lists(library._handle)) == args.hide_module,
+        "HideModule loader-list state matches configuration",
+    )
+    check(
+        in_loader_lists(mock_lib._handle)
+        and api(6, c.c_uint8, c.c_void_p)(fix, mock_lib._handle) == 1
+        and not in_loader_lists(mock_lib._handle),
+        "SteamShim hide-module method",
+    )
     report = {
         "native_smoke_checks": checks,
         "passed": True,

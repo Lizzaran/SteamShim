@@ -19,7 +19,7 @@ public static unsafe partial class Native
                     );
                 }
 
-                var config = FixConfiguration.Load(ReadUtf8String(iniPath));
+                var config = FixConfiguration.LoadConfigured(ReadUtf8String(iniPath));
                 var runtime = new FixRuntime(config, Path.GetFullPath(ReadUtf8String(dataPath)));
                 // One-time welcome per game BUILD: the marker stores the
                 // running executable's fingerprint ( size + mtime ), so game

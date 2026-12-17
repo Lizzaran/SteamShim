@@ -348,35 +348,26 @@ if (flags.Contains("--probe") && probePlan is not null)
 {
     var bundle = Path.Combine(repoRoot, "artifacts", "launcher-dist", "bundle");
     var bundleIni = Path.Combine(bundle, "SteamShim.ini");
-    var iniBackup = File.Exists(bundleIni) ? File.ReadAllBytes(bundleIni) : null;
-    try
+    var iniExisted = File.Exists(bundleIni);
+    var iniBefore = iniExisted ? File.ReadAllBytes(bundleIni) : null;
+    Console.WriteLine();
+    Console.WriteLine($"Live probe: {probePlan.Record.Title} via SteamShim.Loader ( 25 s ) …");
+    var probe = GameAutoConfig
+        .TestLaunchAsync(probePlan.Record, bundle, seconds: 25)
+        .GetAwaiter()
+        .GetResult();
+    foreach (var line in probe.Evidence)
     {
-        Console.WriteLine();
-        Console.WriteLine($"Live probe: {probePlan.Record.Title} via SteamShim.Loader ( 25 s ) …");
-        var probe = GameAutoConfig
-            .TestLaunchAsync(probePlan.Record, bundle, seconds: 25)
-            .GetAwaiter()
-            .GetResult();
-        foreach (var line in probe.Evidence)
-        {
-            Console.WriteLine($"      - {line}");
-        }
+        Console.WriteLine($"      - {line}");
+    }
 
-        Check(probe.Passed, "live probe: attach + CreateInterface + liveness");
-    }
-    finally
-    {
-        // Preserve the exact bytes, including BOM and any legacy encoding.
-        // Leave edits made by someone else while the check was running alone.
-        var expected = System.Text.Encoding.UTF8.GetBytes(probePlan.Record.IniText);
-        if (File.Exists(bundleIni) && File.ReadAllBytes(bundleIni).AsSpan().SequenceEqual(expected))
-        {
-            if (iniBackup != null)
-                SteamShim.AtomicFile.WriteIfUnchanged(bundleIni, iniBackup, expected);
-            else
-                File.Delete(bundleIni);
-        }
-    }
+    Check(probe.Passed, "live probe: attach + CreateInterface + liveness");
+    Check(
+        iniExisted
+            ? File.Exists(bundleIni) && File.ReadAllBytes(bundleIni).AsSpan().SequenceEqual(iniBefore!)
+            : !File.Exists(bundleIni),
+        "the managed live probe writes no SteamShim.ini into the launcher bundle"
+    );
 }
 else
 {

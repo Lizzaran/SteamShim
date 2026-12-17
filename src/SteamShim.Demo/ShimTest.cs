@@ -24,6 +24,7 @@ internal static unsafe class ShimTest
     internal const int FailureExitCode = 6;
 
     private const int MemCommit = 0x1000;
+    private const int MemImage = 0x1000000;
     private const int MemReserve = 0x2000;
     private const int MemRelease = 0x8000;
     private const uint PageReadWrite = 0x04;
@@ -35,6 +36,24 @@ internal static unsafe class ShimTest
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern uint GetModuleFileNameW(nint module, StringBuilder path, int count);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern nuint VirtualQuery(nint address, out MemoryBasicInformation buffer, nuint length);
+
+    [DllImport("psapi.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern uint GetMappedFileNameW(nint process, nint address, StringBuilder path, int count);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MemoryBasicInformation
+    {
+        public nint BaseAddress;
+        public nint AllocationBase;
+        public uint AllocationProtect;
+        public nuint RegionSize;
+        public uint State;
+        public uint Protect;
+        public uint Type;
+    }
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern nint VirtualAlloc(nint address, nuint size, uint allocationType, uint protection);
@@ -111,6 +130,15 @@ internal static unsafe class ShimTest
             module = GetModuleHandleW(ModuleName);
             if (module == 0)
             {
+                // HideModule unlinks the module from the PEB loader lists but
+                // leaves the mapped image in place. Resolve its base from the
+                // mapped IMAGE regions so the explicit test path still works.
+                module = FindMappedModule(ModuleName);
+                if (module != 0)
+                    Trace("Module resolved from mapped IMAGE regions (hidden from PEB).");
+            }
+            if (module == 0)
+            {
                 Fail(
                     "setup",
                     "setup.module",
@@ -120,6 +148,8 @@ internal static unsafe class ShimTest
             }
 
             modulePath = ReadModulePath(module);
+            if (modulePath.Length == 0)
+                modulePath = Path.Combine(AppContext.BaseDirectory, ModuleName);
             Trace($"Module: {modulePath}");
             string appDirectory = Path.GetFullPath(AppContext.BaseDirectory)
                 .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
@@ -215,6 +245,7 @@ internal static unsafe class ShimTest
             );
 
             RunNativeChecks();
+            RunDetectionChecks();
             if (fixtureEnabled && steamReady)
             {
                 RunCategory("apps", AppsChecks);
@@ -304,6 +335,54 @@ internal static unsafe class ShimTest
             return length is > 0 and < 32768 ? path.ToString() : "";
         }
 
+        private static nint FindMappedModule(string moduleName)
+        {
+            nint address = 0;
+            nint lastImageBase = 0;
+            while (true)
+            {
+                if (
+                    VirtualQuery(
+                        address,
+                        out MemoryBasicInformation info,
+                        (nuint)Marshal.SizeOf<MemoryBasicInformation>()
+                    ) == 0
+                )
+                    break;
+
+                if (
+                    info.Type == MemImage
+                    && info.State == MemCommit
+                    && info.AllocationBase != 0
+                    && info.AllocationBase != lastImageBase
+                )
+                {
+                    lastImageBase = info.AllocationBase;
+                    var path = new StringBuilder(1024);
+                    if (
+                        GetMappedFileNameW(
+                            NativeWindows.GetCurrentProcess(),
+                            info.BaseAddress,
+                            path,
+                            path.Capacity
+                        ) > 0
+                        && string.Equals(
+                            Path.GetFileName(path.ToString()),
+                            moduleName,
+                            StringComparison.OrdinalIgnoreCase
+                        )
+                    )
+                        return info.AllocationBase;
+                }
+
+                nuint next = (nuint)info.BaseAddress + info.RegionSize;
+                if (next <= (nuint)address)
+                    break;
+                address = (nint)next;
+            }
+            return 0;
+        }
+
         private bool TryExport(string name, out nint address) =>
             NativeLibrary.TryGetExport(module, name, out address);
 
@@ -388,6 +467,61 @@ internal static unsafe class ShimTest
             Test("native", "native.steam-id", SteamIdCheck);
             Test("native", "native.persona", PersonaCheck);
             Test("native", "native.generic-interface", GenericInterfaceCheck);
+        }
+
+        private void RunDetectionChecks()
+        {
+            Test("detection", "detection.ini-map", IniMapDetectionCheck);
+        }
+
+        private void IniMapDetectionCheck()
+        {
+            bool hideModule = ConfigFlag("Misc", "HideModule");
+            IniMapExposure exposure = IniMapDetection.Inspect();
+            if (hideModule)
+            {
+                string hiddenSections =
+                    exposure.Sections.Length == 0 ? "none" : string.Join(", ", exposure.Sections);
+                string hiddenDetail =
+                    $"HideModule=true: environmentConfigured={exposure.Configured}, "
+                    + $"sections=[{hiddenSections}]";
+                if (!string.IsNullOrEmpty(exposure.Error))
+                    hiddenDetail += $", probeError={exposure.Error}";
+                Add(
+                    "detection",
+                    "detection.ini-map",
+                    !exposure.Configured
+                        && exposure.Sections.Length == 0
+                        && string.IsNullOrEmpty(exposure.Error),
+                    $"The configuration mapping is hidden from the game: {hiddenDetail}.",
+                    $"HideModule=true, but the configuration mapping is still discoverable: {hiddenDetail}."
+                );
+                return;
+            }
+
+            if (!exposure.Configured)
+            {
+                Pass(
+                    "detection",
+                    "detection.ini-map",
+                    "No named in-memory configuration mapping is configured."
+                );
+                return;
+            }
+
+            string sections = exposure.Sections.Length == 0 ? "none" : string.Join(", ", exposure.Sections);
+            string detail =
+                $"STEAMSHIM_INI_MAP='{exposure.MapName}', namedSection={exposure.SectionVisible}, "
+                + $"openable={exposure.Openable}, sections=[{sections}]";
+            if (!string.IsNullOrEmpty(exposure.Error))
+                detail += $", probeError={exposure.Error}";
+            Add(
+                "detection",
+                "detection.ini-map",
+                exposure.SectionVisible && exposure.Openable,
+                $"The game can detect the named configuration mapping: {detail}",
+                $"The configured named mapping is not fully detectable: {detail}"
+            );
         }
 
         private void InitializeGuard()

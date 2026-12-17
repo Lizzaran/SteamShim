@@ -112,6 +112,16 @@ partial class Program
             !loaded.Overlay && loaded.Enabled("Storage") && loaded.BuildId == int.MaxValue,
             "editor and runtime grammar"
         );
+        var textLoaded = FixConfiguration.LoadText(
+            "[Main]\nRealAppId=42\n[Storage]\nDataDirectory=relative-save",
+            folder
+        );
+        Check(
+            textLoaded.RealAppId == 42
+                && textLoaded.SourceDirectory == folder
+                && textLoaded.ResolveDataDirectory() == Path.Combine(folder, "relative-save"),
+            "in-memory runtime configuration keeps the loader directory as its source"
+        );
         var statsPath = Path.Combine(folder, "Stats.ini");
         var bytes = System
             .Text.CodePagesEncodingProvider.Instance.GetEncoding(1252)!

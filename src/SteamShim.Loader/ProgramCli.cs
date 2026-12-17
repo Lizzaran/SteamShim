@@ -137,6 +137,31 @@ internal static unsafe partial class Program
 
     private static void ApplyIni(Options o)
     {
+        if (o.IniMapName is not null)
+        {
+            if (o.IniPath is not null)
+            {
+                throw new FormatException("--ini and --ini-map cannot be combined.");
+            }
+            var map = IniMap.Open(o.IniMapName);
+            activeIniMap = map;
+            var text = map.ReadText();
+            activeIniText = text;
+            // The launcher is waiting only for this handshake before it can
+            // release its own mapping handle. Normally we keep our handle so
+            // the injected shim can read the same map; HideModule switches to
+            // per-process mappings and may release this handoff earlier.
+            map.MarkReady();
+            map.MarkConsumed();
+            var mapSections = LoaderIni.Parse(text);
+            o.HideModule = SectionFlag(mapSections, "Misc", "HideModule");
+            var mapLoaderSection = LoaderIni.GetLoaderSection(mapSections);
+            if (mapLoaderSection is not null)
+            {
+                o.ApplyIni(mapLoaderSection);
+            }
+            return;
+        }
         string? iniPath = FindConfigPath(o);
         if (iniPath is null)
         {
@@ -146,12 +171,25 @@ internal static unsafe partial class Program
         // it passed as --ini so they see the very same configuration.
         o.EffectiveIniPath = iniPath;
         var sections = LoaderIni.Load(iniPath);
+        o.HideModule = SectionFlag(sections, "Misc", "HideModule");
         var loaderSection = LoaderIni.GetLoaderSection(sections);
         if (loaderSection is null)
         {
             return;
         }
         o.ApplyIni(loaderSection);
+    }
+
+    private static bool SectionFlag(
+        Dictionary<string, Dictionary<string, string>> sections,
+        string section,
+        string key
+    )
+    {
+        return sections.TryGetValue(section, out var values)
+            && values.TryGetValue(key, out string? raw)
+            && Options.IsBoolValue(raw)
+            && Options.ParseBool(raw);
     }
 
     private static HashSet<string> SelfNames()
@@ -303,6 +341,8 @@ MAIN OPTIONS
   --ini <file>        Configuration file (default: SteamShim.ini next to the
                       loader; the actually used file is passed on to sibling
                       loaders)
+  --ini-map <name>    Read the configuration from a named in-memory mapping
+                      (used by launcher-managed starts; no INI file is written)
 
 EXIT CODES: 0 ok (or the game's exit code), 2 usage (also for an
 unreadable configuration file - access denied or a broken INI - so a clean

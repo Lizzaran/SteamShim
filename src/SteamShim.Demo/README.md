@@ -234,6 +234,18 @@ that a normal probe still rejects an injected DLL. A successful test run must pa
 expected checks, report the correct architecture and write its fixture files to the
 isolated data directory.
 
+The `x64-loadlib-map`, `x64-loadlib-map-hidden`, `x86-delegate-map` and
+`x86-delegate-map-hidden` cases exercise the managed-launch transport: the complete runtime
+INI arrives through `--ini-map` and no `SteamShim.ini` is written into the game folder.
+With `[Misc] HideModule=false`, `--shim-test` adds `detection.ini-map`, which verifies that
+the game can see `STEAMSHIM_INI_MAP` and the named section in the session's
+`BaseNamedObjects`. With `HideModule=true`, the loader removes the environment entry and
+uses an opaque mapping derived from the target PID; the shim opens it and the loader
+releases it after initialization. The check then requires that neither an environment entry
+nor a product-named section nor a mapping under the PID-derived name is visible. This is an
+exposure test of the implemented transport, not a guarantee against anti-cheat software
+that enumerates every named object or reverse-engineers the PID-derived name.
+
 The suite covers all nine `[Interfaces]` groups — Apps, User, Utils, Storage, UserStats,
 Friends, UGC, Inventory and AppTicket. The ticket check uses
 `ISteamAppTicket001::GetAppOwnershipTicketData` through the exported `CreateInterface`

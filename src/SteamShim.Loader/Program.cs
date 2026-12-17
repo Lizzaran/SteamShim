@@ -11,6 +11,11 @@ internal static unsafe partial class Program
     private const int ExitInjectError = ExitCodes.InjectError;
     private const int ExitUnexpected = ExitCodes.Unexpected;
 
+    // Keeps the managed-launch configuration mapping alive for the whole loader
+    // lifetime ( child processes inherit only the mapping name ).
+    internal static IniMap? activeIniMap;
+    internal static string? activeIniText;
+
     private static int Main(string[] args)
     {
         if (args.Length == 0 && FindConfigPath() is null)
@@ -101,7 +106,9 @@ internal static unsafe partial class Program
                 o.ResolveMethod(),
                 o.BootstrapName,
                 o.EffectiveIniPath,
-                o.LogFile
+                o.IniMapName,
+                o.LogFile,
+                hiddenIniText: o.HideModule && o.IniMapName is not null ? activeIniText : null
             );
 
             // steam_appid.txt next to the attached process's exe: the same
@@ -187,24 +194,102 @@ internal static unsafe partial class Program
             log.Info(
                 $"Target is {PeInfo.Describe(exeArch)} - delegating the entire launch to {Path.GetRelativePath(AppContext.BaseDirectory, sib)}."
             );
-            using Process? p = Process.Start(
-                new ProcessStartInfo(sib, RebuildChildCommandLine(o))
-                {
-                    UseShellExecute = false,
-                    CreateNoWindow = !o.ShowConsole,
-                }
-            );
+            bool hiddenDelegation = o.HideModule && o.IniMapName is not null && activeIniMap is not null;
+            if (hiddenDelegation)
+            {
+                // The sibling loader re-reads this mapping. Clear the earlier
+                // consumption mark so its handshake identifies the sibling's
+                // read before the parent drops its own handle.
+                activeIniMap!.ResetConsumed();
+            }
+            Process? p;
+            try
+            {
+                p = Process.Start(
+                    new ProcessStartInfo(sib, RebuildChildCommandLine(o))
+                    {
+                        UseShellExecute = false,
+                        CreateNoWindow = !o.ShowConsole,
+                    }
+                );
+            }
+            catch
+            {
+                if (hiddenDelegation)
+                    ReleaseActiveIniMap();
+                throw;
+            }
             if (p is null)
             {
                 log.Error("Could not start the sibling loader.");
+                if (hiddenDelegation)
+                    ReleaseActiveIniMap();
                 return ExitLaunchError;
             }
-            HideConsoleIfRequested(o, log);
-            p.WaitForExit();
-            return p.ExitCode;
+            using (p)
+            {
+                if (hiddenDelegation)
+                    WaitForDelegatedSiblingIniRead(p, log);
+                HideConsoleIfRequested(o, log);
+                p.WaitForExit();
+                return p.ExitCode;
+            }
+        }
+
+        if (
+            o.HideModule
+            && o.IniMapName is not null
+            && activeIniMap is not null
+            && o.InjectNames.Count == 0
+            && !o.DebugFollow
+        )
+        {
+            // HideModule direct launch: the shim gets its configuration from
+            // the per-process mapping. The launcher-side mapping only carried
+            // the text into the loader and can disappear before the game runs.
+            ReleaseActiveIniMap();
         }
 
         return StartAndInject(o, log, exe, workDir, dlls, exeArch);
+    }
+
+    private static void WaitForDelegatedSiblingIniRead(Process sibling, Logger log)
+    {
+        IniMap? map = activeIniMap;
+        if (map is null)
+            return;
+
+        DateTime deadline = DateTime.UtcNow.AddSeconds(15);
+        while (!map.IsConsumed && !sibling.HasExited && DateTime.UtcNow < deadline)
+        {
+            Thread.Sleep(10);
+        }
+
+        if (map.IsConsumed)
+        {
+            ReleaseActiveIniMap();
+            return;
+        }
+
+        if (sibling.HasExited)
+        {
+            log.Detail(
+                "The delegated loader exited before reading the configuration mapping - dropping the handoff map."
+            );
+            ReleaseActiveIniMap();
+            return;
+        }
+
+        log.Warn(
+            "The delegated loader did not confirm reading the configuration mapping "
+                + "within 15 s - the parent keeps its handle for the sibling."
+        );
+    }
+
+    private static void ReleaseActiveIniMap()
+    {
+        activeIniMap?.Dispose();
+        activeIniMap = null;
     }
 
     private static int StartAndInject(
@@ -254,13 +339,16 @@ internal static unsafe partial class Program
     {
         string exeName = Path.GetFileName(exe);
         string dllNames = string.Join(", ", dlls.Select(d => Path.GetFileName(d)));
+        bool hiddenProcessConfig = o.HideModule && o.IniMapName is not null;
         var inject = new InjectionService(
             log,
             dlls,
             o.ResolveMethod(),
             o.BootstrapName,
             o.EffectiveIniPath,
-            o.LogFile
+            o.IniMapName,
+            o.LogFile,
+            hiddenIniText: hiddenProcessConfig ? activeIniText : null
         );
         // Pattern hit on the started exe ( name OR path pattern ): the root is
         // injected DIRECTLY - and the watcher keeps running for children ( L1:
@@ -309,7 +397,7 @@ internal static unsafe partial class Program
                 string? shimDll = dlls.FirstOrDefault(d =>
                     string.Equals(Path.GetFileName(d), "SteamShim.dll", StringComparison.OrdinalIgnoreCase)
                 );
-                if (shimDll is not null && ShimConfigHidesModule(shimDll))
+                if (shimDll is not null && (o.HideModule || ShimConfigHidesModule(shimDll)))
                 {
                     // The shim then hides itself from the module initializer,
                     // before the first game instruction.
@@ -354,6 +442,32 @@ internal static unsafe partial class Program
         foreach (ProcessList.ProcEntry p in ProcessList.Snapshot())
         {
             baselinePids.Add(p.Pid);
+        }
+
+        // The injected shim reads the managed runtime configuration from the
+        // same mapping. Only the mapping name travels in the environment; the
+        // loader keeps the mapping handle alive. With HideModule the shim reads
+        // a per-process mapping derived from its PID instead; the game must not
+        // inherit the name through its environment.
+        string? previousIniMap = Environment.GetEnvironmentVariable(IniMap.EnvironmentVariable);
+        bool iniMapEnvironmentChanged = false;
+        if (hiddenProcessConfig)
+        {
+            if (previousIniMap is not null)
+            {
+                Environment.SetEnvironmentVariable(IniMap.EnvironmentVariable, null);
+                iniMapEnvironmentChanged = true;
+            }
+        }
+        else if (o.IniMapName is not null)
+        {
+            Environment.SetEnvironmentVariable(IniMap.EnvironmentVariable, o.IniMapName);
+            iniMapEnvironmentChanged = true;
+        }
+        else if (previousIniMap is not null)
+        {
+            Environment.SetEnvironmentVariable(IniMap.EnvironmentVariable, null);
+            iniMapEnvironmentChanged = true;
         }
 
         string cmdLine = "\"" + exe + "\"" + (o.GameArgs.Length > 0 ? " " + o.GameArgs : "");
@@ -485,6 +599,10 @@ internal static unsafe partial class Program
                 Environment.SetEnvironmentVariable("STEAMSHIM_READY_EVENT", null);
                 Environment.SetEnvironmentVariable("STEAMSHIM_EARLY_CLOAK", null);
             }
+            if (iniMapEnvironmentChanged)
+            {
+                Environment.SetEnvironmentVariable(IniMap.EnvironmentVariable, previousIniMap);
+            }
 
             if (attrList != IntPtr.Zero)
             {
@@ -514,6 +632,11 @@ internal static unsafe partial class Program
         {
             Native.CloseHandle(pi.hThread);
             Native.DebugSetProcessKillOnExit(0);
+            HideConsoleIfRequested(o, log);
+            if (!o.Minimize)
+            {
+                WindowFocus.Start(pid);
+            }
             var dbg = new DebugLoop(o, log, inject, dlls, SelfNames(), exe);
             return dbg.Run(pi.hProcess, pi.dwProcessId);
         }
@@ -601,6 +724,10 @@ internal static unsafe partial class Program
         }
 
         HideConsoleIfRequested(o, log);
+        if (!o.Minimize && !o.NoWait)
+        {
+            WindowFocus.Start(pid);
+        }
 
         if (o.NoWait)
         {

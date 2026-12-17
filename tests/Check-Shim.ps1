@@ -117,16 +117,18 @@ function Wait-ForReport([string] $Path, [int] $TimeoutMs) {
     return $null
 }
 
-function Write-ShimConfig(
+function Get-ShimConfigText(
     [string] $GameDir,
     [string] $DataDir,
-    [string[]] $DisabledInterfaces = @()
+    [string[]] $DisabledInterfaces = @(),
+    [bool] $HideModule = $false
 ) {
     $interfaceNames = 'Apps', 'User', 'Utils', 'Storage', 'UserStats', 'Friends', 'UGC', 'Inventory', 'AppTicket'
     $interfaceLines = foreach ($name in $interfaceNames) {
         $value = if ($DisabledInterfaces -contains $name) { 'false' } else { 'true' }
         "$name=$value"
     }
+    $hideModuleText = if ($HideModule) { 'true' } else { 'false' }
     $text = @"
 [Main]
 RealAppId=480
@@ -137,7 +139,7 @@ InstallDir=$GameDir
 UnlockAllDLC=false
 [Misc]
 Overlay=false
-HideModule=false
+HideModule=$hideModuleText
 PhotonIntegration=true
 [Interfaces]
 $($interfaceLines -join "`n")
@@ -171,11 +173,55 @@ WorkshopSize=3
 [Loader]
 SpoofParent=off
 "@
+    return $text
+}
+
+function Write-ShimConfig(
+    [string] $GameDir,
+    [string] $DataDir,
+    [string[]] $DisabledInterfaces = @(),
+    [bool] $HideModule = $false
+) {
     [IO.File]::WriteAllText(
         (Join-Path $GameDir 'SteamShim.ini'),
-        $text,
+        (Get-ShimConfigText $GameDir $DataDir $DisabledInterfaces $HideModule),
         [Text.UTF8Encoding]::new($false)
     )
+}
+
+function New-IniMap([string] $Text) {
+    $payload = [Text.Encoding]::UTF8.GetBytes($Text)
+    $capacity = 8 + $payload.Length
+    $name = 'Local\' + [Guid]::NewGuid().ToString('N')
+    $file = [IO.MemoryMappedFiles.MemoryMappedFile]::CreateNew($name, $capacity)
+    $view = $file.CreateViewAccessor(
+        0,
+        $capacity,
+        [IO.MemoryMappedFiles.MemoryMappedFileAccess]::ReadWrite
+    )
+    $header = [byte[]]::new(8)
+    [BitConverter]::GetBytes([int]$payload.Length).CopyTo($header, 0)
+    $view.WriteArray(0, $header, 0, 8)
+    $view.WriteArray(8, $payload, 0, $payload.Length)
+    $view.Flush()
+    return [pscustomobject]@{ Name = $name; File = $file; View = $view }
+}
+
+function Close-IniMap($Map) {
+    if ($null -eq $Map) { return }
+    $Map.View.Dispose()
+    $Map.File.Dispose()
+}
+
+function Quote-GameArguments([string[]] $Arguments) {
+    $quoted = foreach ($argument in $Arguments) {
+        if ($argument -match '[\s"]') {
+            '"' + ($argument -replace '"', '\"') + '"'
+        } else {
+            $argument
+        }
+    }
+    return ($quoted -join ' ')
 }
 
 function Write-Fixture([string] $GameDir) {
@@ -257,6 +303,7 @@ $expectedChecks = @(
     'native.data-directory', 'native.module-range', 'native.memory-write',
     'native.hook', 'native.hide-module-guard', 'native.resolve-export',
     'native.steam-id', 'native.persona', 'native.generic-interface',
+    'detection.ini-map',
     'apps.app-id', 'apps.build-id', 'apps.language', 'apps.subscribed',
     'apps.real-app', 'apps.unowned', 'apps.dlc-count', 'apps.dlc-entry', 'apps.ticket',
     'appticket.ownership',
@@ -450,8 +497,11 @@ try {
     # a protected demo can fail fast while the loader is still attaching.
     $scenarios = @(
         [pscustomobject]@{ Name = 'x64-loadlib'; Architecture = 'x64'; Loader = 'x64'; Method = 'loadlib'; Mode = 'shim'; NoWait = $false; BootstrapOff = $false; Attach = $false; StartDelay = 0 }
+        [pscustomobject]@{ Name = 'x64-loadlib-map'; Architecture = 'x64'; Loader = 'x64'; Method = 'loadlib'; Mode = 'shim'; NoWait = $false; BootstrapOff = $false; Attach = $false; StartDelay = 0; UseMap = $true }
+        [pscustomobject]@{ Name = 'x64-loadlib-map-hidden'; Architecture = 'x64'; Loader = 'x64'; Method = 'loadlib'; Mode = 'shim'; NoWait = $false; BootstrapOff = $false; Attach = $false; StartDelay = 0; UseMap = $true; HideModule = $true }
         [pscustomobject]@{ Name = 'x64-nt'; Architecture = 'x64'; Loader = 'x64'; Method = 'nt'; Mode = 'shim'; NoWait = $false; BootstrapOff = $false; Attach = $false; StartDelay = 0 }
         [pscustomobject]@{ Name = 'x64-apc'; Architecture = 'x64'; Loader = 'x64'; Method = 'apc'; Mode = 'shim'; NoWait = $false; BootstrapOff = $false; Attach = $false; StartDelay = 4000 }
+        [pscustomobject]@{ Name = 'x64-apc-map-hidden'; Architecture = 'x64'; Loader = 'x64'; Method = 'apc'; Mode = 'shim'; NoWait = $false; BootstrapOff = $false; Attach = $false; StartDelay = 4000; UseMap = $true; HideModule = $true }
         [pscustomobject]@{ Name = 'x64-hijack'; Architecture = 'x64'; Loader = 'x64'; Method = 'hijack'; Mode = 'shim'; NoWait = $false; BootstrapOff = $false; Attach = $false; StartDelay = 4000 }
         [pscustomobject]@{ Name = 'x64-no-wait'; Architecture = 'x64'; Loader = 'x64'; Method = 'loadlib'; Mode = 'shim'; NoWait = $true; BootstrapOff = $false; Attach = $false; StartDelay = 3000 }
         [pscustomobject]@{ Name = 'x64-bootstrap-off'; Architecture = 'x64'; Loader = 'x64'; Method = 'loadlib'; Mode = 'shim'; NoWait = $false; BootstrapOff = $true; Attach = $false; StartDelay = 3500 }
@@ -461,6 +511,8 @@ try {
         [pscustomobject]@{ Name = 'x64-appticket-off'; Architecture = 'x64'; Loader = 'x64'; Method = 'loadlib'; Mode = 'shim'; NoWait = $false; BootstrapOff = $false; Attach = $false; StartDelay = 0; DisabledInterfaces = @('AppTicket') }
         [pscustomobject]@{ Name = 'x64-reject-normal'; Architecture = 'x64'; Loader = 'x64'; Method = 'loadlib'; Mode = 'reject'; NoWait = $false; BootstrapOff = $false; Attach = $false; StartDelay = 0 }
         [pscustomobject]@{ Name = 'x86-delegate'; Architecture = 'x86'; Loader = 'x64'; Method = 'loadlib'; Mode = 'shim'; NoWait = $false; BootstrapOff = $false; Attach = $false; StartDelay = 0 }
+        [pscustomobject]@{ Name = 'x86-delegate-map'; Architecture = 'x86'; Loader = 'x64'; Method = 'loadlib'; Mode = 'shim'; NoWait = $false; BootstrapOff = $false; Attach = $false; StartDelay = 0; UseMap = $true }
+        [pscustomobject]@{ Name = 'x86-delegate-map-hidden'; Architecture = 'x86'; Loader = 'x64'; Method = 'loadlib'; Mode = 'shim'; NoWait = $false; BootstrapOff = $false; Attach = $false; StartDelay = 0; UseMap = $true; HideModule = $true }
         [pscustomobject]@{ Name = 'x86-direct-loadlib'; Architecture = 'x86'; Loader = 'x86'; Method = 'loadlib'; Mode = 'shim'; NoWait = $false; BootstrapOff = $false; Attach = $false; StartDelay = 0 }
         [pscustomobject]@{ Name = 'x86-appticket-off'; Architecture = 'x86'; Loader = 'x86'; Method = 'loadlib'; Mode = 'shim'; NoWait = $false; BootstrapOff = $false; Attach = $false; StartDelay = 0; DisabledInterfaces = @('AppTicket') }
         [pscustomobject]@{ Name = 'x86-direct-hijack'; Architecture = 'x86'; Loader = 'x86'; Method = 'hijack'; Mode = 'shim'; NoWait = $false; BootstrapOff = $false; Attach = $false; StartDelay = 4000 }
@@ -487,7 +539,6 @@ try {
         $disabledInterfaces =
             if ($scenario.PSObject.Properties['DisabledInterfaces']) { @($scenario.DisabledInterfaces) }
             else { @() }
-        Write-ShimConfig $gameDir $dataDir $disabledInterfaces
         $null = Remove-Item -LiteralPath $context.Report -Force -ErrorAction SilentlyContinue
         $null = Remove-Item -LiteralPath $context.Trace -Force -ErrorAction SilentlyContinue
         Stop-ShimTestGames $work
@@ -502,6 +553,25 @@ try {
         }
         $demoArgs.Add('--report')
         $demoArgs.Add($context.Report)
+
+        $useMap = $false
+        if ($scenario.PSObject.Properties['UseMap']) { $useMap = [bool]$scenario.UseMap }
+        $hideModule = $false
+        if ($scenario.PSObject.Properties['HideModule']) { $hideModule = [bool]$scenario.HideModule }
+        $map = $null
+        if ($useMap) {
+            if ($scenario.Attach -or $scenario.NoWait -or $scenario.BootstrapOff) {
+                throw "Scenario '$($scenario.Name)' uses the managed map path with unsupported options."
+            }
+            $null = Remove-Item -LiteralPath $ini -Force -ErrorAction SilentlyContinue
+            $gameArguments = Quote-GameArguments $demoArgs.ToArray()
+            $mapText =
+                (Get-ShimConfigText $gameDir $dataDir $disabledInterfaces $hideModule).TrimEnd() +
+                "`nVerify=true`nMethod=$($scenario.Method)`nArgs=$gameArguments`n"
+            $map = New-IniMap $mapText
+        } else {
+            Write-ShimConfig $gameDir $dataDir $disabledInterfaces $hideModule
+        }
 
         $loaderCapture = $null
         $demoProcess = $null
@@ -546,15 +616,21 @@ try {
                 if ($null -eq $report) { throw 'The attached demo did not write a report.' }
             } else {
                 $loaderArguments = [Collections.Generic.List[string]]::new()
-                $loaderArguments.Add($demo)
-                $loaderArguments.Add('--dll'); $loaderArguments.Add($shim)
-                $loaderArguments.Add('--ini'); $loaderArguments.Add($ini)
-                $loaderArguments.Add('--method'); $loaderArguments.Add($scenario.Method)
-                $loaderArguments.Add('--verify'); $loaderArguments.Add('--verbose')
-                if ($scenario.BootstrapOff) { $loaderArguments.Add('--bootstrap'); $loaderArguments.Add('off') }
-                if ($scenario.NoWait) { $loaderArguments.Add('--no-wait') }
-                $loaderArguments.Add('--args')
-                foreach ($argument in $demoArgs) { $loaderArguments.Add($argument) }
+                if ($useMap) {
+                    $loaderArguments.Add('--exe'); $loaderArguments.Add($demo)
+                    $loaderArguments.Add('--dll'); $loaderArguments.Add($shim)
+                    $loaderArguments.Add('--ini-map'); $loaderArguments.Add($map.Name)
+                } else {
+                    $loaderArguments.Add($demo)
+                    $loaderArguments.Add('--dll'); $loaderArguments.Add($shim)
+                    $loaderArguments.Add('--ini'); $loaderArguments.Add($ini)
+                    $loaderArguments.Add('--method'); $loaderArguments.Add($scenario.Method)
+                    $loaderArguments.Add('--verify'); $loaderArguments.Add('--verbose')
+                    if ($scenario.BootstrapOff) { $loaderArguments.Add('--bootstrap'); $loaderArguments.Add('off') }
+                    if ($scenario.NoWait) { $loaderArguments.Add('--no-wait') }
+                    $loaderArguments.Add('--args')
+                    foreach ($argument in $demoArgs) { $loaderArguments.Add($argument) }
+                }
                 $loaderCapture = Start-CapturedProcess $loader $loaderArguments.ToArray() $gameDir $context.Trace 60000
                 if ($loaderCapture.TimedOut) { throw 'Loader timed out.' }
                 if ($scenario.NoWait) {
@@ -590,6 +666,22 @@ try {
             } else {
                 Assert-SuccessReport $scenario.Name $scenario.Architecture $gameDir $context.DataDir $report
             }
+            if ($useMap) {
+                $detectionCheck = @($report.shim.checks | Where-Object { $_.name -ceq 'detection.ini-map' })
+                $expectedDetectionDetail =
+                    if ($hideModule) { 'configuration mapping is hidden' } else { 'STEAMSHIM_INI_MAP' }
+                if (
+                    $detectionCheck.Count -ne 1 -or
+                    $detectionCheck[0].status -cne 'passed' -or
+                    [string]$detectionCheck[0].detail -notmatch $expectedDetectionDetail
+                ) {
+                    throw "The map detection audit did not report the expected result ('$expectedDetectionDetail')."
+                }
+                if (Test-Path -LiteralPath $ini -PathType Leaf) {
+                    throw 'The map-based scenario wrote SteamShim.ini.'
+                }
+                Write-Output "  detection.ini-map: $($detectionCheck[0].detail)"
+            }
             $checkCount = if ($null -ne $report.shim) { @($report.shim.checks).Count } else { 0 }
             Write-Output "PASS: $($scenario.Name) (architecture=$($scenario.Architecture), loader exit=$($loaderCapture.ExitCode), shim checks=$checkCount)"
         } catch {
@@ -610,6 +702,8 @@ try {
             if ($loaderErr) { $message += "`n--- loader stderr ---`n$loaderErr" }
             if ($traceTail) { $message += "`n--- shim test trace (tail) ---`n$traceTail" }
             throw $message
+        } finally {
+            Close-IniMap $map
         }
     }
     Write-Output "PASS: $($scenarios.Count) SteamShim Core/Native/Loader scenarios"

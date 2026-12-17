@@ -20,6 +20,22 @@ Like the `SteamShim.dll` itself, the loader is also configured via the
 File lookup (first hit wins): `--ini <path>`, `SteamShim.ini` next to the
 loader, `SteamShim.ini` in the current directory, `<loadername>.ini` next to
 the loader. CLI arguments take precedence over INI values.
+Launcher-managed starts use `--ini-map <name>` instead: the complete runtime
+INI travels in a named memory mapping and no INI file is written.
+Normally that mapping is a named section visible in the session's
+`BaseNamedObjects`, and its name is passed to the game as `STEAMSHIM_INI_MAP`;
+it is therefore detectable by the game and by anti-cheat software. With
+`[Misc] HideModule=true`, the loader removes `STEAMSHIM_INI_MAP` from the game
+environment and switches to an opaque per-process mapping derived from the
+target PID. The shim opens that mapping under its own PID, and the loader
+releases it after initialization. For a normal non-watch direct launch the
+loader (or its bitness-delegated sibling) releases the launcher handoff
+mapping once the text has been read; watch/debug modes retain it for later
+cross-architecture child injection. The Demo shim test audits
+this transport with `detection.ini-map` (exposure while hidden is off, absence
+of the environment entry, product-named sections and the PID-derived
+mapping while it is on).
+Standalone launches keep using the file and do not create a mapping.
 
 ```ini
 [Main]
@@ -272,6 +288,8 @@ SteamShim.Loader.exe <game.exe> [--inject <pattern>] [options]
 --no-wait           Exit immediately after launch + injection (INI: NoWait)
 --show-console      Keep the loader console window visible (INI: ShowConsole;
                     default off: the console is hidden after the start)
+--ini-map <name>    Read the configuration from a named in-memory mapping
+                    (launcher-managed starts; no INI file is written)
 --minimize          Start the game minimized without focus change (INI:
                     Minimize)
 --log <file>        Additional logging (INI: Log)
@@ -283,6 +301,10 @@ instruction. With `--inject` every new process matching the pattern receives
 it; if the pattern also matches the started exe (path patterns included), the
 root is injected directly and the watcher stays active for children - only
 otherwise is the started exe a pure launcher.
+
+After the start the loader brings the target's visible window to the foreground
+(also when it runs directly from a game folder). `--minimize` and `--no-wait`
+skip this.
 
 Exit codes: 0 OK (or the exit code of the launched process) · 2 usage (also
 for invalid combinations such as `--no-wait` + `--debug`) · 3 launch failed ·
@@ -302,8 +324,10 @@ A successful offline run provides no evidence of x86 runtime compatibility.
 For a live integration run against the signed Solar Run demo, use
 `tests\Check-Shim.ps1`. It starts the x64/x86 demo through this loader and covers the four
 x64 methods, x64-to-x86 delegation, direct x86 loadlib and hijack runs, `--verify`,
-`--no-wait`, `--attach`, `--bootstrap off`, plus a normal `--probe` run without `--shim-test` that must still reject the
-injected DLL as DLL injection. The script needs the `Build` and `Demo` artifacts and a running,
+`--no-wait`, `--attach`, `--bootstrap off`, managed-launch map runs for x64 and x86, plus a
+hidden-map variants of those runs, plus a normal `--probe` run without `--shim-test` that must
+still reject the injected DLL as DLL
+injection. The script needs the `Build` and `Demo` artifacts and a running,
 signed-in Steam client; the deferred apc/hijack scenarios additionally use a start delay
 (the loader's startup gate already holds the startup thread until the bootstrap completes). See the
 [demo README](../SteamShim.Demo/README.md) for the full description.
@@ -338,6 +362,12 @@ must report `status=ready`, `integrity.passed=true` and `dllInjection=clear`.
   copy is mapped. The same x86 layout is supported. The overlay library is
   hidden as well. Failure-tolerant: if cloaking fails, the emulation simply
   continues uncloaked.
+- **Configuration map cloaking** ([Misc] `HideModule=true`): the loader keeps
+  `STEAMSHIM_INI_MAP` out of the game environment and creates an opaque
+  per-process mapping derived from the target PID; the shim opens it under its
+  own PID and the loader releases it after initialization. For direct launches
+  the loader also closes the launcher handoff mapping before the game runs
+  (watch/debug modes keep it for later cross-architecture child injection).
 - **Debug trace**: `SHIM_DEBUG_LOG=<file>` is passed on to the game so that
   the injected DLL writes its complete trace (bootstrap, hooks, cloaking,
   overlay) into it - without the variable the environment stays untouched.

@@ -31,7 +31,10 @@ internal sealed partial class InjectionService
         // The ACTUALLY read configuration travels along ( L8 ): otherwise a
         // sibling started via <loadername>.ini or a SteamShim.ini outside its
         // own search paths would silently lose INI-only options.
-        string iniArg = _iniPath is null ? "" : $" --ini \"{_iniPath}\"";
+        string iniArg =
+            _iniMapName is not null ? $" --ini-map \"{_iniMapName}\""
+            : _iniPath is not null ? $" --ini \"{_iniPath}\""
+            : "";
         // A CLI --log travels along as well: the sibling writes into the SAME
         // log file ( FileShare.ReadWrite ), as the detail message below promises.
         string logArg = _logFile is null ? "" : $" --log \"{_logFile}\"";

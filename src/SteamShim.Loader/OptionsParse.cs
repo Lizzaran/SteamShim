@@ -106,6 +106,10 @@ internal sealed partial class Options
                 o.IniPath = TakeValue(argv, ref i, inline, name);
                 o.Provided.Add("ini");
                 return TokenResult.Continue;
+            case "--ini-map":
+                o.IniMapName = TakeValue(argv, ref i, inline, name);
+                o.Provided.Add("inimap");
+                return TokenResult.Continue;
             case "--pollms":
                 o.PollMs = Math.Clamp(ParseInt(TakeValue(argv, ref i, inline, name), name), 10, 5000);
                 o.Provided.Add("pollms");

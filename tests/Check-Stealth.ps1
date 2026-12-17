@@ -242,6 +242,7 @@ $expectedChecks = @(
     'native.data-directory', 'native.module-range', 'native.memory-write',
     'native.hook', 'native.hide-module-guard', 'native.resolve-export',
     'native.steam-id', 'native.persona', 'native.generic-interface',
+    'detection.ini-map',
     'apps.app-id', 'apps.build-id', 'apps.language', 'apps.subscribed',
     'apps.real-app', 'apps.unowned', 'apps.dlc-count', 'apps.dlc-entry', 'apps.ticket',
     'appticket.ownership',

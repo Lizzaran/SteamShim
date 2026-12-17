@@ -9,9 +9,14 @@ namespace SteamShim.Loader;
 /// </summary>
 internal static class LoaderIni
 {
-    public static Dictionary<string, Dictionary<string, string>> Load(string path)
+    public static Dictionary<string, Dictionary<string, string>> Load(string path) =>
+        Sections(IniFile.Load(path));
+
+    public static Dictionary<string, Dictionary<string, string>> Parse(string text) =>
+        Sections(IniFile.Parse(text));
+
+    private static Dictionary<string, Dictionary<string, string>> Sections(IniFile ini)
     {
-        var ini = IniFile.Load(path);
         var sections = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
         foreach (var name in ini.Sections())
         {

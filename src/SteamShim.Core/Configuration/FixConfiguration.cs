@@ -31,7 +31,45 @@ public sealed class FixConfiguration
             throw new FileNotFoundException("SteamShim.ini not found", path);
         }
 
-        var ini = IniDocument.Load(path);
+        return Build(IniDocument.Load(path), Path.GetDirectoryName(Path.GetFullPath(path))!);
+    }
+
+    internal static FixConfiguration LoadText(string text, string sourceDirectory) =>
+        Build(IniDocument.Parse(text), Path.GetFullPath(sourceDirectory));
+
+    // Managed launcher launches pass the runtime INI through a named memory
+    // mapping instead of writing it next to the loader. Standalone/direct
+    // launches have no mapping in the environment and keep reading the file.
+    internal static FixConfiguration LoadConfigured(string path)
+    {
+        var sourceDirectory = Path.GetDirectoryName(Path.GetFullPath(path))!;
+        var mapName = Environment.GetEnvironmentVariable(IniMap.EnvironmentVariable);
+        if (string.IsNullOrEmpty(mapName))
+        {
+            // HideModule transport: the loader creates a per-process mapping and
+            // the shim derives its name from its own PID. Nothing advertises it
+            // through the environment or with a product-prefixed object name.
+            string? processText = IniMap.ReadForProcess(Environment.ProcessId);
+            return processText is not null ? LoadText(processText, sourceDirectory) : Load(path);
+        }
+        string text;
+        try
+        {
+            text = IniMap.Read(mapName);
+        }
+        catch (Exception error)
+            when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            throw new InvalidDataException(
+                $"The in-memory runtime configuration '{mapName}' could not be read.",
+                error
+            );
+        }
+        return LoadText(text, sourceDirectory);
+    }
+
+    private static FixConfiguration Build(IniDocument ini, string sourceDirectory)
+    {
         // Strict by design: invalid values abort with a precise error message.
         bool ReadBoolean(string section, string key, bool fallback = false)
         {
@@ -52,7 +90,6 @@ public sealed class FixConfiguration
             throw new FormatException("BuildId must be a decimal number from 0 to 2147483647.");
 
         var installDirectory = ini.Get("Main", "InstallDir");
-        var sourceDirectory = Path.GetDirectoryName(Path.GetFullPath(path))!;
         var dlcs = new List<Dlc>();
         foreach (var entry in ini.Section("DLC"))
         {
