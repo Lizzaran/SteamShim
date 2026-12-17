@@ -11,7 +11,6 @@ namespace SteamShim.Loader;
 internal static class PeExports
 {
     private const long MaximumFileBytes = 256L * 1024 * 1024;
-    private const uint ExportDirectoryIndex = 0;
 
     public static bool TryGetExportRva(string dllPath, string exportName, out uint rva)
     {

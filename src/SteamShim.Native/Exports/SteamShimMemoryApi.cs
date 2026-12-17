@@ -83,6 +83,13 @@ public static unsafe partial class Native
     private static bool IsReadableProtection(uint protect) =>
         protect != 0 && (protect & (PageGuard | PageNoAccess)) == 0 && (protect & 0xFF) != PageExecute;
 
+    // ProtectWrite must keep execute permission on code pages while the write
+    // happens: another thread may be executing instructions on the same page.
+    // Executable protections are 0x10/0x20/0x40/0x80; everything else only
+    // needs write access.
+    private static bool IsExecutableProtection(uint protect) =>
+        (protect & 0xFF) is PageExecute or PageExecuteRead or PageExecuteReadWrite or PageExecuteWriteCopy;
+
     private static bool IsReadableRange(nint address, nuint length)
     {
         if (address == 0 || length == 0)
@@ -230,7 +237,7 @@ public static unsafe partial class Native
         }
     }
 
-    private static bool ProtectWrite(nint range, nint destination, nuint length, Action write)
+    internal static bool ProtectWrite(nint range, nint destination, nuint length, Action write)
     {
         if (range == 0 || destination == 0 || length == 0)
         {
@@ -246,8 +253,11 @@ public static unsafe partial class Native
         }
 
         // Walk the affected pages, remember each page's original protection and
-        // make the range writable without execute rights ( no RWX ). The write
-        // is only performed when the whole range was successfully prepared.
+        // make the range writable. Executable pages get PAGE_EXECUTE_READWRITE
+        // for the duration of the write ( never dropping execute while another
+        // thread may run the code ); non-executable pages stay non-executable
+        // ( no RWX ). The write is only performed when the whole range was
+        // successfully prepared.
         var segments = new List<(nint Address, nuint Size, uint Protection)>();
         try
         {
@@ -271,7 +281,10 @@ public static unsafe partial class Native
                     return false;
                 }
                 var segmentSize = (nuint)(segmentEnd - cursor);
-                if (!VirtualProtect(cursor, segmentSize, PageReadWrite, out var previous))
+                var writeProtection = IsExecutableProtection(info.Protect)
+                    ? PageExecuteReadWrite
+                    : PageReadWrite;
+                if (!VirtualProtect(cursor, segmentSize, writeProtection, out var previous))
                 {
                     return false;
                 }

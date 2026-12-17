@@ -9,6 +9,7 @@ public static unsafe partial class Native
     private const uint PageReadWrite = 0x04;
     private const uint PageExecuteRead = 0x20;
     private const uint PageExecuteReadWrite = 0x40;
+    private const uint PageExecuteWriteCopy = 0x80;
     private const uint PageGuard = 0x100;
     private const nuint ForwardingThunkAllocationBytes = 4096;
 }

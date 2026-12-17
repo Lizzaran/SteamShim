@@ -4,7 +4,9 @@ using Microsoft.Win32.SafeHandles;
 namespace SteamShim.Overlay;
 
 // Resolve flat C functions by capability and retain the loaded module while
-// these pointers are reachable. The host remains responsible for its session.
+// these pointers are reachable. OverlaySession owns the binding and records
+// whether the session is host-owned (detach on Stop) or overlay-owned
+// (Shutdown on Stop).
 internal sealed unsafe partial class SteamClient : ISteamClient
 {
     // The Steamworks return codes are independent of our public OverlayResult values.
@@ -18,6 +20,8 @@ internal sealed unsafe partial class SteamClient : ISteamClient
 
     private const string PipeExport = "SteamAPI_GetHSteamPipe";
     private const string UtilitiesPrefix = "SteamAPI_SteamUtils_v";
+    private const string OverlayEnabledExport = "SteamAPI_ISteamUtils_IsOverlayEnabled";
+    private static readonly string[] UtilitiesExports = CreateUtilitiesExports();
     private readonly delegate* unmanaged[Cdecl]<int> getPipe;
     private readonly delegate* unmanaged[Cdecl]<byte*, InitResult> initializeFlat;
     private readonly delegate* unmanaged[Cdecl]<byte> initializeLegacy;
@@ -43,9 +47,7 @@ internal sealed unsafe partial class SteamClient : ISteamClient
         }
 
         getPipe = (delegate* unmanaged[Cdecl]<int>)Require(PipeExport);
-        isOverlayEnabled = (delegate* unmanaged[Cdecl]<nint, byte>)Require(
-            "SteamAPI_ISteamUtils_IsOverlayEnabled"
-        );
+        isOverlayEnabled = (delegate* unmanaged[Cdecl]<nint, byte>)Require(OverlayEnabledExport);
         // Check the required flat method before looking for a versioned getter.
         getUtilities = (delegate* unmanaged[Cdecl]<nint>)ResolveUtilities(resolve);
         shutdown = (delegate* unmanaged[Cdecl]<void>)resolve("SteamAPI_Shutdown");
@@ -60,6 +62,36 @@ internal sealed unsafe partial class SteamClient : ISteamClient
                 legacy != 0 ? legacy : resolve("SteamAPI_InitSafe")
             );
         }
+    }
+
+    // Allocation-free probe of the versioned getter, used to classify a
+    // loaded but inactive candidate ( R2-O-05 ). The names are built once;
+    // per-poll string construction would violate the idle-poll contract.
+    private static string[] CreateUtilitiesExports()
+    {
+        var names = new string[990];
+        names[0] = UtilitiesPrefix + "011";
+        names[1] = UtilitiesPrefix + "010";
+        for (int version = 12; version <= 999; version++)
+        {
+            names[version - 10] = string.Create(
+                System.Globalization.CultureInfo.InvariantCulture,
+                $"{UtilitiesPrefix}{version:D3}"
+            );
+        }
+        return names;
+    }
+
+    private static nint FindUtilities(nint module)
+    {
+        foreach (var name in UtilitiesExports)
+        {
+            if (NativeLibrary.TryGetExport(module, name, out var address) && address != 0)
+            {
+                return address;
+            }
+        }
+        return 0;
     }
 
     private static nint ResolveUtilities(Func<string, nint> resolve)
@@ -113,35 +145,154 @@ internal sealed unsafe partial class SteamClient : ISteamClient
             return null;
         }
 
-        EntryPointNotFoundException? failure = null;
+        var alternatives = new SteamApiLocator.AlternativeModuleEnumerator(module);
         try
         {
-            return BindModule(module, requireActive);
+            return BindCandidates(requireActive, module, ref alternatives, static (candidate, active) =>
+                BindModule(candidate, active)
+            );
         }
-        catch (EntryPointNotFoundException error)
+        finally
         {
-            failure = error;
+            // Unyielded alternatives were never pinned; only the module
+            // snapshot handle needs deterministic release.
+            alternatives.Dispose();
         }
+    }
 
-        // The first name match was not a usable SDK module ( e.g. a decoy or
-        // an incomplete file ). Keep the zero-allocation fast path above and
-        // only enumerate the remaining candidates on this failure path.
-        foreach (var candidate in SteamApiLocator.FindAlternativeSteamApiModules(module))
+    // Candidate coordination is shared by the production locator and the
+    // offline binding tests. Every handle passed to the binder is consumed
+    // there ( transferred into the binding, or released on every failure );
+    // the enumerator only pins candidates that are actually reached.
+    internal static SteamClient? BindCandidates<TAlternatives>(
+        bool requireActive,
+        nint first,
+        ref TAlternatives alternatives,
+        Func<nint, bool, SteamClient?> bind
+    )
+        where TAlternatives : struct, ISteamApiModuleAlternatives
+    {
+        return requireActive
+            ? BindActiveCandidates(first, ref alternatives, bind)
+            : BindAvailableCandidates(first, ref alternatives, bind);
+    }
+
+    private static SteamClient? BindActiveCandidates<TAlternatives>(
+        nint first,
+        ref TAlternatives alternatives,
+        Func<nint, bool, SteamClient?> bind
+    )
+        where TAlternatives : struct, ISteamApiModuleAlternatives
+    {
+        EntryPointNotFoundException? failure = null;
+        bool sawInactive = false;
+        nint candidate = first;
+        while (true)
         {
             try
             {
-                if (BindModule(candidate, requireActive) is { } bound)
+                if (bind(candidate, true) is { } bound)
                 {
                     return bound;
                 }
+                // Pipe 0 is "loaded but not active", not a failed candidate.
+                sawInactive = true;
             }
-            catch (EntryPointNotFoundException)
+            catch (EntryPointNotFoundException error)
             {
-                // Try the next candidate.
+                failure ??= error;
+            }
+
+            if (!alternatives.MoveNext(out candidate))
+            {
+                break;
             }
         }
 
-        throw failure;
+        // A real SDK without an active pipe means NotInitialized ( -9 ), even
+        // when other candidates were decoys without the required exports.
+        if (sawInactive)
+        {
+            return null;
+        }
+        if (failure is not null)
+        {
+            throw failure;
+        }
+        return null;
+    }
+
+    private static SteamClient? BindAvailableCandidates<TAlternatives>(
+        nint first,
+        ref TAlternatives alternatives,
+        Func<nint, bool, SteamClient?> bind
+    )
+        where TAlternatives : struct, ISteamApiModuleAlternatives
+    {
+        EntryPointNotFoundException? failure = null;
+        SteamClient? fallback = null;
+        nint candidate = first;
+        while (true)
+        {
+            SteamClient? client;
+            try
+            {
+                client = bind(candidate, false);
+            }
+            catch (EntryPointNotFoundException error)
+            {
+                failure ??= error;
+                client = null;
+            }
+
+            if (client is not null)
+            {
+                int pipe;
+                try
+                {
+                    pipe = client.CurrentPipe;
+                }
+                catch
+                {
+                    client.Dispose();
+                    throw;
+                }
+
+                // Initialize must attach to the game's active session if one
+                // exists, even when the first bindable module is inactive.
+                if (pipe != 0)
+                {
+                    if (fallback is not null && !ReferenceEquals(fallback, client))
+                    {
+                        fallback.Dispose();
+                    }
+                    return client;
+                }
+                if (fallback is null)
+                {
+                    fallback = client;
+                }
+                else if (!ReferenceEquals(fallback, client))
+                {
+                    client.Dispose();
+                }
+            }
+
+            if (!alternatives.MoveNext(out candidate))
+            {
+                break;
+            }
+        }
+
+        if (fallback is not null)
+        {
+            return fallback;
+        }
+        if (failure is not null)
+        {
+            throw failure;
+        }
+        return null;
     }
 
     private static SteamClient? BindModule(nint module, bool requireActive)
@@ -158,6 +309,10 @@ internal sealed unsafe partial class SteamClient : ISteamClient
                 }
                 if (((delegate* unmanaged[Cdecl]<int>)pipe)() == 0)
                 {
+                    // Only a complete SDK export set counts as a loaded but
+                    // inactive candidate; a decoy that merely exports the pipe
+                    // getter must not become NotInitialized.
+                    RequireQueryExports(module);
                     return null;
                 }
             }
@@ -173,6 +328,18 @@ internal sealed unsafe partial class SteamClient : ISteamClient
             {
                 FreeLibrary(module);
             }
+        }
+    }
+
+    private static void RequireQueryExports(nint module)
+    {
+        if (!NativeLibrary.TryGetExport(module, OverlayEnabledExport, out _))
+        {
+            throw new EntryPointNotFoundException(OverlayEnabledExport);
+        }
+        if (FindUtilities(module) == 0)
+        {
+            throw new EntryPointNotFoundException(UtilitiesPrefix);
         }
     }
 

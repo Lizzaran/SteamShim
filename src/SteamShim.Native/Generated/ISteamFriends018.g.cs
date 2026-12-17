@@ -21,7 +21,7 @@ public static unsafe partial class Native
                 Runtime.PersonaName = ResolveSteamAccountName();
             }
             DebugLog($"GetPersonaName -> '{Runtime.PersonaName}'");
-            return GetScratchUtf8Pointer(Runtime.PersonaName);
+            return GetScratchUtf8Pointer(Runtime.PersonaName, ScratchChannel.PersonaName);
         }
         catch (Exception error)
         {
@@ -1819,7 +1819,7 @@ public static unsafe partial class Native
                 Runtime.PersonaName = ResolveSteamAccountName();
             }
             DebugLog($"GetPersonaName -> '{Runtime.PersonaName}'");
-            return GetScratchUtf8Pointer(Runtime.PersonaName);
+            return GetScratchUtf8Pointer(Runtime.PersonaName, ScratchChannel.PersonaName);
         }
         catch (Exception error)
         {

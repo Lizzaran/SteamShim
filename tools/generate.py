@@ -322,9 +322,12 @@ def rule(m, cs_call):
             "adapted_forward",
         )
     if iface.startswith("ISteamUser0") and name == "GetAuthSessionTicket":
+        # The generated body calls GetOriginalMethod(self, 13): the adapter is
+        # bound to its catalog slot and must never be remounted at a different
+        # slot of an older interface version.
         return (
             f"var result = {cs_call.removeprefix('return ')}; if(p0 != 0 && p2 != 0 && p1 >= 0) result=Runtime.Tickets.ProcessSession(new Span<byte>((void*)p0,p1),ref *(uint*)p2,result); return result;",
-            "recovered_local",
+            "adapted_forward",
         )
     # GetAuthTicketForWebApi previously routed into the server-backed ticket
     # emulation ( removed - no server exists ); it now simply forwards to the
@@ -352,7 +355,7 @@ def rule(m, cs_call):
         # Runtime.PersonaName from the original ( with the account fallback );
         # the stub guards the fallback itself and logs every hit.
         return (
-            'if (Runtime.PersonaName == null) { Runtime.PersonaName = ResolveSteamAccountName(); } DebugLog($"GetPersonaName -> \'{Runtime.PersonaName}\'"); return GetScratchUtf8Pointer(Runtime.PersonaName);',
+            'if (Runtime.PersonaName == null) { Runtime.PersonaName = ResolveSteamAccountName(); } DebugLog($"GetPersonaName -> \'{Runtime.PersonaName}\'"); return GetScratchUtf8Pointer(Runtime.PersonaName, ScratchChannel.PersonaName);',
             "recovered_local",
         )
     if iface.startswith("ISteamFriends") and name == "GetFriendGamePlayed":
@@ -409,7 +412,7 @@ def rule(m, cs_call):
             return ("return Runtime.Storage.Files().Length;", "recovered_local")
         if name == "GetFileNameAndSize":
             return (
-                'var files = Runtime.Storage.Files(); if (p0 < 0 || p0 >= files.Length) { if (p1 != 0) *(int*)p1 = 0; return GetUtf8Pointer(""); } if (p1 != 0) *(int*)p1 = Runtime.Storage.Size(files[p0]); return GetScratchUtf8Pointer(files[p0]);',
+                'var files = Runtime.Storage.Files(); if (p0 < 0 || p0 >= files.Length) { if (p1 != 0) *(int*)p1 = 0; return GetUtf8Pointer(""); } if (p1 != 0) *(int*)p1 = Runtime.Storage.Size(files[p0]); return GetScratchUtf8Pointer(files[p0], ScratchChannel.FileName);',
                 "recovered_local",
             )
         if name == "GetQuota":
@@ -505,12 +508,12 @@ def rule(m, cs_call):
             )
         if name == "GetAchievementName":
             return (
-                'return GetScratchUtf8Pointer(p0 < Runtime.Schema.Achievements.Count ? Runtime.Schema.Achievements[(int)p0].Name : "");',
+                'return GetScratchUtf8Pointer(p0 < Runtime.Schema.Achievements.Count ? Runtime.Schema.Achievements[(int)p0].Name : "", ScratchChannel.StatsSchema);',
                 "recovered_local",
             )
         if name == "GetAchievementDisplayAttribute":
             return (
-                "return GetScratchUtf8Pointer(Runtime.Schema.Attribute(ReadUtf8String(p0),ReadUtf8String(p1)));",
+                "return GetScratchUtf8Pointer(Runtime.Schema.Attribute(ReadUtf8String(p0),ReadUtf8String(p1)), ScratchChannel.StatsSchema);",
                 "recovered_local",
             )
         if name == "FindOrCreateLeaderboard":
@@ -525,7 +528,7 @@ def rule(m, cs_call):
             )
         if name == "GetLeaderboardName":
             return (
-                'return GetScratchUtf8Pointer(GetInterfaceLeaderboards(self).Find(p0)?.Name ?? "");',
+                'return GetScratchUtf8Pointer(GetInterfaceLeaderboards(self).Find(p0)?.Name ?? "", ScratchChannel.LeaderboardName);',
                 "recovered_local",
             )
         if name == "GetLeaderboardSortMethod":
@@ -581,6 +584,17 @@ def method_name(method):
             }
             name += suffix[number_type[1]] if number_type else f"Variant{method['slot']}"
     return method["interface"] + "_" + name
+
+
+def flat_method_name(method):
+    """Method name as the flat-export / live-slot registries spell it.
+
+    Valve's flat exports disambiguate same-name overloads with the same
+    suffixes the generated stubs use ( GetStatFloat / GetStatInt32 ). Using
+    the undecorated SDK name here made DynamicTables look up "GetStat" in a
+    registry keyed "GetStatFloat"/"GetStatInt32" and silently skip the slot.
+    """
+    return method_name(method).split("_", 1)[1]
 
 
 def operation_name(method):
@@ -690,6 +704,15 @@ def main():
             forward = f"((delegate* unmanaged[Cdecl]<{function_types}>)GetOriginalMethod(self, {method['slot']}))(GetOriginalInterface(self){comma}{forwarding_arguments})"
             forward = ("return " if returns != "void" else "") + forward
             body, status = rule(method, forward)
+            # A generated body that calls GetOriginalMethod(self, catalogSlot)
+            # is position-bound to the catalog layout. Never let it be
+            # remounted at a different verified slot of another version: that
+            # would call an unrelated original method.
+            if (
+                status in {"recovered_local", "recovered_constant"}
+                and "GetOriginalMethod(" in body
+            ):
+                status = "adapted_forward"
             if returns == "void" and body == "return 0;":
                 body = "return;"
             fallback = "" if returns == "void" else " 0"
@@ -859,6 +882,20 @@ def main():
     # - the Friends017/018 case ).
     index += [
         "internal static string? GetEmulatedSlotName(string interfaceName, int slot) => (interfaceName, slot) switch {",
+    ]
+    for entry in coverage:
+        if entry["implementation"] not in {"recovered_constant", "recovered_local", "adapted_forward"}:
+            continue
+        index.append(
+            f'("{entry["interface"]}", {entry["slot"]}) => "{flat_method_name(entry)}",'
+        )
+    index += ["_ => null };"]
+
+    # Raw SDK method name. DynamicTables uses it only as a fallback for LIVE
+    # registry lookups when the flat-disambiguated name is absent ( some flat
+    # exports keep the undecorated overload name ). Flat lookups never use it.
+    index += [
+        "internal static string? GetEmulatedSlotBaseName(string interfaceName, int slot) => (interfaceName, slot) switch {",
     ]
     for entry in coverage:
         if entry["implementation"] not in {"recovered_constant", "recovered_local", "adapted_forward"}:

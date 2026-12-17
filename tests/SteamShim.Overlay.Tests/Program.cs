@@ -51,10 +51,18 @@ internal static partial class Program
             return RunBenchmark();
         }
 
+        if (args is ["--count"])
+        {
+            // Build-Overlay compares this with the test run so the expected
+            // scenario count cannot drift from Program.Cases ( R2-O-07 ).
+            Console.WriteLine(Cases.Count);
+            return 0;
+        }
+
         if (args.Length != 0)
         {
             throw new ArgumentException(
-                "Expected no arguments, --benchmark, --check-renderers <paths>, or --probe-sdk/--probe-sample <absolute DLL path> <SHA256>"
+                "Expected no arguments, --count, --benchmark, --check-renderers <paths>, or --probe-sdk/--probe-sample <absolute DLL path> <SHA256>"
             );
         }
 
@@ -123,6 +131,17 @@ internal static partial class Program
             CheckFailedPipeAfterStart,
             CheckFailedPipeOnStop,
             CheckReentrantShutdown,
+            CheckCandidateSelection,
+            CheckCandidateErrorMapping,
+            CheckShimRedirectDetection,
+            CheckInstallDirectoryCandidates,
+            CheckInstallationShortPaths,
+            CheckRegisteredRunningClient,
+            CheckOwnedSessionContract,
+            CheckStartFailureDisposal,
+            CheckOwnedSessionPredecessor,
+            CheckStopStartReentrancy,
+            CheckOverlayDiscoveryDisposal,
         ];
 
         var cases = scenarios.ToDictionary(s => s.Method.Name, StringComparer.Ordinal);

@@ -4,7 +4,7 @@ internal sealed class TestClient : ISteamClient
 {
     internal int Disposals { get; private set; }
     internal Func<int, int>? ReadPipe { get; init; }
-    internal Action? OnShutdown { get; init; }
+    internal Action? OnShutdown { get; set; }
     private int currentPipe;
     public int CurrentPipe
     {
@@ -17,11 +17,16 @@ internal sealed class TestClient : ISteamClient
     internal int Starts { get; private set; }
     internal int Stops { get; private set; }
     internal OverlayResult StartupResult { get; set; }
+    internal Exception? InitializeError { get; init; }
     internal Exception? ShutdownError { get; init; }
 
     public OverlayResult Initialize()
     {
         Starts++;
+        if (InitializeError is not null)
+        {
+            throw InitializeError;
+        }
         if (StartupResult == OverlayResult.Ok)
         {
             CurrentPipe = NewPipe;

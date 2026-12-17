@@ -1,14 +1,57 @@
 namespace SteamShim.Loader;
 
+internal enum BootstrapStatus
+{
+    Disabled,
+    ExportNotFound,
+    ModuleBaseMissing,
+    CallFailed,
+    TimedOut,
+    ReturnedZero,
+    Success,
+}
+
+/// <summary>
+/// Structured outcome of a bootstrap-export call. A missing export is tolerated
+/// for foreign DLLs ( they often have no SteamShim export ); every explicit
+/// failure ( base lookup, thread creation, timeout, return value 0 ) is NOT.
+/// For SteamShim.dll an enabled bootstrap export is mandatory.
+/// </summary>
+internal readonly record struct BootstrapResult(
+    BootstrapStatus Status,
+    string ExportName,
+    uint ReturnValue,
+    string? Detail = null
+)
+{
+    public bool Succeeded => Status == BootstrapStatus.Success;
+
+    public bool Tolerated(bool required) =>
+        Status == BootstrapStatus.Disabled || (Status == BootstrapStatus.ExportNotFound && !required);
+
+    public bool Failed(bool required) => !Succeeded && !Tolerated(required);
+}
+
 internal static unsafe partial class Injector
 {
+    /// <summary>
+    /// True when the configured bootstrap export is mandatory for this DLL:
+    /// SteamShim.dll must initialize itself through its export ( x86/direct,
+    /// attach, watch and debug paths have no module-initializer fallback for
+    /// that ). Generic test/foreign DLLs without the export stay tolerated.
+    /// </summary>
+    internal static bool BootstrapRequired(string dllFile, string exportName) =>
+        string.Equals(Path.GetFileName(dllFile), "SteamShim.dll", StringComparison.OrdinalIgnoreCase)
+        && exportName.Length > 0
+        && !exportName.Equals("off", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>
     /// After the DLL has been loaded, calls its bootstrap export inside the target
     /// (SteamShim contract: SteamShim_Attach(module) initializes runtime and hooks on
     /// a Windows thread outside of DllMain - the old winmm proxy performed exactly
     /// this step after LoadLibrary).
     /// </summary>
-    internal static string? TryCallBootstrap(
+    internal static BootstrapResult TryCallBootstrap(
         IntPtr hProcess,
         int pid,
         string dllAbsPath,
@@ -19,12 +62,22 @@ internal static unsafe partial class Injector
     {
         if (exportName.Length == 0 || exportName.Equals("off", StringComparison.OrdinalIgnoreCase))
         {
-            return null;
+            return new BootstrapResult(BootstrapStatus.Disabled, exportName, 0);
         }
+        bool required = BootstrapRequired(dllFile, exportName);
         if (!PeExports.TryGetExportRva(dllAbsPath, exportName, out uint rva))
         {
-            log.Detail($"Bootstrap: export '{exportName}' not found in {dllFile} - skipped.");
-            return null;
+            if (required)
+            {
+                log.Error(
+                    $"Bootstrap: required export '{exportName}' not found in {dllFile} - the injection failed."
+                );
+            }
+            else
+            {
+                log.Detail($"Bootstrap: export '{exportName}' not found in {dllFile} - skipped.");
+            }
+            return new BootstrapResult(BootstrapStatus.ExportNotFound, exportName, 0);
         }
 
         // Determine the full base address (the thread exit code only carries 32 bits).
@@ -39,8 +92,10 @@ internal static unsafe partial class Injector
         }
         if (baseAddress == IntPtr.Zero)
         {
-            log.Warn($"Bootstrap: module base of '{dllFile}' (PID {pid}) could not be determined.");
-            return null;
+            log.Warn(
+                $"Bootstrap: module base of '{dllFile}' (PID {pid}) could not be determined - the injection failed."
+            );
+            return new BootstrapResult(BootstrapStatus.ModuleBaseMissing, exportName, 0);
         }
 
         // Unsigned pointer arithmetic: (int)rva would sign-extend an RVA with
@@ -92,7 +147,7 @@ internal static unsafe partial class Injector
             if (thunkMem == IntPtr.Zero)
             {
                 log.Warn($"Bootstrap: VirtualAllocEx (thunk) failed: {Describe(Err(), "")}");
-                return null;
+                return new BootstrapResult(BootstrapStatus.CallFailed, exportName, 0, "VirtualAllocEx");
             }
             bool thunkOk;
             UIntPtr thunkWritten;
@@ -110,7 +165,7 @@ internal static unsafe partial class Injector
             {
                 log.Warn($"Bootstrap: WriteProcessMemory (thunk) failed: {Describe(Err(), "")}");
                 Native.VirtualFreeEx(hProcess, thunkMem, UIntPtr.Zero, Native.MEM_RELEASE);
-                return null;
+                return new BootstrapResult(BootstrapStatus.CallFailed, exportName, 0, "WriteProcessMemory");
             }
             IntPtr hThread = Native.CreateRemoteThread(
                 hProcess,
@@ -125,7 +180,7 @@ internal static unsafe partial class Injector
             {
                 log.Warn($"Bootstrap: CreateRemoteThread failed: {Describe(Err(), "")}");
                 Native.VirtualFreeEx(hProcess, thunkMem, UIntPtr.Zero, Native.MEM_RELEASE);
-                return null;
+                return new BootstrapResult(BootstrapStatus.CallFailed, exportName, 0, "CreateRemoteThread");
             }
             uint wait = Native.WaitForSingleObject(hThread, 20000);
             Native.GetExitCodeThread(hThread, out uint thunkExit);
@@ -140,17 +195,17 @@ internal static unsafe partial class Injector
                 log.Warn(
                     $"Bootstrap '{exportName}' (PID {pid}): thread did not finish (timeout) - the thunk stays in the target."
                 );
-                return null;
+                return new BootstrapResult(BootstrapStatus.TimedOut, exportName, 0);
             }
             if (thunkExit == 0)
             {
                 log.Warn(
                     $"Bootstrap '{exportName}' reported failure (return value 0) - details are in the target process."
                 );
-                return null;
+                return new BootstrapResult(BootstrapStatus.ReturnedZero, exportName, 0);
             }
             log.Info($"Bootstrap: '{exportName}' executed in the target (return value {thunkExit}).");
-            return exportName;
+            return new BootstrapResult(BootstrapStatus.Success, exportName, thunkExit);
         }
 
         // x64: one uniform calling convention - the export is called directly.
@@ -166,7 +221,7 @@ internal static unsafe partial class Injector
         if (hThread64 == IntPtr.Zero)
         {
             log.Warn($"Bootstrap: CreateRemoteThread failed: {Describe(Err(), "")}");
-            return null;
+            return new BootstrapResult(BootstrapStatus.CallFailed, exportName, 0, "CreateRemoteThread");
         }
 
         uint wait64 = Native.WaitForSingleObject(hThread64, 20000);
@@ -175,16 +230,16 @@ internal static unsafe partial class Injector
         if (wait64 != 0)
         {
             log.Warn($"Bootstrap '{exportName}' (PID {pid}): thread did not finish (timeout).");
-            return null;
+            return new BootstrapResult(BootstrapStatus.TimedOut, exportName, 0);
         }
         if (exitCode == 0)
         {
             log.Warn(
                 $"Bootstrap '{exportName}' reported failure (return value 0) - details are in the target process."
             );
-            return null;
+            return new BootstrapResult(BootstrapStatus.ReturnedZero, exportName, 0);
         }
         log.Info($"Bootstrap: '{exportName}' executed in the target (return value {exitCode}).");
-        return exportName;
+        return new BootstrapResult(BootstrapStatus.Success, exportName, exitCode);
     }
 }

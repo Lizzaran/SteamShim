@@ -89,7 +89,8 @@ internal static partial class Program
 
         // Idle polling with no SDK module must stay allocation-free even on the
         // Toolhelp fallback path ( no steam_api* module is loaded here ).
-        if (SteamApiLocator.FindSteamApiModule() == 0)
+        var probe = SteamApiLocator.FindSteamApiModule();
+        if (probe == 0)
         {
             for (int i = 0; i < 2048; i++)
             {
@@ -101,6 +102,10 @@ internal static partial class Program
                 Expect(SteamClient.FromActiveApi(), null);
             }
             Expect(GC.GetAllocatedBytesForCurrentThread() - idleBefore, 0L);
+        }
+        else
+        {
+            SteamApiLocator.ReleaseModule(probe);
         }
     }
 }

@@ -32,10 +32,21 @@ extern "C"
         SteamShimOverlay_UnexpectedError = -11
     };
 
-    // Host-driven contract: loading the DLL does not start anything. The host
-    // calls StartRenderer explicitly (outside the Windows loader lock) to load
-    // the renderer, and Initialize once the game owns an active Steam pipe.
-    // Neither call creates a competing session on its own.
+    // Host-driven contract: loading the DLL does not start anything and no
+    // export runs at load time. The host calls StartRenderer explicitly
+    // (outside the Windows loader lock) to load the renderer; StartRenderer
+    // never creates a Steam session.
+    //
+    // Initialize attaches to the game-owned Steam session when that session
+    // already has an active pipe. If no active pipe exists it may open an
+    // overlay-owned session through SteamAPI_InitFlat (or the legacy
+    // SteamAPI_Init/InitSafe exports); SteamShimOverlay_Shutdown then closes
+    // that owned session, while a game-owned session is only detached.
+    // Call Initialize only after the game owns a session when the overlay
+    // must not initialize Steam itself.
+    //
+    // IsEnabled may attach to an already active game session for a status
+    // read, but never initializes Steam.
     int32_t STEAMSHIM_OVERLAY_CALL SteamShimOverlay_StartRenderer(void);
     int32_t STEAMSHIM_OVERLAY_CALL SteamShimOverlay_CheckInstallation(void);
     int32_t STEAMSHIM_OVERLAY_CALL SteamShimOverlay_Initialize(void);

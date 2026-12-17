@@ -10,8 +10,8 @@ public sealed class CallbackDispatcher
 
     // Handle-less events bypass the handle pool. Keep their number bounded so a
     // game that triggers notifications without draining the callback pump
-    // cannot grow memory without limit. Repeated identical notifications are
-    // collapsed; beyond the cap the oldest handle-less event is dropped.
+    // cannot grow memory without limit. Every event is queued in order; beyond
+    // the cap the oldest handle-less event is dropped.
     internal const int MaximumHandlelessEvents = 16384;
     private const string NoCallHandles = "All local API handles are exhausted";
     private const string NoOpaqueHandles = "All local handles are exhausted";
@@ -235,18 +235,6 @@ public sealed class CallbackDispatcher
     {
         lock (syncRoot)
         {
-            var last = pendingEvents.Last;
-            if (
-                last != null
-                && last.Value.Owner == null
-                && last.Value.Result.Handle == 0
-                && last.Value.Result.CallbackId == callbackId
-                && last.Value.Result.Payload.AsSpan().SequenceEqual(payload)
-            )
-            {
-                return;
-            }
-
             EnqueueHandlelessLocked(
                 new Notification(new CallbackResult(0, callbackId, payload.ToArray(), false))
             );

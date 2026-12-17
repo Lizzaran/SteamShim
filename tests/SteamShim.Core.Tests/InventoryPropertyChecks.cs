@@ -106,8 +106,8 @@ partial class Program
         var properties = saved.RootElement.GetProperty("10");
         Check(
             properties.GetProperty("name").GetString() == "β"
-                && properties.GetProperty("available_properties").GetString() == "displayname",
-            "substring matches do not append another property name"
+                && properties.GetProperty("available_properties").GetString() == "\"displayname\",name",
+            "distinct property names stay listed even when one contains the other"
         );
         Check(
             inventory.RemoveProperty((ulong)handle, 10, "NAME")
@@ -159,7 +159,11 @@ partial class Program
         const string legacy = "\"\\\"one\\\",two\",three";
         File.WriteAllText(
             path,
-            "{\"10\":{\"available_properties\":" + JsonSerializer.Serialize(legacy) + "}}"
+            "{\"10\":{"
+                + JsonSerializer.Serialize("\"one\",two")
+                + ":\"a\",\"three\":\"b\",\"available_properties\":"
+                + JsonSerializer.Serialize(legacy)
+                + "}}"
         );
         var reopened = new LocalInventory(definitionsPath, path);
         var next = (ulong)reopened.Create(callbacks);
@@ -171,7 +175,7 @@ partial class Program
         Check(
             saved.RootElement.GetProperty("10").GetProperty("available_properties").GetString()
                 == legacy + ",four",
-            "legacy prefix is retained without recursive quoting"
+            "a backed legacy list keeps its prefix without recursive quoting"
         );
     }
 

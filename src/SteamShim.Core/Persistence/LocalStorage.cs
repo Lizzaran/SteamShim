@@ -20,17 +20,20 @@ public sealed partial class LocalStorage
     private ulong nextStream = 1;
     private int quotaScans;
 
-    // Bytes currently accounted under Root for incremental WriteStream quota
-    // checks. -1 means unknown and forces one full resynchronisation. The cache
-    // is refreshed whenever a stream is opened and invalidated by non-stream
-    // mutations; each chunk of an open stream only adjusts the cached value.
-    private long cachedOccupancy = -1;
+    // Canonical path of the configured root as resolved through a directory
+    // handle. Links at or above Root are trusted ( the user chose that root ),
+    // while handles opened below it are compared against this prefix.
+    private string trustedRootPrefix;
+    private string trustedRootTrimmed;
 
     public LocalStorage(string root)
     {
         Root = Path.GetFullPath(root);
         rootPrefix = Root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        trustedRootPrefix = rootPrefix;
+        trustedRootTrimmed = Root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         TryEnsureRoot();
+        RefreshTrustedRoot();
     }
 
     private bool TryEnsureRoot()
@@ -91,7 +94,10 @@ public sealed partial class LocalStorage
                 && (File.GetAttributes(entry) & FileAttributes.ReparsePoint) != 0
             )
             {
-                throw new IOException("Links are not allowed in the storage path");
+                throw new StoragePathException(
+                    StoragePathFailure.ReparsePoint,
+                    "Links are not allowed in the storage path"
+                );
             }
 
             entry = Path.GetDirectoryName(entry)
@@ -112,7 +118,7 @@ public sealed partial class LocalStorage
                 WriteAtomicWindows(path, bytes);
             else
                 AtomicFile.Write(path, bytes);
-            cachedOccupancy = -1;
+            InvalidateOccupancy();
             return true;
         }
         finally
@@ -158,6 +164,10 @@ public sealed partial class LocalStorage
         );
 
     internal int QuotaScanCount => Volatile.Read(ref quotaScans);
+
+    // Deterministic test seam for the directory-creation race. The hook runs
+    // immediately before a missing component is created through its path.
+    internal static Action<string>? BeforeDirectoryCreateForTests;
 
     private FileSystemEnumerable<long> BeginScan(FileSystemEnumerable<long> scan)
     {
@@ -222,21 +232,28 @@ public sealed partial class LocalStorage
             switch (InspectRoot())
             {
                 case RootState.Blocked:
+                    InvalidateOccupancy();
                     return 0;
                 case RootState.Missing:
+                    PublishOccupancy(0);
                     return QuotaBytes;
             }
             var remaining = (long)QuotaBytes;
             foreach (var size in FileLengths())
             {
                 if (size >= remaining)
+                {
+                    InvalidateOccupancy();
                     return 0;
+                }
                 remaining -= size;
             }
+            PublishOccupancy((long)QuotaBytes - remaining);
             return (ulong)remaining;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
+            InvalidateOccupancy();
             return 0;
         }
         finally
@@ -259,7 +276,9 @@ public sealed partial class LocalStorage
                 }
                 // Windows checks sharing in both directions. Allow our existing writer
                 // only for its own path. WriteStream flushes under this same lock.
-                uint share = FILE_SHARE_READ | (writerPaths.ContainsKey(path) ? FILE_SHARE_WRITE : 0);
+                uint share =
+                    FILE_SHARE_READ
+                    | (writerPaths.ContainsKey(path) ? FILE_SHARE_WRITE | FILE_SHARE_DELETE : 0);
                 using var handle = TryOpenVerified(
                     path,
                     GENERIC_READ,
@@ -309,7 +328,7 @@ public sealed partial class LocalStorage
                 return 0;
             var sharing = FileShare.Read;
             if (writerPaths.ContainsKey(path))
-                sharing |= FileShare.Write;
+                sharing |= FileShare.Write | FileShare.Delete;
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, sharing);
             stream.Seek(offset, SeekOrigin.Begin);
             return stream.ReadAtLeast(destination, destination.Length, throwOnEndOfStream: false);
@@ -340,10 +359,7 @@ public sealed partial class LocalStorage
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            if (
-                error is IOException
-                && error.Message.Contains("Links are not allowed", StringComparison.Ordinal)
-            )
+            if (error is StoragePathException)
                 throw;
             return false;
         }
@@ -368,6 +384,10 @@ public sealed partial class LocalStorage
                 );
                 if (handle is null)
                 {
+                    // A directory is not a file to delete; the old path-based
+                    // check returned false for it.
+                    if (error == ErrorAccessDenied && Directory.Exists(path))
+                        return false;
                     if (error == ErrorAccessDenied)
                         throw new UnauthorizedAccessException("Access to the storage path is denied.");
                     if (error is ErrorFileNotFound or ErrorPathNotFound)
@@ -382,13 +402,13 @@ public sealed partial class LocalStorage
                         "Could not delete storage file.",
                         new Win32Exception(Marshal.GetLastWin32Error())
                     );
-                cachedOccupancy = -1;
+                InvalidateOccupancy();
                 return true;
             }
             if (!File.Exists(path))
                 return false;
             File.Delete(path);
-            cachedOccupancy = -1;
+            InvalidateOccupancy();
             return true;
         }
         finally
@@ -522,11 +542,11 @@ public sealed partial class LocalStorage
             var path = Resolve(name);
             if (writerPaths.ContainsKey(path))
                 throw new IOException("A write stream for this file is already open.");
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            EnsureDirectory(Path.GetDirectoryName(path)!);
             // Refresh the quota baseline once per opened stream. The chunks of
-            // this stream then update the cached value incrementally instead
+            // this stream then update the shared value incrementally instead
             // of re-enumerating the whole tree for every chunk.
-            cachedOccupancy = SumLengths();
+            PublishOccupancy(SumLengths());
             // The first nonempty block may still be rejected. Leave an existing save
             // intact until there is replacement data that fits the quota.
             FileStream stream;
@@ -545,7 +565,7 @@ public sealed partial class LocalStorage
                 {
                     openedHandle = TryOpenVerified(
                         path,
-                        GENERIC_READ | GENERIC_WRITE,
+                        GENERIC_READ | GENERIC_WRITE | DELETE,
                         FILE_SHARE_READ,
                         CREATE_NEW,
                         directory: false,
@@ -610,9 +630,13 @@ public sealed partial class LocalStorage
             // existing bytes. Subsequent blocks are charged as pure growth.
             using var reservation = AtomicFile.AcquireStorageWriter(rootPrefix);
             var replaced = stream.Position == 0 ? stream.Length : 0;
-            if (cachedOccupancy < 0)
-                cachedOccupancy = SumLengths();
-            if (cachedOccupancy - replaced + bytes.Length > (long)QuotaBytes)
+            var occupancy = ReadOccupancy();
+            if (occupancy < 0)
+            {
+                occupancy = SumLengths();
+                PublishOccupancy(occupancy);
+            }
+            if (occupancy - replaced + bytes.Length > (long)QuotaBytes)
                 return false;
             try
             {
@@ -623,10 +647,11 @@ public sealed partial class LocalStorage
             }
             catch (Exception)
             {
-                cachedOccupancy = -1;
+                InvalidateOccupancy();
                 throw;
             }
-            cachedOccupancy += bytes.Length - replaced;
+            // The chunk is incremental, not a new authoritative enumeration.
+            PublishOccupancy(occupancy + bytes.Length - replaced, synchronized: false);
             return true;
         }
         finally
@@ -682,7 +707,15 @@ public sealed partial class LocalStorage
             streams.Clear();
             streamPaths.Clear();
             writerPaths.Clear();
-            cachedOccupancy = -1;
+            try
+            {
+                using var reservation = AtomicFile.AcquireStorageWriter(rootPrefix);
+                InvalidateOccupancy();
+            }
+            catch (IOException)
+            {
+                // Shutdown cleanup must not fail because another writer is busy.
+            }
         }
         finally
         {

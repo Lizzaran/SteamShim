@@ -10,15 +10,141 @@ public static unsafe partial class Native
     private static readonly object SynchronizationRoot = new();
     private static readonly Dictionary<string, nint> InternedStrings = new(StringComparer.Ordinal);
     internal const int MaximumInternedStrings = 4096;
+    private const int ScratchChannelCount = 7;
+    private static int scratchAllocationCount;
     private static nint steamClientHandle;
     private static readonly object ErrorSync = new();
     private static string? lastErrorMessage;
 
-    [ThreadStatic]
-    private static nint scratchUtf8;
+    // Native strings returned from APIs must not alias each other. Each API
+    // purpose has its own per-thread buffer ( file name, leaderboard name,
+    // persona, stats/schema, error text, fallback ); a call to one API can
+    // therefore never overwrite the string another API returned earlier on
+    // the same thread.
+    internal enum ScratchChannel
+    {
+        Generic = 0,
+        FileName = 1,
+        LeaderboardName = 2,
+        PersonaName = 3,
+        StatsSchema = 4,
+        LastError = 5,
+        StaticOverflow = 6,
+    }
 
     [ThreadStatic]
-    private static int scratchUtf8Capacity;
+    private static ThreadScratch? threadScratch;
+
+    /// <summary>
+    /// Per-thread native string storage. The finalizer frees every allocation
+    /// when the thread exits and the holder becomes unreachable, so thread
+    /// churn cannot leak native buffers. The overflow dictionary keeps
+    /// intern-table overflow values ( static/config strings ) stable and
+    /// distinct; it is bounded per thread.
+    /// </summary>
+    private sealed class ThreadScratch
+    {
+        private const int OverflowByteLimit = 64 * 1024;
+        private const int OverflowEntryLimit = 512;
+        private readonly nint[] channelBuffers = new nint[ScratchChannelCount];
+        private readonly int[] channelCapacities = new int[ScratchChannelCount];
+        private readonly Dictionary<string, nint> stableOverflow = new(StringComparer.Ordinal);
+        private long stableOverflowBytes;
+        private int released;
+
+        ~ThreadScratch()
+        {
+            Release();
+        }
+
+        private void Release()
+        {
+            if (Interlocked.Exchange(ref released, 1) != 0)
+            {
+                return;
+            }
+
+            for (int channel = 0; channel < channelBuffers.Length; channel++)
+            {
+                if (channelBuffers[channel] != 0)
+                {
+                    NativeMemory.Free((void*)channelBuffers[channel]);
+                    channelBuffers[channel] = 0;
+                    Interlocked.Decrement(ref scratchAllocationCount);
+                }
+            }
+
+            foreach (var pointer in stableOverflow.Values)
+            {
+                NativeMemory.Free((void*)pointer);
+                Interlocked.Decrement(ref scratchAllocationCount);
+            }
+            stableOverflow.Clear();
+            stableOverflowBytes = 0;
+        }
+
+        internal nint GetScratch(string value, ScratchChannel channel)
+        {
+            var index = (int)channel;
+            if ((uint)index >= ScratchChannelCount)
+            {
+                index = (int)ScratchChannel.Generic;
+            }
+
+            var required = Encoding.UTF8.GetByteCount(value) + 1;
+            if (channelBuffers[index] == 0 || channelCapacities[index] < required)
+            {
+                var capacity = Math.Max(required, 256);
+                var buffer = (nint)NativeMemory.Alloc((nuint)capacity);
+                if (channelBuffers[index] != 0)
+                {
+                    NativeMemory.Free((void*)channelBuffers[index]);
+                    Interlocked.Decrement(ref scratchAllocationCount);
+                }
+                Interlocked.Increment(ref scratchAllocationCount);
+                channelBuffers[index] = buffer;
+                channelCapacities[index] = capacity;
+            }
+
+            var length = Encoding.UTF8.GetBytes(
+                value,
+                new Span<byte>((void*)channelBuffers[index], channelCapacities[index])
+            );
+            ((byte*)channelBuffers[index])[length] = 0;
+            return channelBuffers[index];
+        }
+
+        internal nint GetStableOverflow(string value)
+        {
+            if (stableOverflow.TryGetValue(value, out var existing))
+            {
+                return existing;
+            }
+
+            var required = Encoding.UTF8.GetByteCount(value) + 1;
+            if (
+                stableOverflow.Count >= OverflowEntryLimit
+                || stableOverflowBytes + required > OverflowByteLimit
+            )
+            {
+                // Last resort after 64 KiB / 512 unique overflow strings on one
+                // thread: a dedicated channel, never the shared generic one.
+                return GetScratch(value, ScratchChannel.StaticOverflow);
+            }
+
+            var buffer = (nint)NativeMemory.Alloc((nuint)required);
+            var length = Encoding.UTF8.GetBytes(value, new Span<byte>((void*)buffer, required));
+            ((byte*)buffer)[length] = 0;
+            Interlocked.Increment(ref scratchAllocationCount);
+            stableOverflow[value] = buffer;
+            stableOverflowBytes += required;
+            return buffer;
+        }
+    }
+
+    private static ThreadScratch Scratch => threadScratch ??= new ThreadScratch();
+
+    internal static int LiveScratchAllocationCount => Volatile.Read(ref scratchAllocationCount);
 
     // Errors land in RAM ( for SteamShim_LastError ) and additionally in the
     // debug log when SHIM_DEBUG_LOG is set - so the cause remains traceable
@@ -70,10 +196,11 @@ public static unsafe partial class Native
                 if (InternedStrings.Count >= MaximumInternedStrings)
                 {
                     // The intern table is for the closed set of static strings.
-                    // Once it is full, further values use the per-thread scratch
-                    // buffer so a dynamic caller can never grow process memory
-                    // without bound.
-                    return GetScratchUtf8Pointer(value);
+                    // Once it is full, further ( static/config ) values go into
+                    // a bounded per-thread overflow arena: distinct native
+                    // buffers, stable across scratch calls and freed at thread
+                    // exit - never the shared scratch buffer.
+                    return Scratch.GetStableOverflow(value);
                 }
                 InternedStrings[value] = pointer = Marshal.StringToCoTaskMemUTF8(value);
             }
@@ -91,25 +218,14 @@ public static unsafe partial class Native
         }
     }
 
-    // Reusable per-thread native buffer for dynamic string returns ( file
-    // names, leaderboard names, last error ). The pointer is valid until the
-    // next call on the same thread, so the cache cannot grow without bound.
-    internal static nint GetScratchUtf8Pointer(string value)
-    {
-        var required = Encoding.UTF8.GetByteCount(value) + 1;
-        if (scratchUtf8 == 0 || scratchUtf8Capacity < required)
-        {
-            var capacity = Math.Max(required, 256);
-            var buffer = (nint)NativeMemory.Alloc((nuint)capacity);
-            if (scratchUtf8 != 0)
-                NativeMemory.Free((void*)scratchUtf8);
-            scratchUtf8 = buffer;
-            scratchUtf8Capacity = capacity;
-        }
-        var length = Encoding.UTF8.GetBytes(value, new Span<byte>((void*)scratchUtf8, scratchUtf8Capacity));
-        ((byte*)scratchUtf8)[length] = 0;
-        return scratchUtf8;
-    }
+    // Reusable per-thread native buffers for dynamic string returns. The
+    // pointer is valid until the next call on the same thread for the SAME
+    // channel; calls to other APIs/channels do not overwrite it.
+    internal static nint GetScratchUtf8Pointer(string value) =>
+        GetScratchUtf8Pointer(value, ScratchChannel.Generic);
+
+    internal static nint GetScratchUtf8Pointer(string value, ScratchChannel channel) =>
+        Scratch.GetScratch(value, channel);
 
     internal static bool CopyUtf8String(string value, nint destination, int capacity)
     {

@@ -12,6 +12,14 @@ internal sealed partial class InjectionService
         bool verify
     )
     {
+        if (DelegationDepth >= MaxDelegationDepth)
+        {
+            _log.Warn(
+                $"Refusing to delegate injection into '{procName}' (PID {pid}) to a sibling loader: "
+                    + $"delegation depth limit ({MaxDelegationDepth}) reached."
+            );
+            return false;
+        }
         string sib = SiblingPath(forX86);
         if (!File.Exists(sib))
         {
@@ -59,6 +67,7 @@ internal sealed partial class InjectionService
             psi.ArgumentList.Add(_logFile);
         }
         psi.ArgumentList.Add("--quiet");
+        psi.Environment[DelegationDepthVariable] = NextDelegationDepth();
         using Process? p = Process.Start(psi);
         if (p is null)
         {
@@ -84,7 +93,6 @@ internal sealed partial class InjectionService
         }
         if (p.ExitCode == 0)
         {
-            _log.Info($"Injected (via {Path.GetFileName(sib)}): '{procName}' (PID {pid}).");
             if (verify)
             {
                 foreach (string dllAbs in dllAbsPaths)
@@ -95,6 +103,8 @@ internal sealed partial class InjectionService
                     }
                 }
             }
+            // Success is logged only after the optional verification passed.
+            _log.Info($"Injected (via {Path.GetFileName(sib)}): '{procName}' (PID {pid}).");
             return true;
         }
         _log.Warn(

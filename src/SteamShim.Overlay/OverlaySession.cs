@@ -10,36 +10,76 @@ internal sealed class OverlaySession
 
     private readonly Lock gate = new();
     private Connection? active;
+
+    // Incremented whenever active changes. It lets an outer operation notice
+    // that a native call re-entered the session and installed/replaced state.
+    private long generation;
     private bool allowAutoAttach = true;
 
     internal OverlayResult Start(ISteamClient steam)
     {
         lock (gate)
         {
-            var hostPipe = steam.CurrentPipe;
+            int hostPipe;
+            try
+            {
+                hostPipe = steam.CurrentPipe;
+            }
+            catch
+            {
+                // A freshly bound client must not leak its module reference
+                // when the status query throws. Never dispose the binding that
+                // is already installed as the active connection.
+                ReleaseUnlessActive(steam);
+                throw;
+            }
+
             if (hostPipe == 0)
             {
                 var result = StartOwnedSession(steam);
                 if (result != OverlayResult.Ok)
                 {
-                    steam.Dispose();
+                    // StartOwnedSession already consumed the binding.
                     return result;
                 }
             }
             // A repeated start must retain ownership of a session we already opened.
             else if (active?.Pipe != hostPipe)
             {
-                if (active is { } previous && !ReferenceEquals(previous.Client, steam))
+                var previous = active;
+                active = null;
+                generation++;
+                if (previous is { } old && !ReferenceEquals(old.Client, steam))
                 {
-                    previous.Client.Dispose();
+                    // Shut down a predecessor we own before replacing it.
+                    try
+                    {
+                        Retire(old, shutDownOwned: true);
+                    }
+                    catch
+                    {
+                        // The predecessor's Shutdown failed; the fresh binding
+                        // is still ours to release.
+                        ReleaseUnlessActive(steam);
+                        throw;
+                    }
+                    if (active is not null)
+                    {
+                        // A reentrant Start during Shutdown installed a
+                        // replacement. Do not overwrite or dispose it.
+                        ReleaseUnlessActive(steam);
+                        allowAutoAttach = true;
+                        return OverlayResult.Ok;
+                    }
                 }
                 active = new Connection(steam, hostPipe, OwnsSession: false);
+                generation++;
             }
             else if (active is { } current && !ReferenceEquals(current.Client, steam))
             {
                 // The same pipe is already bound: keep the existing connection
                 // and release the redundant binding deterministically.
-                steam.Dispose();
+                ReleaseUnlessActive(steam);
             }
 
             // Stop suppresses automatic discovery until an explicit start succeeds.
@@ -52,14 +92,51 @@ internal sealed class OverlaySession
     {
         var previous = active;
         active = null;
+        generation++;
         if (previous is { } old && !ReferenceEquals(old.Client, steam))
         {
-            old.Client.Dispose();
+            try
+            {
+                Retire(old, shutDownOwned: true);
+            }
+            catch
+            {
+                ReleaseUnlessActive(steam);
+                throw;
+            }
+            if (active is not null)
+            {
+                // A reentrant Start during the predecessor teardown won.
+                ReleaseUnlessActive(steam);
+                return OverlayResult.Ok;
+            }
         }
-        var result = steam.Initialize();
+
+        OverlayResult result;
+        try
+        {
+            result = steam.Initialize();
+        }
+        catch
+        {
+            ReleaseUnlessActive(steam);
+            throw;
+        }
         if (result != OverlayResult.Ok)
         {
+            ReleaseUnlessActive(steam);
             return result;
+        }
+
+        // If Initialize re-entered the overlay and installed another session,
+        // balance our own initialization instead of replacing that session.
+        if (active is { } existing)
+        {
+            if (!ReferenceEquals(existing.Client, steam))
+            {
+                ShutdownAndRelease(steam);
+            }
+            return OverlayResult.Ok;
         }
 
         int pipe;
@@ -70,16 +147,25 @@ internal sealed class OverlaySession
         catch
         {
             // Balance a successful initialization even when the status query fails.
-            steam.Shutdown();
+            ShutdownAndRelease(steam);
             throw;
         }
         if (pipe == 0)
         {
-            steam.Shutdown();
+            ShutdownAndRelease(steam);
             return OverlayResult.InitializationFailed;
+        }
+        if (active is { } installed)
+        {
+            if (!ReferenceEquals(installed.Client, steam))
+            {
+                ShutdownAndRelease(steam);
+            }
+            return OverlayResult.Ok;
         }
 
         active = new Connection(steam, pipe, OwnsSession: true);
+        generation++;
         return OverlayResult.Ok;
     }
 
@@ -89,16 +175,40 @@ internal sealed class OverlaySession
         {
             // The game owns SteamAPI_Init and the callback pump. A status read may
             // join an existing session, but must never create one on its own.
-            if (active is null && allowAutoAttach && findHost?.Invoke() is { } host)
+            if (active is null && allowAutoAttach && findHost is not null)
             {
-                var pipe = host.CurrentPipe;
-                if (pipe != 0)
+                var before = generation;
+                var host = findHost();
+                if (host is not null)
                 {
-                    active = new Connection(host, pipe, OwnsSession: false);
-                }
-                else
-                {
-                    host.Dispose();
+                    int pipe;
+                    try
+                    {
+                        pipe = host.CurrentPipe;
+                    }
+                    catch
+                    {
+                        // A host binding that throws before attachment belongs
+                        // to this call and must not keep its module reference.
+                        ReleaseUnlessActive(host);
+                        throw;
+                    }
+
+                    if (active is not null || generation != before)
+                    {
+                        // A reentrant call during discovery already established
+                        // (or changed) the session; keep that result.
+                        ReleaseUnlessActive(host);
+                    }
+                    else if (pipe != 0)
+                    {
+                        active = new Connection(host, pipe, OwnsSession: false);
+                        generation++;
+                    }
+                    else
+                    {
+                        host.Dispose();
+                    }
                 }
             }
 
@@ -106,7 +216,11 @@ internal sealed class OverlaySession
             {
                 if (active is { } stale)
                 {
-                    stale.Client.Dispose();
+                    active = null;
+                    generation++;
+                    // The connection was already known not current; a
+                    // reentrant Start through Dispose may still adopt it.
+                    ReleaseUnlessActive(stale.Client);
                 }
                 active = null;
                 return OverlayResult.NotInitialized;
@@ -125,21 +239,71 @@ internal sealed class OverlaySession
             allowAutoAttach = false;
             // Clear state before either external call. Both can fail or re-enter.
             active = null;
+            generation++;
             if (previous is { } old)
             {
-                try
-                {
-                    if (old.OwnsSession && old.IsCurrent)
-                    {
-                        old.Client.Shutdown();
-                    }
-                }
-                finally
-                {
-                    old.Client.Dispose();
-                }
+                Retire(old, shutDownOwned: true);
             }
             return OverlayResult.Ok;
+        }
+    }
+
+    // Called under the gate with active already cleared. Shutdown a session the
+    // overlay owns, then release the binding unless a reentrant Start adopted
+    // the same client as the new active connection.
+    private void Retire(Connection connection, bool shutDownOwned)
+    {
+        var before = generation;
+        try
+        {
+            if (shutDownOwned && connection.OwnsSession)
+            {
+                bool stillOwned;
+                try
+                {
+                    stillOwned = connection.IsCurrent;
+                }
+                catch
+                {
+                    // Status unknown: a failure to read the pipe must not skip
+                    // the Shutdown that balances our own Initialize.
+                    stillOwned = true;
+                }
+
+                // Do not shut down a session that a reentrant operation
+                // installed while the status was being queried.
+                if (stillOwned && generation == before)
+                {
+                    connection.Client.Shutdown();
+                }
+            }
+        }
+        finally
+        {
+            if (!ReferenceEquals(active?.Client, connection.Client))
+            {
+                connection.Client.Dispose();
+            }
+        }
+    }
+
+    private void ShutdownAndRelease(ISteamClient steam)
+    {
+        try
+        {
+            steam.Shutdown();
+        }
+        finally
+        {
+            ReleaseUnlessActive(steam);
+        }
+    }
+
+    private void ReleaseUnlessActive(ISteamClient steam)
+    {
+        if (!ReferenceEquals(active?.Client, steam))
+        {
+            steam.Dispose();
         }
     }
 }

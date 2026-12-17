@@ -5,8 +5,24 @@ namespace SteamShim;
 
 public static unsafe partial class Native
 {
-    private static readonly Dictionary<string, nint> DynamicVtables = new(StringComparer.Ordinal);
+    // Cache key: the requested version is only one input. The requested
+    // vtable, the live client/session ( anchors are resolved through it ) and
+    // the live-registry epoch all affect the intercept decisions, so a table
+    // built before a registry scan or for another client must never be
+    // reused afterwards.
+    private readonly record struct DynamicTableKey(
+        string Version,
+        nint OriginalTable,
+        nint Client,
+        int Pipe,
+        int User,
+        long RegistryEpoch
+    );
+
+    private static readonly Dictionary<DynamicTableKey, nint> DynamicVtables = new();
     private static readonly Dictionary<string, nint> CatalogAnchors = new(StringComparer.Ordinal);
+    private static (long, nint, int, int) dynamicCacheContext;
+    private static bool dynamicCacheContextSet;
 
     // The widest catalog interface today is ISteamUGC021 with 99 slots; 128
     // covers catalog growth. A SHORTER table would make calls past its end
@@ -73,6 +89,8 @@ public static unsafe partial class Native
         lock (SynchronizationRoot)
         {
             CatalogAnchors.Clear();
+            DynamicVtables.Clear();
+            dynamicCacheContextSet = false;
         }
     }
 
@@ -93,14 +111,36 @@ public static unsafe partial class Native
     {
         lock (SynchronizationRoot)
         {
-            if (DynamicVtables.TryGetValue(version, out var cached))
-            {
-                return cached;
-            }
-
             if (steamClientHandle == 0 || original == 0)
             {
                 return 0;
+            }
+
+            var originalTable = *(nint**)original;
+            var epoch = LiveRegistryEpoch;
+            var context = (epoch, LastWrappedClient, LastSteamPipe, LastSteamUser);
+            if (!dynamicCacheContextSet || dynamicCacheContext != context)
+            {
+                // Registry scan completed/retried, client changed or a new
+                // pipe/user was connected: every previous intercept decision
+                // may be stale ( including anchor comparisons ).
+                DynamicVtables.Clear();
+                CatalogAnchors.Clear();
+                dynamicCacheContext = context;
+                dynamicCacheContextSet = true;
+            }
+
+            var cacheKey = new DynamicTableKey(
+                version,
+                (nint)originalTable,
+                LastWrappedClient,
+                LastSteamPipe,
+                LastSteamUser,
+                epoch
+            );
+            if (DynamicVtables.TryGetValue(cacheKey, out var cached))
+            {
+                return cached;
             }
 
             var table = (nint*)NativeMemory.Alloc((nuint)(DynamicTableSlots * sizeof(nint)));
@@ -108,8 +148,6 @@ public static unsafe partial class Native
             {
                 table[slot] = GetLegacyForwardingThunk(slot);
             }
-
-            var originalTable = *(nint**)original;
 
             // Intercept overlay: exact catalog version first, otherwise family
             // proximity. An emulated slot N is only adopted when a verification
@@ -123,9 +161,12 @@ public static unsafe partial class Native
             //      catalog version's slot N, mounting the catalog stub is
             //      provably identity-preserving - no hand-recovered data.
             // Catalog adapters carry the ABI of the catalog version. They are
-            // only mounted for the exact catalog version ( or an explicitly
-            // mapped equivalent ); unknown older versions pass through
-            // conservatively instead of receiving newer layout assumptions.
+            // only mounted when the requested version's layout is verified:
+            // the exact catalog version, an explicitly mapped equivalent, or a
+            // pin table of exactly the requested version. The single documented
+            // exception is the ISteamClient core whitelist ( see
+            // IsCrossVersionReuseAllowed ) required by older SteamClient020
+            // games whose live steam_api pins SteamClient017.
             var exactInterface = GetInterfaceName(version);
             var interfaceName = exactInterface ?? GetInterfaceFamilyName(version);
             var requestedVersionNumber = TrailingVersionNumber(version);
@@ -161,22 +202,28 @@ public static unsafe partial class Native
                     useLiveSlots = true;
                 }
                 else if (
-                    GetFlatPinnedVersion(family) is { } flatPin
-                    && TrailingVersionNumber(flatPin) == requestedVersionNumber
+                    requestedVersionNumber is int requestedPinNumber
+                    && GetFlatPinnedVersion(family, requestedPinNumber) is { } flatPin
                 )
                 {
                     usablePin = flatPin;
                 }
-                else if (livePin != null)
+                else if (
+                    livePin != null
+                    && IsCrossVersionReuseAllowed(family, requestedVersionNumber, livePin)
+                )
                 {
-                    // A live-scanned pin from the game's OWN steam_api may
-                    // serve an older requested version for slots that agree
-                    // with the catalog layout ( e.g. SteamClient020 taking
-                    // the verified core GetISteam* slots of the pinned
-                    // SteamClient017 ). This never uses the checked-in
-                    // fallback registry across versions, never remounts
-                    // methods at a divergent slot and never applies to the
-                    // layout-sensitive UGC family.
+                    // Documented narrow exception: older SteamClient games
+                    // ( e.g. Half-Life requesting SteamClient020 while the
+                    // game's own steam_api pins SteamClient017 ) need the
+                    // stable core GetISteam*/pipe/user methods to be wrapped
+                    // ( without them sub-interfaces are never wrapped and
+                    // CreateInterface's fallback cannot resolve them ). Only
+                    // the checked whitelist of ISteamClient slots 0-15 is
+                    // eligible, only when the live registry confirms the exact
+                    // catalog slot, and never with a flat-registry fallback.
+                    // UGC and every other family/version combination stays
+                    // pass-through.
                     usablePin = livePin;
                     useLiveSlots = true;
                     liveCrossVersion = true;
@@ -184,14 +231,9 @@ public static unsafe partial class Native
                 var pinMatchesRequested =
                     usablePin != null && TrailingVersionNumber(usablePin) == requestedVersionNumber;
 
-                // Catalog adapters carry the ABI of the catalog version. They
-                // may only be mounted when the requested version is the exact
-                // catalog version, an explicitly mapped alias, or a version
-                // with a pin table ( matching version, or a live pin whose
-                // verified slots coincide with the catalog ) - except for the
-                // UGC family, whose caller-owned SteamUGCDetails_t layout
-                // changed in the catalog version ( older UGC versions pass
-                // through instead ).
+                // UGC is excluded from pin-based mounting ( its caller-owned
+                // SteamUGCDetails_t layout changed in the catalog version );
+                // cross-version reuse is limited to the client whitelist.
                 var adaptersAllowed =
                     exactInterface != null
                     || versionMatchesCatalog
@@ -221,16 +263,41 @@ public static unsafe partial class Native
                         }
 
                         var methodName = GetEmulatedSlotName(interfaceName, slot);
+                        if (liveCrossVersion && !IsCrossVersionStableMethod(family, methodName))
+                        {
+                            skippedCount++;
+                            continue;
+                        }
                         int? verifiedSlot = null;
                         if (usablePin != null)
                         {
-                            verifiedSlot = useLiveSlots
-                                ? GetLiveSlotForFamily(family, methodName ?? "")
-                                : GetFlatSlot(usablePin, methodName ?? "");
+                            if (useLiveSlots)
+                            {
+                                verifiedSlot = GetLiveSlotForFamily(family, methodName ?? "");
+                                // Some flat exports keep the undecorated
+                                // overload name ( e.g. UGC key-value-tag
+                                // variants ). Only the live registry may be
+                                // queried under that raw SDK name; the flat
+                                // table stays strictly overload-aware.
+                                if (verifiedSlot == null)
+                                {
+                                    var baseName = GetEmulatedSlotBaseName(interfaceName, slot);
+                                    if (!string.IsNullOrEmpty(baseName) && baseName != methodName)
+                                    {
+                                        verifiedSlot = GetLiveSlotForFamily(family, baseName);
+                                    }
+                                }
+                            }
+                            else
+                            {
+                                verifiedSlot = GetFlatSlot(usablePin, methodName ?? "");
+                            }
                             // The live registry may omit a flat-exposed method;
                             // fall back to the checked-in table of the SAME
                             // pinned version ( never of another version ).
-                            if (verifiedSlot == null)
+                            // In cross-version mode the pin is NOT the requested
+                            // version, so no checked-in fallback is permissible.
+                            if (verifiedSlot == null && !liveCrossVersion)
                             {
                                 verifiedSlot = GetFlatSlot(usablePin, methodName ?? "");
                             }
@@ -239,11 +306,23 @@ public static unsafe partial class Native
                         {
                             // Registry gap ( typically auth/session methods the
                             // flat API never exports ): pointer anchoring decides.
-                            // Only used when the requested vtable has the catalog
-                            // version's layout; aliases with another version are
-                            // not probed ( their vtable may be shorter ).
-                            var anchor = versionMatchesCatalog ? GetCatalogAnchor(interfaceName) : 0;
-                            if (anchor != 0 && originalTable[slot] == (*(nint**)anchor)[slot])
+                            // Allowed for the exact catalog version and for
+                            // non-UGC pinned/older versions; the UGC exception
+                            // stays. Both vtable slot reads are guarded by
+                            // VirtualQuery because older vtables may be shorter.
+                            var anchorAllowed =
+                                versionMatchesCatalog
+                                || (!liveCrossVersion && !family.EndsWith("UGC", StringComparison.Ordinal));
+                            var anchor = anchorAllowed ? GetCatalogAnchor(interfaceName) : 0;
+                            var anchorTable = GetVtableOf(anchor);
+                            if (
+                                anchorTable != 0
+                                && TryReadVtableSlot(anchorTable, slot, out var anchoredMethod)
+                                && anchoredMethod != 0
+                                && TryReadVtableSlot((nint)originalTable, slot, out var originalMethod)
+                                && originalMethod == anchoredMethod
+                                && table[slot] == GetLegacyForwardingThunk(slot)
+                            )
                             {
                                 table[slot] = emulated;
                                 interceptCount++;
@@ -262,6 +341,19 @@ public static unsafe partial class Native
 
                         if (verifiedSlot == slot)
                         {
+                            if (table[slot] != GetLegacyForwardingThunk(slot))
+                            {
+                                // Another catalog method already remounted an
+                                // adapter onto this slot. Never overwrite an
+                                // already-mounted slot: two different methods
+                                // cannot share one vtable position.
+                                skippedCount++;
+                                DebugLog(
+                                    $"Dynamic table '{version}': slot collision at {slot} "
+                                        + $"({methodName ?? "?"}) - keeping the already mounted method."
+                                );
+                                continue;
+                            }
                             table[slot] = emulated;
                             interceptCount++;
                         }
@@ -305,9 +397,76 @@ public static unsafe partial class Native
                     + $"{DynamicTableSlots - interceptCount - skippedCount} pass-through."
             );
             var result = (nint)table;
-            DynamicVtables[version] = result;
+            DynamicVtables[cacheKey] = result;
             return result;
         }
+    }
+
+    // SteamClient's core layout ( slots 0-15 ) has been append-only since at
+    // least SteamClient017. The live steam_api of older games ( e.g. Half-Life
+    // ) pins SteamClient017 while the game requests SteamClient020. Only the
+    // EMULATED core methods below may inherit verification from such a
+    // cross-version live pin, and only at the exact catalog slot ( never via
+    // remount, never via the checked-in flat table ). The remaining core
+    // methods ( CreateLocalUser, ReleaseUser, BReleaseSteamPipe, the direct
+    // GetISteam* getters, ... ) are direct pass-throughs and are never
+    // mounted, so they need no whitelist entry. Everything else - newer
+    // getters such as GetISteamUGC/GetISteamRemoteStorage/GetISteamInventory,
+    // the UGC family and every non-Client family - stays pass-through.
+    private static readonly HashSet<string> CrossVersionStableClientMethods = new(StringComparer.Ordinal)
+    {
+        "CreateSteamPipe",
+        "ConnectToGlobalUser",
+        "GetISteamUser",
+        "GetISteamFriends",
+        "GetISteamUtils",
+        "GetISteamGenericInterface",
+        "GetISteamUserStats",
+        "GetISteamApps",
+    };
+
+    private static bool IsCrossVersionReuseAllowed(string family, int? requestedVersionNumber, string livePin)
+    {
+        var liveVersionNumber = TrailingVersionNumber(livePin);
+        return family == "ISteamClient" && requestedVersionNumber is >= 17 && liveVersionNumber is >= 17;
+    }
+
+    private static bool IsCrossVersionStableMethod(string family, string? methodName) =>
+        family == "ISteamClient"
+        && methodName != null
+        && CrossVersionStableClientMethods.Contains(methodName);
+
+    /// <summary>
+    /// Reads one vtable slot only when the address is committed and readable.
+    /// Older interface versions may have shorter vtables than the catalog; a
+    /// raw originalTable[slot] read could cross into an unmapped page.
+    /// </summary>
+    internal static bool TryReadVtableSlot(nint vtable, int slot, out nint method)
+    {
+        method = 0;
+        if (vtable == 0 || slot < 0)
+        {
+            return false;
+        }
+
+        var address = vtable + (nint)slot * sizeof(nint);
+        if (!IsReadableRange(address, (nuint)sizeof(nint)))
+        {
+            return false;
+        }
+
+        method = *(nint*)address;
+        return true;
+    }
+
+    private static nint GetVtableOf(nint instance)
+    {
+        if (instance == 0 || !IsReadableRange(instance, (nuint)sizeof(nint)))
+        {
+            return 0;
+        }
+
+        return *(nint*)instance;
     }
 
     // Numeric suffix of an interface version string ("STEAMUGC_INTERFACE_VERSION016"

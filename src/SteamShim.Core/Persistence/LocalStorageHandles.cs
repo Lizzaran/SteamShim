@@ -19,6 +19,7 @@ public sealed partial class LocalStorage
     private const uint FILE_FLAG_OPEN_REPARSE_POINT = 0x00200000;
     private const uint FILE_FLAG_BACKUP_SEMANTICS = 0x02000000;
     private const uint FILE_ATTRIBUTE_REPARSE_POINT = 0x00000400;
+    private const uint FILE_ATTRIBUTE_DIRECTORY = 0x00000010;
     private const int ErrorFileNotFound = 2;
     private const int ErrorPathNotFound = 3;
     private const int ErrorAccessDenied = 5;
@@ -110,45 +111,207 @@ public sealed partial class LocalStorage
             handle.Dispose();
             return null;
         }
-        if (
-            !GetFileInformationByHandle(handle, out ByHandleFileInformation info)
-            || (info.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0
-            || !HandlePathInsideRoot(handle)
-        )
+        var created = creation == CREATE_NEW;
+        try
         {
-            handle.Dispose();
-            throw new IOException("Links are not allowed in the storage path");
+            if (!GetFileInformationByHandle(handle, out ByHandleFileInformation info))
+                throw new StoragePathException(
+                    StoragePathFailure.QueryFailed,
+                    "Could not query the storage path.",
+                    new Win32Exception(Marshal.GetLastWin32Error())
+                );
+            if ((info.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0)
+                throw new StoragePathException(
+                    StoragePathFailure.ReparsePoint,
+                    "Links are not allowed in the storage path"
+                );
+            if (!TryGetFinalPathName(handle, out var finalPath))
+                throw new StoragePathException(
+                    StoragePathFailure.QueryFailed,
+                    "Could not resolve the storage path.",
+                    new Win32Exception(Marshal.GetLastWin32Error())
+                );
+            if (!IsFinalPathInsideTrustedRoot(finalPath))
+                throw new StoragePathException(
+                    StoragePathFailure.OutsideRoot,
+                    "The storage path resolves outside the storage root."
+                );
+            return handle;
         }
-        return handle;
+        catch
+        {
+            // A newly created object must not remain outside the storage root
+            // when its handle fails verification.
+            if (created)
+                TryDeleteHandle(handle);
+            handle.Dispose();
+            throw;
+        }
     }
 
-    private bool HandlePathInsideRoot(SafeFileHandle handle)
+    private static void TryDeleteHandle(SafeFileHandle handle)
+    {
+        try
+        {
+            SetFileDisposition(handle, delete: true);
+        }
+        catch (Exception)
+        {
+            // Best-effort cleanup of a just-created, unverified object.
+        }
+    }
+
+    private bool TryGetFinalPathName(SafeFileHandle handle, out string finalPath)
     {
         var buffer = new StringBuilder(512);
-        uint length;
         while (true)
         {
-            length = GetFinalPathNameByHandleW(handle, buffer, (uint)buffer.Capacity, 0);
+            uint length = GetFinalPathNameByHandleW(handle, buffer, (uint)buffer.Capacity, 0);
             if (length == 0)
+            {
+                finalPath = "";
                 return false;
+            }
             if (length < buffer.Capacity)
                 break;
             buffer = new StringBuilder((int)length + 1);
         }
-        string finalPath = buffer.ToString();
-        if (finalPath.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase))
-            finalPath = @"\\" + finalPath[8..];
-        else if (finalPath.StartsWith(@"\\?\", StringComparison.OrdinalIgnoreCase))
-            finalPath = finalPath[4..];
-        string trimmedFinal = finalPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        string trimmedRoot = Root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        return finalPath.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase)
-            || trimmedFinal.Equals(trimmedRoot, StringComparison.OrdinalIgnoreCase);
+        finalPath = NormalizeFinalPath(buffer.ToString());
+        return true;
     }
 
-    private bool VerifyDirectory(string directory)
+    private static string NormalizeFinalPath(string path)
     {
-        using var handle = TryOpenVerified(
+        if (path.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase))
+            return @"\\" + path[8..];
+        if (path.StartsWith(@"\\?\", StringComparison.OrdinalIgnoreCase))
+            return path[4..];
+        return path;
+    }
+
+    private bool IsFinalPathInsideTrustedRoot(string finalPath)
+    {
+        var trimmedFinal = TrimDirectorySeparators(finalPath);
+        return finalPath.StartsWith(trustedRootPrefix, StringComparison.OrdinalIgnoreCase)
+            || trimmedFinal.Equals(trustedRootTrimmed, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string TrimDirectorySeparators(string path) =>
+        path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+    // A link at or above the configured Root is part of the trusted location:
+    // the user selected that path. Resolve it once through a handle so 8.3
+    // names, mapped drives/UNC and junctioned roots compare consistently with
+    // the final paths of handles opened below Root.
+    private void RefreshTrustedRoot()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+        if (TryResolveTrustedRoot(out var prefix, out var trimmed))
+        {
+            trustedRootPrefix = prefix;
+            trustedRootTrimmed = trimmed;
+        }
+    }
+
+    private bool TryResolveTrustedRoot(out string prefix, out string trimmed)
+    {
+        prefix = rootPrefix;
+        trimmed = trustedRootTrimmed;
+        var missing = new List<string>();
+        string current = Path.TrimEndingDirectorySeparator(Root);
+        while (!Directory.Exists(current))
+        {
+            string? parent = Path.GetDirectoryName(current);
+            if (string.IsNullOrEmpty(parent) || parent == current)
+                return false;
+            string name = Path.GetFileName(current);
+            if (name.Length == 0)
+                return false;
+            missing.Add(name);
+            current = parent;
+        }
+        using var handle = TryOpenDirectoryFollowingLinks(current, FILE_READ_ATTRIBUTES, out _);
+        if (handle is null || !TryGetFinalPathName(handle, out var finalPath))
+            return false;
+        var combined = TrimDirectorySeparators(finalPath);
+        for (int index = missing.Count - 1; index >= 0; index--)
+            combined = Path.Combine(combined, missing[index]);
+        trimmed = TrimDirectorySeparators(combined);
+        prefix = trimmed + Path.DirectorySeparatorChar;
+        return true;
+    }
+
+    private static SafeFileHandle? TryOpenDirectoryFollowingLinks(
+        string path,
+        uint desiredAccess,
+        out int error
+    )
+    {
+        error = 0;
+        var handle = CreateFileW(
+            path,
+            desiredAccess,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            nint.Zero,
+            OPEN_EXISTING,
+            FILE_FLAG_BACKUP_SEMANTICS,
+            nint.Zero
+        );
+        if (handle.IsInvalid)
+        {
+            error = Marshal.GetLastWin32Error();
+            handle.Dispose();
+            return null;
+        }
+        if (
+            !GetFileInformationByHandle(handle, out ByHandleFileInformation info)
+            || (info.FileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0
+        )
+        {
+            handle.Dispose();
+            return null;
+        }
+        return handle;
+    }
+
+    private bool IsStorageRoot(string directory)
+    {
+        var comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        return TrimDirectorySeparators(directory).Equals(TrimDirectorySeparators(Root), comparison);
+    }
+
+    // Opens a directory without trusting links below Root. The configured root
+    // itself is trusted even when it is a junction; its final path must still
+    // match the canonical root captured at construction.
+    private SafeFileHandle OpenVerifiedDirectory(string directory)
+    {
+        if (IsStorageRoot(directory))
+        {
+            var rootHandle = TryOpenDirectoryFollowingLinks(
+                Path.TrimEndingDirectorySeparator(Root),
+                GENERIC_READ | GENERIC_WRITE,
+                out int rootError
+            );
+            if (rootHandle is null)
+                throw new IOException("Could not open storage directory.", new Win32Exception(rootError));
+            if (
+                !TryGetFinalPathName(rootHandle, out var rootFinal)
+                || !TrimDirectorySeparators(rootFinal)
+                    .Equals(trustedRootTrimmed, StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                rootHandle.Dispose();
+                throw new StoragePathException(
+                    StoragePathFailure.OutsideRoot,
+                    "The storage path resolves outside the storage root."
+                );
+            }
+            return rootHandle;
+        }
+        var handle = TryOpenVerified(
             directory,
             GENERIC_READ | GENERIC_WRITE,
             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
@@ -158,6 +321,89 @@ public sealed partial class LocalStorage
         );
         if (handle is null)
             throw new IOException("Could not open storage directory.", new Win32Exception(error));
+        return handle;
+    }
+
+    // Create missing directory components one at a time and verify each newly
+    // created component through a handle. A failed verification removes the
+    // empty directory just created; this bounds the residual path-creation
+    // race to the handle verification window ( no file content is written
+    // through an unverified handle ).
+    private void EnsureDirectory(string directory)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Directory.CreateDirectory(directory);
+            return;
+        }
+        if (!Directory.Exists(Root) && !TryEnsureRoot())
+            throw new IOException("Could not create the storage root directory.");
+        if (IsStorageRoot(directory))
+        {
+            using var rootHandle = OpenVerifiedDirectory(directory);
+            return;
+        }
+        var relative = Path.GetRelativePath(Root, directory);
+        if (relative == ".")
+        {
+            using var rootHandle = OpenVerifiedDirectory(directory);
+            return;
+        }
+        if (relative.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(relative))
+            throw new ArgumentException("Path outside the storage root");
+        var current = Path.TrimEndingDirectorySeparator(Root);
+        foreach (
+            var part in relative.Split(
+                new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar },
+                StringSplitOptions.RemoveEmptyEntries
+            )
+        )
+        {
+            current = Path.Combine(current, part);
+            if (Directory.Exists(current))
+            {
+                using var existing = OpenVerifiedDirectory(current);
+                continue;
+            }
+            BeforeDirectoryCreateForTests?.Invoke(current);
+            Directory.CreateDirectory(current);
+            try
+            {
+                using var created = OpenVerifiedDirectory(current);
+            }
+            catch
+            {
+                TryDeleteEmptyDirectory(current);
+                throw;
+            }
+        }
+    }
+
+    private static void TryDeleteEmptyDirectory(string directory)
+    {
+        try
+        {
+            using var handle = CreateFileW(
+                directory,
+                DELETE | FILE_READ_ATTRIBUTES,
+                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                nint.Zero,
+                OPEN_EXISTING,
+                FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS,
+                nint.Zero
+            );
+            if (!handle.IsInvalid)
+                SetFileDisposition(handle, delete: true);
+        }
+        catch (Exception)
+        {
+            // Best-effort cleanup of a directory created in a raced path.
+        }
+    }
+
+    private bool VerifyDirectory(string directory)
+    {
+        using var handle = OpenVerifiedDirectory(directory);
         return true;
     }
 
@@ -178,18 +424,12 @@ public sealed partial class LocalStorage
     private void WriteAtomicWindows(string path, ReadOnlySpan<byte> bytes)
     {
         string directory = Path.GetDirectoryName(path)!;
-        Directory.CreateDirectory(directory);
-        using var dirHandle = TryOpenVerified(
-            directory,
-            GENERIC_READ | GENERIC_WRITE,
-            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-            OPEN_EXISTING,
-            directory: true,
-            out int dirError
-        );
-        if (dirHandle is null)
-            throw new IOException("Could not open storage directory.", new Win32Exception(dirError));
+        EnsureDirectory(directory);
+        using var dirHandle = OpenVerifiedDirectory(directory);
 
+        // The temporary name is still composed as a path under the verified
+        // directory. TryOpenVerified deletes the new file through its handle
+        // if a concurrent directory swap makes it resolve outside the root.
         string tempPath = Path.Combine(directory, $".atomic-{Guid.NewGuid():N}.tmp");
         var tempHandle = TryOpenVerified(
             tempPath,
@@ -268,4 +508,26 @@ public sealed partial class LocalStorage
     }
 
     private const int FileRenameInfoNt = 10; // FileRenameInformation
+}
+
+internal enum StoragePathFailure
+{
+    ReparsePoint,
+    OutsideRoot,
+    QueryFailed,
+}
+
+internal sealed class StoragePathException : IOException
+{
+    internal StoragePathFailure Failure { get; }
+
+    internal StoragePathException(
+        StoragePathFailure failure,
+        string message,
+        Exception? innerException = null
+    )
+        : base(message, innerException)
+    {
+        Failure = failure;
+    }
 }

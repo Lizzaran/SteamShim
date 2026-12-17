@@ -1,3 +1,8 @@
+using System.Globalization;
+using System.IO.MemoryMappedFiles;
+using System.Security.Cryptography;
+using System.Text;
+
 namespace SteamShim.Loader.Tests;
 
 internal static class Program
@@ -8,6 +13,12 @@ internal static class Program
         Directory.CreateDirectory(dir);
         File.WriteAllText(Path.Combine(dir, $"target_{Environment.ProcessId}.txt"), string.Join(" ", args));
         Console.WriteLine($"[LoaderTestTarget] pid={Environment.ProcessId} args='{string.Join("|", args)}'");
+
+        if (Environment.GetEnvironmentVariable("LOADERTEST_CONSUME_MAP") == "1")
+        {
+            var consumer = new Thread(DelayedMapConsumer) { IsBackground = true };
+            consumer.Start();
+        }
 
         // Observability only: if any 'steam_appid.txt' happens to sit next to
         // the exe while the target runs, report it ( the historical
@@ -32,5 +43,36 @@ internal static class Program
             Thread.Sleep(2500);
         }
         return 0;
+    }
+
+    private static void DelayedMapConsumer()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+        try
+        {
+            Thread.Sleep(3000);
+            int pid = Environment.ProcessId;
+            byte[] hash = SHA256.HashData(
+                Encoding.UTF8.GetBytes("SteamShim.IniMap.v1:" + pid.ToString(CultureInfo.InvariantCulture))
+            );
+            string name = @"Local\" + Convert.ToHexString(hash.AsSpan(0, 16));
+            using var file = MemoryMappedFile.OpenExisting(name, MemoryMappedFileRights.ReadWrite);
+            using var view = file.CreateViewAccessor(0, 0, MemoryMappedFileAccess.ReadWrite);
+            int length = view.ReadInt32(0);
+            if (length < 0 || length > view.Capacity - 8)
+                return;
+            byte[] payload = new byte[length];
+            view.ReadArray(8, payload, 0, length);
+            view.Write(5, (byte)1);
+            view.Flush();
+            string dir = Path.Combine(Path.GetTempPath(), "SteamShim.Loader.Tests");
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, $"map_{pid}.txt"), Encoding.UTF8.GetString(payload));
+        }
+        catch
+        {
+            // Map not present or already released: no marker.
+        }
     }
 }

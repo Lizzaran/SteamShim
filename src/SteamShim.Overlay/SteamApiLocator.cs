@@ -2,6 +2,11 @@ using System.Runtime.InteropServices;
 
 namespace SteamShim.Overlay;
 
+internal interface ISteamApiModuleAlternatives
+{
+    bool MoveNext(out nint module);
+}
+
 /// <summary>
 /// Finds the steam_api library in the current process, even when it was
 /// renamed (for example steam_api64.dll.vdf modes, steam_api.dll, *_realm.dll).
@@ -126,61 +131,143 @@ internal static unsafe class SteamApiLocator
     }
 
     /// <summary>
-    /// All remaining steam_api candidates ( each with its own +1 reference )
-    /// for the cold failure path when the first match cannot be bound.
+    /// Allocation-free enumeration of the remaining steam_api candidates for
+    /// the cold path where the first match cannot be bound or is inactive.
+    /// Each MoveNext result is a fresh +1 reference that the consumer must
+    /// transfer into a binding or release; candidates that were never yielded
+    /// were never pinned. Combining the standard names and the module
+    /// snapshot into one enumerator avoids the array/list that would break
+    /// the idle-poll allocation contract ( R2-O-03/R2-O-05 ).
     /// </summary>
-    internal static nint[] FindAlternativeSteamApiModules(nint exclude)
+    internal struct AlternativeModuleEnumerator : ISteamApiModuleAlternatives, IDisposable
     {
-        var handles = new List<nint>();
-        void Add(nint handle)
+        private readonly nint exclude;
+        private int standardIndex;
+        private nint snapshot;
+        private bool snapshotPending;
+        private bool exhausted;
+        private nint yielded1;
+        private nint yielded2;
+        private MODULEENTRY32W entry;
+
+        internal AlternativeModuleEnumerator(nint exclude)
         {
-            if (handle != 0 && handle != exclude && !handles.Contains(handle))
-            {
-                handles.Add(handle);
-            }
-            else if (handle != 0)
-            {
-                FreeLibrary(handle);
-            }
+            this.exclude = exclude;
+            standardIndex = 0;
+            snapshot = 0;
+            snapshotPending = false;
+            exhausted = false;
+            yielded1 = 0;
+            yielded2 = 0;
+            entry = default;
         }
 
-        foreach (string name in StandardNames)
+        public bool MoveNext(out nint module)
         {
-            if (GetModuleHandleExW(0, name, out var handle) && handle != 0)
+            module = 0;
+            if (exhausted)
             {
-                Add(handle);
+                return false;
             }
-        }
 
-        var snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, 0);
-        if (snapshot == 0 || snapshot == -1)
-        {
-            return handles.ToArray();
-        }
-
-        try
-        {
-            var entry = new MODULEENTRY32W { dwSize = (uint)sizeof(MODULEENTRY32W) };
-            if (Module32FirstW(snapshot, ref entry))
+            while (standardIndex < StandardNames.Length)
             {
-                do
+                var name = StandardNames[standardIndex++];
+                // flags = 0: increments the module's reference count.
+                if (GetModuleHandleExW(0, name, out var handle) && handle != 0)
                 {
-                    if (
-                        entry.IsSteamApiModuleName()
-                        && GetModuleHandleExFromAddress(FromAddress, entry.hModule, out var handle)
-                    )
+                    if (AlreadySeen(handle))
                     {
-                        Add(handle);
+                        FreeLibrary(handle);
+                        continue;
                     }
-                } while (Module32NextW(snapshot, ref entry));
+                    Remember(handle);
+                    module = handle;
+                    return true;
+                }
             }
-        }
-        finally
-        {
-            CloseHandle(snapshot);
+
+            if (snapshot == 0)
+            {
+                snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, 0);
+                if (snapshot == 0 || snapshot == -1)
+                {
+                    snapshot = 0;
+                    exhausted = true;
+                    return false;
+                }
+                entry = new MODULEENTRY32W { dwSize = (uint)sizeof(MODULEENTRY32W) };
+                if (!Module32FirstW(snapshot, ref entry))
+                {
+                    CloseSnapshot();
+                    return false;
+                }
+                snapshotPending = true;
+            }
+
+            while (snapshot != 0)
+            {
+                if (!snapshotPending && !Module32NextW(snapshot, ref entry))
+                {
+                    CloseSnapshot();
+                    break;
+                }
+                snapshotPending = false;
+                if (
+                    entry.IsSteamApiModuleName()
+                    && GetModuleHandleExFromAddress(FromAddress, entry.hModule, out var handle)
+                )
+                {
+                    if (AlreadySeen(handle))
+                    {
+                        FreeLibrary(handle);
+                        continue;
+                    }
+                    Remember(handle);
+                    module = handle;
+                    return true;
+                }
+            }
+
+            return false;
         }
 
-        return handles.ToArray();
+        public void Dispose() => CloseSnapshot();
+
+        private readonly bool AlreadySeen(nint handle) =>
+            handle == exclude || handle == yielded1 || handle == yielded2;
+
+        private void Remember(nint handle)
+        {
+            if (yielded1 == 0)
+            {
+                yielded1 = handle;
+            }
+            else
+            {
+                yielded2 = handle;
+            }
+        }
+
+        private void CloseSnapshot()
+        {
+            if (snapshot != 0)
+            {
+                CloseHandle(snapshot);
+                snapshot = 0;
+            }
+            exhausted = true;
+        }
+    }
+
+    // A caller that only probes the locator ( tests, diagnostics ) releases
+    // the +1 reference through this helper.
+    internal static void ReleaseModule(nint module)
+    {
+        if (module != 0)
+        {
+            FreeLibrary(module);
+        }
     }
 
     private const uint FromAddress = 0x00000004;

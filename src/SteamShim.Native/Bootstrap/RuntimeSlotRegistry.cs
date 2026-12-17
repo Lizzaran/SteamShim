@@ -16,6 +16,14 @@ public static unsafe partial class Native
     private static Dictionary<string, string>? livePins;
     private static bool liveScanAttempted;
     private static bool liveScanMissingLogged;
+    private static long liveRegistryEpoch;
+
+    /// <summary>
+    /// Monotonic state marker for the live registry. Dynamic tables cache
+    /// intercept decisions that depend on it and must rebuild when a later
+    /// scan succeeds ( e.g. steam_api became visible after the first Wrap ).
+    /// </summary>
+    internal static long LiveRegistryEpoch => Interlocked.Read(ref liveRegistryEpoch);
 
     /// <summary>Family pin from the live registry ( e.g. "ISteamFriends" -> "SteamFriends017" ).</summary>
     internal static string? GetLivePinnedVersion(string familyName)
@@ -223,6 +231,7 @@ public static unsafe partial class Native
         {
             liveSlots = slots;
             livePins = pins;
+            Interlocked.Increment(ref liveRegistryEpoch);
             DebugLog(
                 $"Live-Slot-Registry from steam_api: {slots.Count} families, "
                     + $"{slotsFound} slots, {pins.Count} pins ({pins.GetValueOrDefault("ISteamClient")})."

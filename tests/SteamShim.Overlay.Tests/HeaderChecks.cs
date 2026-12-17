@@ -23,10 +23,38 @@ internal static partial class Program
             "every export states the cdecl calling convention explicitly"
         );
         Expect(
-            !header.Contains("schedules the renderer automatically", StringComparison.OrdinalIgnoreCase)
-                && header.Contains("loading the DLL does not start anything", StringComparison.Ordinal),
+            !header.Contains("schedules the renderer automatically", StringComparison.OrdinalIgnoreCase),
             true,
-            "header describes the host-driven contract"
+            "header does not claim the renderer starts automatically"
+        );
+        Expect(
+            header.Contains("loading the DLL does not start anything", StringComparison.Ordinal),
+            true,
+            "header describes the host-driven load contract"
+        );
+        // R2-O-02: the old text claimed neither explicit call can create a
+        // session, but Initialize may open an overlay-owned session when the
+        // game has no active pipe yet ( and tests exercise exactly that ).
+        Expect(
+            !header.Contains("Neither call creates a competing session", StringComparison.Ordinal),
+            true,
+            "header does not contain the incorrect no-session claim"
+        );
+        Expect(
+            header.Contains("overlay-owned session through SteamAPI_InitFlat", StringComparison.Ordinal),
+            true,
+            "header documents the initialize-owned fallback"
+        );
+        Expect(
+            header.Contains("Call Initialize only after the game owns a session", StringComparison.Ordinal),
+            true,
+            "header states the host condition for avoiding a competing session"
+        );
+        Expect(
+            header.Contains("StartRenderer", StringComparison.Ordinal)
+                && header.Contains("never creates a Steam session", StringComparison.Ordinal),
+            true,
+            "header states that StartRenderer never creates a session"
         );
     }
 

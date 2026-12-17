@@ -52,8 +52,14 @@ try {
     [xml]$trx=Get-Content -LiteralPath (Join-Path $reports 'offline.trx') -Raw
     $counts=$trx.TestRun.ResultSummary.Counters
     $run.offline=[int]$counts.passed
-    if ($run.offline -ne 105 -or $run.offline -ne [int]$counts.total) {throw 'Incomplete offline suite.'}
-    $bench=& $dotnet "$managed\bin\SteamShim.Overlay.Tests\Release\net11.0-windows\win-x64\SteamShim.Overlay.Tests.dll" --benchmark
+    $testsDll=Join-Path $managed 'bin\SteamShim.Overlay.Tests\Release\net11.0-windows\win-x64\SteamShim.Overlay.Tests.dll'
+    # The expected count is the runner's own inventory, not a hard-coded
+    # number that drifts whenever a scenario is added ( R2-O-07 ).
+    $scenarioLine=& $dotnet $testsDll --count
+    if ($LASTEXITCODE -ne 0) {throw 'Scenario inventory failed.'}
+    $expected=[int]($scenarioLine | Select-Object -Last 1)
+    if ($run.offline -ne $expected -or $run.offline -ne [int]$counts.total) {throw 'Incomplete offline suite.'}
+    $bench=& $dotnet $testsDll --benchmark
     if ($LASTEXITCODE -ne 0) {throw 'Polling benchmark failed.'}
     $run.benchmark=$bench | ConvertFrom-Json
     $bench | Set-Content -LiteralPath "$reports\performance.json" -Encoding utf8

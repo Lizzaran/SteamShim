@@ -24,11 +24,19 @@ partial class Program
         dispatcher.AddEvent(1001, [1, 2, 3]);
         dispatcher.AddEvent(1001, [1, 2, 3]);
         Check(
-            dispatcher.PendingHandlelessEvents == 1 && dispatcher.DroppedHandlelessEvents == 0,
-            "identical handle-less events are coalesced"
+            dispatcher.PendingHandlelessEvents == 2 && dispatcher.DroppedHandlelessEvents == 0,
+            "identical handle-less events are queued separately"
         );
         dispatcher.AddEvent(1001, [4, 5, 6]);
-        Check(dispatcher.PendingHandlelessEvents == 2, "distinct handle-less events stay queued");
+        Check(dispatcher.PendingHandlelessEvents == 3, "distinct handle-less events stay queued");
+        Check(
+            dispatcher.TryDequeue(out var duplicateA)
+                && dispatcher.TryDequeue(out var duplicateB)
+                && duplicateA is { CallbackId: 1001 }
+                && duplicateB is { CallbackId: 1001 }
+                && duplicateA.Payload.AsSpan().SequenceEqual(duplicateB.Payload),
+            "every handle-less event is delivered with its own callback count"
+        );
 
         var bounded = new CallbackDispatcher();
         for (int index = 0; index < CallbackDispatcher.MaximumHandlelessEvents; index++)
@@ -268,8 +276,25 @@ partial class Program
         stats.SetInt("missing", 1);
         stats.Store();
         Check(
-            stats.LastSaveError is not null && stats.LastSaveError.Contains("Stats.ini"),
-            "oversized stats document is reported as unreadable before saving"
+            stats.LastSaveError is { } statsError
+                && statsError.Contains("Stats.ini", StringComparison.Ordinal)
+                && statsError.Contains("size limit", StringComparison.Ordinal)
+                && !statsError.Contains("invalid or duplicate", StringComparison.Ordinal)
+                && new FileInfo(Path.Combine(statsDirectory, "Stats.ini")).Length == 8L * 1024 * 1024 + 1,
+            "oversized stats document reports the size limit and preserves its bytes"
+        );
+        using (var file = File.Create(Path.Combine(statsDirectory, "Achievements.ini")))
+        {
+            file.SetLength(8L * 1024 * 1024 + 1);
+        }
+        var oversizedAchievements = new LocalStats(statsDirectory);
+        oversizedAchievements.SetAchievement("kept", true, 123);
+        oversizedAchievements.Store();
+        Check(
+            oversizedAchievements.LastSaveError is { } achievementError
+                && achievementError.Contains("Achievements.ini", StringComparison.Ordinal)
+                && achievementError.Contains("size limit", StringComparison.Ordinal),
+            "oversized achievements document also reports the size limit"
         );
     }
 
@@ -425,7 +450,7 @@ partial class Program
         }
         catch (IOException error)
         {
-            return error.Message.Contains("Links are not allowed", StringComparison.Ordinal);
+            return error is StoragePathException { Failure: StoragePathFailure.ReparsePoint };
         }
     }
 }

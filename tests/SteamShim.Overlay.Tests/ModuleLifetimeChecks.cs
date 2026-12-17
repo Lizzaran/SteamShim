@@ -23,7 +23,182 @@ internal static partial class Program
         Expect(FindLoadedModule("steam_api64.dll"), (nint)0);
         ProbeIdleBinding(path);
         ProbeFailedBinding(Path.Combine(Path.GetDirectoryName(path)!, "incomplete", "steam_api64.dll"));
+        ProbeCandidateSelection(path);
         Console.WriteLine("PASS: SDK binding survives host unload and releases its module reference.");
+    }
+
+    private static string CreateFixtureDirectory()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "steamshim-overlay-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        return directory;
+    }
+
+    private static string CopyModule(string directory, string name, string source)
+    {
+        var destination = Path.Combine(directory, name);
+        File.Copy(source, destination);
+        return destination;
+    }
+
+    private static unsafe void SetFixturePipe(nint module, int pipe)
+    {
+        var setPipe = (delegate* unmanaged[Cdecl]<int, void>)
+            NativeLibrary.GetExport(module, "Fixture_SetPipe");
+        setPipe(pipe);
+    }
+
+    private static void FreeModules(List<nint> modules)
+    {
+        foreach (var module in modules)
+        {
+            NativeLibrary.Free(module);
+        }
+        modules.Clear();
+    }
+
+    // R2-O-03/R2-O-05: real steam_api-shaped modules are loaded under
+    // standard and renamed file names to prove that the fallback releases
+    // every unhidden module reference and keeps searching past pipe 0.
+    private static void ProbeCandidateSelection(string fixture)
+    {
+        var incomplete = Path.Combine(Path.GetDirectoryName(fixture)!, "incomplete", "steam_api64.dll");
+        if (!File.Exists(incomplete))
+        {
+            throw new InvalidDataException($"Missing incomplete SDK fixture: {incomplete}");
+        }
+
+        // Inactive standard name, active renamed module: the renamed module
+        // must win even though the first name match has pipe 0.
+        {
+            var directory = CreateFixtureDirectory();
+            var modules = new List<nint>();
+            try
+            {
+                var standard = NativeLibrary.Load(CopyModule(directory, "steam_api64.dll", fixture));
+                modules.Add(standard);
+                var renamed = NativeLibrary.Load(CopyModule(directory, "steam_api64_realm.dll", fixture));
+                modules.Add(renamed);
+                SetFixturePipe(standard, 0);
+                SetFixturePipe(renamed, 17);
+                using (var client = SteamClient.FromActiveApi())
+                {
+                    Expect(client != null, true);
+                    Expect(client!.CurrentPipe, 17);
+                }
+                // Initialize ( FromLoadedApi ) must prefer the active module
+                // over an earlier inactive binding ( R2-O-02/R2-O-05 ).
+                using (var loaded = SteamClient.FromLoadedApi())
+                {
+                    Expect(loaded != null, true);
+                    Expect(loaded!.CurrentPipe, 17);
+                }
+            }
+            finally
+            {
+                FreeModules(modules);
+            }
+            Expect(FindLoadedModule("steam_api64.dll"), (nint)0);
+            Expect(FindLoadedModule("steam_api64_realm.dll"), (nint)0);
+            Directory.Delete(directory, recursive: true);
+        }
+
+        // A decoy standard module plus two active alternatives: only the
+        // selected module reference may be retained; the untouched renamed
+        // candidate must not stay pinned.
+        {
+            var directory = CreateFixtureDirectory();
+            var modules = new List<nint>();
+            try
+            {
+                modules.Add(NativeLibrary.Load(CopyModule(directory, "steam_api64.dll", incomplete)));
+                var active = NativeLibrary.Load(CopyModule(directory, "steam_api.dll", fixture));
+                modules.Add(active);
+                var renamed = NativeLibrary.Load(CopyModule(directory, "steam_api64_realm.dll", fixture));
+                modules.Add(renamed);
+                SetFixturePipe(active, 17);
+                SetFixturePipe(renamed, 17);
+                using (var client = SteamClient.FromActiveApi())
+                {
+                    Expect(client != null, true);
+                    Expect(client!.CurrentPipe, 17);
+                }
+            }
+            finally
+            {
+                FreeModules(modules);
+            }
+            Expect(FindLoadedModule("steam_api64.dll"), (nint)0);
+            Expect(FindLoadedModule("steam_api.dll"), (nint)0);
+            Expect(FindLoadedModule("steam_api64_realm.dll"), (nint)0);
+            Directory.Delete(directory, recursive: true);
+        }
+
+        // Incompatible first module plus a real inactive module: this is a
+        // loaded SDK without a session, so the result is NotInitialized ( -9 )
+        // rather than IncompatibleApi ( -7 ).
+        {
+            var directory = CreateFixtureDirectory();
+            var modules = new List<nint>();
+            try
+            {
+                modules.Add(NativeLibrary.Load(CopyModule(directory, "steam_api64.dll", incomplete)));
+                var inactive = NativeLibrary.Load(CopyModule(directory, "steam_api64_realm.dll", fixture));
+                modules.Add(inactive);
+                SetFixturePipe(inactive, 0);
+                Expect(SteamClient.FromActiveApi(), null);
+                var mapped = OverlayExports.Invoke(
+                    static () =>
+                    {
+                        var found = SteamClient.FromActiveApi();
+                        var session = new OverlaySession();
+                        return session.CheckOverlay(() => found);
+                    },
+                    "IsEnabled"
+                );
+                Expect(mapped, (int)OverlayResult.NotInitialized);
+            }
+            finally
+            {
+                FreeModules(modules);
+            }
+            Expect(FindLoadedModule("steam_api64.dll"), (nint)0);
+            Expect(FindLoadedModule("steam_api64_realm.dll"), (nint)0);
+            Directory.Delete(directory, recursive: true);
+        }
+
+        // All candidates incompatible: only then is the API incompatible ( -7 ).
+        {
+            var directory = CreateFixtureDirectory();
+            var modules = new List<nint>();
+            try
+            {
+                modules.Add(NativeLibrary.Load(CopyModule(directory, "steam_api64.dll", incomplete)));
+                modules.Add(NativeLibrary.Load(CopyModule(directory, "steam_api64_realm.dll", incomplete)));
+                try
+                {
+                    _ = SteamClient.FromActiveApi();
+                    throw new InvalidOperationException("Expected incompatible candidates.");
+                }
+                catch (EntryPointNotFoundException) { }
+                var mapped = OverlayExports.Invoke(
+                    static () =>
+                    {
+                        _ = SteamClient.FromActiveApi();
+                        return OverlayResult.Ok;
+                    },
+                    "IsEnabled"
+                );
+                Expect(mapped, (int)OverlayResult.IncompatibleApi);
+            }
+            finally
+            {
+                FreeModules(modules);
+            }
+            Expect(FindLoadedModule("steam_api64.dll"), (nint)0);
+            Expect(FindLoadedModule("steam_api64_realm.dll"), (nint)0);
+            Directory.Delete(directory, recursive: true);
+        }
     }
 
     private static unsafe void ProbeIdleBinding(string path)

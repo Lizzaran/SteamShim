@@ -17,6 +17,24 @@ args = parser.parse_args()
 folder = args.dll.resolve().parent
 app = 5472080
 kernel = c.WinDLL("kernel32", use_last_error=True)
+
+
+class MemoryBasicInformation(c.Structure):
+    _fields_ = [
+        ("BaseAddress", c.c_void_p),
+        ("AllocationBase", c.c_void_p),
+        ("AllocationProtect", c.c_uint32),
+        ("RegionSize", c.c_size_t),
+        ("State", c.c_uint32),
+        ("Protect", c.c_uint32),
+        ("Type", c.c_uint32),
+    ]
+
+
+kernel.VirtualQuery.argtypes = [c.c_void_p, c.POINTER(MemoryBasicInformation), c.c_size_t]
+kernel.VirtualQuery.restype = c.c_size_t
+kernel.VirtualProtect.argtypes = [c.c_void_p, c.c_size_t, c.c_uint32, c.POINTER(c.c_uint32)]
+kernel.VirtualProtect.restype = c.c_int
 ini = f"[Main]\nRealAppId={app}\nFakeAppId=480\n[Misc]\nHideModule={str(args.hide_module).lower()}\n[DLC]\n5473560=Supporter Pack\n[Storage]\nSchemaCache=schema.json\nDataDirectory=data\n"
 boolean_cases = {
     "One": ("1", 1),
@@ -308,6 +326,33 @@ try:
             and c.string_at(memory, 2) == b"ZZ",
             "protected copy",
         )
+        # Code pages must keep execute permission while the protected write
+        # happens; after the write the original PAGE_EXECUTE_READ returns.
+        executable = kernel.VirtualAlloc(None, 4096, 0x3000, 0x40)
+        try:
+            c.memmove(executable, b"\xB8\x2A\x00\x00\x00\xC3", 6)  # mov eax,42; ret
+            previous = c.c_uint32()
+            check(
+                kernel.VirtualProtect(executable, 4096, 0x20, c.byref(previous)) != 0,
+                "executable page narrowed to PAGE_EXECUTE_READ",
+            )
+            elimits = (c.c_size_t * 3)(executable, executable + 4096, 0)
+            check(
+                api(10, c.c_uint8, c.c_void_p, c.c_void_p, c.c_char_p, c.c_size_t)(
+                    fix, elimits, executable + 1, b"\x2B", 1
+                )
+                == 1
+                and c.CFUNCTYPE(c.c_int)(executable)() == 43,
+                "protected copy on an executable page keeps it executable",
+            )
+            info = MemoryBasicInformation()
+            check(
+                kernel.VirtualQuery(executable, c.byref(info), c.sizeof(info)) != 0
+                and (info.Protect & 0xFF) == 0x20,
+                "executable page protection restored",
+            )
+        finally:
+            kernel.VirtualFree(executable, 0, 0x8000)
     finally:
         kernel.VirtualFree(memory, 0, 0x8000)
         crt.free(module_range)

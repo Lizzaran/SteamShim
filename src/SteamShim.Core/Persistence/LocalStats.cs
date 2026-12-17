@@ -28,6 +28,8 @@ public sealed class LocalStats
     private long? savedAchievementsVersion = 0;
     private readonly bool malformedStats;
     private readonly bool malformedAchievements;
+    private readonly bool oversizedStats;
+    private readonly bool oversizedAchievements;
     private byte[]? statsOriginal;
     private byte[]? achievementsOriginal;
     private string? lastSaveError;
@@ -48,19 +50,27 @@ public sealed class LocalStats
         var directory = Path.GetFullPath(Path.Combine(root, "."));
         statsPath = Path.Combine(directory, "Stats.ini");
         achievementsPath = Path.Combine(directory, "Achievements.ini");
-        stats = Load(statsPath, out statsOriginal, out malformedStats);
-        achievements = Load(achievementsPath, out achievementsOriginal, out malformedAchievements);
+        stats = Load(statsPath, out statsOriginal, out malformedStats, out oversizedStats);
+        achievements = Load(
+            achievementsPath,
+            out achievementsOriginal,
+            out malformedAchievements,
+            out oversizedAchievements
+        );
     }
 
-    private static IniDocument Load(string path, out byte[]? original, out bool malformed)
+    private static IniDocument Load(string path, out byte[]? original, out bool malformed, out bool oversized)
     {
         malformed = false;
+        oversized = false;
         original = null;
         try
         {
             if (new FileInfo(path).Length > MaximumDocumentBytes)
             {
-                malformed = true;
+                // Keep the reason separate from a parse failure so the save
+                // diagnostic names the actual size limit.
+                oversized = true;
                 return new();
             }
             var bytes = File.ReadAllBytes(path);
@@ -239,14 +249,21 @@ public sealed class LocalStats
             // A failed write must not prevent the second document from being saved.
             var statsFailure = statsBytes is null
                 ? null
-                : TrySave(statsBytes, statsPath, missingStats ? null : statsOriginal, malformedStats);
+                : TrySave(
+                    statsBytes,
+                    statsPath,
+                    missingStats ? null : statsOriginal,
+                    malformedStats,
+                    oversizedStats
+                );
             var achievementsFailure = achievementsBytes is null
                 ? null
                 : TrySave(
                     achievementsBytes,
                     achievementsPath,
                     missingAchievements ? null : achievementsOriginal,
-                    malformedAchievements
+                    malformedAchievements,
+                    oversizedAchievements
                 );
             lock (gate)
             {
@@ -272,8 +289,16 @@ public sealed class LocalStats
         }
     }
 
-    private static string? TrySave(byte[] content, string path, byte[]? original, bool malformed)
+    private static string? TrySave(
+        byte[] content,
+        string path,
+        byte[]? original,
+        bool malformed,
+        bool oversized
+    )
     {
+        if (oversized)
+            return $"{Path.GetFileName(path)} exceeds the {MaximumDocumentBytes / (1024 * 1024)} MiB document size limit. Repair and reload before saving.";
         if (malformed)
             return $"{Path.GetFileName(path)} contains invalid or duplicate entries. Repair and reload before saving.";
         try

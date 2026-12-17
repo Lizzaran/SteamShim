@@ -23,6 +23,12 @@ public sealed partial class LocalInventory
 
     private readonly InventoryData data;
     private readonly Dictionary<int, (Result Value, CallbackDispatcher.Group Owner)> results = [];
+
+    // Deterministic test seam: runs after a successful atomic save and before
+    // the liveness recheck, so a concurrent Destroy can be interleaved without
+    // timing-dependent disk I/O.
+    internal Action? AfterSaveForTests;
+
     public bool Available => data.Available;
     public int[] DefinitionIds => data.DefinitionIds;
     public int DefinitionCount => data.DefinitionCount;

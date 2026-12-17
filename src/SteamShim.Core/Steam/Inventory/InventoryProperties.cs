@@ -179,19 +179,74 @@ public sealed partial class LocalInventory
             return;
         }
 
-        // Keep the substring check and the two-name format. Existing
-        // lists are already encoded, so never re-escape the entire prefix.
-        if (
-            available.Contains(name, StringComparison.Ordinal)
-            || (entry != name && available.Contains(entry, StringComparison.Ordinal))
-        )
-        {
-            return;
-        }
+        // Compare whole tokens so one property name cannot be hidden by a
+        // longer name that contains it ( e.g. name inside displayname ).
+        // Existing lists are already encoded, so never re-escape the prefix.
+        foreach (var token in SplitPropertyList(available))
+            if (PropertyTokenEquals(token, name))
+                return;
 
         var prefix =
             available.Contains(',') || available.StartsWith('"') ? available : QuoteJsonString(available);
         values[AvailablePropertiesKey] = $"{prefix},{entry}";
+    }
+
+    // Upgrade saved documents written before empty groups and availability
+    // lists were cleaned up. A group that has no real properties would shadow
+    // the item definition, and stale availability tokens keep advertising
+    // removed properties. Damaged documents are never normalized; they already
+    // refuse saving, and read-only access keeps their original bytes.
+    private static void NormalizeSavedProperties(
+        SortedDictionary<string, SortedDictionary<string, string>> properties
+    )
+    {
+        List<string>? orphaned = null;
+        foreach (var (itemKey, values) in properties)
+        {
+            bool hasRealProperty = false;
+            foreach (var key in values.Keys)
+            {
+                if (key != AvailablePropertiesKey)
+                {
+                    hasRealProperty = true;
+                    break;
+                }
+            }
+            if (!hasRealProperty)
+            {
+                (orphaned ??= []).Add(itemKey);
+                continue;
+            }
+            if (!values.TryGetValue(AvailablePropertiesKey, out var available))
+                continue;
+
+            var kept = new List<string>();
+            foreach (var token in SplitPropertyList(available))
+            {
+                foreach (var key in values.Keys)
+                {
+                    if (key == AvailablePropertiesKey)
+                        continue;
+                    if (PropertyTokenEquals(token, key))
+                    {
+                        kept.Add(token);
+                        break;
+                    }
+                }
+            }
+            if (kept.Count == 0)
+                values.Remove(AvailablePropertiesKey);
+            else
+            {
+                var reconciled = string.Join(',', kept);
+                if (!string.Equals(reconciled, available, StringComparison.Ordinal))
+                    values[AvailablePropertiesKey] = reconciled;
+            }
+        }
+        if (orphaned is null)
+            return;
+        foreach (var itemKey in orphaned)
+            properties.Remove(itemKey);
     }
 
     public bool Submit(CallbackDispatcher callbacks, ulong handle)
@@ -228,19 +283,24 @@ public sealed partial class LocalInventory
                 return false;
             }
 
+            AfterSaveForTests?.Invoke();
+
             // Publishing the completion and checking liveness share the data
             // lock: a parallel Destroy either wins before the save completes
             // ( Submit reports failure ) or sees the posted notification owned
             // by the group it closes. No completion is lost between the locks.
             lock (data)
             {
+                // The atomic replacement already won the baseline comparison;
+                // keep the new baseline even if the result no longer exists so
+                // later saves do not fail against the old bytes.
+                data.SavedBytes = bytes;
                 if (
                     !results.TryGetValue((int)handle, out var current)
                     || !ReferenceEquals(current.Owner, owner)
                     || current.Owner.Dispatcher != callbacks
                 )
                     return false;
-                data.SavedBytes = bytes;
                 current.Value.Timestamp = Timestamp();
                 Ready(callbacks, (int)handle, owner);
                 return true;

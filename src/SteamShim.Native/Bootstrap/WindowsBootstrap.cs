@@ -186,6 +186,10 @@ public static unsafe partial class Native
 
     private static void EnsureAttached()
     {
+        // Module handle/path resolution may take the Windows loader lock;
+        // keep it outside SynchronizationRoot.
+        EnsureModule();
+        nint handle;
         lock (SynchronizationRoot)
         {
             if (attached)
@@ -193,11 +197,14 @@ public static unsafe partial class Native
                 return;
             }
 
-            EnsureModule();
-            if (AttachCore(moduleHandle) == 0)
-            {
-                throw new IOException(ReadLastError());
-            }
+            handle = moduleHandle;
+        }
+
+        // AttachCore drops SynchronizationRoot before cloaking ( the loader
+        // lock must never be taken while it is held ).
+        if (AttachCore(handle) == 0)
+        {
+            throw new IOException(ReadLastError());
         }
     }
 
@@ -212,10 +219,43 @@ public static unsafe partial class Native
 
     private static byte AttachCore(nint module)
     {
+        // Resolve the module path before taking SynchronizationRoot ( this
+        // may acquire the Windows loader lock; a DllMain thread that holds
+        // the loader lock may concurrently call Wrap and wait for
+        // SynchronizationRoot ).
+        try
+        {
+            if (module != 0)
+            {
+                moduleHandle = module;
+            }
+            EnsureModule();
+        }
+        catch (Exception error)
+        {
+            DebugLog($"AttachCore error: {error}");
+            RecordError(error);
+            ShowAttachError(error.Message, "SteamShim initialization error");
+            return 0;
+        }
+        byte result;
         lock (SynchronizationRoot)
         {
-            return AttachLocked(module);
+            result = AttachLocked(module);
         }
+
+        if (result != 0)
+        {
+            // Cloaking acquires the Windows loader lock. A DllMain thread that
+            // holds the loader lock may call Wrap and wait for
+            // SynchronizationRoot, so this must run after releasing it.
+            MaybeCloakModule(waitForCompletion: true);
+            // Signal only after the optional cloak finished, as before: the
+            // loader resumes the game when the module is ready/invisible.
+            SignalReady();
+        }
+
+        return result;
     }
 
     private static byte AttachLocked(nint module)
@@ -224,19 +264,19 @@ public static unsafe partial class Native
         {
             if (attached)
             {
-                SignalReady();
                 return 1;
             }
 
-            moduleHandle = module;
+            if (module != 0)
+            {
+                moduleHandle = module;
+            }
             EnsureModule();
             DebugLog($"AttachCore: module='{moduleFilePath}'");
             if (Runtime != null)
             {
                 InstallRegistryHooks();
-                MaybeCloakModule();
                 attached = true;
-                SignalReady();
                 return 1;
             }
 
@@ -245,7 +285,11 @@ public static unsafe partial class Native
             var data = config.ResolveDataDirectory();
 
             var initialize = (delegate* unmanaged[Cdecl]<nint, nint, nint, byte>)&Initialize;
-            if (initialize(GetUtf8Pointer(ini), GetUtf8Pointer(data), 0) == 0)
+            // Fetch both strings into distinct locals first: the intern table
+            // can be saturated, and the two pointers must never alias.
+            var iniPointer = GetUtf8Pointer(ini);
+            var dataPointer = GetUtf8Pointer(data);
+            if (initialize(iniPointer, dataPointer, 0) == 0)
             {
                 throw new InvalidOperationException(ReadLastError());
             }
@@ -256,7 +300,6 @@ public static unsafe partial class Native
             // for the game's later LoadLibrary(steamclient...) returns the
             // already loaded handle ( pinned in MaybeCloakModule ), so it no
             // longer depends on the loader lists.
-            MaybeCloakModule();
             InstallRegistryHooks();
             // Start the overlay host IMMEDIATELY ( the renderer must be loaded
             // BEFORE the game creates its D3D/Vulkan device - only then does
@@ -264,7 +307,6 @@ public static unsafe partial class Native
             // idempotent and failure-tolerant.
             EnsureOverlayStarted();
             attached = true;
-            SignalReady();
             DebugLog("AttachCore complete (returning 1).");
             return 1;
         }

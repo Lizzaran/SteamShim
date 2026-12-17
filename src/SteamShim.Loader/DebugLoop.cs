@@ -247,13 +247,14 @@ internal sealed unsafe partial class DebugLoop
         {
             Native.CloseHandle(hProcess);
             Native.CloseHandle(hThread);
-            Interlocked.Increment(ref _attempts);
+            BeginAttempt(out InjectionAttempt attempt);
             _deferred.Add(
                 new DeferredWork
                 {
                     Kind = DeferredKind.Sibling,
                     Pid = pid,
                     Name = name,
+                    Attempt = attempt,
                 }
             );
             return;
@@ -267,6 +268,14 @@ internal sealed unsafe partial class DebugLoop
     // inject pattern.
     private bool FilterOk(uint pid, string name, bool isRoot)
     {
+        if (isRoot && !string.IsNullOrEmpty(_exePath))
+        {
+            // The configured exe path is authoritative for the root process:
+            // GetProcessName can fall back to a truncated name when the image
+            // path cannot be queried, which would let a bare-name --inject
+            // pattern miss the root.
+            name = Path.GetFileName(_exePath);
+        }
         if (_selfNames.Contains(name))
         {
             return false;

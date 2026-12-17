@@ -122,6 +122,10 @@ public sealed partial class LocalInventory
                     .ToDictionary(property => property.Name, property => property.Value.GetString() ?? "");
                 Properties[item.Name] = new PropertyValues(values, StringComparer.Ordinal);
             }
+            // Only documents that can be represented without loss may be
+            // migrated; ambiguous documents stay untouched and unsaveable.
+            if (lossless)
+                NormalizeSavedProperties(Properties);
             return lossless;
         }
     }

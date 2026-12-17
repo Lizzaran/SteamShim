@@ -23,6 +23,9 @@ public sealed partial class LocalInventory
 
     private ReadOnlyMemory<byte> SerializeSavedProperties()
     {
+        // Reconcile legacy groups even if they were added after loading; the
+        // caller holds lock (data).
+        NormalizeSavedProperties(data.Properties);
         var buffer = new ArrayBufferWriter<byte>();
         using (var writer = CreateJsonWriter(buffer, indented: true))
         {

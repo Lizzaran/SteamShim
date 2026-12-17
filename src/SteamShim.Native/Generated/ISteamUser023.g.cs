@@ -355,7 +355,7 @@ public static unsafe partial class Native
         }
     }
 
-    // HAuthTicket GetAuthSessionTicket( void *pTicket, int cbMaxTicket, uint32 *pcbTicket, const SteamNetworkingIdentity *pSteamNetworkingIdentity ); RVA 0x59530; recovered_local
+    // HAuthTicket GetAuthSessionTicket( void *pTicket, int cbMaxTicket, uint32 *pcbTicket, const SteamNetworkingIdentity *pSteamNetworkingIdentity ); RVA 0x59530; adapted_forward
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
     private static uint ISteamUser023_GetAuthSessionTicket(
         nint self,
@@ -1175,7 +1175,7 @@ public static unsafe partial class Native
         }
     }
 
-    // HAuthTicket GetAuthSessionTicket( void *pTicket, int cbMaxTicket, uint32 *pcbTicket, const SteamNetworkingIdentity *pSteamNetworkingIdentity ); RVA 0x59530; recovered_local
+    // HAuthTicket GetAuthSessionTicket( void *pTicket, int cbMaxTicket, uint32 *pcbTicket, const SteamNetworkingIdentity *pSteamNetworkingIdentity ); RVA 0x59530; adapted_forward
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static uint ISteamUser023_GetAuthSessionTicket(
         nint self,

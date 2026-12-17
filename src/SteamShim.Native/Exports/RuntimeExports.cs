@@ -88,7 +88,7 @@ public static unsafe partial class Native
     }
 
     [UnmanagedCallersOnly(EntryPoint = "SteamShim_LastError", CallConvs = [typeof(CallConvCdecl)])]
-    public static nint LastError() => GetScratchUtf8Pointer(ReadLastError());
+    public static nint LastError() => GetScratchUtf8Pointer(ReadLastError(), ScratchChannel.LastError);
 
     [UnmanagedCallersOnly(EntryPoint = "CreateInterface", CallConvs = [typeof(CallConvCdecl)])]
     public static nint CreateInterface(nint version, nint returnCode)
@@ -175,7 +175,22 @@ public static unsafe partial class Native
         }
     }
 
-    private static volatile bool moduleCloaked;
+    private const int CloakNotStarted = 0;
+    private const int CloakInProgress = 1;
+    private const int CloakComplete = 2;
+    private static int cloakState;
+
+    /// <summary>
+    /// Elects exactly one cloaker. The module initializer ( loader lock held )
+    /// and the attach/first-wrap paths may race; both serialize through this
+    /// atomic state so the PEB entry is never unlinked twice.
+    /// </summary>
+    internal static bool TryBeginCloak() =>
+        Interlocked.CompareExchange(ref cloakState, CloakInProgress, CloakNotStarted) == CloakNotStarted;
+
+    internal static void CompleteCloak() => Interlocked.Exchange(ref cloakState, CloakComplete);
+
+    internal static void AbandonCloak() => Interlocked.Exchange(ref cloakState, CloakNotStarted);
 
     /// <summary>
     /// Cloaks the module before the game can enumerate its loader lists. The
@@ -192,7 +207,7 @@ public static unsafe partial class Native
         // SynchronizationRoot and calls LoadLibrary waits for the loader lock
         // ( ABBA deadlock ). The raw PEB unlink is safe because the loader
         // lock is already held; the attach-time path acquires it explicitly.
-        if (moduleCloaked)
+        if (Volatile.Read(ref cloakState) != CloakNotStarted || !TryBeginCloak())
         {
             return;
         }
@@ -202,24 +217,27 @@ public static unsafe partial class Native
             EnsureModule();
             if (moduleHandle == 0)
             {
+                AbandonCloak();
                 return;
             }
 
             PinModule();
             HideModuleEntryUnderLoaderLock(moduleHandle);
-            moduleCloaked = true;
+            CompleteCloak();
             DebugLog(
                 "Module cloaking engaged early (module initializer: PEB unlink, headers kept for GetProcAddress)."
             );
         }
         catch (Exception error)
         {
+            AbandonCloak();
             DebugLog($"Early module cloaking failed (attach-time cloaking retries): {error.Message}");
         }
     }
 
     private static nint readyEventHandle;
     private static bool readySignaled;
+    private static readonly object ReadySync = new();
 
     /// <summary>
     /// Tells a waiting loader that the standard module-initializer bootstrap
@@ -227,6 +245,14 @@ public static unsafe partial class Native
     /// through the module list, which a cloaked module no longer appears in.
     /// </summary>
     internal static void SignalReady()
+    {
+        lock (ReadySync)
+        {
+            SignalReadyLocked();
+        }
+    }
+
+    private static void SignalReadyLocked()
     {
         if (readySignaled)
         {
@@ -277,8 +303,13 @@ public static unsafe partial class Native
     /// break real games. Any failure is only logged; the emulation keeps
     /// running uncloaked instead of breaking.
     /// </summary>
-    private static void MaybeCloakModule()
+    private static void MaybeCloakModule(bool waitForCompletion = false)
     {
+        // Read configuration and module handle under SynchronizationRoot, but
+        // release it before touching the PEB: HideModuleEntry takes the Windows
+        // loader lock, and a DllMain thread holding that lock may call Wrap and
+        // wait for SynchronizationRoot ( ABBA deadlock ).
+        nint handle;
         lock (SynchronizationRoot)
         {
             var config = Runtime?.Configuration;
@@ -292,21 +323,56 @@ public static unsafe partial class Native
                 return;
             }
 
-            if (!moduleCloaked)
+            handle = moduleHandle;
+        }
+
+        if (Volatile.Read(ref cloakState) == CloakComplete)
+        {
+            return;
+        }
+
+        while (true)
+        {
+            var state = Volatile.Read(ref cloakState);
+            if (state == CloakComplete)
             {
-                try
+                return;
+            }
+
+            if (state == CloakInProgress)
+            {
+                // The module initializer ( under the loader lock ) or another
+                // attach thread is cloaking right now. Only the attach path
+                // waits for it; CreateInterface may run under the loader lock
+                // itself and must never wait for the lock.
+                if (!waitForCompletion)
                 {
-                    PinModule();
-                    HideModuleEntry(moduleHandle);
-                    moduleCloaked = true;
-                    DebugLog("Module cloaking engaged (PEB unlink, name wipe).");
-                }
-                catch (Exception error)
-                {
-                    DebugLog($"Module cloaking failed (emulation continues uncloaked): {error.Message}");
-                    RecordError(error);
                     return;
                 }
+
+                Thread.Sleep(1);
+                continue;
+            }
+
+            if (!TryBeginCloak())
+            {
+                continue;
+            }
+
+            try
+            {
+                PinModule();
+                HideModuleEntry(handle);
+                CompleteCloak();
+                DebugLog("Module cloaking engaged (PEB unlink, name wipe).");
+                return;
+            }
+            catch (Exception error)
+            {
+                AbandonCloak();
+                DebugLog($"Module cloaking failed (emulation continues uncloaked): {error.Message}");
+                RecordError(error);
+                return;
             }
         }
     }

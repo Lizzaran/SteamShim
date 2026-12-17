@@ -23,6 +23,11 @@ $distTestsAttach = Join-Path $dist "tests\attach"
 $distTestsAppId = Join-Path $dist "tests\attachappid"
 $distTestsChildDir = Join-Path $dist "tests\childdir"
 $distTestsChildOther = Join-Path $dist "tests\childother"
+$distTestsMissingSib = Join-Path $dist "tests\missingsib"
+$distTestsRecover = Join-Path $dist "tests\recover"
+$distTestsDecoy = Join-Path $dist "tests\decoy"
+$distTestsFakeShim = Join-Path $dist "tests\fakeshim"
+$distTestsHiddenMap = Join-Path $dist "tests\hiddenmap"
 $markerDir = Join-Path $env:TEMP "SteamShim.Loader.Tests"
 
 # NativeAOT link environment: locate the classic VC.Tools component via vswhere; if
@@ -78,7 +83,7 @@ function Get-PubDir([string]$ProjectName, [string]$Rid) {
     Join-Path $binMan "$ProjectName\$Configuration\$Tfm\$Rid\publish"
 }
 
-New-Item -ItemType Directory -Force -Path $dist, $distTests64, $distTests86, $distTestsIni, (Join-Path $distTestsSleep 'x86'), $distTestsW, $distTestsW2, $distTestsIni86, $distTestsAttach, $distTestsAppId, $distTestsChildDir, $distTestsChildOther | Out-Null
+New-Item -ItemType Directory -Force -Path $dist, $distTests64, $distTests86, $distTestsIni, (Join-Path $distTestsSleep 'x86'), $distTestsW, $distTestsW2, $distTestsIni86, $distTestsAttach, $distTestsAppId, $distTestsChildDir, $distTestsChildOther, (Join-Path $distTestsMissingSib 'x86'), $distTestsRecover, $distTestsDecoy, $distTestsFakeShim, $distTestsHiddenMap | Out-Null
 
 Copy-Item (Join-Path (Get-PubDir 'SteamShim.Loader' 'win-x86') 'SteamShim.Loader.exe') (Join-Path $dist 'SteamShim.Loader.x86.exe') -Force
 Copy-Item (Join-Path (Get-PubDir 'SteamShim.Loader' 'win-x64') 'SteamShim.Loader.exe') (Join-Path $dist 'SteamShim.Loader.exe') -Force
@@ -88,6 +93,7 @@ Copy-Item (Join-Path $distTests64 'LoaderTestLauncher.exe') $distTestsChildDir -
 Copy-Item (Join-Path $distTests64 'LoaderTestTarget.exe') $distTestsChildOther -Force
 Copy-Item (Join-Path (Get-PubDir 'LoaderTestGui' 'win-x64') 'LoaderTestGui.exe') $distTests64 -Force
 Copy-Item (Join-Path (Get-PubDir 'LoaderTestDll' 'win-x64') 'LoaderTestDll.dll') $distTests64 -Force
+Copy-Item (Join-Path $distTests64 'LoaderTestDll.dll') (Join-Path $distTests64 'LoaderTestDll2.dll') -Force
 Copy-Item (Join-Path (Get-PubDir 'LoaderTestTarget' 'win-x86') 'LoaderTestTarget.exe') $distTests86 -Force
 Copy-Item (Join-Path (Get-PubDir 'LoaderTestDll' 'win-x86') 'LoaderTestDll.dll') $distTests86 -Force
 Copy-Item (Join-Path (Get-PubDir 'LoaderTestSleep' 'win-x64') 'LoaderTestSleep.exe') (Join-Path $distTestsSleep 'x86\SteamShim.Loader.exe') -Force
@@ -142,6 +148,30 @@ Linger=1
 Copy-Item (Join-Path $distTests64 'LoaderTestTarget.exe') $distTestsAttach -Force
 Copy-Item (Join-Path $distTests64 'LoaderTestDll.dll') $distTestsAttach -Force
 Set-Content (Join-Path $distTestsAttach 'NotAPe.dll') 'this is not a PE image'
+
+# R2-L-03: an x86-only layout. The x86 loader sits in an x86\ subfolder while
+# the x64 sibling one level up is MISSING; resolving "the sibling" must never
+# yield the running executable itself.
+Copy-Item (Join-Path $dist 'SteamShim.Loader.x86.exe') (Join-Path $distTestsMissingSib 'x86\SteamShim.Loader.exe') -Force
+
+# R2-L-14: crash-recovery directory for a leftover steam_appid.txt backup.
+Copy-Item (Join-Path $distTests64 'LoaderTestTarget.exe') $distTestsRecover -Force
+Copy-Item (Join-Path $distTests64 'LoaderTestDll.dll') $distTestsRecover -Force
+
+# R2-L-05: invalid file whose base name equals the debugged root executable -
+# the module list contains that name from the main EXE, which must not count as
+# a successfully injected module.
+Set-Content (Join-Path $distTestsDecoy 'LoaderTestTarget.exe') 'this is not a PE image'
+
+# R2-L-06: x86 DLL named SteamShim.dll without the required SteamShim_Attach
+# export - the required bootstrap must fail.
+Copy-Item (Join-Path $distTests86 'LoaderTestDll.dll') (Join-Path $distTestsFakeShim 'SteamShim.dll') -Force
+Copy-Item (Join-Path $distTests86 'LoaderTestTarget.exe') $distTestsFakeShim -Force
+
+# R2-L-12: x64 fake SteamShim.dll that consumes the per-process HideModule
+# mapping only after 2.1 s ( beyond the old 2 s release timeout ).
+Copy-Item (Join-Path $distTests64 'LoaderTestDll.dll') (Join-Path $distTestsHiddenMap 'SteamShim.dll') -Force
+Copy-Item (Join-Path $distTests64 'LoaderTestTarget.exe') $distTestsHiddenMap -Force
 Copy-Item (Join-Path $distTests64 'LoaderTestTarget.exe') $distTestsAppId -Force
 Copy-Item (Join-Path $distTests64 'LoaderTestDll.dll') $distTestsAppId -Force
 
@@ -164,12 +194,15 @@ function Invoke-Scenario {
         [string[]]$ExpectAbsentMarkers = @(),
         [int]$MinInjects = 0,
         [int]$MaxInjects = -1,
-        [int]$ExpectExitCode = 0
+        [int]$ExpectExitCode = 0,
+        [double]$MaxSeconds = 0
     )
     Reset-Markers
     Write-Host ""
     Write-Host "== Scenario: $Name ==" -ForegroundColor Cyan
+    $scenarioWatch = [Diagnostics.Stopwatch]::StartNew()
     $out = (& $Body 2>&1 | Out-String)
+    $scenarioWatch.Stop()
     $exit = $LASTEXITCODE
     Write-Host $out.TrimEnd()
     $ok = $true
@@ -208,6 +241,10 @@ function Invoke-Scenario {
     }
     if ($exit -ne $ExpectExitCode) {
         Write-Host "  FAIL: exit code $exit (expected $ExpectExitCode)" -ForegroundColor Red
+        $ok = $false
+    }
+    if ($MaxSeconds -gt 0 -and $scenarioWatch.Elapsed.TotalSeconds -gt $MaxSeconds) {
+        Write-Host "  FAIL: elapsed $([math]::Round($scenarioWatch.Elapsed.TotalSeconds, 2)) s (expected <= $MaxSeconds s)" -ForegroundColor Red
         $ok = $false
     }
     if ($ok) { Write-Host "  PASS" -ForegroundColor Green } else { $script:Failed++ }
@@ -528,7 +565,7 @@ Invoke-Scenario 'S: direct start with a broken DLL reports exit code 4' {
 # terminated and the loader exits 4 without an "Injected:" success line.
 Invoke-Scenario 'S2: deferred apc load failure reports exit code 4' {
     & $loader "--exe=$(Join-Path $distTestsAttach 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTestsAttach 'NotAPe.dll')" '--method=apc' '--linger=1'
-} -ExpectInOutput @('Queued:', 'was not loaded', 'terminating the target') -ExpectAbsentInOutput @('Injected:') -ExpectExitCode 4
+} -ExpectInOutput @('Queued:', 'was not loaded', 'terminating the target') -ExpectAbsentInOutput @('Injected:') -ExpectExitCode 4 -MaxSeconds 25
 
 # U1: --attach 0 / negative values are usage errors ( never silently PID 1 ).
 Invoke-Scenario 'U1: --attach 0 is rejected as a usage error' {
@@ -561,6 +598,160 @@ Invoke-Scenario 'I86: bitness delegation passes --ini ( INI-only Verify reaches 
     try { & (Join-Path $distTestsIni86 'SteamShim.Loader.exe') }
     finally { Pop-Location }
 } -ExpectInOutput @('delegating the entire launch to SteamShim.Loader.x86.exe', 'Injected:', 'Verified:') -ExpectMarkers @('target_*.txt') -MaxInjects 1
+
+# R2-L-01: two DLLs through apc / hijack on the suspended startup thread. Each
+# pending DLL carries its own startup gate; both must be injected, bootstrapped
+# and verified without the old 20-40 s gate timeouts or leaked gate handles.
+$twoDlls = "$(Join-Path $distTests64 'LoaderTestDll.dll');$(Join-Path $distTests64 'LoaderTestDll2.dll')"
+Invoke-Scenario 'R2-L-01: two DLLs via --method=apc (per-DLL startup gates)' {
+    & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" "--dll=$twoDlls" '--method=apc' '--bootstrap=LoaderTestBootstrap' '--verify' '--linger=1' '--verbose'
+} -ExpectInOutput @('Injected:', "Bootstrap: 'LoaderTestBootstrap' executed", 'Verified:') -ExpectMarkers @('target_*.txt', 'bootstrap_*.txt') -MinInjects 2 -MaxInjects 2 -MaxSeconds 25
+
+Invoke-Scenario 'R2-L-01: two DLLs via --method=hijack (nested stubs, per-DLL gates)' {
+    & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" "--dll=$twoDlls" '--method=hijack' '--bootstrap=LoaderTestBootstrap' '--verify' '--linger=1' '--verbose'
+} -ExpectInOutput @('Injected:', "Bootstrap: 'LoaderTestBootstrap' executed", 'Verified:') -ExpectMarkers @('target_*.txt', 'bootstrap_*.txt') -MinInjects 2 -MaxInjects 2 -MaxSeconds 25
+
+# R2-L-03: x86-only layout ( no x64 sibling one level up ). The running x86
+# loader must never be selected as its own sibling - expected usage error and
+# no self-delegation chain.
+Invoke-Scenario 'R2-L-03: missing x64 sibling is reported instead of self-delegation' {
+    $outFile = Join-Path $env:TEMP ("missingsib-" + [guid]::NewGuid().ToString('N') + ".out")
+    $errFile = "$outFile.err"
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $p = Start-Process -FilePath (Join-Path $distTestsMissingSib 'x86\SteamShim.Loader.exe') -ArgumentList @("--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')", "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')", '--linger=1') -PassThru -WindowStyle Hidden -RedirectStandardOutput $outFile -RedirectStandardError $errFile
+    $finished = $p.WaitForExit(15000)
+    $sw.Stop()
+    if (-not $finished) {
+        try { & taskkill /PID $p.Id /T /F | Out-Null } catch {}
+        Write-Output 'missing-sibling-timeout=True'
+        $global:LASTEXITCODE = 124
+    }
+    else {
+        Write-Output 'missing-sibling-timeout=False'
+        Write-Output "missing-sibling-elapsed-ok=$($sw.Elapsed.TotalSeconds -lt 10)"
+        Write-Output (Get-Content $outFile -Raw -ErrorAction SilentlyContinue)
+        Write-Output (Get-Content $errFile -Raw -ErrorAction SilentlyContinue)
+        $global:LASTEXITCODE = $p.ExitCode
+    }
+    Remove-Item $outFile, $errFile -Force -ErrorAction SilentlyContinue
+} -ExpectInOutput @('Please also provide the matching sibling', 'missing-sibling-timeout=False', 'missing-sibling-elapsed-ok=True') -ExpectExitCode 2 -MaxSeconds 20
+
+# R2-L-03: an already-recursive loader start is refused through the inherited
+# environment marker.
+Invoke-Scenario 'R2-L-03: delegation depth marker stops recursive loader starts' {
+    $previousDepth = $env:STEAMSHIM_DELEGATION_DEPTH
+    try {
+        $env:STEAMSHIM_DELEGATION_DEPTH = '4'
+        & $loader "--exe=$(Join-Path $distTests86 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTests86 'LoaderTestDll.dll')" '--linger=1'
+    }
+    finally {
+        if ($null -eq $previousDepth) { Remove-Item Env:STEAMSHIM_DELEGATION_DEPTH -ErrorAction SilentlyContinue }
+        else { $env:STEAMSHIM_DELEGATION_DEPTH = $previousDepth }
+    }
+} -ExpectInOutput @('Delegation depth limit', 'refusing to start another loader') -ExpectExitCode 2
+
+# R2-L-06/R2-L-07: explicit bootstrap failures must fail the injection and
+# suppress the "Injected:" success line ( direct, deferred APC and debug path ).
+Invoke-Scenario 'R2-L-06: bootstrap return value 0 fails the direct injection' {
+    & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--bootstrap=LoaderTestBootstrapZero' '--linger=1'
+} -ExpectInOutput @("Bootstrap 'LoaderTestBootstrapZero' reported failure (return value 0)", 'Injection into the main process failed') -ExpectAbsentInOutput @('Injected:') -ExpectExitCode 4
+
+Invoke-Scenario 'R2-L-06: bootstrap timeout fails the direct injection' {
+    & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--bootstrap=LoaderTestBootstrapSlow' '--linger=1'
+} -ExpectInOutput @("Bootstrap 'LoaderTestBootstrapSlow'", 'did not finish (timeout)', 'Injection into the main process failed') -ExpectAbsentInOutput @('Injected:') -ExpectExitCode 4 -MaxSeconds 35
+
+Invoke-Scenario 'R2-L-06: deferred apc bootstrap failure fails and suppresses Injected' {
+    & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--method=apc' '--bootstrap=LoaderTestBootstrapZero' '--linger=1'
+} -ExpectInOutput @("Bootstrap: 'LoaderTestDll.dll' failed (ReturnedZero)", 'The deferred load/bootstrap did not complete', 'terminating the target') -ExpectAbsentInOutput @('Injected:') -ExpectExitCode 4 -MaxSeconds 25
+
+Invoke-Scenario 'R2-L-06: debug bootstrap failure suppresses Injected and returns exit 4' {
+    & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--debug' '--bootstrap=LoaderTestBootstrapZero' '--linger=1'
+} -ExpectInOutput @("Bootstrap: 'LoaderTestDll.dll' failed (ReturnedZero)") -ExpectAbsentInOutput @('Injected:') -ExpectExitCode 4
+
+Invoke-Scenario 'R2-L-06: x86 SteamShim.dll without required SteamShim_Attach export fails' {
+    & $loader86 "--exe=$(Join-Path $distTestsFakeShim 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTestsFakeShim 'SteamShim.dll')" '--linger=1' '--verbose'
+} -ExpectInOutput @("required export 'SteamShim_Attach' not found", "Bootstrap: 'SteamShim.dll' failed (ExportNotFound)", 'Injection into the main process failed') -ExpectAbsentInOutput @('Injected:') -ExpectExitCode 4
+
+# R2-L-05: LoadLibraryW returns NULL, but a pre-existing same-named module (the
+# main EXE has the injected file's base name) exists in the module list. It
+# must not be accepted as the injected module.
+Invoke-Scenario 'R2-L-05: debug loop rejects a pre-existing same-named module as load success' {
+    & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTestsDecoy 'LoaderTestTarget.exe')" '--debug' '--method=loadlib' '--linger=1'
+} -ExpectInOutput @('LoadLibraryW returned NULL', 'same-named module') -ExpectAbsentInOutput @('Injected:') -ExpectExitCode 4 -MaxSeconds 25
+
+# R2-L-14: a leftover backup from a crashed run is recovered before launch.
+Invoke-Scenario 'R2-L-14: crashed-run steam_appid backup is recovered before launch' {
+    $recoverAppId = Join-Path $distTestsRecover 'steam_appid.txt'
+    Remove-Item $recoverAppId -Force -ErrorAction SilentlyContinue
+    Remove-Item ($recoverAppId + '.steamshim-bak') -Force -ErrorAction SilentlyContinue
+    Set-Content ($recoverAppId + '.steamshim-bak') '480'
+    & $loader "--exe=$(Join-Path $distTestsRecover 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTestsRecover 'LoaderTestDll.dll')" '--linger=1'
+} -ExpectInOutput @('Recovered leftover backup', 'Injected:') -ExpectMarkers @('target_*.txt', 'appid_*.txt') -MaxInjects 1
+
+# R2-L-14: the deferred helper mode must only accept a fully qualified
+# steam_appid.txt path, never an arbitrary .steamshim-bak rename.
+Invoke-Scenario 'R2-L-14: restore helper rejects a non-steam_appid path' {
+    $victim = Join-Path $env:TEMP ("steamshim-helper-victim-" + [guid]::NewGuid().ToString('N') + ".txt")
+    $backup = "$victim.steamshim-bak"
+    Set-Content $backup 'secret'
+    & $loader '--restore-appid-after-exit' '12345' '1' $victim
+    Write-Output "helper-exit=$LASTEXITCODE"
+    Write-Output "victim-renamed=$(Test-Path $victim)"
+    Remove-Item $backup -Force -ErrorAction SilentlyContinue
+} -ExpectInOutput @('Invalid --restore-appid-after-exit invocation', 'helper-exit=2', 'victim-renamed=False') -ExpectExitCode 2
+
+# R2-L-12: HideModule + Bootstrap=off + attach on x64. The fake SteamShim.dll
+# consumes the per-process mapping only after 2.1 s; the loader must wait for
+# that confirmed consumption ( 2 s grace + margin ) instead of releasing the
+# mapping at 2 s.
+$hiddenMapText = @"
+[Misc]
+HideModule=true
+
+[Loader]
+Bootstrap=off
+"@
+$hiddenMapPayload = [Text.Encoding]::UTF8.GetBytes($hiddenMapText)
+$hiddenMapCapacity = 8 + $hiddenMapPayload.Length
+$hiddenMapName = 'Local\SteamShim.LoaderTests.Hidden.' + [Guid]::NewGuid().ToString('N')
+$hiddenMapFile = [IO.MemoryMappedFiles.MemoryMappedFile]::CreateNew(
+    $hiddenMapName,
+    $hiddenMapCapacity
+)
+$hiddenMapView = $hiddenMapFile.CreateViewAccessor(
+    0,
+    $hiddenMapCapacity,
+    [IO.MemoryMappedFiles.MemoryMappedFileAccess]::ReadWrite
+)
+$hiddenMapHeader = [byte[]]::new(8)
+[BitConverter]::GetBytes([int]$hiddenMapPayload.Length).CopyTo($hiddenMapHeader, 0)
+$hiddenMapView.WriteArray(0, $hiddenMapHeader, 0, 8)
+$hiddenMapView.WriteArray(8, $hiddenMapPayload, 0, $hiddenMapPayload.Length)
+$hiddenMapView.Flush()
+try {
+    Invoke-Scenario 'R2-L-12: hidden-map wait covers delayed shim consumption' {
+        $previousMapFlag = $env:LOADERTEST_CONSUME_MAP
+        $env:LOADERTEST_CONSUME_MAP = '1'
+        try {
+            $p = Start-Process -FilePath (Join-Path $distTestsHiddenMap 'LoaderTestTarget.exe') -ArgumentList '-waitlong' -PassThru -WindowStyle Hidden
+            Start-Sleep -Milliseconds 600
+            & $loader "--attach=$($p.Id)" "--dll=$(Join-Path $distTestsHiddenMap 'SteamShim.dll')" "--ini-map=$hiddenMapName" '--verify' '--verbose' '--bootstrap=off'
+            $attachExit = $LASTEXITCODE
+            Start-Sleep -Milliseconds 500
+            Write-Output "hidden-map-consumed-after=$(if (Get-ChildItem $markerDir -Filter 'map_*.txt' -ErrorAction SilentlyContinue) { 'True' } else { 'False' })"
+            try { if (-not $p.WaitForExit(20000)) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } } catch {}
+            $global:LASTEXITCODE = $attachExit
+        }
+        finally {
+            if ($null -eq $previousMapFlag) { Remove-Item Env:LOADERTEST_CONSUME_MAP -ErrorAction SilentlyContinue }
+            else { $env:LOADERTEST_CONSUME_MAP = $previousMapFlag }
+        }
+    } -ExpectInOutput @('HideModule: per-process configuration mapping', 'consumed after', 'Injected:', 'Verified:', 'hidden-map-consumed-after=True') -ExpectAbsentInOutput @('was not marked consumed') -ExpectMarkers @('map_*.txt') -ExpectExitCode 0 -MaxSeconds 25
+}
+finally {
+    $hiddenMapView.Dispose()
+    $hiddenMapFile.Dispose()
+}
 
 Write-Host ""
 if ($script:Failed -gt 0) {

@@ -299,6 +299,14 @@ internal static partial class Program
     {
         // The public native export ( not just the internal session API ) must
         // stay allocation-free on repeated idle status polls ( OV-04 ).
+        // Same guard as the idle check in DiagnosticsChecks: if the host has
+        // an SDK loaded, this test must not bind/attach a real session.
+        var module = SteamApiLocator.FindSteamApiModule();
+        if (module != 0)
+        {
+            SteamApiLocator.ReleaseModule(module);
+            return;
+        }
         Expect(MeasureExportPolling(100000), 0L);
     }
 
@@ -314,6 +322,7 @@ internal static partial class Program
         catch (IOException) { }
 
         Expect(client.Stops, 1);
+        Expect(client.Disposals, 1);
         Expect(session.CheckOverlay(), OverlayResult.NotInitialized);
     }
 
@@ -324,17 +333,15 @@ internal static partial class Program
         var client = new TestClient { ReadPipe = v => fail ? throw new IOException("status") : v };
         Expect(session.Start(client), OverlayResult.Ok);
         fail = true;
-        try
-        {
-            session.Stop();
-            throw new InvalidOperationException("Expected read error");
-        }
-        catch (IOException) { }
+        // A status read failure must not skip Shutdown of our own session.
+        Expect(session.Stop(), OverlayResult.Ok);
+        Expect(client.Stops, 1);
+        Expect(client.Disposals, 1);
 
         fail = false;
         Expect(session.CheckOverlay(() => client), OverlayResult.NotInitialized);
         Expect(session.Stop(), OverlayResult.Ok);
-        Expect(client.Stops, 0);
+        Expect(client.Stops, 1);
     }
 
     private static void CheckReentrantShutdown()

@@ -19,13 +19,19 @@ internal static unsafe partial class Program
 
     private static int Main(string[] args)
     {
-        if (
-            args.Length == 3
-            && args[0] == "--restore-appid-after-exit"
-            && int.TryParse(args[1], out int restorePid)
-        )
+        if (args.Length >= 1 && args[0] == "--restore-appid-after-exit")
         {
-            return RestoreAppIdAfterExit(restorePid, args[2]);
+            if (
+                args.Length == 4
+                && int.TryParse(args[1], out int restorePid)
+                && long.TryParse(args[2], out long expectedCreation)
+                && SteamAppIdFile.IsGuardPath(args[3])
+            )
+            {
+                return RestoreAppIdAfterExit(restorePid, expectedCreation, args[3]);
+            }
+            Console.Error.WriteLine("[SteamShim.Loader] Invalid --restore-appid-after-exit invocation.");
+            return ExitUsage;
         }
         if (args.Length == 0 && FindConfigPath() is null)
         {
@@ -88,6 +94,15 @@ internal static unsafe partial class Program
             log.Warn(warning);
         }
 
+        if (InjectionService.DelegationDepth >= InjectionService.MaxDelegationDepth)
+        {
+            log.Error(
+                $"Delegation depth limit ({InjectionService.MaxDelegationDepth}) exceeded - "
+                    + "refusing to start another loader recursively."
+            );
+            return ExitUsage;
+        }
+
         // ---- Helper mode: only inject into a running process (bitness delegation). ----
         if (o.AttachPid > 0)
         {
@@ -127,6 +142,12 @@ internal static unsafe partial class Program
             string? attachAppIdFile = attachImg is null
                 ? null
                 : Path.Combine(Path.GetDirectoryName(attachImg)!, SteamAppIdFile.FileName);
+            if (attachAppIdFile is not null)
+            {
+                // A previous loader crash may have left the game's original
+                // steam_appid.txt as a .steamshim-bak next to the target.
+                SteamAppIdFile.TryRecoverBackup(attachAppIdFile, log);
+            }
             bool movedAppIdFile =
                 o.RemoveSteamAppId
                 && attachAppIdFile is not null
@@ -229,6 +250,8 @@ internal static unsafe partial class Program
                 {
                     psi.ArgumentList.Add(argv[i]);
                 }
+                psi.Environment[InjectionService.DelegationDepthVariable] =
+                    InjectionService.NextDelegationDepth();
                 if (o.IniPath is null && o.EffectiveIniPath is not null)
                 {
                     psi.ArgumentList.Add("--ini");
@@ -327,6 +350,9 @@ internal static unsafe partial class Program
         // GoldSrc trap guard target: the path of a possibly shipped
         // 'steam_appid.txt' next to the game exe ( handled below ).
         string appIdFilePath = Path.Combine(Path.GetDirectoryName(exe)!, SteamAppIdFile.FileName);
+        // A crashed previous run may have left the original file as a backup;
+        // recover it before this run guards or uses steam_appid.txt.
+        SteamAppIdFile.TryRecoverBackup(appIdFilePath, log);
 
         // GoldSrc trap ([Loader] RemoveSteamAppId=true / --remove-steam-appid):
         // a shipped steam_appid.txt triggers SteamAPI_RestartAppIfNecessary - Steam
@@ -522,6 +548,18 @@ internal static unsafe partial class Program
             Environment.SetEnvironmentVariable(IniMap.EnvironmentVariable, null);
             iniMapEnvironmentChanged = true;
         }
+        // The delegation marker belongs to loader-to-loader launches only; the
+        // game must not inherit it. The loader's own marker is restored right
+        // after CreateProcessW for later sibling delegations.
+        string? previousDelegationDepth = Environment.GetEnvironmentVariable(
+            InjectionService.DelegationDepthVariable
+        );
+        bool delegationEnvironmentChanged = false;
+        if (previousDelegationDepth is not null)
+        {
+            Environment.SetEnvironmentVariable(InjectionService.DelegationDepthVariable, null);
+            delegationEnvironmentChanged = true;
+        }
 
         string cmdLine = "\"" + exe + "\"" + (o.GameArgs.Length > 0 ? " " + o.GameArgs : "");
         var siEx = new Native.StartupInfoExW
@@ -663,6 +701,13 @@ internal static unsafe partial class Program
             {
                 Environment.SetEnvironmentVariable(IniMap.EnvironmentVariable, previousIniMap);
             }
+            if (delegationEnvironmentChanged)
+            {
+                Environment.SetEnvironmentVariable(
+                    InjectionService.DelegationDepthVariable,
+                    previousDelegationDepth
+                );
+            }
 
             if (attrList != IntPtr.Zero)
             {
@@ -690,6 +735,10 @@ internal static unsafe partial class Program
 
         if (o.DebugFollow)
         {
+            if (hiddenProcessConfig)
+            {
+                inject.EnsureHiddenMapFor(pid);
+            }
             Native.CloseHandle(pi.hThread);
             Native.DebugSetProcessKillOnExit(0);
             HideConsoleIfRequested(o, log);
@@ -714,7 +763,7 @@ internal static unsafe partial class Program
                         exeName,
                         pi.hProcess,
                         pi.dwThreadId,
-                        verify: false,
+                        verify: o.Verify,
                         out var injectableDlls
                     )
                 )
@@ -772,11 +821,6 @@ internal static unsafe partial class Program
                         return ExitInjectError;
                     }
                 }
-
-                // Release a startup thread that an apc/hijack injection parked
-                // behind LoadLibraryW. It must happen after the deferred bootstrap
-                // and before the hijack cleanup waits for its completion flag.
-                inject.SignalStartupGate();
 
                 // APC wait stub: release its executable page and completion flag
                 // after the startup thread has left the stub.
@@ -888,28 +932,32 @@ internal static unsafe partial class Program
     // Internal helper mode: wait for the target process to exit, then restore
     // the guarded steam_appid.txt. Spawned by StartDeferredRestore for
     // --no-wait and --attach, where the loader returns before the game ends.
-    private static int RestoreAppIdAfterExit(int pid, string path)
+    private static int RestoreAppIdAfterExit(int pid, long expectedCreation, string path)
     {
         try
         {
-            Process? target = null;
-            try
-            {
-                target = Process.GetProcessById(pid);
-            }
-            catch (ArgumentException)
-            {
-                // The target already exited; restore immediately.
-            }
-            if (target is not null)
+            // Bind the wait to the process INSTANCE ( PID + creation time ), not
+            // to a recyclable PID. If the original process is gone ( OpenProcess
+            // fails, or the handle belongs to a newer instance with the same
+            // PID ), restore immediately.
+            IntPtr target = Native.OpenProcess(
+                Native.SYNCHRONIZE | Native.PROCESS_QUERY_LIMITED_INFORMATION,
+                false,
+                (uint)pid
+            );
+            if (target != IntPtr.Zero)
             {
                 try
                 {
-                    target.WaitForExit();
+                    bool timed = Native.GetProcessTimes(target, out long created, out _, out _, out _);
+                    if (timed && expectedCreation != 0 && created == expectedCreation)
+                    {
+                        Native.WaitForSingleObject(target, Native.INFINITE);
+                    }
                 }
                 finally
                 {
-                    target.Dispose();
+                    Native.CloseHandle(target);
                 }
             }
         }

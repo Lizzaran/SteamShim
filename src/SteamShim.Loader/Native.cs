@@ -12,6 +12,8 @@ internal static unsafe partial class Native
     // Process rights
     public const uint PROCESS_QUERY_INFORMATION = 0x0400;
     public const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+    public const uint SYNCHRONIZE = 0x00100000;
+    public const uint INFINITE = 0xFFFFFFFF;
 
     // Memory
     public const uint MEM_COMMIT = 0x1000;

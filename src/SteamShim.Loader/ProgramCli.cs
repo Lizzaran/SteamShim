@@ -208,32 +208,6 @@ internal static unsafe partial class Program
         return names;
     }
 
-    private static string RebuildChildCommandLine(Options o)
-    {
-        string[] argv = Environment.GetCommandLineArgs();
-        var sb = new StringBuilder();
-        for (int i = 1; i < argv.Length; i++)
-        {
-            if (sb.Length > 0)
-            {
-                sb.Append(' ');
-            }
-            sb.Append(QuoteIfNeeded(argv[i]));
-        }
-        // L8: the auto-discovered configuration ( e.g. <loadername>.ini - a
-        // candidate the sibling would never find on its own ) travels along
-        // explicitly. A --ini from the original command line is already in argv.
-        if (o.IniPath is null && o.EffectiveIniPath is not null)
-        {
-            if (sb.Length > 0)
-            {
-                sb.Append(' ');
-            }
-            sb.Append($"--ini \"{o.EffectiveIniPath}\"");
-        }
-        return sb.ToString();
-    }
-
     public static string QuoteIfNeeded(string s)
     {
         if (s.Length == 0)
@@ -337,12 +311,14 @@ MAIN OPTIONS
                       STARTED exe keeps IT un-injected too: it launches like a
                       launcher and only child processes are considered
   --method <name>     Injection method: auto (default) = loadlib, on failure
-                      nt, apc, hijack - but a DEFINITIVE DLL load failure
+                      nt, apc (and hijack only for a suspended startup or
+                      stopped debug-event thread - a running target's auto chain
+                      stops at apc) - but a DEFINITIVE DLL load failure
                       (LoadLibraryW returns NULL in the target, e.g. a corrupt,
                       wrong-bitness or dependency-missing DLL) stops the chain
                       immediately and reports a failed injection. Or fixed:
                       loadlib | nt | apc | hijack (honored in the --debug loop
-                      as well)
+                      as well; hijack refuses a live running thread)
   --spoof-parent <x>  Spoof the parent process (default explorer.exe; 'off'
                       disables)
   --bootstrap <name>  Export the loader calls in the target after the DLL is
@@ -358,7 +334,8 @@ MAIN OPTIONS
                       (a failed verification counts as failed injection)
   --attach <pid>      Inject into an ALREADY RUNNING process (requires --dll;
                       with --remove-steam-appid a steam_appid.txt next to the
-                      target exe is guarded as well)
+                      target exe is guarded as well; hijack is not available
+                      for a running thread)
   --workdir <dir>     Working directory for the game process (INI: WorkDir)
   --no-wait           Exit right after the start (+ injection); rejected for
                       --debug and whenever the inject pattern does NOT match

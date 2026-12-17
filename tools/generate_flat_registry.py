@@ -131,52 +131,138 @@ def main():
 
     if args[0] == "--emit-cs":
         # Merge mode: several JSON registries -> one generated C# file.
+        #
+        # Every registry is emitted under the pin version it was extracted
+        # from. Methods from different pins of the same family MUST NEVER be
+        # merged: older and newer interface versions shift slots (e.g.
+        # SteamUserStats012 slot 15 is GetAchievementName, SteamUserStats013
+        # slot 15 is RequestUserStats). A sloppy merge would verify a newer
+        # adapter against the slot of a method that lives at the same index
+        # in another version and mount the wrong ABI.
         json_paths, cs_path = args[1:-1], args[-1]
-        merged = {}
-        pinned = {}
+        groups = {}  # (family interface, exact pin version) -> { method: slot }
+        pins_by_family = {}  # family interface -> set of pins seen in the inputs
+        errors = []
         for path in json_paths:
             data = json.loads(Path(path).read_text(encoding="utf-8"))
             pin = data.get("_pinned", {})
             for interface, version in pin.items():
-                pinned.setdefault(interface, version)
+                pins_by_family.setdefault(interface, set()).add(version)
             methods = {k: v for k, v in data.items() if not k.startswith("_")}
             for interface, slots in methods.items():
-                target = merged.setdefault(interface, {})
+                version = pin.get(interface)
+                if version is None:
+                    # No versioned accessor in this steam_api: the JSON cannot
+                    # prove which interface version the slots belong to.
+                    print(f"NOTE: {path}: {interface} has no pin - skipped")
+                    continue
+                target = groups.setdefault((interface, version), {})
                 for method, slot in slots.items():
+                    if not isinstance(slot, int) or slot < 0:
+                        errors.append(
+                            f"{interface}/{version}.{method}: invalid slot {slot!r} in {path}"
+                        )
+                        continue
                     if method in target and target[method] != slot:
-                        print(
-                            f"WARN: {interface}.{method} slot conflict "
-                            f"{target[method]} != {slot} - keeping {target[method]}"
+                        errors.append(
+                            f"{interface}/{version}.{method}: slot conflict "
+                            f"{target[method]} != {slot} in {path}"
                         )
                         continue
                     target[method] = slot
+        # A single pin version must not map two different methods to the same
+        # vtable slot: one of them would silently overwrite the other at
+        # runtime. Reject the input instead of emitting an ambiguous table.
+        for (interface, version), slots in sorted(groups.items()):
+            seen = {}
+            for method, slot in sorted(slots.items()):
+                if slot in seen and seen[slot] != method:
+                    errors.append(
+                        f"{interface}/{version}: duplicate slot {slot} for "
+                        f"{seen[slot]} and {method}"
+                    )
+                else:
+                    seen[slot] = method
+        # Generated switch keys must stay unique: the version-number lookup
+        # keys on (family, number), the slot lookup on (pin version, method).
+        pin_numbers = {}
+        for interface in sorted(pins_by_family):
+            for version in sorted(pins_by_family[interface]):
+                match = re.search(r"(\d+)$", version)
+                if not match:
+                    errors.append(f"{interface}: pin '{version}' has no version number")
+                    continue
+                key = (interface, int(match.group(1)))
+                if key in pin_numbers and pin_numbers[key] != version:
+                    errors.append(
+                        f"{interface}: pins '{pin_numbers[key]}' and '{version}' "
+                        "share the same version number"
+                    )
+                pin_numbers[key] = version
+        emitted_slots = {}
+        for (interface, version), slots in sorted(groups.items()):
+            for method, slot in slots.items():
+                key = (version, method)
+                if key in emitted_slots:
+                    errors.append(
+                        f"duplicate generated key ({version}, {method}) "
+                        f"from {interface} and another family"
+                    )
+                emitted_slots[key] = slot
+        if errors:
+            for error in errors:
+                print(f"ERROR: {error}", file=sys.stderr)
+            print(
+                f"ERROR: refusing to emit {cs_path}: {len(errors)} registry conflict(s)",
+                file=sys.stderr,
+            )
+            return 1
         lines = [
             "// <auto-generated/>",
             "#nullable enable",
             "// Generated ABI slot registry. Edit tools/generate_flat_registry.py instead.",
             "// Source: (interface, method) -> vtable slot, extracted fully",
             "// automatically from the flat export thunks of real steam_api64.dll versions.",
+            "// Tables are kept separate per exact pin version; cross-version",
+            "// merging is impossible by construction.",
             "namespace SteamShim;",
             "public static unsafe partial class Native {",
         ]
         lines += [
             "internal static string? GetFlatPinnedVersion(string interfaceName) => interfaceName switch {",
         ]
-        for interface in sorted(pinned):
-            lines.append(f'"{interface}" => "{pinned[interface]}",')
+        for interface in sorted(pins_by_family):
+            versions = sorted(pins_by_family[interface])
+            if len(versions) == 1:
+                lines.append(f'"{interface}" => "{versions[0]}",')
+        lines += ["_ => null };"]
+        # Version-aware lookup: the caller passes the requested interface
+        # version number ( e.g. 12 for STEAMUSERSTATS_INTERFACE_VERSION012 )
+        # and only ever receives a pin table of exactly that version.
+        lines += [
+            "internal static string? GetFlatPinnedVersion(string interfaceName, int versionNumber) => (interfaceName, versionNumber) switch {",
+        ]
+        for interface in sorted(pins_by_family):
+            for version in sorted(pins_by_family[interface]):
+                match = re.search(r"(\d+)$", version)
+                if match:
+                    lines.append(
+                        f'("{interface}", {int(match.group(1))}) => "{version}",'
+                    )
         lines += ["_ => null };"]
         lines += [
             "internal static int? GetFlatSlot(string version, string method) => (version, method) switch {",
         ]
-        for interface in sorted(merged):
-            version = pinned.get(interface)
-            if version is None:
-                continue  # without a pinned version there is no reliable mapping
-            for method, slot in sorted(merged[interface].items(), key=lambda kv: kv[1]):
+        for (interface, version), slots in sorted(groups.items()):
+            for method, slot in sorted(slots.items(), key=lambda kv: kv[1]):
                 lines.append(f'("{version}", "{method}") => {slot},')
         lines += ["_ => null };", "}"]
         Path(cs_path).write_text("\n".join(lines) + "\n", encoding="utf-8")
-        print(f"{cs_path}: {len(merged)} interfaces merged")
+        print(
+            f"{cs_path}: {len(pins_by_family)} interfaces, "
+            f"{len(groups)} pin tables, "
+            f"{sum(len(slots) for slots in groups.values())} slots"
+        )
         return 0
 
     api = args[0]

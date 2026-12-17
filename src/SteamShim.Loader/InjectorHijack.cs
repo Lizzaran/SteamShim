@@ -31,14 +31,6 @@ internal static unsafe partial class Injector
         error = null;
         cleanup = null;
 
-        uint tid = knownThreadId != 0 ? knownThreadId : Native.FindAnyThreadId(pid);
-        if (tid == 0)
-        {
-            error = "No thread found in the target.";
-            Native.VirtualFreeEx(hProcess, remote, UIntPtr.Zero, Native.MEM_RELEASE);
-            return false;
-        }
-
         // Hijacking a live running thread is intentionally refused: the stub
         // only saves XMM low halves and the x87 control word, not MXCSR, the
         // upper YMM halves or x87 data registers. Suspended startup threads
@@ -52,25 +44,13 @@ internal static unsafe partial class Injector
             return false;
         }
 
-        IntPtr hThread = Native.OpenThread(
-            Native.THREAD_GET_CONTEXT | Native.THREAD_SET_CONTEXT | Native.THREAD_SUSPEND_RESUME,
-            false,
-            tid
-        );
+        uint tid = knownThreadId;
+        IntPtr hThread = Native.OpenThread(Native.THREAD_GET_CONTEXT | Native.THREAD_SET_CONTEXT, false, tid);
         if (hThread == IntPtr.Zero)
         {
             error = Describe(Err(), $"OpenThread (TID {tid})");
             Native.VirtualFreeEx(hProcess, remote, UIntPtr.Zero, Native.MEM_RELEASE);
             return false;
-        }
-
-        // The root startup thread is already suspended (CREATE_SUSPENDED); pause
-        // running threads here.
-        bool selfSuspended = false;
-        if (knownThreadId == 0)
-        {
-            Native.SuspendThread(hThread);
-            selfSuspended = true;
         }
 
         try
@@ -96,22 +76,11 @@ internal static unsafe partial class Injector
                 return false;
             }
 
-            if (selfSuspended)
-            {
-                // The thread is running the stub RIGHT NOW - resume here ( not in
-                // the finally ) so the flag completes while the caller polls.
-                Native.ResumeThread(hThread);
-                selfSuspended = false;
-            }
             cleanup = new HijackCleanup(stubMem, remote, flagAddr, tid, checked((int)(flagAddr - stubMem)));
             return true;
         }
         finally
         {
-            if (selfSuspended)
-            {
-                Native.ResumeThread(hThread);
-            }
             Native.CloseHandle(hThread);
         }
     }
@@ -287,15 +256,19 @@ internal static unsafe partial class Injector
         }
         else
         {
-            log.Detail("Hijack DLL path block was released; stub retained until the thread has left it.");
+            log.Detail(
+                "Hijack DLL path block was released; stub retained because the thread was not verified outside it."
+            );
         }
         return true;
     }
 
     /// <summary>
-    /// True when the thread has demonstrably left the executable stub region
-    /// ( or no longer exists ). Uses a short suspend/context query; returns
-    /// false conservatively if the state cannot be observed.
+    /// True when the thread has demonstrably left the executable stub region.
+    /// Uses a short suspend/context query; returns false conservatively if the
+    /// state cannot be observed ( OpenThread/SuspendThread/ResumeThread or
+    /// GetThreadContext failed ). A retained stub is safer than freeing code a
+    /// live thread may still execute.
     /// </summary>
     internal static bool IsThreadOutsideStub(uint threadId, IntPtr stubMem, int stubSize)
     {
@@ -307,7 +280,7 @@ internal static unsafe partial class Injector
             threadId
         );
         if (hThread == IntPtr.Zero)
-            return true;
+            return false;
         IntPtr ctxRaw;
         IntPtr ctx = Native.AllocContext(out ctxRaw);
         try
@@ -317,11 +290,11 @@ internal static unsafe partial class Injector
             {
                 uint suspended = Native.SuspendThread(hThread);
                 if (suspended == uint.MaxValue)
-                    return true;
+                    return false;
                 bool got = Native.GetThreadContext(hThread, ctx);
                 IntPtr ip = got ? Native.GetIp(ctx) : IntPtr.Zero;
-                Native.ResumeThread(hThread);
-                if (!got)
+                uint resumed = Native.ResumeThread(hThread);
+                if (resumed == uint.MaxValue || !got)
                     return false;
                 long start = stubMem.ToInt64();
                 long end = start + stubSize;

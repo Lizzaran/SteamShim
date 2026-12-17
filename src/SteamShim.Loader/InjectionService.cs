@@ -19,6 +19,11 @@ internal sealed partial class InjectionService : IDisposable
         // loader's readiness event; no export lookup (which needs the loader
         // lists) is possible for this entry.
         public bool SelfBootstrap;
+
+        // Loader-side startup-gate event for THIS DLL ( apc/hijack on the
+        // suspended startup thread ). The target thread blocks on the duplicated
+        // handle after LoadLibraryW until this entry's bootstrap completed.
+        public IntPtr StartupGate;
     }
 
     // Deferred hijack cleanup: the stub of a suspended startup thread runs only
@@ -66,30 +71,6 @@ internal sealed partial class InjectionService : IDisposable
     /// </summary>
     public IntPtr ReadyEvent { get; set; }
 
-    /// <summary>
-    /// Gate that blocks the startup thread after an APC/hijack LoadLibrary until
-    /// the bootstrap has completed. The target holds a duplicated handle; the
-    /// loader signals this one after the deferred bootstrap. Zero otherwise.
-    /// </summary>
-    public IntPtr StartupGate { get; set; }
-
-    /// <summary>
-    /// Releases the startup thread of an APC/hijack injection and closes the
-    /// loader-side gate handle. Safe to call when no gate exists.
-    /// </summary>
-    public void SignalStartupGate()
-    {
-        IntPtr gate = StartupGate;
-        if (gate == IntPtr.Zero)
-        {
-            return;
-        }
-
-        StartupGate = IntPtr.Zero;
-        Native.SetEvent(gate);
-        Native.CloseHandle(gate);
-    }
-
     // Modules already confirmed loaded. A cloaked module disappears from the
     // loader lists after its bootstrap; the confirmation must survive that.
     private readonly HashSet<string> _verified = new(StringComparer.OrdinalIgnoreCase);
@@ -109,13 +90,19 @@ internal sealed partial class InjectionService : IDisposable
 
     private void MarkVerified(int pid, string dllFile)
     {
+        long created = ProcessList.TryGetCreationTime(pid, out long c) ? c : 0;
         lock (_verified)
         {
-            // Drop stale entries for the same PID ( a recycled PID must not
-            // inherit a verification ) and keep the cache bounded.
+            // Drop stale entries for the same PID only when they belong to a
+            // DIFFERENT process instance ( different creation time ): other
+            // DLLs verified for the current instance must survive.
             var prefix = $"{pid}:";
-            _verified.RemoveWhere(key => key.StartsWith(prefix, StringComparison.Ordinal));
-            _verified.Add(VerifiedKey(pid, dllFile));
+            string currentPrefix = $"{pid}:{created}:";
+            _verified.RemoveWhere(key =>
+                key.StartsWith(prefix, StringComparison.Ordinal)
+                && !key.StartsWith(currentPrefix, StringComparison.Ordinal)
+            );
+            _verified.Add($"{currentPrefix}{dllFile}");
             if (_verified.Count > 8192)
                 _verified.Clear();
         }
@@ -154,6 +141,11 @@ internal sealed partial class InjectionService : IDisposable
         }
     }
 
+    // The debug loop injects the root itself and never routes it through
+    // TryInjectPid, so Program must create the per-process configuration map
+    // before the shim's module initializer reads it.
+    internal void EnsureHiddenMapFor(int pid) => EnsureHiddenMap(pid);
+
     private void ReleaseHiddenMap(int pid)
     {
         IniMap? map;
@@ -173,7 +165,19 @@ internal sealed partial class InjectionService : IDisposable
     // its configuration. Wait ( bounded ) for that handshake so the loader can
     // release the mapping even when no bootstrap export confirms initialization
     // ( Bootstrap=off, missing export or a deferred path ).
-    private void WaitAndReleaseHiddenMap(int pid)
+    //
+    // The shim's module-initializer fallback waits 2 s before it reads the
+    // mapping, so the consumption wait must cover that grace period. Only a
+    // CONFIRMED consumption releases the mapping; on timeout the mapping is
+    // kept until loader exit rather than pulled away from under the shim.
+    private const int SelfBootstrapGraceMs = 2000;
+    private const int HiddenMapConsumptionMarginMs = 3000;
+
+    private static bool ShimCanSelfBootstrap() =>
+        IntPtr.Size == 8
+        && !(Environment.GetEnvironmentVariable("STEAMSHIM_DISABLE_SELF_BOOTSTRAP") is "1" or "true");
+
+    private void WaitAndReleaseHiddenMap(int pid, bool waitForConsumption)
     {
         IniMap? map;
         lock (_hiddenMapsSync)
@@ -182,15 +186,25 @@ internal sealed partial class InjectionService : IDisposable
                 return;
         }
 
-        var deadline = DateTime.UtcNow.AddSeconds(2);
-        while (!map.IsConsumed && DateTime.UtcNow < deadline)
+        if (!map.IsConsumed && waitForConsumption)
         {
-            Thread.Sleep(10);
-        }
-        if (!map.IsConsumed)
-        {
+            var waited = System.Diagnostics.Stopwatch.StartNew();
+            int budget = SelfBootstrapGraceMs + HiddenMapConsumptionMarginMs;
+            while (!map.IsConsumed && waited.ElapsedMilliseconds < budget)
+            {
+                Thread.Sleep(10);
+            }
+            if (!map.IsConsumed)
+            {
+                _log.Detail(
+                    $"HideModule: per-process configuration mapping for PID {pid} was not marked consumed "
+                        + $"within {waited.ElapsedMilliseconds} ms - keeping it alive until the loader exits."
+                );
+                return;
+            }
             _log.Detail(
-                $"HideModule: per-process configuration mapping for PID {pid} was not marked consumed before release."
+                $"HideModule: per-process configuration mapping for PID {pid} was consumed after "
+                    + $"{waited.ElapsedMilliseconds} ms."
             );
         }
         ReleaseHiddenMap(pid);
@@ -221,6 +235,29 @@ internal sealed partial class InjectionService : IDisposable
 
     public void Dispose()
     {
+        PendingBootstrap[] pending;
+        lock (_pendingSync)
+        {
+            pending = _pendingBootstrap.ToArray();
+            _pendingBootstrap.Clear();
+            _pendingApcWait.Clear();
+            _pendingHijack.Clear();
+        }
+        foreach (PendingBootstrap entry in pending)
+        {
+            // Never leave the target's startup thread parked on a gate whose
+            // loader-side handle is about to disappear.
+            ReleaseStartupGate(entry);
+        }
+        lock (_hiddenMapsSync)
+        {
+            foreach (IniMap map in _hiddenMaps.Values)
+            {
+                map.Dispose();
+            }
+            _hiddenMaps.Clear();
+        }
+
         string[] files;
         lock (_appIdSync)
         {
@@ -334,8 +371,12 @@ internal sealed partial class InjectionService : IDisposable
     /// Path of the matching sibling loader. Two layouts are probed in order:
     /// the release layout keeps the sibling in an 'x86\' subfolder beside the
     /// matching DLLs ( both loaders share the same file name ), the classic
-    /// layout keeps it beside us as 'SteamShim.Loader.x86.exe'. The first
-    /// existing candidate wins; a missing sibling reports the first candidate.
+    /// layout keeps it beside us as 'SteamShim.Loader.x86.exe'. The running
+    /// executable itself is never returned ( in the release layout a missing
+    /// x64 sibling would otherwise resolve to the x86 loader itself and cause
+    /// a self-delegation chain ); the first existing NON-self candidate wins.
+    /// If none exists, the first expected non-self candidate is returned so
+    /// the caller can report the missing sibling.
     /// </summary>
     public static string SiblingPath(bool forX86)
     {
@@ -369,7 +410,26 @@ internal sealed partial class InjectionService : IDisposable
             candidates = [Path.Combine(dir, stem + ".exe")];
         }
 
+        string? own = CanonicalPath(exe);
+        var usable = new List<string>(candidates.Length);
         foreach (string candidate in candidates)
+        {
+            string? canonical = CanonicalPath(candidate);
+            if (
+                own is not null
+                && canonical is not null
+                && string.Equals(canonical, own, StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                continue;
+            }
+            usable.Add(candidate);
+        }
+        if (usable.Count == 0)
+        {
+            return candidates[0];
+        }
+        foreach (string candidate in usable)
         {
             if (File.Exists(candidate))
             {
@@ -377,8 +437,52 @@ internal sealed partial class InjectionService : IDisposable
             }
         }
 
-        return candidates[0];
+        return usable[0];
     }
+
+    private static string? CanonicalPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return null;
+        try
+        {
+            string full = Path.GetFullPath(path);
+            // Resolve symlinks/hardlink aliases when possible so a link to the
+            // running loader is excluded as well.
+            try
+            {
+                FileSystemInfo? target = File.ResolveLinkTarget(full, returnFinalTarget: true);
+                return target is null ? full : Path.GetFullPath(target.FullName);
+            }
+            catch
+            {
+                return full;
+            }
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    // Bitness delegation is only ever one level deep in a correct layout. The
+    // environment marker survives into children so a broken layout ( or a
+    // manually crafted loop ) cannot spawn an unbounded loader chain.
+    public const int MaxDelegationDepth = 4;
+    public const string DelegationDepthVariable = "STEAMSHIM_DELEGATION_DEPTH";
+
+    public static int DelegationDepth
+    {
+        get
+        {
+            string? raw = Environment.GetEnvironmentVariable(DelegationDepthVariable);
+            return int.TryParse(raw, out int depth) && depth > 0 ? depth : 0;
+        }
+    }
+
+    public static string NextDelegationDepth() =>
+        Math.Min(DelegationDepth + 1, MaxDelegationDepth)
+            .ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     public bool TryInjectPid(
         int pid,
@@ -493,6 +597,10 @@ internal sealed partial class InjectionService : IDisposable
             bool holdHiddenMap = false;
             bool releaseHiddenMap = false;
             bool deferredHiddenMap = false;
+            bool shimMayConsume = false;
+            bool shimTarget = injectable.Any(d =>
+                string.Equals(Path.GetFileName(d), "SteamShim.dll", StringComparison.OrdinalIgnoreCase)
+            );
             foreach (string dllAbs in injectable)
             {
                 string dllFile = Path.GetFileName(dllAbs);
@@ -524,11 +632,6 @@ internal sealed partial class InjectionService : IDisposable
                     }
                     continue;
                 }
-                if (startupGateLoader != IntPtr.Zero)
-                {
-                    StartupGate = startupGateLoader;
-                }
-
                 // SteamShim.dll bootstraps itself through its module initializer
                 // when the loader announces a direct launch ( see
                 // STEAMSHIM_READY_EVENT ). The module is already cloaked at that
@@ -574,6 +677,7 @@ internal sealed partial class InjectionService : IDisposable
                                 Label = label ?? Injector.MethodToName(usedMethod),
                                 RemotePath = usedMethod == InjectionMethod.Apc ? apcPathBlock : IntPtr.Zero,
                                 SelfBootstrap = selfBootstrap,
+                                StartupGate = startupGateLoader,
                             }
                         );
                     }
@@ -588,8 +692,9 @@ internal sealed partial class InjectionService : IDisposable
                 }
                 else
                 {
-                    string? boot = null;
+                    BootstrapResult boot = new(BootstrapStatus.Disabled, _bootstrapName, 0);
                     bool selfBootstrapReady = false;
+                    bool dllOk = true;
                     if (selfBootstrap)
                     {
                         // The module initializer runs as soon as the module is
@@ -609,6 +714,7 @@ internal sealed partial class InjectionService : IDisposable
                             _log.Error(
                                 $"Bootstrap: '{dllFile}' module initializer did not report readiness within 15 s - the injection failed."
                             );
+                            dllOk = false;
                             allOk = false;
                         }
 
@@ -618,6 +724,7 @@ internal sealed partial class InjectionService : IDisposable
                             && !VerifyModule(pid, dllFile, attempts: verifyAttempts)
                         )
                         {
+                            dllOk = false;
                             allOk = false;
                         }
                     }
@@ -628,6 +735,7 @@ internal sealed partial class InjectionService : IDisposable
                         // later module-list check.
                         if ((verify || apcUncertain) && !VerifyModule(pid, dllFile, attempts: verifyAttempts))
                         {
+                            dllOk = false;
                             allOk = false;
                         }
 
@@ -641,12 +749,21 @@ internal sealed partial class InjectionService : IDisposable
                                 _bootstrapName,
                                 _log
                             );
+                            bool required = Injector.BootstrapRequired(dllFile, _bootstrapName);
                             // A completed bootstrap is also a load confirmation:
                             // with HideModule the attach call hides the module
                             // from the later verification round.
-                            if (boot != null)
+                            if (boot.Succeeded)
                             {
                                 MarkVerified(pid, dllFile);
+                            }
+                            else if (boot.Failed(required))
+                            {
+                                _log.Error(
+                                    $"Bootstrap: '{dllFile}' failed ({boot.Status}) - the injection failed."
+                                );
+                                dllOk = false;
+                                allOk = false;
                             }
                         }
                     }
@@ -666,20 +783,39 @@ internal sealed partial class InjectionService : IDisposable
                                 holdHiddenMap = true;
                             }
                         }
-                        else if (boot is not null)
+                        else if (boot.Status == BootstrapStatus.Success)
                         {
                             releaseHiddenMap = true;
                         }
                         else
                         {
                             holdHiddenMap = true;
+                            // x64 shims still have the module-initializer
+                            // fallback ( 2 s grace ): wait for its consumption
+                            // handshake before releasing the mapping.
+                            if (ShimCanSelfBootstrap())
+                            {
+                                shimMayConsume = true;
+                            }
                         }
                     }
 
-                    string bootNote = boot != null ? $" + Bootstrap({boot})" : "";
-                    _log.Info(
-                        $"Injected: '{procName}' (PID {pid}) -> {dllFile} via {label}{basis}{bootNote}."
-                    );
+                    if (dllOk)
+                    {
+                        string bootNote = boot.Succeeded ? $" + Bootstrap({boot.ExportName})" : "";
+                        _log.Info(
+                            $"Injected: '{procName}' (PID {pid}) -> {dllFile} via {label}{basis}{bootNote}."
+                        );
+                    }
+                }
+
+                // A startup gate is only handed out for deferred APC/hijack
+                // injections. Should one arrive for a non-deferred path, close
+                // it immediately instead of leaking the loader handle.
+                if (!deferredLoad && startupGateLoader != IntPtr.Zero)
+                {
+                    Native.SetEvent(startupGateLoader);
+                    Native.CloseHandle(startupGateLoader);
                 }
 
                 // Hijack cleanup: once the stub has demonstrably run, stub region
@@ -713,9 +849,16 @@ internal sealed partial class InjectionService : IDisposable
                 // in RunPendingBootstrap; a verification failure makes the
                 // injection a FAILURE ( exit 4 ).
             }
-            if (!deferredHiddenMap && (releaseHiddenMap || holdHiddenMap || !allOk))
+            if (!deferredHiddenMap && (releaseHiddenMap || holdHiddenMap || !allOk || shimMayConsume))
             {
-                WaitAndReleaseHiddenMap(pid);
+                // For a hidden x64 shim, a successful custom bootstrap is not
+                // proof that the shim has already read the per-process map:
+                // only the consumed mark is. Wait for that handshake on every
+                // successful path ( Bootstrap=off, missing/custom export ).
+                WaitAndReleaseHiddenMap(
+                    pid,
+                    waitForConsumption: shimMayConsume || (shimTarget && allOk && ShimCanSelfBootstrap())
+                );
             }
             else if (!allOk)
             {
@@ -734,9 +877,13 @@ internal sealed partial class InjectionService : IDisposable
 
     /// <summary>
     /// Runs the bootstrap calls that were deferred for the suspended start: the
-    /// module is loaded only AFTER ResumeThread, so per entry this waits up to
-    /// 15 s (100 ms polling) for it to appear in the module list and then calls
-    /// the bootstrap export in the target. Entries for other PIDs stay in the list.
+    /// module is loaded only AFTER ResumeThread. Every entry owns its own
+    /// startup-gate handle, which is signaled as soon as that entry's module
+    /// has loaded and its bootstrap/readiness completed - that lets the target
+    /// thread continue to the next APC or the next ( LIFO-nested ) hijack stub.
+    /// The module wait is bounded by one real 15 s deadline ( + 50 ms polling )
+    /// for the whole pending set, not by a toolhelp-snapshot iteration count.
+    /// Entries for other PIDs stay in the list.
     /// </summary>
     public bool RunPendingBootstrap(IntPtr hProcess, int pid)
     {
@@ -753,100 +900,179 @@ internal sealed partial class InjectionService : IDisposable
         }
 
         bool allOk = true;
-        foreach (PendingBootstrap b in entries)
+        bool shimLoaded = false;
+        bool shimConsumed = false;
+        var remaining = new List<PendingBootstrap>(entries);
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
+        const int TimeoutMs = 15000;
+        const int PollMs = 50;
+        try
         {
-            bool loaded = false;
-            if (b.SelfBootstrap)
+            while (remaining.Count > 0)
             {
-                // No export lookup: the module is cloaked from its first
-                // instruction and the module initializer reports through the
-                // readiness event once it has initialized the shim.
-                if (WaitForReady(15000))
+                bool progressed = false;
+                for (int i = 0; i < remaining.Count; i++)
                 {
-                    MarkVerified(pid, b.DllFile);
-                    loaded = true;
-                    _log.Info(
-                        $"Bootstrap: '{b.DllFile}' module-initializer completed in the target (PID {pid})."
-                    );
-                }
-                else
-                {
-                    _log.Error(
-                        $"Bootstrap: '{b.DllFile}' module initializer did not report readiness within 15 s - the injection failed."
-                    );
-                }
-            }
-            else
-            {
-                IntPtr baseAddress = IntPtr.Zero;
-                for (
-                    int waited = 0;
-                    waited < 7500 && !ProcessList.TryGetModuleBase(pid, b.DllFile, out baseAddress);
-                    waited++
-                )
-                {
-                    // Tight polling: the game may scan its loader lists right after
-                    // the startup thread resumes ( apc/hijack ). A 100 ms poll used
-                    // to let that first scan win before the attach could cloak.
-                    Thread.Sleep(2);
-                }
-                if (baseAddress == IntPtr.Zero)
-                {
-                    _log.Error(
-                        $"Bootstrap: '{b.DllFile}' was not loaded in PID {pid} even after 15 s "
-                            + "- the injection failed."
-                    );
-                }
-                else
-                {
-                    // The module was found in the loader list: that is the load
-                    // confirmation ( later the attach call may cloak it away ).
-                    MarkVerified(pid, b.DllFile);
-                    loaded = true;
-                    _log.Detail(
-                        $"Bootstrap: '{b.DllFile}' is loaded in PID {pid} - running the bootstrap ..."
-                    );
-                    if (BootstrapEnabled())
+                    PendingBootstrap b = remaining[i];
+                    bool moduleLoaded = false;
+                    bool entryOk = false;
+                    BootstrapResult boot = new(BootstrapStatus.Disabled, _bootstrapName, 0);
+                    if (b.SelfBootstrap)
                     {
-                        var bootstrap = Injector.TryCallBootstrap(
-                            hProcess,
-                            pid,
-                            b.DllAbsPath,
-                            b.DllFile,
-                            _bootstrapName,
-                            _log
-                        );
-                        // A missing/disabled export is logged as skipped by
-                        // TryCallBootstrap; only the module load itself decides
-                        // success here.
-                        _ = bootstrap;
+                        // No export lookup: the module is cloaked from its first
+                        // instruction and the module initializer reports through
+                        // the readiness event once it has initialized the shim.
+                        if (WaitForReady(0))
+                        {
+                            moduleLoaded = true;
+                            entryOk = true;
+                            MarkVerified(pid, b.DllFile);
+                            _log.Info(
+                                $"Bootstrap: '{b.DllFile}' module-initializer completed in the target (PID {pid})."
+                            );
+                        }
                     }
-                }
-            }
+                    else if (
+                        ProcessList.TryGetModuleBase(pid, b.DllFile, out IntPtr baseAddress)
+                        && baseAddress != IntPtr.Zero
+                    )
+                    {
+                        moduleLoaded = true;
+                        entryOk = true;
+                        // The module was found in the loader list: that is the load
+                        // confirmation ( later the attach call may cloak it away ).
+                        MarkVerified(pid, b.DllFile);
+                        _log.Detail(
+                            $"Bootstrap: '{b.DllFile}' is loaded in PID {pid} - running the bootstrap ..."
+                        );
+                        if (BootstrapEnabled())
+                        {
+                            boot = Injector.TryCallBootstrap(
+                                hProcess,
+                                pid,
+                                b.DllAbsPath,
+                                b.DllFile,
+                                _bootstrapName,
+                                _log
+                            );
+                            bool required = Injector.BootstrapRequired(b.DllFile, _bootstrapName);
+                            if (boot.Succeeded)
+                            {
+                                MarkVerified(pid, b.DllFile);
+                            }
+                            else if (boot.Failed(required))
+                            {
+                                _log.Error(
+                                    $"Bootstrap: '{b.DllFile}' failed ({boot.Status}) - the injection failed."
+                                );
+                                entryOk = false;
+                            }
+                        }
+                    }
+                    if (!moduleLoaded)
+                    {
+                        continue; // still waiting - let other entries make progress
+                    }
 
-            if (loaded)
-            {
-                if (b.RemotePath != IntPtr.Zero)
-                {
-                    // The module has demonstrably loaded: the queued APC has
-                    // consumed the UTF-16 path block.
-                    Native.VirtualFreeEx(hProcess, b.RemotePath, UIntPtr.Zero, Native.MEM_RELEASE);
+                    if (entryOk)
+                    {
+                        if (b.RemotePath != IntPtr.Zero)
+                        {
+                            // The module has demonstrably loaded: the queued APC has
+                            // consumed the UTF-16 path block.
+                            Native.VirtualFreeEx(hProcess, b.RemotePath, UIntPtr.Zero, Native.MEM_RELEASE);
+                        }
+                        _log.Info(
+                            $"Injected: '{b.ProcName}' (PID {pid}) -> {b.DllFile} via {b.Label} (verified after resume)."
+                        );
+                    }
+                    else
+                    {
+                        allOk = false;
+                    }
+                    if (string.Equals(b.DllFile, "SteamShim.dll", StringComparison.OrdinalIgnoreCase))
+                    {
+                        shimLoaded = true;
+                        if (b.SelfBootstrap || boot.Status == BootstrapStatus.Success)
+                        {
+                            shimConsumed = true;
+                        }
+                    }
+                    ReleaseStartupGate(b);
+                    remaining.RemoveAt(i);
+                    i--;
+                    progressed = true;
                 }
-                _log.Info(
-                    $"Injected: '{b.ProcName}' (PID {pid}) -> {b.DllFile} via {b.Label} (verified after resume)."
-                );
+
+                if (remaining.Count == 0)
+                {
+                    break;
+                }
+                if (!progressed)
+                {
+                    if (elapsed.ElapsedMilliseconds < TimeoutMs)
+                    {
+                        Thread.Sleep(PollMs);
+                        continue;
+                    }
+                    double seconds = elapsed.Elapsed.TotalSeconds;
+                    foreach (PendingBootstrap b in remaining)
+                    {
+                        if (b.SelfBootstrap)
+                        {
+                            _log.Error(
+                                $"Bootstrap: '{b.DllFile}' module initializer did not report readiness within "
+                                    + $"{seconds:0.0} s (limit {TimeoutMs / 1000} s) - the injection failed."
+                            );
+                        }
+                        else
+                        {
+                            _log.Error(
+                                $"Bootstrap: '{b.DllFile}' was not loaded in PID {pid} within {seconds:0.0} s "
+                                    + $"(limit {TimeoutMs / 1000} s) - the injection failed."
+                            );
+                        }
+                        allOk = false;
+                        ReleaseStartupGate(b);
+                    }
+                    remaining.Clear();
+                    break;
+                }
             }
-            else
+        }
+        finally
+        {
+            // An exception before an entry was signaled must not leave its
+            // loader-side gate handle open ( the target would wait for the full
+            // 20 s stub timeout and the handle would leak ).
+            foreach (PendingBootstrap b in remaining)
             {
-                allOk = false;
+                ReleaseStartupGate(b);
             }
         }
 
-        // All deferred entries for this PID have completed (or were dropped);
-        // the per-process configuration map is released once the shim has
-        // acknowledged reading it ( bounded wait ).
-        WaitAndReleaseHiddenMap(pid);
+        // All deferred entries for this PID have completed (or timed out). Keep
+        // the per-process configuration mapping while the x64 shim's
+        // module-initializer fallback may still be about to read it; release it
+        // only after a confirmed consumption ( bounded wait ).
+        WaitAndReleaseHiddenMap(
+            pid,
+            waitForConsumption: shimLoaded && !shimConsumed && ShimCanSelfBootstrap()
+        );
         return allOk;
+    }
+
+    private void ReleaseStartupGate(PendingBootstrap entry)
+    {
+        IntPtr gate = entry.StartupGate;
+        if (gate == IntPtr.Zero)
+        {
+            return;
+        }
+        entry.StartupGate = IntPtr.Zero;
+        Native.SetEvent(gate);
+        Native.CloseHandle(gate);
+        _log.Detail($"Startup gate for '{entry.DllFile}' (PID {entry.Pid}) was signaled and closed.");
     }
 
     /// <summary>

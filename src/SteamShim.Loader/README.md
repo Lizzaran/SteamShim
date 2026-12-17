@@ -28,7 +28,10 @@ it is therefore detectable by the game and by anti-cheat software. With the
 opt-in `[Misc] HideModule=true` (off by default), the loader removes `STEAMSHIM_INI_MAP` from the game
 environment and switches to an opaque per-process mapping derived from the
 target PID. The shim opens that mapping under its own PID, and the loader
-releases it after initialization. For a normal non-watch direct launch the
+releases it only after the shim has confirmed reading it ( the x64
+module-initializer fallback may take up to the 2 s grace period; if no
+consumption can be confirmed the mapping is kept until loader exit rather than
+pulled away prematurely ). For a normal non-watch direct launch the
 loader (or its bitness-delegated sibling) releases the launcher handoff
 mapping once the text has been read; watch/debug modes retain it for later
 cross-architecture child injection. The Demo shim test audits
@@ -193,7 +196,11 @@ never opens a competing session during startup.
   `[Loader] RemoveSteamAppId=true` ( `--remove-steam-appid` )
   moves an EXISTING file aside for the duration of the run and restores it
   afterwards - GoldSrc games are thereby guaranteed to start through the
-  emulation. If the game creates a new file itself, that one wins.
+  emulation. If the game creates a new file itself, that one wins. The
+  deferred restore helper for `--no-wait`/`--attach` is bound to the target
+  process instance ( PID + creation time ) and only accepts a fully qualified
+  `steam_appid.txt` path / its `.steamshim-bak` sibling. A leftover backup from
+  a crashed previous run is recovered automatically before the next launch.
 - **Automatic intercept registry**: `tools/generate_flat_registry.py`
   extracts (interface, method) -> vtable slot fully automatically from a
   REAL steam_api64.dll ( the flat export thunks contain the slots in
@@ -222,11 +229,11 @@ downloads and without on-disk shellcode files:
 
 | Value     | Technique                                           | Notes |
 |-----------|-----------------------------------------------------|-------|
-| `auto`    | `loadlib`, on method failure `nt`, `apc`, `hijack`  | Default; a definitive `LoadLibraryW` NULL in the target ( corrupt / wrong-bitness / dependency-missing DLL ) stops the chain at once and counts as failed injection |
+| `auto`    | `loadlib`, on method failure `nt`, `apc` ( then `hijack` only for a suspended startup / debug-stopped thread; a running target's auto chain stops at `apc` ) | Default; a definitive `LoadLibraryW` NULL in the target ( corrupt / wrong-bitness / dependency-missing DLL ) stops the chain at once and counts as failed injection; the previous real error is kept |
 | `loadlib` | `CreateRemoteThread` + `LoadLibraryW`               | The classic; returns the HMODULE |
 | `nt`      | `NtCreateThreadEx` + `LoadLibraryW`                 | Also works when CreateRemoteThread is blocked |
 | `apc`     | `QueueUserAPC2` (special user APC) / `QueueUserAPC` | With the suspended startup thread the DLL runs before the first instruction |
-| `hijack`  | Thread-context hijack with a register-saving stub    | No new thread; the stub saves/restores GPRs, flags, XMM0-5 (x64) or XMM0-7 (x86) and the x87 control word, then jumps back; afterwards stub and path block are released in the target |
+| `hijack`  | Thread-context hijack with a register-saving stub    | Only for a suspended startup thread or a stopped debug-event thread; a live running thread is refused. No new thread; the stub saves/restores GPRs, flags, XMM0-5 (x64) or XMM0-7 (x86) and the x87 control word, then jumps back. The path block is released once the stub has run; the stub page itself is freed only after the loader has verified the thread left it ( otherwise it is retained, never freed under a live thread ) |
 
 `--method` (INI `Method`) is honored by the `--debug` loop as well: `loadlib`
 and `nt` run as a pending remote thread, `apc` and `hijack` use the stopped
@@ -237,11 +244,13 @@ injection attempt the target's `SetErrorMode` is set to
 system dialog cannot block the remote `LoadLibraryW` thread.
 
 For `apc` and `hijack` on a suspended startup thread the loader inserts a
-startup gate: the APC path queues a small wait stub after the `LoadLibraryW`
-APC, and the hijack stub waits after its `LoadLibraryW` call. Both wait on an
-event the loader releases only after the deferred bootstrap (and, for
-SteamShim, after the readiness event / explicit `SteamShim_Attach`) has
-completed. Without this gate real games can reach Steam initialization before
+per-DLL startup gate: the APC path queues a small wait stub after the `LoadLibraryW`
+APC, and the hijack stub waits after its `LoadLibraryW` call. Each DLL owns its
+own gate event; the loader releases and closes that gate immediately after the
+DLL's module has loaded and its deferred bootstrap (for SteamShim also the
+readiness event / explicit `SteamShim_Attach`) has completed, so the target
+thread continues directly to the next APC or the next ( LIFO-nested ) hijack
+stub. Without this gate real games can reach Steam initialization before
 the shim has installed its hooks and then give up permanently; the demo's
 start delay in the live checks only masked that race. The wait is bounded
 (20 s) so a vanished loader cannot keep the game suspended forever.
@@ -289,8 +298,9 @@ SteamShim.Loader.exe <game.exe> [--inject <pattern>] [options]
                     separated by ';' (INI: Dll; default: SteamShim.dll in
                     the game folder)
 --inject <pattern>  Target exe(s) for the launcher case (INI: Inject)
---method <name>     auto = loadlib, on failure nt, apc, hijack - or a fixed
-                    loadlib|nt|apc|hijack (INI: Method)
+--method <name>     auto = loadlib, on failure nt, apc (hijack only for a
+                    suspended startup / debug-stopped thread; running targets
+                    stop at apc) - or a fixed loadlib|nt|apc|hijack (INI: Method)
 --bootstrap <name>  Export called in the target after the DLL is loaded
                     Defaults to SteamShim_Attach. Use 'off' to skip the call.
 --args <text>       Rest of the line goes 1:1 to the game (INI: Args)
@@ -384,7 +394,9 @@ must report `status=ready`, `integrity.passed=true` and `dllInjection=clear`.
 - **Configuration map cloaking** (the same opt-in [Misc] `HideModule=true`): the loader keeps
   `STEAMSHIM_INI_MAP` out of the game environment and creates an opaque
   per-process mapping derived from the target PID; the shim opens it under its
-  own PID and the loader releases it after initialization. For direct launches
+  own PID and the loader releases it only after confirmed consumption ( or
+  keeps it until loader exit if consumption cannot be confirmed within the
+  self-bootstrap grace budget ). For direct launches
   the loader also closes the launcher handoff mapping before the game runs
   (watch/debug modes keep it for later cross-architecture child injection).
 - **Debug trace**: `SHIM_DEBUG_LOG=<file>` is passed on to the game so that

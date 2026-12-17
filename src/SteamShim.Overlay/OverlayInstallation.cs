@@ -10,6 +10,8 @@ internal static partial class OverlayInstallation
     private const string ClientPathValue = "SteamClientDll";
     private const string ClientFileName = "steamclient.dll";
     private const string ClientFileName64 = "steamclient64.dll";
+    private const string ShimFileName = "SteamShim.dll";
+    private const string ShimMarkerExport = "SteamShim_Attach";
 
     // Steam ships the overlay renderer per architecture side by side
     // ( GameOverlayRenderer64.dll / GameOverlayRenderer.dll ). A 32-bit
@@ -32,6 +34,18 @@ internal static partial class OverlayInstallation
     )]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static partial nint LoadLibrary(string path, nint file, uint flags);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern unsafe uint GetLongPathNameW(string shortPath, char* longPath, uint bufferLength);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern nint GetModuleHandleW(string moduleName);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern unsafe uint GetModuleFileNameW(nint module, char* path, uint size);
 
     internal static OverlayResult Check() => WithHostStatus(Inspect(start: false), SteamClient.FromActiveApi);
 
@@ -80,6 +94,16 @@ internal static partial class OverlayInstallation
     {
         try
         {
+            Func<string, bool>? load = start ? LoadRenderer : null;
+            // The real steamclient module loaded in this process is the
+            // strongest witness: the ActiveProcess values can be redirected by
+            // the shim and a stale HKLM InstallPath can point at an older copy.
+            var running = FindRunningClient();
+            if (TryInspectRunningClient(running, File.Exists, load, null) is { } runningResult)
+            {
+                return runningResult;
+            }
+
             using var activeProcess = Registry.CurrentUser.OpenSubKey(ActiveProcessKey, writable: false);
             if (activeProcess is null)
             {
@@ -90,28 +114,26 @@ internal static partial class OverlayInstallation
             var active32 = ReadPath(activeProcess, ClientPathValue);
             // The native registry hooks answer SteamClientDll* with the shim's
             // own module path. Do not depend on a thread-static hook bypass:
-            // derive the client from the (unredirected) install directory and
-            // keep all path validation rules in place.
-            var redirected = IsShimRedirect(active64) || IsShimRedirect(active32);
-            if (IsShimRedirect(active64))
+            // detect that path against the loaded shim module ( which also
+            // covers 8.3 short names and a renamed shim ), then derive the
+            // client from the unredirected sources. All path validation rules
+            // stay in place.
+            var redirected64 = IsShimRedirect(active64);
+            var redirected32 = IsShimRedirect(active32);
+            var redirected = redirected64 || redirected32;
+            if (redirected64)
             {
                 active64 = null;
             }
-            if (IsShimRedirect(active32))
+            if (redirected32)
             {
                 active32 = null;
             }
             if (redirected && active64 is null && active32 is null)
             {
-                return InspectInstallDirectory(InstallPath, File.Exists, start ? LoadRenderer : null);
+                return InspectInstallDirectory(InstallPath, File.Exists, load, running);
             }
-            return InspectRegistered(
-                active64,
-                active32,
-                InstallPath,
-                File.Exists,
-                start ? LoadRenderer : null
-            );
+            return InspectRegistered(active64, active32, InstallPath, File.Exists, load, running);
         }
         catch (Exception error) when (error is UnauthorizedAccessException or SecurityException)
         {
@@ -132,20 +154,190 @@ internal static partial class OverlayInstallation
         return steam == null ? null : ReadPath(steam, "InstallPath");
     }
 
-    private static bool IsShimRedirect(string? path) =>
-        !string.IsNullOrWhiteSpace(path)
-        && Path.GetFileName(path).Equals("SteamShim.dll", StringComparison.OrdinalIgnoreCase);
+    private static unsafe string? FindRunningClient()
+    {
+        var name = Environment.Is64BitProcess ? ClientFileName64 : ClientFileName;
+        var module = GetModuleHandleW(name);
+        if (module == 0)
+        {
+            return null;
+        }
+
+        var buffer = new char[1024];
+        while (true)
+        {
+            uint length;
+            fixed (char* path = buffer)
+            {
+                length = GetModuleFileNameW(module, path, (uint)buffer.Length);
+            }
+            if (length == 0)
+            {
+                return null;
+            }
+            if (length < buffer.Length)
+            {
+                return new string(buffer, 0, (int)length);
+            }
+            buffer = new char[(int)length + 1];
+        }
+    }
+
+    private static OverlayResult? TryInspectRunningClient(
+        string? runningClient,
+        Func<string, bool> exists,
+        Func<string, bool>? load,
+        Func<string, string?>? canonicalize
+    )
+    {
+        if (string.IsNullOrWhiteSpace(runningClient))
+        {
+            return null;
+        }
+
+        string directory;
+        try
+        {
+            var full = Path.GetFullPath(runningClient);
+            directory = Path.GetDirectoryName(full) ?? "";
+        }
+        catch (Exception error)
+            when (error is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null;
+        }
+        if (directory.Length == 0)
+        {
+            return null;
+        }
+
+        // Only the real client module ( or a path that passes the same local
+        // file validation ) may short-circuit the registry fallbacks.
+        var result = InspectInstallation(runningClient, directory, exists, load, canonicalize);
+        return result is OverlayResult.ClientPathMissing or OverlayResult.ClientPathInvalid ? null : result;
+    }
+
+    // The native hook writes the shim's own module path, possibly as an 8.3
+    // short name or under a renamed file. Resolve the long path and, when the
+    // path is loaded, identify the shim by its export instead of its name.
+    internal static bool IsShimRedirect(
+        string? path,
+        Func<string, string?>? canonicalize = null,
+        Func<string, bool>? isLoadedShim = null
+    )
+    {
+        if (string.IsNullOrWhiteSpace(path) || !IsLocalPath(path))
+        {
+            return false;
+        }
+
+        string full;
+        try
+        {
+            // Canonicalize the original spelling first: Path.GetFullPath
+            // already expands directory 8.3 components, which would hide the
+            // short path from a canonicalizer ( and from GetLongPathNameW ).
+            full = CanonicalPath(path, canonicalize);
+        }
+        catch (Exception error)
+            when (error is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
+        }
+
+        if (Path.GetFileName(full).Equals(ShimFileName, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return isLoadedShim is not null ? isLoadedShim(full) : IsLoadedShimModule(full);
+    }
+
+    private static bool IsLoadedShimModule(string fullPath)
+    {
+        try
+        {
+            var module = GetModuleHandleW(fullPath);
+            return module != 0 && NativeLibrary.TryGetExport(module, ShimMarkerExport, out _);
+        }
+        catch (Exception error)
+            when (error is ArgumentException or BadImageFormatException or InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    private static string CanonicalPath(string path, Func<string, string?>? canonicalize)
+    {
+        string? resolved;
+        try
+        {
+            resolved = canonicalize is not null ? canonicalize(path) : ToLongPath(path);
+        }
+        catch (Exception error)
+            when (error is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            resolved = null;
+        }
+        if (string.IsNullOrWhiteSpace(resolved))
+        {
+            return Path.GetFullPath(path);
+        }
+        try
+        {
+            return Path.GetFullPath(resolved!);
+        }
+        catch (Exception error)
+            when (error is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return Path.GetFullPath(path);
+        }
+    }
+
+    private static unsafe string? ToLongPath(string fullPath)
+    {
+        var buffer = new char[Math.Max(fullPath.Length + 32, 260)];
+        while (true)
+        {
+            uint length;
+            fixed (char* path = buffer)
+            {
+                length = GetLongPathNameW(fullPath, path, (uint)buffer.Length);
+            }
+            if (length == 0)
+            {
+                // The file need not exist for the name heuristic; the loaded
+                // module check below still runs against the original path.
+                return null;
+            }
+            if (length < buffer.Length)
+            {
+                return new string(buffer, 0, (int)length);
+            }
+            buffer = new char[(int)length + 1];
+        }
+    }
 
     // The redirection replaces the ActiveProcess client path with the shim
-    // module, so the real installation directory is the only available source
-    // for locating steamclient*.dll. The same local-path, existence and
-    // renderer checks as the registry path apply.
+    // module. A steamclient module that is already loaded is the authoritative
+    // witness; otherwise both HKLM views are considered ( never aborting at
+    // the first stale view ) and the same local-path, existence and renderer
+    // checks as the registry path apply.
     internal static OverlayResult InspectInstallDirectory(
         Func<RegistryView, string?> installPath,
         Func<string, bool> exists,
-        Func<string, bool>? load = null
+        Func<string, bool>? load = null,
+        string? runningClient = null,
+        Func<string, string?>? canonicalize = null
     )
     {
+        // A client module that is actually loaded in this process wins over
+        // every registry view; never mix it with an older installation.
+        if (TryInspectRunningClient(runningClient, exists, load, canonicalize) is { } running)
+        {
+            return running;
+        }
+
         bool denied = false;
         string? Read(RegistryView view)
         {
@@ -170,19 +362,15 @@ internal static partial class OverlayInstallation
                 continue;
             }
             var active = Path.Combine(directory, clientName);
-            var result = InspectInstallation(active, directory, exists, load);
-            if (result == OverlayResult.ClientPathInvalid)
-            {
-                if (!denied)
-                {
-                    failure = result;
-                }
-                continue;
-            }
-            if (result != OverlayResult.ClientPathMissing)
+            var result = InspectInstallation(active, directory, exists, load, canonicalize);
+            // Both registry views can be stale or point at different
+            // installations. A missing renderer in one view must not hide a
+            // complete installation in the other ( R2-O-04 ).
+            if (result == OverlayResult.Ok)
             {
                 return result;
             }
+            failure = Prefer(failure, result);
         }
         return failure;
     }
@@ -194,9 +382,16 @@ internal static partial class OverlayInstallation
         string? active32,
         Func<RegistryView, string?> installPath,
         Func<string, bool> exists,
-        Func<string, bool>? load = null
+        Func<string, bool>? load = null,
+        string? runningClient = null,
+        Func<string, string?>? canonicalize = null
     )
     {
+        if (TryInspectRunningClient(runningClient, exists, load, canonicalize) is { } running)
+        {
+            return running;
+        }
+
         if (string.IsNullOrWhiteSpace(active64) && string.IsNullOrWhiteSpace(active32))
         {
             return OverlayResult.ClientPathMissing;
@@ -227,13 +422,10 @@ internal static partial class OverlayInstallation
 
             foreach (var directory in directories)
             {
-                var result = InspectInstallation(active, directory, exists, load);
+                var result = InspectInstallation(active, directory, exists, load, canonicalize);
                 if (result == OverlayResult.ClientPathInvalid)
                 {
-                    if (!denied)
-                    {
-                        failure = result;
-                    }
+                    failure = Prefer(failure, result);
                     continue;
                 }
 
@@ -264,7 +456,8 @@ internal static partial class OverlayInstallation
         string? activeClient,
         string? installDirectory,
         Func<string, bool> exists,
-        Func<string, bool>? load = null
+        Func<string, bool>? load = null,
+        Func<string, string?>? canonicalize = null
     )
     {
         if (string.IsNullOrWhiteSpace(activeClient) || string.IsNullOrWhiteSpace(installDirectory))
@@ -272,17 +465,25 @@ internal static partial class OverlayInstallation
             return OverlayResult.ClientPathMissing;
         }
 
-        if (!IsClientFile(activeClient) || !IsLocalPath(installDirectory))
+        if (!IsLocalPath(activeClient) || !IsLocalPath(installDirectory))
         {
             return OverlayResult.ClientPathInvalid;
         }
 
         string fullClientPath;
         string fullActivePath;
+        string canonicalActivePath;
         try
         {
-            fullClientPath = Path.GetFullPath(Path.Combine(installDirectory, Path.GetFileName(activeClient)));
-            fullActivePath = Path.GetFullPath(activeClient);
+            canonicalActivePath = CanonicalPath(activeClient, canonicalize);
+            fullActivePath = canonicalActivePath;
+            if (!IsClientFile(canonicalActivePath))
+            {
+                return OverlayResult.ClientPathInvalid;
+            }
+            fullClientPath = Path.GetFullPath(
+                Path.Combine(installDirectory, Path.GetFileName(canonicalActivePath))
+            );
         }
         catch (Exception error)
             when (error is ArgumentException or NotSupportedException or PathTooLongException)
@@ -292,8 +493,9 @@ internal static partial class OverlayInstallation
             return OverlayResult.ClientPathInvalid;
         }
 
+        var canonicalClientPath = CanonicalPath(fullClientPath, canonicalize);
         if (
-            !fullClientPath.Equals(fullActivePath, StringComparison.OrdinalIgnoreCase)
+            !canonicalClientPath.Equals(canonicalActivePath, StringComparison.OrdinalIgnoreCase)
             || !exists(fullClientPath)
         )
         {
@@ -308,6 +510,28 @@ internal static partial class OverlayInstallation
 
         return load is null || load(path) ? OverlayResult.Ok : OverlayResult.InitializationFailed;
     }
+
+    private static OverlayResult Prefer(OverlayResult current, OverlayResult candidate)
+    {
+        if (candidate == OverlayResult.Ok)
+        {
+            return candidate;
+        }
+        return Rank(candidate) > Rank(current) ? candidate : current;
+    }
+
+    // Only used to choose the most informative failure when every candidate
+    // directory is unusable. Success is handled before ranking.
+    private static int Rank(OverlayResult result) =>
+        result switch
+        {
+            OverlayResult.InitializationFailed => 5,
+            OverlayResult.RendererMissing => 4,
+            OverlayResult.ClientPathInvalid => 3,
+            OverlayResult.RegistryAccessDenied => 2,
+            OverlayResult.ClientPathMissing => 1,
+            _ => 0,
+        };
 
     // Only a drive-qualified file is valid here. Do not probe a network share or a device path.
     private static bool IsLocalPath(string path) =>

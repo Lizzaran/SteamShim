@@ -52,8 +52,9 @@ internal static unsafe partial class Injector
     /// <summary>
     /// Injects the DLL into the opened target process. Methods modeled after the
     /// GuidedHacking injector: loadlib (CreateRemoteThread), nt (NtCreateThreadEx),
-    /// apc (QueueUserAPC/-2), hijack (thread-context hijack with a rescue stub),
-    /// auto (loadlib, then nt, apc, hijack on failure). The calling process must
+    /// apc (QueueUserAPC/-2), hijack (thread-context hijack with a rescue stub;
+    /// only for a known stopped thread), auto (loadlib, then nt, apc - and
+    /// hijack only when a stopped thread is known). The calling process must
     /// have the same bitness as the target (the kernel32 base is bitness-dependent).
     /// 'usedMethod' reports the method that actually succeeded: with a fixed
     /// method that very method, with auto the stage that last had success (if all
@@ -272,15 +273,20 @@ internal static unsafe partial class Injector
         bool success;
         if (method == InjectionMethod.Auto)
         {
-            // Auto chain: loadlib -> nt -> apc -> hijack. Each stage is only tried
-            // if the previous one failed; the last stage's error message stays in 'error'.
+            // Auto chain: loadlib -> nt -> apc -> hijack. Hijack is only valid
+            // for a known stopped thread ( suspended startup thread / debug
+            // event thread ); for a running target it would always be refused,
+            // so the auto chain stops at apc and keeps apc's real error.
             InjectionMethod[] chain =
-            {
-                InjectionMethod.LoadLib,
-                InjectionMethod.NtThread,
-                InjectionMethod.Apc,
-                InjectionMethod.Hijack,
-            };
+                knownThreadId != 0
+                    ? new[]
+                    {
+                        InjectionMethod.LoadLib,
+                        InjectionMethod.NtThread,
+                        InjectionMethod.Apc,
+                        InjectionMethod.Hijack,
+                    }
+                    : new[] { InjectionMethod.LoadLib, InjectionMethod.NtThread, InjectionMethod.Apc };
             success = false;
             for (int i = 0; i < chain.Length; i++)
             {
