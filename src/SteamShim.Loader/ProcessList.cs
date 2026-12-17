@@ -18,31 +18,59 @@ internal static unsafe class ProcessList
 
     public sealed record ProcEntry(int Pid, int ParentPid, string Name);
 
-    public static List<ProcEntry> Snapshot()
+    /// <summary>
+    /// Takes a process snapshot. Returns false when the snapshot could not be
+    /// created or enumerated, so callers can distinguish a failed snapshot from
+    /// an actually empty process list ( never treat failure as "no processes" ).
+    /// </summary>
+    public static bool TrySnapshot(out List<ProcEntry> list)
     {
-        var list = new List<ProcEntry>(300);
+        list = new List<ProcEntry>(300);
         IntPtr snap = Native.CreateToolhelp32Snapshot(Native.TH32CS_SNAPPROCESS, 0);
         if (snap == IntPtr.Zero || snap == new IntPtr(-1))
         {
-            return list;
+            return false;
         }
         try
         {
             var e = new ProcessEntry32W { dwSize = (uint)sizeof(ProcessEntry32W) };
             if (!Native.Process32FirstW(snap, ref e))
             {
-                return list;
+                list.Clear();
+                return false;
             }
             do
             {
                 list.Add(new ProcEntry((int)e.th32ProcessID, (int)e.th32ParentProcessID, e.Name));
             } while (Native.Process32NextW(snap, ref e));
+            return true;
         }
         finally
         {
             Native.CloseHandle(snap);
         }
-        return list;
+    }
+
+    public static List<ProcEntry> Snapshot() => TrySnapshot(out var list) ? list : [];
+
+    /// <summary>Creation time of a process, used to bind cached state to a
+    /// process identity instead of a recyclable PID.</summary>
+    public static bool TryGetCreationTime(int pid, out long creationTime)
+    {
+        creationTime = 0;
+        IntPtr handle = Native.OpenProcess(Native.PROCESS_QUERY_LIMITED_INFORMATION, false, (uint)pid);
+        if (handle == IntPtr.Zero)
+        {
+            return false;
+        }
+        try
+        {
+            return Native.GetProcessTimes(handle, out creationTime, out _, out _, out _);
+        }
+        finally
+        {
+            Native.CloseHandle(handle);
+        }
     }
 
     public static string? GetImagePath(int pid)

@@ -14,6 +14,20 @@ internal static partial class Program
         var header = reader.ReadToEnd();
         CheckResultCodes(header);
         CheckExportSignatures(header);
+        Expect(
+            header.Contains("STEAMSHIM_OVERLAY_CALL __cdecl", StringComparison.Ordinal)
+                && Regex
+                    .Matches(header, @"int32_t\s+STEAMSHIM_OVERLAY_CALL\s+SteamShimOverlay_\w+\s*\(")
+                    .Count == 6,
+            true,
+            "every export states the cdecl calling convention explicitly"
+        );
+        Expect(
+            !header.Contains("schedules the renderer automatically", StringComparison.OrdinalIgnoreCase)
+                && header.Contains("loading the DLL does not start anything", StringComparison.Ordinal),
+            true,
+            "header describes the host-driven contract"
+        );
     }
 
     private static void CheckResultCodes(string header)
@@ -37,7 +51,8 @@ internal static partial class Program
 
     private static void CheckExportSignatures(string header)
     {
-        const string prototype = @"\bint32_t\s+(SteamShimOverlay_\w+)\s*\(([^)]*)\)\s*;";
+        const string prototype =
+            @"\bint32_t\s+(?:STEAMSHIM_OVERLAY_CALL\s+)?(SteamShimOverlay_\w+)\s*\(([^)]*)\)\s*;";
         var declarations = Regex
             .Matches(header, prototype)
             .ToDictionary(match => match.Groups[1].Value, match => match.Groups[2].Value.Trim());

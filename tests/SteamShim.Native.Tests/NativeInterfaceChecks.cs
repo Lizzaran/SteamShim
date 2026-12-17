@@ -187,6 +187,59 @@ unsafe partial class Program
         Check(boardCall == 1337, "leaderboard API handle allocation order");
         TestLegacyAndStorageInterfaces(root, (nint)original);
 
+        // Older UGC interface versions must not receive the UGC021 layout
+        // adapter ( SteamUGCDetails_t grew in SDK 1.60 ): they pass through.
+        table[5] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong, uint, nint, byte>)&OriginalUgcResult;
+        var oldUgc = Native.Wrap((nint)original, "STEAMUGC_INTERFACE_VERSION016");
+        byte* canary = stackalloc byte[0x2630];
+        // The dynamic table path normally requires a loaded real client
+        // module; mark that precondition ( the mock original vtable is all the
+        // resolution reads for a version that must stay pass-through ).
+        var clientField = typeof(Native).GetField(
+            "steamClientHandle",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic
+        )!;
+        var previousClient = (nint)clientField.GetValue(null)!;
+        clientField.SetValue(null, (nint)1);
+        try
+        {
+            oldUgc = Native.Wrap((nint)original, "STEAMUGC_INTERFACE_VERSION016");
+        }
+        finally
+        {
+            clientField.SetValue(null, previousClient);
+        }
+        Check(
+            ((delegate* unmanaged[Cdecl]<nint, ulong, uint, nint, byte>)(*(nint**)oldUgc)[5])(
+                oldUgc,
+                0,
+                0,
+                (nint)canary
+            ) == 42,
+            "older UGC versions pass through instead of mounting the UGC021 layout adapter"
+        );
+
+        // Dynamic string returns use the reusable scratch buffer instead of
+        // growing the process-lifetime intern table; errors are process-wide.
+        int interned = Native.InternedStringCount;
+        for (int i = 0; i < 1000; i++)
+        {
+            string expected = "scratch-" + i;
+            Check(
+                Marshal.PtrToStringUTF8(Native.GetScratchUtf8Pointer(expected)) == expected,
+                "scratch utf8 buffer content"
+            );
+        }
+        Check(Native.InternedStringCount == interned, "dynamic strings do not grow the intern table");
+        var worker = new Thread(() => Native.RecordError(new InvalidOperationException("worker failure")));
+        worker.Start();
+        worker.Join();
+        Check(
+            Marshal.PtrToStringUTF8(((delegate* unmanaged[Cdecl]<nint>)&Native.LastError)())
+                == "worker failure",
+            "last error recorded on another thread is visible process-wide"
+        );
+
         // Steam_Shutdown releases every registered wrapper and resets the
         // session context: the contract afterwards is DEFINED failure, never
         // freed memory - flat calls return 0, and wrapping registers fresh
@@ -198,6 +251,7 @@ unsafe partial class Program
         Native.LastWrappedClient = (nint)original;
         Native.LastSteamPipe = 1;
         Native.LastSteamUser = 1;
+        var heldApps = Native.Wrap((nint)original, "STEAMAPPS_INTERFACE_VERSION009");
         var shutdown = (delegate* unmanaged[Cdecl]<void>)&Native.LegacyShutdown;
         shutdown();
         Check(
@@ -212,7 +266,27 @@ unsafe partial class Program
             Native.LastWrappedClient == 0 && Native.LastSteamPipe == 0 && Native.LastSteamUser == 0,
             "Steam_Shutdown clears the wrapped-client session context"
         );
+        Check(
+            ((delegate* unmanaged[Cdecl]<nint, byte>)(*(nint**)heldApps)[1])(heldApps) == 1,
+            "wrappers held by the game stay valid after Steam_Shutdown"
+        );
         var gsGetSteamId = (delegate* unmanaged[Cdecl]<int, int, ulong>)&Native.LegacyGSGetSteamID;
         Check(gsGetSteamId(0, 0) == 0, "forwarded flat call after Steam_Shutdown fails cleanly");
+
+        // A flood of unique interned strings must stop growing at the cap;
+        // overflow values still decode correctly through the per-thread
+        // scratch buffer instead of becoming process-lifetime allocations.
+        for (int i = 0; i < Native.MaximumInternedStrings + 128; i++)
+        {
+            string expected = "interned-" + i;
+            Check(
+                Marshal.PtrToStringUTF8(Native.GetUtf8Pointer(expected)) == expected,
+                "interned utf8 buffer content"
+            );
+        }
+        Check(
+            Native.InternedStringCount <= Native.MaximumInternedStrings,
+            "interned string table is bounded"
+        );
     }
 }

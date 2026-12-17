@@ -1,6 +1,6 @@
 namespace SteamShim.Loader;
 
-internal sealed partial class InjectionService
+internal sealed partial class InjectionService : IDisposable
 {
     // Deferred bootstrap call: with apc/hijack on the suspended startup thread the
     // module is not yet loaded at injection time (the APC or the hijack stub runs
@@ -9,8 +9,11 @@ internal sealed partial class InjectionService
     private sealed class PendingBootstrap
     {
         public int Pid;
+        public string ProcName = "";
         public string DllAbsPath = "";
         public string DllFile = "";
+        public string Label = "";
+        public IntPtr RemotePath;
 
         // The module initializer bootstraps itself and reports through the
         // loader's readiness event; no export lookup (which needs the loader
@@ -27,6 +30,12 @@ internal sealed partial class InjectionService
         public Injector.HijackCleanup Cleanup = null!;
     }
 
+    private sealed class PendingApcWait
+    {
+        public int Pid;
+        public Injector.ApcCleanup Cleanup = null!;
+    }
+
     private readonly Logger _log;
     private readonly IReadOnlyList<string> _dllPaths;
     private readonly string _bootstrapName;
@@ -38,6 +47,12 @@ internal sealed partial class InjectionService
     private readonly object _hiddenMapsSync = new();
     private readonly List<PendingBootstrap> _pendingBootstrap = new();
     private readonly List<PendingHijack> _pendingHijack = new();
+    private readonly List<PendingApcWait> _pendingApcWait = new();
+    private readonly bool _guardSteamAppId;
+    private readonly HashSet<string> _guardedAppIdFiles = new(
+        OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal
+    );
+    private readonly object _appIdSync = new();
 
     // Pending lists are only appended for knownThreadId != 0 ( the suspended
     // startup thread ) and consumed by Program after the fact - no practical
@@ -79,7 +94,8 @@ internal sealed partial class InjectionService
     // loader lists after its bootstrap; the confirmation must survive that.
     private readonly HashSet<string> _verified = new(StringComparer.OrdinalIgnoreCase);
 
-    private static string VerifiedKey(int pid, string dllFile) => $"{pid}:{dllFile}";
+    private static string VerifiedKey(int pid, string dllFile) =>
+        $"{pid}:{(ProcessList.TryGetCreationTime(pid, out var created) ? created : 0)}:{dllFile}";
 
     private bool IsVerified(int pid, string dllFile)
     {
@@ -95,7 +111,13 @@ internal sealed partial class InjectionService
     {
         lock (_verified)
         {
+            // Drop stale entries for the same PID ( a recycled PID must not
+            // inherit a verification ) and keep the cache bounded.
+            var prefix = $"{pid}:";
+            _verified.RemoveWhere(key => key.StartsWith(prefix, StringComparison.Ordinal));
             _verified.Add(VerifiedKey(pid, dllFile));
+            if (_verified.Count > 8192)
+                _verified.Clear();
         }
     }
 
@@ -147,6 +169,33 @@ internal sealed partial class InjectionService
         _log.Detail($"HideModule: per-process configuration mapping for PID {pid} released.");
     }
 
+    // The shim marks the per-process mapping consumed as soon as it has read
+    // its configuration. Wait ( bounded ) for that handshake so the loader can
+    // release the mapping even when no bootstrap export confirms initialization
+    // ( Bootstrap=off, missing export or a deferred path ).
+    private void WaitAndReleaseHiddenMap(int pid)
+    {
+        IniMap? map;
+        lock (_hiddenMapsSync)
+        {
+            if (!_hiddenMaps.TryGetValue(pid, out map))
+                return;
+        }
+
+        var deadline = DateTime.UtcNow.AddSeconds(2);
+        while (!map.IsConsumed && DateTime.UtcNow < deadline)
+        {
+            Thread.Sleep(10);
+        }
+        if (!map.IsConsumed)
+        {
+            _log.Detail(
+                $"HideModule: per-process configuration mapping for PID {pid} was not marked consumed before release."
+            );
+        }
+        ReleaseHiddenMap(pid);
+    }
+
     public InjectionService(
         Logger log,
         IReadOnlyList<string> dllAbsPaths,
@@ -155,7 +204,8 @@ internal sealed partial class InjectionService
         string? iniPath,
         string? iniMapName,
         string? logFile = null,
-        string? hiddenIniText = null
+        string? hiddenIniText = null,
+        bool guardSteamAppId = false
     )
     {
         _log = log;
@@ -165,7 +215,52 @@ internal sealed partial class InjectionService
         _iniMapName = iniMapName;
         _logFile = logFile;
         _hiddenIniText = hiddenIniText;
+        _guardSteamAppId = guardSteamAppId;
         Method = method;
+    }
+
+    public void Dispose()
+    {
+        string[] files;
+        lock (_appIdSync)
+        {
+            if (_guardedAppIdFiles.Count == 0)
+                return;
+            files = _guardedAppIdFiles.ToArray();
+            _guardedAppIdFiles.Clear();
+        }
+        foreach (string file in files)
+        {
+            SteamAppIdFile.TryMoveBack(file, _log);
+        }
+    }
+
+    // A child process in another directory may ship its own steam_appid.txt:
+    // guard it like the root target before injection ( restored when this
+    // loader instance ends, i.e. after all watched/debugged processes exited ).
+    private void GuardProcessAppId(int pid)
+    {
+        if (!_guardSteamAppId)
+            return;
+        string? image = ProcessList.GetImagePath(pid);
+        if (string.IsNullOrEmpty(image))
+            return;
+        string? dir = Path.GetDirectoryName(image);
+        if (string.IsNullOrEmpty(dir))
+            return;
+        string file = Path.Combine(dir, SteamAppIdFile.FileName);
+        lock (_appIdSync)
+        {
+            if (_guardedAppIdFiles.Contains(file) || !File.Exists(file))
+                return;
+        }
+        if (SteamAppIdFile.TryMoveAway(file, _log))
+        {
+            lock (_appIdSync)
+            {
+                _guardedAppIdFiles.Add(file);
+            }
+        }
     }
 
     public enum InjectMode
@@ -199,6 +294,17 @@ internal sealed partial class InjectionService
             lock (_pendingSync)
             {
                 return _pendingHijack.Count > 0;
+            }
+        }
+    }
+
+    public bool HasPendingApcCleanup
+    {
+        get
+        {
+            lock (_pendingSync)
+            {
+                return _pendingApcWait.Count > 0;
             }
         }
     }
@@ -280,8 +386,18 @@ internal sealed partial class InjectionService
         IntPtr knownHandle,
         uint knownThreadId,
         bool verify = true
+    ) => TryInjectPid(pid, procName, knownHandle, knownThreadId, verify, out _);
+
+    public bool TryInjectPid(
+        int pid,
+        string procName,
+        IntPtr knownHandle,
+        uint knownThreadId,
+        bool verify,
+        out IReadOnlyList<string> injectableDlls
     )
     {
+        injectableDlls = Array.Empty<string>();
         IntPtr hProcess =
             knownHandle != IntPtr.Zero
                 ? knownHandle
@@ -328,6 +444,8 @@ internal sealed partial class InjectionService
                 );
                 return false;
             }
+            injectableDlls = injectable;
+            GuardProcessAppId(pid);
 
             // 2) Target bitness does not match our own: inject the whole (filtered)
             //    list through the sibling loader - which decides again, DLL by DLL.
@@ -346,7 +464,19 @@ internal sealed partial class InjectionService
             );
             if (injectsShim)
             {
-                EnsureHiddenMap(pid);
+                try
+                {
+                    EnsureHiddenMap(pid);
+                }
+                catch (Exception error)
+                    when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+                {
+                    _log.Error(
+                        $"HideModule: the per-process configuration mapping for PID {pid} could not "
+                            + $"be created: {error.Message}"
+                    );
+                    return false;
+                }
             }
 
             // apc/hijack on the suspended startup thread load the module only
@@ -357,57 +487,12 @@ internal sealed partial class InjectionService
             // has completed. Real games validate the timing much harder than
             // the demo did: without the gate they can initialize Steam before
             // the bootstrap and give up permanently.
-            IntPtr targetStartupGate = IntPtr.Zero;
-            IntPtr waitFunction = IntPtr.Zero;
-            if (
-                knownThreadId != 0
-                && (
-                    Method == InjectionMethod.Apc
-                    || Method == InjectionMethod.Hijack
-                    || Method == InjectionMethod.Auto
-                )
-            )
-            {
-                IntPtr kernel = Native.GetModuleHandleW("kernel32.dll");
-                waitFunction =
-                    kernel == IntPtr.Zero
-                        ? IntPtr.Zero
-                        : Native.GetProcAddress(kernel, "WaitForSingleObject");
-                IntPtr gate = Native.CreateEventW(IntPtr.Zero, true, false, null);
-                if (
-                    waitFunction != IntPtr.Zero
-                    && gate != IntPtr.Zero
-                    && Native.DuplicateHandle(
-                        Native.GetCurrentProcess(),
-                        gate,
-                        hProcess,
-                        out targetStartupGate,
-                        0,
-                        false,
-                        Native.DuplicateSameAccess
-                    )
-                )
-                {
-                    StartupGate = gate;
-                    _log.Detail("Startup gate created for the asynchronous injection methods.");
-                }
-                else
-                {
-                    if (gate != IntPtr.Zero)
-                    {
-                        Native.CloseHandle(gate);
-                    }
-                    targetStartupGate = IntPtr.Zero;
-                    waitFunction = IntPtr.Zero;
-                    _log.Warn("Startup gate could not be created - apc/hijack may race the game startup.");
-                }
-            }
-
             // 3) Direct injection: every DLL in turn; a single failure does not
             //    abort the rest, the result is true only if ALL of them worked.
             bool allOk = true;
             bool holdHiddenMap = false;
             bool releaseHiddenMap = false;
+            bool deferredHiddenMap = false;
             foreach (string dllAbs in injectable)
             {
                 string dllFile = Path.GetFileName(dllAbs);
@@ -420,13 +505,14 @@ internal sealed partial class InjectionService
                         dllAbs,
                         Method,
                         _log,
-                        waitFunction,
-                        targetStartupGate,
                         out IntPtr moduleBase,
                         out InjectionMethod usedMethod,
                         out string? label,
                         out string? err,
-                        out Injector.HijackCleanup? hijack
+                        out Injector.HijackCleanup? hijack,
+                        out IntPtr startupGateLoader,
+                        out IntPtr apcPathBlock,
+                        out Injector.ApcCleanup? apcWait
                     )
                 )
                 {
@@ -437,6 +523,10 @@ internal sealed partial class InjectionService
                         releaseHiddenMap = true;
                     }
                     continue;
+                }
+                if (startupGateLoader != IntPtr.Zero)
+                {
+                    StartupGate = startupGateLoader;
                 }
 
                 // SteamShim.dll bootstraps itself through its module initializer
@@ -454,12 +544,23 @@ internal sealed partial class InjectionService
                 // Classic APC on a RUNNING thread reports success already at
                 // enqueueing - the call runs only at the next alertable wait.
                 bool apcUncertain = usedMethod == InjectionMethod.Apc && knownThreadId == 0 && label != null;
+                // Running-thread APCs execute asynchronously: give verification
+                // a longer adaptive window ( 5 s instead of ~600 ms ).
+                int verifyAttempts = apcUncertain ? 50 : 6;
                 string basis = moduleBase != IntPtr.Zero ? $" (base 0x{moduleBase:X})" : "";
                 if (deferredLoad)
                 {
                     if (isShim)
                     {
                         holdHiddenMap = true;
+                        deferredHiddenMap = true;
+                    }
+                    if (apcWait is not null)
+                    {
+                        lock (_pendingSync)
+                        {
+                            _pendingApcWait.Add(new PendingApcWait { Pid = pid, Cleanup = apcWait });
+                        }
                     }
                     lock (_pendingSync)
                     {
@@ -467,18 +568,21 @@ internal sealed partial class InjectionService
                             new PendingBootstrap
                             {
                                 Pid = pid,
+                                ProcName = procName,
                                 DllAbsPath = dllAbs,
                                 DllFile = dllFile,
+                                Label = label ?? Injector.MethodToName(usedMethod),
+                                RemotePath = usedMethod == InjectionMethod.Apc ? apcPathBlock : IntPtr.Zero,
                                 SelfBootstrap = selfBootstrap,
                             }
                         );
                     }
                     _log.Info(
-                        $"Injected: '{procName}' (PID {pid}) -> {dllFile} via {label}{basis} "
+                        $"Queued: '{procName}' (PID {pid}) -> {dllFile} via {label}{basis} "
                             + (
                                 selfBootstrap
-                                    ? "- module-initializer bootstrap pending until the thread starts."
-                                    : "- bootstrap pending until the thread starts."
+                                    ? "- module-initializer bootstrap pending until the thread starts ( verification pending )."
+                                    : "- load pending until the thread starts ( verification pending )."
                             )
                     );
                 }
@@ -502,15 +606,16 @@ internal sealed partial class InjectionService
                         }
                         else
                         {
-                            _log.Warn(
-                                $"Bootstrap: '{dllFile}' module initializer did not report readiness within 15 s."
+                            _log.Error(
+                                $"Bootstrap: '{dllFile}' module initializer did not report readiness within 15 s - the injection failed."
                             );
+                            allOk = false;
                         }
 
                         if (
                             (verify || apcUncertain)
                             && !IsVerified(pid, dllFile)
-                            && !VerifyModule(pid, dllFile, attempts: 6)
+                            && !VerifyModule(pid, dllFile, attempts: verifyAttempts)
                         )
                         {
                             allOk = false;
@@ -521,7 +626,7 @@ internal sealed partial class InjectionService
                         // Verify BEFORE the explicit bootstrap: with HideModule the
                         // attach call cloaks the module, which would hide it from a
                         // later module-list check.
-                        if ((verify || apcUncertain) && !VerifyModule(pid, dllFile, attempts: 6))
+                        if ((verify || apcUncertain) && !VerifyModule(pid, dllFile, attempts: verifyAttempts))
                         {
                             allOk = false;
                         }
@@ -608,7 +713,11 @@ internal sealed partial class InjectionService
                 // in RunPendingBootstrap; a verification failure makes the
                 // injection a FAILURE ( exit 4 ).
             }
-            if (releaseHiddenMap && !holdHiddenMap)
+            if (!deferredHiddenMap && (releaseHiddenMap || holdHiddenMap || !allOk))
+            {
+                WaitAndReleaseHiddenMap(pid);
+            }
+            else if (!allOk)
             {
                 ReleaseHiddenMap(pid);
             }
@@ -629,7 +738,7 @@ internal sealed partial class InjectionService
     /// 15 s (100 ms polling) for it to appear in the module list and then calls
     /// the bootstrap export in the target. Entries for other PIDs stay in the list.
     /// </summary>
-    public void RunPendingBootstrap(IntPtr hProcess, int pid)
+    public bool RunPendingBootstrap(IntPtr hProcess, int pid)
     {
         // Snapshot under the lock, then work on the copy - the ( blocking )
         // bootstrap call itself stays outside the lock.
@@ -643,8 +752,10 @@ internal sealed partial class InjectionService
             }
         }
 
+        bool allOk = true;
         foreach (PendingBootstrap b in entries)
         {
+            bool loaded = false;
             if (b.SelfBootstrap)
             {
                 // No export lookup: the module is cloaked from its first
@@ -653,52 +764,89 @@ internal sealed partial class InjectionService
                 if (WaitForReady(15000))
                 {
                     MarkVerified(pid, b.DllFile);
+                    loaded = true;
                     _log.Info(
                         $"Bootstrap: '{b.DllFile}' module-initializer completed in the target (PID {pid})."
                     );
                 }
                 else
                 {
-                    _log.Warn(
-                        $"Bootstrap: '{b.DllFile}' module initializer did not report readiness within 15 s."
+                    _log.Error(
+                        $"Bootstrap: '{b.DllFile}' module initializer did not report readiness within 15 s - the injection failed."
                     );
                 }
-                continue;
+            }
+            else
+            {
+                IntPtr baseAddress = IntPtr.Zero;
+                for (
+                    int waited = 0;
+                    waited < 7500 && !ProcessList.TryGetModuleBase(pid, b.DllFile, out baseAddress);
+                    waited++
+                )
+                {
+                    // Tight polling: the game may scan its loader lists right after
+                    // the startup thread resumes ( apc/hijack ). A 100 ms poll used
+                    // to let that first scan win before the attach could cloak.
+                    Thread.Sleep(2);
+                }
+                if (baseAddress == IntPtr.Zero)
+                {
+                    _log.Error(
+                        $"Bootstrap: '{b.DllFile}' was not loaded in PID {pid} even after 15 s "
+                            + "- the injection failed."
+                    );
+                }
+                else
+                {
+                    // The module was found in the loader list: that is the load
+                    // confirmation ( later the attach call may cloak it away ).
+                    MarkVerified(pid, b.DllFile);
+                    loaded = true;
+                    _log.Detail(
+                        $"Bootstrap: '{b.DllFile}' is loaded in PID {pid} - running the bootstrap ..."
+                    );
+                    if (BootstrapEnabled())
+                    {
+                        var bootstrap = Injector.TryCallBootstrap(
+                            hProcess,
+                            pid,
+                            b.DllAbsPath,
+                            b.DllFile,
+                            _bootstrapName,
+                            _log
+                        );
+                        // A missing/disabled export is logged as skipped by
+                        // TryCallBootstrap; only the module load itself decides
+                        // success here.
+                        _ = bootstrap;
+                    }
+                }
             }
 
-            IntPtr baseAddress = IntPtr.Zero;
-            for (
-                int waited = 0;
-                waited < 7500 && !ProcessList.TryGetModuleBase(pid, b.DllFile, out baseAddress);
-                waited++
-            )
+            if (loaded)
             {
-                // Tight polling: the game may scan its loader lists right after
-                // the startup thread resumes ( apc/hijack ). A 100 ms poll used
-                // to let that first scan win before the attach could cloak.
-                Thread.Sleep(2);
-            }
-            if (baseAddress == IntPtr.Zero)
-            {
-                _log.Warn(
-                    $"Bootstrap: '{b.DllFile}' was not loaded in PID {pid} even after 15 s "
-                        + "- the deferred bootstrap is dropped."
+                if (b.RemotePath != IntPtr.Zero)
+                {
+                    // The module has demonstrably loaded: the queued APC has
+                    // consumed the UTF-16 path block.
+                    Native.VirtualFreeEx(hProcess, b.RemotePath, UIntPtr.Zero, Native.MEM_RELEASE);
+                }
+                _log.Info(
+                    $"Injected: '{b.ProcName}' (PID {pid}) -> {b.DllFile} via {b.Label} (verified after resume)."
                 );
-                continue;
             }
-            // The module was found in the loader list: that is the load
-            // confirmation ( later the attach call may cloak it away ).
-            MarkVerified(pid, b.DllFile);
-            _log.Detail($"Bootstrap: '{b.DllFile}' is loaded in PID {pid} - running the bootstrap ...");
-            if (BootstrapEnabled())
+            else
             {
-                Injector.TryCallBootstrap(hProcess, pid, b.DllAbsPath, b.DllFile, _bootstrapName, _log);
+                allOk = false;
             }
         }
 
         // All deferred entries for this PID have completed (or were dropped);
-        // the per-process configuration map is no longer needed afterwards.
-        ReleaseHiddenMap(pid);
+        // the per-process configuration map is released once the shim has
+        // acknowledged reading it ( bounded wait ).
+        WaitAndReleaseHiddenMap(pid);
+        return allOk;
     }
 
     /// <summary>
@@ -724,6 +872,23 @@ internal sealed partial class InjectionService
         foreach (PendingHijack h in entries)
         {
             Injector.TryCompleteHijackCleanup(hProcess, h.Cleanup, _log, 15000);
+        }
+    }
+
+    public void RunPendingApcCleanup(IntPtr hProcess, int pid)
+    {
+        PendingApcWait[] entries;
+        lock (_pendingSync)
+        {
+            entries = _pendingApcWait.Where(w => w.Pid == pid).ToArray();
+            foreach (PendingApcWait wait in entries)
+            {
+                _pendingApcWait.Remove(wait);
+            }
+        }
+        foreach (PendingApcWait wait in entries)
+        {
+            Injector.TryCompleteApcWaitCleanup(hProcess, wait.Cleanup, _log, 5000);
         }
     }
 

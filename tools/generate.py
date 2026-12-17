@@ -352,7 +352,7 @@ def rule(m, cs_call):
         # Runtime.PersonaName from the original ( with the account fallback );
         # the stub guards the fallback itself and logs every hit.
         return (
-            'if (Runtime.PersonaName == null) { Runtime.PersonaName = ResolveSteamAccountName(); } DebugLog($"GetPersonaName -> \'{Runtime.PersonaName}\'"); return GetUtf8Pointer(Runtime.PersonaName);',
+            'if (Runtime.PersonaName == null) { Runtime.PersonaName = ResolveSteamAccountName(); } DebugLog($"GetPersonaName -> \'{Runtime.PersonaName}\'"); return GetScratchUtf8Pointer(Runtime.PersonaName);',
             "recovered_local",
         )
     if iface.startswith("ISteamFriends") and name == "GetFriendGamePlayed":
@@ -409,7 +409,7 @@ def rule(m, cs_call):
             return ("return Runtime.Storage.Files().Length;", "recovered_local")
         if name == "GetFileNameAndSize":
             return (
-                'var files = Runtime.Storage.Files(); if (p0 < 0 || p0 >= files.Length) { if (p1 != 0) *(int*)p1 = 0; return GetUtf8Pointer(""); } if (p1 != 0) *(int*)p1 = Runtime.Storage.Size(files[p0]); return GetUtf8Pointer(files[p0]);',
+                'var files = Runtime.Storage.Files(); if (p0 < 0 || p0 >= files.Length) { if (p1 != 0) *(int*)p1 = 0; return GetUtf8Pointer(""); } if (p1 != 0) *(int*)p1 = Runtime.Storage.Size(files[p0]); return GetScratchUtf8Pointer(files[p0]);',
                 "recovered_local",
             )
         if name == "GetQuota":
@@ -505,12 +505,12 @@ def rule(m, cs_call):
             )
         if name == "GetAchievementName":
             return (
-                'return GetUtf8Pointer(p0 < Runtime.Schema.Achievements.Count ? Runtime.Schema.Achievements[(int)p0].Name : "");',
+                'return GetScratchUtf8Pointer(p0 < Runtime.Schema.Achievements.Count ? Runtime.Schema.Achievements[(int)p0].Name : "");',
                 "recovered_local",
             )
         if name == "GetAchievementDisplayAttribute":
             return (
-                "return GetUtf8Pointer(Runtime.Schema.Attribute(ReadUtf8String(p0),ReadUtf8String(p1)));",
+                "return GetScratchUtf8Pointer(Runtime.Schema.Attribute(ReadUtf8String(p0),ReadUtf8String(p1)));",
                 "recovered_local",
             )
         if name == "FindOrCreateLeaderboard":
@@ -525,7 +525,7 @@ def rule(m, cs_call):
             )
         if name == "GetLeaderboardName":
             return (
-                'return GetUtf8Pointer(GetInterfaceLeaderboards(self).Find(p0)?.Name ?? "");',
+                'return GetScratchUtf8Pointer(GetInterfaceLeaderboards(self).Find(p0)?.Name ?? "");',
                 "recovered_local",
             )
         if name == "GetLeaderboardSortMethod":

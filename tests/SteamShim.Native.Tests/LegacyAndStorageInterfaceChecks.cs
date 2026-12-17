@@ -80,9 +80,12 @@ unsafe partial class Program
         byte* output = stackalloc byte[] { 0, 0, 99 };
         var complete = (delegate* unmanaged[Cdecl]<nint, ulong, nint, uint, byte>)table[4];
         Check(
-            complete(storage, handle, (nint)output, 1) == 0 && output[0] == 0,
-            "short async destination allows retry"
+            complete(storage, handle, (nint)output, 1) == 0
+                && output[0] == 0
+                && complete(storage, handle, (nint)output, 3) == 0,
+            "a rejected async completion is terminal and releases the transfer"
         );
+        handle = ((delegate* unmanaged[Cdecl]<nint, nint, uint, uint, ulong>)table[3])(storage, file, 2, 2);
         Check(
             complete(storage, handle, (nint)output, 3) == 1
                 && output[0] == 30

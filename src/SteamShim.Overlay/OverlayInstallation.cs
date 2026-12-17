@@ -47,9 +47,20 @@ internal static partial class OverlayInstallation
         try
         {
             var host = findHost();
-            return host != null && host.CurrentPipe != 0 && host.CheckOverlay() == OverlayResult.Enabled
-                ? OverlayResult.Ok
-                : location;
+            if (host == null)
+            {
+                return location;
+            }
+            try
+            {
+                return host.CurrentPipe != 0 && host.CheckOverlay() == OverlayResult.Enabled
+                    ? OverlayResult.Ok
+                    : location;
+            }
+            finally
+            {
+                host.Dispose();
+            }
         }
         catch (EntryPointNotFoundException)
         {
@@ -75,9 +86,28 @@ internal static partial class OverlayInstallation
                 return OverlayResult.SteamNotRunning;
             }
 
+            var active64 = ReadPath(activeProcess, "SteamClientDll64");
+            var active32 = ReadPath(activeProcess, ClientPathValue);
+            // The native registry hooks answer SteamClientDll* with the shim's
+            // own module path. Do not depend on a thread-static hook bypass:
+            // derive the client from the (unredirected) install directory and
+            // keep all path validation rules in place.
+            var redirected = IsShimRedirect(active64) || IsShimRedirect(active32);
+            if (IsShimRedirect(active64))
+            {
+                active64 = null;
+            }
+            if (IsShimRedirect(active32))
+            {
+                active32 = null;
+            }
+            if (redirected && active64 is null && active32 is null)
+            {
+                return InspectInstallDirectory(InstallPath, File.Exists, start ? LoadRenderer : null);
+            }
             return InspectRegistered(
-                ReadPath(activeProcess, "SteamClientDll64"),
-                ReadPath(activeProcess, ClientPathValue),
+                active64,
+                active32,
                 InstallPath,
                 File.Exists,
                 start ? LoadRenderer : null
@@ -100,6 +130,61 @@ internal static partial class OverlayInstallation
         using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
         using var steam = machine.OpenSubKey(InstallKey, writable: false);
         return steam == null ? null : ReadPath(steam, "InstallPath");
+    }
+
+    private static bool IsShimRedirect(string? path) =>
+        !string.IsNullOrWhiteSpace(path)
+        && Path.GetFileName(path).Equals("SteamShim.dll", StringComparison.OrdinalIgnoreCase);
+
+    // The redirection replaces the ActiveProcess client path with the shim
+    // module, so the real installation directory is the only available source
+    // for locating steamclient*.dll. The same local-path, existence and
+    // renderer checks as the registry path apply.
+    internal static OverlayResult InspectInstallDirectory(
+        Func<RegistryView, string?> installPath,
+        Func<string, bool> exists,
+        Func<string, bool>? load = null
+    )
+    {
+        bool denied = false;
+        string? Read(RegistryView view)
+        {
+            try
+            {
+                return installPath(view);
+            }
+            catch (Exception error) when (error is UnauthorizedAccessException or SecurityException)
+            {
+                denied = true;
+                return null;
+            }
+        }
+
+        var directories = new[] { Read(RegistryView.Registry32), Read(RegistryView.Registry64) };
+        var failure = denied ? OverlayResult.RegistryAccessDenied : OverlayResult.ClientPathMissing;
+        var clientName = Environment.Is64BitProcess ? ClientFileName64 : ClientFileName;
+        foreach (var directory in directories)
+        {
+            if (string.IsNullOrWhiteSpace(directory))
+            {
+                continue;
+            }
+            var active = Path.Combine(directory, clientName);
+            var result = InspectInstallation(active, directory, exists, load);
+            if (result == OverlayResult.ClientPathInvalid)
+            {
+                if (!denied)
+                {
+                    failure = result;
+                }
+                continue;
+            }
+            if (result != OverlayResult.ClientPathMissing)
+            {
+                return result;
+            }
+        }
+        return failure;
     }
 
     // The two registry views can be stale independently after moving Steam.

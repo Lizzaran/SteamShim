@@ -48,7 +48,7 @@ public sealed class FixConfiguration
             // HideModule transport: the loader creates a per-process mapping and
             // the shim derives its name from its own PID. Nothing advertises it
             // through the environment or with a product-prefixed object name.
-            string? processText = IniMap.ReadForProcess(Environment.ProcessId);
+            string? processText = IniMap.ReadForProcess(Environment.ProcessId, markConsumed: true);
             return processText is not null ? LoadText(processText, sourceDirectory) : Load(path);
         }
         string text;
@@ -163,5 +163,5 @@ public sealed class FixConfiguration
     // the conversion is unchanged for all of them, but can no longer produce
     // a sign-extended garbage game id ).
     public ulong RewriteFriendGame(ulong gameId) =>
-        (gameId & 0xFFFFFF) == FakeAppId ? RealAppId & 0xFFFFFF : gameId;
+        (gameId & 0xFFFFFF) == (FakeAppId & 0xFFFFFF) ? RealAppId & 0xFFFFFF : gameId;
 }

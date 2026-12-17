@@ -5,13 +5,11 @@ namespace SteamShim;
 public static unsafe partial class Native
 {
     // Wrapper registry: every allocated InterfaceWrapper ( native memory )
-    // and its GCHandle stay registered until Steam_Shutdown releases them.
+    // and its GCHandle live for the process lifetime.
     // The game owns its interface pointers indefinitely - there is no
-    // per-interface Release on the steamclient ABI - so the registry is the
-    // one release path that cannot free a wrapper the game still holds.
-    // All access happens under SynchronizationRoot ( Wrap and the shutdown
-    // hook below are the only users ).
-    private static readonly List<(nint Instance, nint Context)> wrapperRegistry = [];
+    // per-interface Release on the steamclient ABI, so Steam_Shutdown must
+    // not free wrappers the game may still hold or be calling concurrently.
+    // All allocation happens under SynchronizationRoot.
 
     internal static nint GetOriginalInterface(nint self) => ((InterfaceWrapper*)self)->Original;
 
@@ -47,7 +45,6 @@ public static unsafe partial class Native
                 dynamicInstance->Original = original;
                 var dynamicContext = GCHandle.Alloc(new InterfaceContext(Runtime));
                 dynamicInstance->ContextHandle = GCHandle.ToIntPtr(dynamicContext);
-                RegisterWrapper((nint)dynamicInstance, dynamicContext);
                 return (nint)dynamicInstance;
             }
         }
@@ -128,42 +125,7 @@ public static unsafe partial class Native
             instance->Original = original;
             var context = GCHandle.Alloc(new InterfaceContext(Runtime));
             instance->ContextHandle = GCHandle.ToIntPtr(context);
-            RegisterWrapper((nint)instance, context);
             return (nint)instance;
-        }
-    }
-
-    private static void RegisterWrapper(nint instance, GCHandle context)
-    {
-        // Hot path ( every Wrap call ): deliberately silent - the release
-        // below logs the final count once.
-        wrapperRegistry.Add((instance, GCHandle.ToIntPtr(context)));
-    }
-
-    /// <summary>
-    /// Releases every registered wrapper: frees the native InterfaceWrapper
-    /// allocations and their GCHandles. Invoked by the Steam_Shutdown flat
-    /// export ( LegacyFlatApi ) - the documented end-of-session point where
-    /// the game has finished with the Steam interfaces. Safe to call more
-    /// than once; wrappers created afterwards register again normally.
-    /// </summary>
-    internal static void ReleaseAllInterfaceWrappers()
-    {
-        lock (SynchronizationRoot)
-        {
-            if (wrapperRegistry.Count == 0)
-            {
-                return;
-            }
-
-            foreach (var (instance, context) in wrapperRegistry)
-            {
-                GCHandle.FromIntPtr(context).Free();
-                NativeMemory.Free((void*)instance);
-            }
-
-            DebugLog($"Wrapper registry: released {wrapperRegistry.Count} wrappers (Steam_Shutdown).");
-            wrapperRegistry.Clear();
         }
     }
 

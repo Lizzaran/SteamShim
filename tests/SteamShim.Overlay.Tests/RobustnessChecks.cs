@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Microsoft.Win32;
@@ -274,6 +276,32 @@ internal static partial class Program
         Expect(session.Stop(), OverlayResult.Ok);
     }
 
+    private static long MeasureExportPolling(int calls)
+    {
+        for (int i = 0; i < 2048; i++)
+        {
+            _ = CallExportIsEnabled();
+        }
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < calls; i++)
+        {
+            _ = CallExportIsEnabled();
+        }
+
+        return GC.GetAllocatedBytesForCurrentThread() - before;
+    }
+
+    private static unsafe int CallExportIsEnabled() =>
+        ((delegate* unmanaged[Cdecl]<int>)&OverlayExports.IsEnabled)();
+
+    private static void CheckExportPollingAllocations()
+    {
+        // The public native export ( not just the internal session API ) must
+        // stay allocation-free on repeated idle status polls ( OV-04 ).
+        Expect(MeasureExportPolling(100000), 0L);
+    }
+
     private static void CheckFailedPipeAfterStart()
     {
         var session = new OverlaySession();
@@ -329,6 +357,7 @@ internal static partial class Program
         long bytes = 0;
         // Stabilize the JIT and exclude initialization and array creation from the measured loop.
         MeasurePolling(session, calls);
+        long exportBytes = MeasureExportPolling(calls);
         var before = GC.CollectionCount(0);
         for (int i = 0; i < rounds; i++)
         {
@@ -346,11 +375,12 @@ internal static partial class Program
             rounds,
             warmupPerRound = 2048,
             allocatedBytes = bytes,
+            allocatedExportBytes = exportBytes,
             gen0Collections = collections,
             nanosecondsPerCall = ns,
             medianNanoseconds = ns.Order().ElementAt(rounds / 2),
         };
         Console.WriteLine(JsonSerializer.Serialize(results));
-        return bytes == 0 ? 0 : 1;
+        return bytes == 0 && exportBytes == 0 ? 0 : 1;
     }
 }

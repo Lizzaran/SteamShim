@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace SteamShim.Loader;
 
 /// <summary>
@@ -28,13 +30,21 @@ internal static class SteamAppIdFile
             {
                 return false;
             }
-            // A leftover backup ( crash, power loss, a previous run that could
-            // not restore ) must not block the new attempt: it is replaced.
-            if (File.Exists(path + BackupExtension))
+            // A leftover backup may be the only copy of the original file: move
+            // it to a unique preservation name instead of deleting it.
+            string backup = path + BackupExtension;
+            if (File.Exists(backup))
             {
-                File.Delete(path + BackupExtension);
+                string preserved =
+                    backup
+                    + "."
+                    + DateTime.UtcNow.ToString("yyyyMMddHHmmssfff")
+                    + "."
+                    + Guid.NewGuid().ToString("N")[..8];
+                File.Move(backup, preserved);
+                log.Warn($"Existing backup of '{file}' preserved as '{Path.GetFileName(preserved)}'.");
             }
-            File.Move(path, path + BackupExtension);
+            File.Move(path, backup);
             log.Info(
                 $"Existing '{file}' moved aside (GoldSrc relaunch trap) - will be moved back after the game exits."
             );
@@ -61,10 +71,18 @@ internal static class SteamAppIdFile
             if (File.Exists(path))
             {
                 // The game (or Steam) created a new file while running - that one
-                // wins, our backup is discarded.
-                File.Delete(path + BackupExtension);
+                // wins, but the backup (the original content) is preserved under
+                // a unique name instead of being destroyed.
+                string backup = path + BackupExtension;
+                string preserved =
+                    backup
+                    + "."
+                    + DateTime.UtcNow.ToString("yyyyMMddHHmmssfff")
+                    + "."
+                    + Guid.NewGuid().ToString("N")[..8];
+                File.Move(backup, preserved);
                 log.Info(
-                    $"'{file}' was recreated by the game - backup discarded, the file stays as the game left it."
+                    $"'{file}' was recreated by the game - backup preserved as '{Path.GetFileName(preserved)}', the file stays as the game left it."
                 );
                 return;
             }
@@ -75,6 +93,55 @@ internal static class SteamAppIdFile
         catch (Exception ex)
         {
             log.Warn($"'{file}' could not be moved back: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Starts the same loader executable as a tiny background helper that waits
+    /// for the given process to exit and only THEN restores steam_appid.txt.
+    /// Used when the loader itself returns while the game is still running
+    /// ( --no-wait and --attach ) so the guard is not dropped too early.
+    /// </summary>
+    public static bool StartDeferredRestore(int pid, string path, Logger log)
+    {
+        try
+        {
+            string? exe = Environment.ProcessPath;
+            if (string.IsNullOrEmpty(exe))
+            {
+                log.Warn(
+                    $"'{Path.GetFileName(path)}' cannot be restored in the background: loader path unknown."
+                );
+                return false;
+            }
+            var info = new ProcessStartInfo(exe)
+            {
+                // Launch detached via the shell so the long-lived helper does
+                // not inherit the loader's stdout/stderr pipe ( a caller
+                // capturing the loader's output would otherwise stay blocked
+                // until the target and helper exit, defeating --no-wait and
+                // one-shot --attach ).
+                UseShellExecute = true,
+                WindowStyle = ProcessWindowStyle.Hidden,
+            };
+            info.ArgumentList.Add("--restore-appid-after-exit");
+            info.ArgumentList.Add(pid.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            info.ArgumentList.Add(path);
+            using var helper = Process.Start(info);
+            if (helper is null)
+            {
+                log.Warn($"'{Path.GetFileName(path)}' could not start the deferred restore helper.");
+                return false;
+            }
+            log.Info(
+                $"'{Path.GetFileName(path)}' will be restored after PID {pid} exits ( background helper )."
+            );
+            return true;
+        }
+        catch (Exception ex)
+        {
+            log.Warn($"'{Path.GetFileName(path)}' deferred restore could not be started: {ex.Message}");
+            return false;
         }
     }
 }

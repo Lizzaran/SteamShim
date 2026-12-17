@@ -129,6 +129,8 @@ internal static partial class Program
         Expect(session.Stop(), OverlayResult.Ok);
         Expect(original.Stops, 1);
         Expect(second.Stops, 0);
+        Expect(second.Disposals, 1);
+        Expect(original.Disposals, 1);
     }
 
     private static void CheckShutdownAfterFailure()

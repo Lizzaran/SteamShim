@@ -1,19 +1,30 @@
+using System.ComponentModel;
 using System.IO.Enumeration;
+using System.Runtime.InteropServices;
 
 namespace SteamShim;
 
-public sealed class LocalStorage
+public sealed partial class LocalStorage
 {
     public const ulong QuotaBytes = 100UL * 1024 * 1024;
+    private const int MaximumOpenStreams = 64;
     public string Root { get; }
 
     private readonly string rootPrefix;
     private readonly ReaderWriterLockSlim gate = new();
     private readonly Dictionary<ulong, FileStream> streams = [];
+    private readonly Dictionary<ulong, string> streamPaths = [];
     private readonly Dictionary<string, FileStream> writerPaths = new(
         OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal
     );
     private ulong nextStream = 1;
+    private int quotaScans;
+
+    // Bytes currently accounted under Root for incremental WriteStream quota
+    // checks. -1 means unknown and forces one full resynchronisation. The cache
+    // is refreshed whenever a stream is opened and invalidated by non-stream
+    // mutations; each chunk of an open stream only adjusts the cached value.
+    private long cachedOccupancy = -1;
 
     public LocalStorage(string root)
     {
@@ -48,14 +59,19 @@ public sealed class LocalStorage
         foreach (var range in input.SplitAny("/\\"))
         {
             var part = input[range];
-            if (part.IsEmpty || part[^1] is '.' or ' ')
+            if (part.IsEmpty || part is "." or ".." || part[^1] is '.' or ' ')
                 throw new ArgumentException("Invalid path component");
         }
 
         // Normalize the short relative name before joining it to the full root.
         var relative = OperatingSystem.IsWindows() ? name.Replace('/', '\\') : name.Replace('\\', '/');
         var path = Path.GetFullPath(Path.Combine(Root, relative));
-        if (!path.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
+        // The product targets Windows ( case-insensitive paths ). On
+        // case-sensitive file systems a differing case must not be accepted.
+        var comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        if (!path.StartsWith(rootPrefix, comparison))
         {
             throw new ArgumentException("Path outside the storage root");
         }
@@ -92,7 +108,11 @@ public sealed class LocalStorage
             var path = Resolve(name);
             if ((!Directory.Exists(Root) && !TryEnsureRoot()) || !FitsQuota(bytes.Length, Size64(name)))
                 return false;
-            AtomicFile.Write(path, bytes);
+            if (OperatingSystem.IsWindows())
+                WriteAtomicWindows(path, bytes);
+            else
+                AtomicFile.Write(path, bytes);
+            cachedOccupancy = -1;
             return true;
         }
         finally
@@ -121,32 +141,48 @@ public sealed class LocalStorage
     }
 
     private FileSystemEnumerable<long> FileLengths() =>
-        new(
-            Root,
-            CurrentLength,
-            new EnumerationOptions
+        BeginScan(
+            new FileSystemEnumerable<long>(
+                Root,
+                CurrentLength,
+                new EnumerationOptions
+                {
+                    RecurseSubdirectories = true,
+                    AttributesToSkip = FileAttributes.ReparsePoint,
+                    IgnoreInaccessible = false,
+                }
+            )
             {
-                RecurseSubdirectories = true,
-                AttributesToSkip = FileAttributes.ReparsePoint,
-                IgnoreInaccessible = false,
+                ShouldIncludePredicate = static (ref FileSystemEntry entry) => !entry.IsDirectory,
             }
-        )
-        {
-            ShouldIncludePredicate = static (ref FileSystemEntry entry) => !entry.IsDirectory,
-        };
+        );
+
+    internal int QuotaScanCount => Volatile.Read(ref quotaScans);
+
+    private FileSystemEnumerable<long> BeginScan(FileSystemEnumerable<long> scan)
+    {
+        Interlocked.Increment(ref quotaScans);
+        return scan;
+    }
 
     private bool FitsQuota(int added, long replaced = 0)
     {
         if (added <= replaced)
             return true;
         var remaining = (long)QuotaBytes - added + replaced;
+        if (remaining < 0)
+            return false;
+        return SumLengths() <= remaining;
+    }
+
+    private long SumLengths()
+    {
+        var total = 0L;
         foreach (var size in FileLengths())
         {
-            if (size > remaining)
-                return false;
-            remaining -= size;
+            total = checked(total + size);
         }
-        return remaining >= 0;
+        return total;
     }
 
     private enum RootState
@@ -217,20 +253,28 @@ public sealed class LocalStorage
             try
             {
                 var path = Resolve(name);
-                if (!File.Exists(path))
+                if (!OperatingSystem.IsWindows())
                 {
-                    return 0;
+                    return ReadPortable(path, destination, offset);
                 }
-
                 // Windows checks sharing in both directions. Allow our existing writer
                 // only for its own path. WriteStream flushes under this same lock.
-                var sharing = FileShare.Read;
-                if (writerPaths.ContainsKey(path))
+                uint share = FILE_SHARE_READ | (writerPaths.ContainsKey(path) ? FILE_SHARE_WRITE : 0);
+                using var handle = TryOpenVerified(
+                    path,
+                    GENERIC_READ,
+                    share,
+                    OPEN_EXISTING,
+                    directory: false,
+                    out int error
+                );
+                if (handle is null)
                 {
-                    sharing |= FileShare.Write;
+                    if (error is ErrorFileNotFound or ErrorPathNotFound or ErrorAccessDenied)
+                        return 0;
+                    throw new IOException("Could not open storage file.", new Win32Exception(error));
                 }
-
-                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, sharing);
+                using var stream = new FileStream(handle, FileAccess.Read, 4096, isAsync: false);
                 stream.Seek(offset, SeekOrigin.Begin);
                 return stream.ReadAtLeast(destination, destination.Length, throwOnEndOfStream: false);
             }
@@ -257,7 +301,53 @@ public sealed class LocalStorage
         }
     }
 
-    public bool Exists(string name) => File.Exists(Resolve(name));
+    private int ReadPortable(string path, Span<byte> destination, uint offset)
+    {
+        try
+        {
+            if (!File.Exists(path))
+                return 0;
+            var sharing = FileShare.Read;
+            if (writerPaths.ContainsKey(path))
+                sharing |= FileShare.Write;
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, sharing);
+            stream.Seek(offset, SeekOrigin.Begin);
+            return stream.ReadAtLeast(destination, destination.Length, throwOnEndOfStream: false);
+        }
+        catch (Exception error)
+            when (error is FileNotFoundException or DirectoryNotFoundException or UnauthorizedAccessException)
+        {
+            return 0;
+        }
+    }
+
+    public bool Exists(string name)
+    {
+        try
+        {
+            string path = Resolve(name);
+            if (!OperatingSystem.IsWindows())
+                return File.Exists(path);
+            using var handle = TryOpenVerified(
+                path,
+                FILE_READ_ATTRIBUTES,
+                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                OPEN_EXISTING,
+                directory: false,
+                out _
+            );
+            return handle is not null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            if (
+                error is IOException
+                && error.Message.Contains("Links are not allowed", StringComparison.Ordinal)
+            )
+                throw;
+            return false;
+        }
+    }
 
     public bool Delete(string name)
     {
@@ -266,12 +356,39 @@ public sealed class LocalStorage
         {
             using var reservation = AtomicFile.AcquireStorageWriter(rootPrefix);
             var path = Resolve(name);
-            if (!File.Exists(path))
+            if (OperatingSystem.IsWindows())
             {
-                return false;
+                using var handle = TryOpenVerified(
+                    path,
+                    DELETE,
+                    FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                    OPEN_EXISTING,
+                    directory: false,
+                    out int error
+                );
+                if (handle is null)
+                {
+                    if (error == ErrorAccessDenied)
+                        throw new UnauthorizedAccessException("Access to the storage path is denied.");
+                    if (error is ErrorFileNotFound or ErrorPathNotFound)
+                        return false;
+                    throw new IOException(
+                        "Could not open storage file for deletion.",
+                        new Win32Exception(error)
+                    );
+                }
+                if (!SetFileDisposition(handle, delete: true))
+                    throw new IOException(
+                        "Could not delete storage file.",
+                        new Win32Exception(Marshal.GetLastWin32Error())
+                    );
+                cachedOccupancy = -1;
+                return true;
             }
-
+            if (!File.Exists(path))
+                return false;
             File.Delete(path);
+            cachedOccupancy = -1;
             return true;
         }
         finally
@@ -282,21 +399,52 @@ public sealed class LocalStorage
 
     public int Size(string name) => checked((int)Size64(name));
 
+    private readonly record struct StorageMetadata(long Length, DateTime LastWriteTimeUtc);
+
     internal long Size64(string name) => ReadMetadata(name)?.Length ?? 0;
 
     public long Timestamp(string name)
     {
         var metadata = ReadMetadata(name);
-        return metadata is null ? 0 : new DateTimeOffset(metadata.LastWriteTimeUtc).ToUnixTimeSeconds();
+        return metadata is null ? 0 : new DateTimeOffset(metadata.Value.LastWriteTimeUtc).ToUnixTimeSeconds();
     }
 
-    private FileInfo? ReadMetadata(string name)
+    private StorageMetadata? ReadMetadata(string name)
     {
+        string path;
         try
         {
-            var metadata = new FileInfo(Resolve(name));
+            path = Resolve(name);
+            if (OperatingSystem.IsWindows())
+            {
+                using var handle = TryOpenVerified(
+                    path,
+                    FILE_READ_ATTRIBUTES,
+                    FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                    OPEN_EXISTING,
+                    directory: false,
+                    out int error
+                );
+                if (handle is null)
+                {
+                    if (error is ErrorFileNotFound or ErrorPathNotFound or ErrorAccessDenied)
+                        return null;
+                    throw new IOException("Could not query storage metadata.", new Win32Exception(error));
+                }
+                if (!GetFileInformationByHandle(handle, out ByHandleFileInformation info))
+                    throw new IOException(
+                        "Could not query storage metadata.",
+                        new Win32Exception(Marshal.GetLastWin32Error())
+                    );
+                long length = ((long)info.FileSizeHigh << 32) | info.FileSizeLow;
+                long fileTime =
+                    ((long)info.LastWriteTime.dwHighDateTime << 32)
+                    | unchecked((uint)info.LastWriteTime.dwLowDateTime);
+                return new StorageMetadata(length, DateTime.FromFileTimeUtc(fileTime));
+            }
+            var metadata = new FileInfo(path);
             metadata.Refresh();
-            return metadata.Exists ? metadata : null;
+            return metadata.Exists ? new StorageMetadata(metadata.Length, metadata.LastWriteTimeUtc) : null;
         }
         catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
         {
@@ -369,19 +517,56 @@ public sealed class LocalStorage
         try
         {
             using var reservation = AtomicFile.AcquireStorageWriter(rootPrefix);
+            if (streams.Count >= MaximumOpenStreams)
+                throw new IOException("Too many open storage streams.");
             var path = Resolve(name);
             if (writerPaths.ContainsKey(path))
                 throw new IOException("A write stream for this file is already open.");
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            // Refresh the quota baseline once per opened stream. The chunks of
+            // this stream then update the cached value incrementally instead
+            // of re-enumerating the whole tree for every chunk.
+            cachedOccupancy = SumLengths();
             // The first nonempty block may still be rejected. Leave an existing save
             // intact until there is replacement data that fits the quota.
-            var stream = new FileStream(path, FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read);
+            FileStream stream;
+            if (OperatingSystem.IsWindows())
+            {
+                VerifyDirectory(Path.GetDirectoryName(path)!);
+                var openedHandle = TryOpenVerified(
+                    path,
+                    GENERIC_READ | GENERIC_WRITE,
+                    FILE_SHARE_READ,
+                    OPEN_EXISTING,
+                    directory: false,
+                    out int error
+                );
+                if (openedHandle is null && error is (ErrorFileNotFound or ErrorPathNotFound))
+                {
+                    openedHandle = TryOpenVerified(
+                        path,
+                        GENERIC_READ | GENERIC_WRITE,
+                        FILE_SHARE_READ,
+                        CREATE_NEW,
+                        directory: false,
+                        out error
+                    );
+                }
+                if (openedHandle is null)
+                    throw new IOException("Could not open storage stream.", new Win32Exception(error));
+                stream = new FileStream(openedHandle, FileAccess.Write, 4096, isAsync: false);
+            }
+            else
+            {
+                stream = new FileStream(path, FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read);
+            }
             var handle = nextStream++;
             bool registered = false;
             try
             {
                 streams.Add(handle, stream);
                 registered = true;
+                streamPaths[handle] = path;
                 writerPaths.Add(path, stream);
                 return handle;
             }
@@ -390,6 +575,7 @@ public sealed class LocalStorage
                 if (registered)
                 {
                     streams.Remove(handle);
+                    streamPaths.Remove(handle);
                 }
                 try
                 {
@@ -424,12 +610,23 @@ public sealed class LocalStorage
             // existing bytes. Subsequent blocks are charged as pure growth.
             using var reservation = AtomicFile.AcquireStorageWriter(rootPrefix);
             var replaced = stream.Position == 0 ? stream.Length : 0;
-            if (!FitsQuota(bytes.Length, replaced))
+            if (cachedOccupancy < 0)
+                cachedOccupancy = SumLengths();
+            if (cachedOccupancy - replaced + bytes.Length > (long)QuotaBytes)
                 return false;
-            stream.Write(bytes);
-            if (bytes.Length < replaced)
-                stream.SetLength(bytes.Length);
-            stream.Flush();
+            try
+            {
+                stream.Write(bytes);
+                if (bytes.Length < replaced)
+                    stream.SetLength(bytes.Length);
+                stream.Flush();
+            }
+            catch (Exception)
+            {
+                cachedOccupancy = -1;
+                throw;
+            }
+            cachedOccupancy += bytes.Length - replaced;
             return true;
         }
         finally
@@ -449,9 +646,43 @@ public sealed class LocalStorage
                 return false;
             }
 
-            writerPaths.Remove(stream.Name);
+            if (streamPaths.Remove(handle, out var path))
+            {
+                writerPaths.Remove(path);
+            }
             stream.Dispose();
             return true;
+        }
+        finally
+        {
+            gate.ExitWriteLock();
+        }
+    }
+
+    /// <summary>
+    /// Closes every write stream still open for this storage instance ( process
+    /// shutdown ). Bytes already written are retained by the files.
+    /// </summary>
+    internal void CloseAllStreams()
+    {
+        gate.EnterWriteLock();
+        try
+        {
+            foreach (var stream in streams.Values)
+            {
+                try
+                {
+                    stream.Dispose();
+                }
+                catch (IOException)
+                {
+                    // Shutdown cleanup keeps closing the remaining streams.
+                }
+            }
+            streams.Clear();
+            streamPaths.Clear();
+            writerPaths.Clear();
+            cachedOccupancy = -1;
         }
         finally
         {

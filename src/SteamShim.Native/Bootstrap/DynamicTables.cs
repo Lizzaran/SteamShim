@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 
 namespace SteamShim;
@@ -121,21 +122,27 @@ public static unsafe partial class Native
             //      version's slot N points to the EXACT same function as the
             //      catalog version's slot N, mounting the catalog stub is
             //      provably identity-preserving - no hand-recovered data.
-            var interfaceName = GetInterfaceName(version) ?? GetInterfaceFamilyName(version);
+            // Catalog adapters carry the ABI of the catalog version. They are
+            // only mounted for the exact catalog version ( or an explicitly
+            // mapped equivalent ); unknown older versions pass through
+            // conservatively instead of receiving newer layout assumptions.
+            var exactInterface = GetInterfaceName(version);
+            var interfaceName = exactInterface ?? GetInterfaceFamilyName(version);
+            var requestedVersionNumber = TrailingVersionNumber(version);
+            var catalogVersionNumber = TrailingVersionNumber(interfaceName);
+            var versionMatchesCatalog =
+                requestedVersionNumber is int requested
+                && catalogVersionNumber is int catalog
+                && requested == catalog;
             var interceptCount = 0;
             var anchoredCount = 0;
             var skippedCount = 0;
             if (interfaceName != null)
             {
-                // The family pin is the best available truth: GetISteam* and
-                // core slots are stable across client and friends generations
-                // ( 017/020/021/023 agree ), only methods added later are
-                // divergence-prone - those land correctly as thunks. The
-                // registry pins the FAMILY ( "ISteamClient" ), but the catalog
-                // carries versions ( "ISteamClient023" ) - strip the digits.
-                // The live registry ( extracted from the GAME'S steam_api )
-                // takes precedence: even brand-new versions are correct
-                // immediately.
+                // The family pin is the best available truth: a pin table is
+                // only consulted when the pinned version is exactly the
+                // requested version. The live registry ( extracted from the
+                // GAME'S steam_api ) takes precedence over the checked-in one.
                 var digitStart = interfaceName.Length;
                 while (digitStart > 0 && char.IsAsciiDigit(interfaceName[digitStart - 1]))
                 {
@@ -143,71 +150,149 @@ public static unsafe partial class Native
                 }
 
                 var family = interfaceName[..digitStart];
-                var pinnedVersion = GetLivePinnedVersion(family) ?? GetFlatPinnedVersion(family);
-                for (int slot = 0; slot < DynamicTableSlots; slot++)
+                EnsureLiveRegistry();
+                var livePin = GetLivePinnedVersion(family);
+                string? usablePin = null;
+                var useLiveSlots = false;
+                var liveCrossVersion = false;
+                if (livePin != null && TrailingVersionNumber(livePin) == requestedVersionNumber)
                 {
-                    var emulated = ResolveEmulatedSlot(interfaceName, slot);
-                    if (emulated == 0)
-                    {
-                        continue;
-                    }
+                    usablePin = livePin;
+                    useLiveSlots = true;
+                }
+                else if (
+                    GetFlatPinnedVersion(family) is { } flatPin
+                    && TrailingVersionNumber(flatPin) == requestedVersionNumber
+                )
+                {
+                    usablePin = flatPin;
+                }
+                else if (livePin != null)
+                {
+                    // A live-scanned pin from the game's OWN steam_api may
+                    // serve an older requested version for slots that agree
+                    // with the catalog layout ( e.g. SteamClient020 taking
+                    // the verified core GetISteam* slots of the pinned
+                    // SteamClient017 ). This never uses the checked-in
+                    // fallback registry across versions, never remounts
+                    // methods at a divergent slot and never applies to the
+                    // layout-sensitive UGC family.
+                    usablePin = livePin;
+                    useLiveSlots = true;
+                    liveCrossVersion = true;
+                }
+                var pinMatchesRequested =
+                    usablePin != null && TrailingVersionNumber(usablePin) == requestedVersionNumber;
 
-                    var methodName = GetEmulatedSlotName(interfaceName, slot);
-                    var verifiedSlot = GetLiveSlotForFamily(family, methodName ?? "")
-                        ?? GetFlatSlot(pinnedVersion ?? version, methodName ?? "");
-                    if (verifiedSlot == null)
+                // Catalog adapters carry the ABI of the catalog version. They
+                // may only be mounted when the requested version is the exact
+                // catalog version, an explicitly mapped alias, or a version
+                // with a pin table ( matching version, or a live pin whose
+                // verified slots coincide with the catalog ) - except for the
+                // UGC family, whose caller-owned SteamUGCDetails_t layout
+                // changed in the catalog version ( older UGC versions pass
+                // through instead ).
+                var adaptersAllowed =
+                    exactInterface != null
+                    || versionMatchesCatalog
+                    || (
+                        usablePin != null
+                        && !family.EndsWith("UGC", StringComparison.Ordinal)
+                        && (pinMatchesRequested || liveCrossVersion)
+                    );
+                if (!adaptersAllowed)
+                {
+                    DebugLog(
+                        $"Dynamic table '{version}' (catalog '{interfaceName}'): version mismatch "
+                            + $"(requested {requestedVersionNumber?.ToString() ?? "?"}, catalog "
+                            + $"{catalogVersionNumber?.ToString() ?? "?"}, pin "
+                            + $"{usablePin ?? "none"}) - adapters not mounted "
+                            + "(conservative pass-through)."
+                    );
+                }
+                else
+                {
+                    for (int slot = 0; slot < DynamicTableSlots; slot++)
                     {
-                        // Registry gap ( typically auth/session methods the
-                        // flat API never exports ): pointer anchoring decides.
-                        var anchor = GetCatalogAnchor(interfaceName);
-                        if (anchor != 0 && originalTable[slot] == (*(nint**)anchor)[slot])
+                        var emulated = ResolveEmulatedSlot(interfaceName, slot);
+                        if (emulated == 0)
+                        {
+                            continue;
+                        }
+
+                        var methodName = GetEmulatedSlotName(interfaceName, slot);
+                        int? verifiedSlot = null;
+                        if (usablePin != null)
+                        {
+                            verifiedSlot = useLiveSlots
+                                ? GetLiveSlotForFamily(family, methodName ?? "")
+                                : GetFlatSlot(usablePin, methodName ?? "");
+                            // The live registry may omit a flat-exposed method;
+                            // fall back to the checked-in table of the SAME
+                            // pinned version ( never of another version ).
+                            if (verifiedSlot == null)
+                            {
+                                verifiedSlot = GetFlatSlot(usablePin, methodName ?? "");
+                            }
+                        }
+                        if (verifiedSlot == null)
+                        {
+                            // Registry gap ( typically auth/session methods the
+                            // flat API never exports ): pointer anchoring decides.
+                            // Only used when the requested vtable has the catalog
+                            // version's layout; aliases with another version are
+                            // not probed ( their vtable may be shorter ).
+                            var anchor = versionMatchesCatalog ? GetCatalogAnchor(interfaceName) : 0;
+                            if (anchor != 0 && originalTable[slot] == (*(nint**)anchor)[slot])
+                            {
+                                table[slot] = emulated;
+                                interceptCount++;
+                                anchoredCount++;
+                            }
+                            else
+                            {
+                                // Neither source verifies this position: pass
+                                // through conservatively ( the thunk is guaranteed
+                                // to hit the real slot semantics ).
+                                skippedCount++;
+                            }
+
+                            continue;
+                        }
+
+                        if (verifiedSlot == slot)
                         {
                             table[slot] = emulated;
                             interceptCount++;
-                            anchoredCount++;
                         }
                         else
                         {
-                            // Neither source verifies this position: pass
-                            // through conservatively ( the thunk is guaranteed
-                            // to hit the real slot semantics ).
-                            skippedCount++;
-                        }
-
-                        continue;
-                    }
-
-                    if (verifiedSlot == slot)
-                    {
-                        table[slot] = emulated;
-                        interceptCount++;
-                    }
-                    else
-                    {
-                        // Layout divergence between the catalog and the
-                        // requested version. Position-INDEPENDENT emulations
-                        // ( constants and locals never call the original )
-                        // may mount at the registry-verified slot of the
-                        // requested version instead - that is what the legacy
-                        // RVA tables used to provide ( e.g. SteamUtils010
-                        // GetAppID vs catalog 011 position ). Adapted stubs
-                        // call the original at the catalog slot and stay
-                        // position-locked: skip.
-                        var slotClass = GetEmulatedSlotClass(interfaceName, slot);
-                        var remounted =
-                            slotClass is "recovered_constant" or "recovered_local"
-                            && verifiedSlot is >= 0 and < DynamicTableSlots;
-                        if (
-                            remounted
-                            && table[verifiedSlot!.Value] == GetLegacyForwardingThunk(verifiedSlot.Value)
-                        )
-                        {
-                            table[verifiedSlot.Value] = emulated;
-                            interceptCount++;
-                        }
-                        else
-                        {
-                            skippedCount++;
+                            // Layout divergence between the catalog and the
+                            // requested version. Position-INDEPENDENT emulations
+                            // ( constants and locals never call the original )
+                            // may mount at the registry-verified slot of the
+                            // requested version instead - that is what the legacy
+                            // RVA tables used to provide ( e.g. SteamUtils010
+                            // GetAppID vs catalog 011 position ). Adapted stubs
+                            // call the original at the catalog slot and stay
+                            // position-locked: skip.
+                            var slotClass = GetEmulatedSlotClass(interfaceName, slot);
+                            var remounted =
+                                slotClass is "recovered_constant" or "recovered_local"
+                                && !liveCrossVersion
+                                && verifiedSlot is >= 0 and < DynamicTableSlots;
+                            if (
+                                remounted
+                                && table[verifiedSlot!.Value] == GetLegacyForwardingThunk(verifiedSlot.Value)
+                            )
+                            {
+                                table[verifiedSlot.Value] = emulated;
+                                interceptCount++;
+                            }
+                            else
+                            {
+                                skippedCount++;
+                            }
                         }
                     }
                 }
@@ -223,5 +308,32 @@ public static unsafe partial class Native
             DynamicVtables[version] = result;
             return result;
         }
+    }
+
+    // Numeric suffix of an interface version string ("STEAMUGC_INTERFACE_VERSION016"
+    // -> 16, "ISteamUGC021" -> 21). Null when the name carries no digits.
+    private static int? TrailingVersionNumber(string? version)
+    {
+        if (string.IsNullOrEmpty(version))
+        {
+            return null;
+        }
+        var start = version.Length;
+        while (start > 0 && char.IsAsciiDigit(version[start - 1]))
+        {
+            start--;
+        }
+        if (start == version.Length)
+        {
+            return null;
+        }
+        return int.TryParse(
+            version.AsSpan(start),
+            NumberStyles.None,
+            CultureInfo.InvariantCulture,
+            out var number
+        )
+            ? number
+            : null;
     }
 }

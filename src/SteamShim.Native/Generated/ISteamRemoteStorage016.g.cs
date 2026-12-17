@@ -368,7 +368,7 @@ public static unsafe partial class Native
             }
             if (pnFileSizeInBytes != 0)
                 *(int*)pnFileSizeInBytes = Runtime.Storage.Size(files[iFile]);
-            return GetUtf8Pointer(files[iFile]);
+            return GetScratchUtf8Pointer(files[iFile]);
         }
         catch (Exception error)
         {
@@ -1811,7 +1811,7 @@ public static unsafe partial class Native
             }
             if (pnFileSizeInBytes != 0)
                 *(int*)pnFileSizeInBytes = Runtime.Storage.Size(files[iFile]);
-            return GetUtf8Pointer(files[iFile]);
+            return GetScratchUtf8Pointer(files[iFile]);
         }
         catch (Exception error)
         {

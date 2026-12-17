@@ -42,6 +42,7 @@ partial class Program
             TestSchemaSnapshots(root);
             TestRegressions(root);
             TestFileSafety(root);
+            TestFindingRegressions(root);
             Console.WriteLine($"PASS: {checks} offline Core checks");
         }
         finally

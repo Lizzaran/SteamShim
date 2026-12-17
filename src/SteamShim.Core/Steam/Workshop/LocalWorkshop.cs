@@ -9,6 +9,11 @@ public sealed partial class LocalWorkshop
 {
     public const int DetailsSize = 0x2638;
     public const int DetailsCallbackSize = 0x2640;
+
+    // Live queries keep item snapshots and callback groups alive until the
+    // game releases them. Bound the table so leaked handles cannot grow it
+    // without limit; creation beyond the limit reports the invalid handle.
+    internal const int MaximumLiveQueries = 4096;
     private const int Success = 1;
     private const int Failure = 2;
 
@@ -74,9 +79,20 @@ public sealed partial class LocalWorkshop
         var matches = details == null ? Items : details.Select(FindItem).OfType<WorkshopItem>().ToArray();
         lock (gate)
         {
+            if (queries.Count >= MaximumLiveQueries)
+                return ulong.MaxValue;
             var id = nextQuery++;
             queries.Add(id, new Query(matches));
             return id;
+        }
+    }
+
+    internal int LiveQueryCount
+    {
+        get
+        {
+            lock (gate)
+                return queries.Count;
         }
     }
 

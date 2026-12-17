@@ -22,13 +22,24 @@ internal sealed class OverlaySession
                 var result = StartOwnedSession(steam);
                 if (result != OverlayResult.Ok)
                 {
+                    steam.Dispose();
                     return result;
                 }
             }
             // A repeated start must retain ownership of a session we already opened.
             else if (active?.Pipe != hostPipe)
             {
+                if (active is { } previous && !ReferenceEquals(previous.Client, steam))
+                {
+                    previous.Client.Dispose();
+                }
                 active = new Connection(steam, hostPipe, OwnsSession: false);
+            }
+            else if (active is { } current && !ReferenceEquals(current.Client, steam))
+            {
+                // The same pipe is already bound: keep the existing connection
+                // and release the redundant binding deterministically.
+                steam.Dispose();
             }
 
             // Stop suppresses automatic discovery until an explicit start succeeds.
@@ -39,7 +50,12 @@ internal sealed class OverlaySession
 
     private OverlayResult StartOwnedSession(ISteamClient steam)
     {
+        var previous = active;
         active = null;
+        if (previous is { } old && !ReferenceEquals(old.Client, steam))
+        {
+            old.Client.Dispose();
+        }
         var result = steam.Initialize();
         if (result != OverlayResult.Ok)
         {
@@ -80,10 +96,18 @@ internal sealed class OverlaySession
                 {
                     active = new Connection(host, pipe, OwnsSession: false);
                 }
+                else
+                {
+                    host.Dispose();
+                }
             }
 
             if (active is not { IsCurrent: true } connection)
             {
+                if (active is { } stale)
+                {
+                    stale.Client.Dispose();
+                }
                 active = null;
                 return OverlayResult.NotInitialized;
             }
@@ -101,9 +125,19 @@ internal sealed class OverlaySession
             allowAutoAttach = false;
             // Clear state before either external call. Both can fail or re-enter.
             active = null;
-            if (previous is { OwnsSession: true } connection && connection.IsCurrent)
+            if (previous is { } old)
             {
-                connection.Client.Shutdown();
+                try
+                {
+                    if (old.OwnsSession && old.IsCurrent)
+                    {
+                        old.Client.Shutdown();
+                    }
+                }
+                finally
+                {
+                    old.Client.Dispose();
+                }
             }
             return OverlayResult.Ok;
         }

@@ -4,6 +4,10 @@ namespace SteamShim;
 
 public sealed class LocalStats
 {
+    // Stats documents are small INI files; an oversized or damaged file is
+    // treated as unreadable instead of being loaded into memory unbounded.
+    private const long MaximumDocumentBytes = 8L * 1024 * 1024;
+
     private const string StatsSection = "Stats";
     private const string AchievedKey = "Achieved";
     private const string TimestampKey = "timestamp";
@@ -54,6 +58,11 @@ public sealed class LocalStats
         original = null;
         try
         {
+            if (new FileInfo(path).Length > MaximumDocumentBytes)
+            {
+                malformed = true;
+                return new();
+            }
             var bytes = File.ReadAllBytes(path);
             var document = IniDocument.Parse(
                 IniFile.DecodeText(bytes, out _, allowWindows1252: true),

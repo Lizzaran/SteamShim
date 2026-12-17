@@ -6,6 +6,15 @@ extern "C"
 {
 #endif
 
+    // Every export uses the C calling convention ( cdecl ) on both
+    // architectures. State it explicitly so a consumer built with a different
+    // default convention ( e.g. /Gz ) still calls the exports correctly.
+#if defined(_MSC_VER)
+#define STEAMSHIM_OVERLAY_CALL __cdecl
+#else
+#define STEAMSHIM_OVERLAY_CALL
+#endif
+
     enum SteamShimOverlayResult
     {
         SteamShimOverlay_Ok = 0,
@@ -23,20 +32,22 @@ extern "C"
         SteamShimOverlay_UnexpectedError = -11
     };
 
-    // Loading the DLL schedules the renderer automatically. This optional call
-    // returns the result synchronously and can retry a failed start.
-    int32_t SteamShimOverlay_StartRenderer(void);
-    int32_t SteamShimOverlay_CheckInstallation(void);
-    int32_t SteamShimOverlay_Initialize(void);
+    // Host-driven contract: loading the DLL does not start anything. The host
+    // calls StartRenderer explicitly (outside the Windows loader lock) to load
+    // the renderer, and Initialize once the game owns an active Steam pipe.
+    // Neither call creates a competing session on its own.
+    int32_t STEAMSHIM_OVERLAY_CALL SteamShimOverlay_StartRenderer(void);
+    int32_t STEAMSHIM_OVERLAY_CALL SteamShimOverlay_CheckInstallation(void);
+    int32_t STEAMSHIM_OVERLAY_CALL SteamShimOverlay_Initialize(void);
     // 1 = ready, 0 = unavailable or still starting, negative = error.
-    int32_t SteamShimOverlay_IsEnabled(void);
-    int32_t SteamShimOverlay_Shutdown(void);
+    int32_t STEAMSHIM_OVERLAY_CALL SteamShimOverlay_IsEnabled(void);
+    int32_t STEAMSHIM_OVERLAY_CALL SteamShimOverlay_Shutdown(void);
 
     // UTF-8 diagnostic for the calling thread's last operation. Returns the
     // required capacity INCLUDING the null terminator (1 when no error).
     // Use (NULL, 0) to query size. Short buffers receive a terminated, complete
     // UTF-8 prefix. Returns -1 for invalid arguments. Reading preserves the error.
-    int32_t SteamShimOverlay_GetLastError(char *buffer, int32_t capacity);
+    int32_t STEAMSHIM_OVERLAY_CALL SteamShimOverlay_GetLastError(char *buffer, int32_t capacity);
 
 #ifdef __cplusplus
 }

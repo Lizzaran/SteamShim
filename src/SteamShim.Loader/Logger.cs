@@ -2,7 +2,8 @@ namespace SteamShim.Loader;
 
 internal sealed class Logger : IDisposable
 {
-    private readonly StreamWriter? _file;
+    private StreamWriter? _file;
+    private bool _fileDisabled;
 
     // Emit runs on the watch/debug loop AND on the background injection tasks
     // since the async-injection rework - the log sink must not interleave.
@@ -76,9 +77,48 @@ internal sealed class Logger : IDisposable
                     // The console may be absent or already detached.
                 }
             }
-            _file?.WriteLine(line);
+            if (!_fileDisabled && _file is not null)
+            {
+                try
+                {
+                    _file.WriteLine(line);
+                }
+                catch (Exception error)
+                {
+                    // A log sink that fails while running ( disk full, removed
+                    // volume ) must never abort the start/injection control flow.
+                    _fileDisabled = true;
+                    try
+                    {
+                        _file.Dispose();
+                    }
+                    catch
+                    {
+                        // Ignore cleanup failures of the broken sink.
+                    }
+                    _file = null;
+                    try
+                    {
+                        Console.Error.WriteLine("[SteamShim.Loader] Log file write failed: " + error.Message);
+                    }
+                    catch
+                    {
+                        // The console may be gone as well.
+                    }
+                }
+            }
         }
     }
 
-    public void Dispose() => _file?.Dispose();
+    public void Dispose()
+    {
+        try
+        {
+            _file?.Dispose();
+        }
+        catch
+        {
+            // Never let a failing log sink mask the real exit code.
+        }
+    }
 }

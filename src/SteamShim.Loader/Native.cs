@@ -73,6 +73,15 @@ internal static unsafe partial class Native
     public static extern bool GetExitCodeProcess(IntPtr process, out uint exitCode);
 
     [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool GetProcessTimes(
+        IntPtr process,
+        out long creationTime,
+        out long exitTime,
+        out long kernelTime,
+        out long userTime
+    );
+
+    [DllImport("kernel32.dll", SetLastError = true)]
     public static extern IntPtr VirtualAllocEx(
         IntPtr hProcess,
         IntPtr address,

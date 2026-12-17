@@ -71,5 +71,36 @@ internal static partial class Program
             OverlayExports.Invoke(poll, "poll");
         }
         Expect(GC.GetAllocatedBytesForCurrentThread() - allocated, 0L);
+
+        // Truncation must not split a surrogate pair at the 512-unit boundary.
+        var longOperation = new string('a', 511) + "😀" + new string('b', 32);
+        Expect(
+            OverlayExports.Invoke(() => OverlayResult.RendererMissing, longOperation),
+            (int)OverlayResult.RendererMissing
+        );
+        var truncatedRequired = OverlayDiagnostics.Copy(0, 0);
+        var truncated = new byte[truncatedRequired];
+        fixed (byte* pointer = truncated)
+        {
+            Expect(OverlayDiagnostics.Copy((nint)pointer, truncated.Length), truncatedRequired);
+        }
+        var decoded = new UTF8Encoding(false, true).GetString(truncated, 0, truncatedRequired - 1);
+        Expect(decoded, new string('a', 511));
+
+        // Idle polling with no SDK module must stay allocation-free even on the
+        // Toolhelp fallback path ( no steam_api* module is loaded here ).
+        if (SteamApiLocator.FindSteamApiModule() == 0)
+        {
+            for (int i = 0; i < 2048; i++)
+            {
+                Expect(SteamClient.FromActiveApi(), null);
+            }
+            var idleBefore = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 10000; i++)
+            {
+                Expect(SteamClient.FromActiveApi(), null);
+            }
+            Expect(GC.GetAllocatedBytesForCurrentThread() - idleBefore, 0L);
+        }
     }
 }

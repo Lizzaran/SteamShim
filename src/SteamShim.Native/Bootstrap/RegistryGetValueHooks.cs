@@ -62,6 +62,14 @@ public static unsafe partial class Native
         )(key, subKey, value, flags, type, data, size);
         try
         {
+            const uint typeMask = 0x0000FFFF;
+            const uint regSz = 0x00000002;
+            if ((flags & typeMask) != 0 && (flags & regSz) == 0)
+            {
+                // The caller explicitly restricts the allowed registry type
+                // and does not want a string: leave the original answer intact.
+                return result;
+            }
             if (ShouldBypassWide(value, size))
             {
                 return result;
@@ -69,6 +77,8 @@ public static unsafe partial class Native
 
             if (data == 0)
             {
+                if (type != 0)
+                    *(uint*)type = 1;
                 *(uint*)size = (uint)((moduleFilePath.Length + 1) * 2);
                 return 0;
             }
@@ -93,6 +103,7 @@ public static unsafe partial class Native
                 data,
                 capacity,
                 size,
+                type,
                 Encoding.Unicode.GetBytes(moduleFilePath + "\0"),
                 null
             );
@@ -121,6 +132,12 @@ public static unsafe partial class Native
         )(key, subKey, value, flags, type, data, size);
         try
         {
+            const uint typeMask = 0x0000FFFF;
+            const uint regSz = 0x00000002;
+            if ((flags & typeMask) != 0 && (flags & regSz) == 0)
+            {
+                return result;
+            }
             if (ShouldBypassAnsi(value, size))
             {
                 return result;
@@ -128,6 +145,8 @@ public static unsafe partial class Native
 
             if (data == 0)
             {
+                if (type != 0)
+                    *(uint*)type = 1;
                 *(uint*)size = (uint)(AnsiEncoding().GetByteCount(moduleFilePath) + 1);
                 return 0;
             }
@@ -150,6 +169,7 @@ public static unsafe partial class Native
                 data,
                 capacity,
                 size,
+                type,
                 AnsiEncoding().GetBytes(moduleFilePath + "\0"),
                 null
             );

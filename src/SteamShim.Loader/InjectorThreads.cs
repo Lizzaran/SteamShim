@@ -23,7 +23,7 @@ internal static unsafe partial class Injector
     /// dialogs. The mode deliberately stays on for the process lifetime - the
     /// load may still be pending on an APC/hijack thread after we return.
     /// </summary>
-    private static void QuietTargetHardErrors(IntPtr hProcess)
+    internal static void QuietTargetHardErrors(IntPtr hProcess)
     {
         IntPtr k32 = Native.GetModuleHandleW("kernel32.dll");
         IntPtr setErrorMode = k32 == IntPtr.Zero ? IntPtr.Zero : Native.GetProcAddress(k32, "SetErrorMode");

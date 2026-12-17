@@ -162,6 +162,12 @@ internal static unsafe partial class Program
             }
             return;
         }
+        if (o.IniPath is not null && !File.Exists(o.IniPath))
+        {
+            // An explicitly requested configuration must never silently fall
+            // back to some other auto-discovered INI.
+            throw new FormatException($"--ini file not found: {o.IniPath}");
+        }
         string? iniPath = FindConfigPath(o);
         if (iniPath is null)
         {
@@ -230,23 +236,57 @@ internal static unsafe partial class Program
 
     public static string QuoteIfNeeded(string s)
     {
-        if (string.IsNullOrEmpty(s))
+        if (s.Length == 0)
         {
-            return s;
+            return "\"\"";
         }
-        // Quote when the value contains whitespace or a quote; inner quotes are
-        // doubled ( CommandLineToArgvW then yields them back ). A value that is
-        // already one pair of quotes WITHOUT inner quotes stays untouched.
-        bool needsQuote = s.Contains(' ') || s.Contains('\t') || s.Contains('"');
+        // Canonical Windows quoting: backslashes are only special before a
+        // quote, so double the backslashes preceding an inner quote ( and the
+        // trailing run before the closing quote ).
+        bool needsQuote = false;
+        foreach (char ch in s)
+        {
+            if (ch is ' ' or '\t' or '\n' or '\v' or '"')
+            {
+                needsQuote = true;
+                break;
+            }
+        }
         if (!needsQuote)
         {
             return s;
         }
-        if (s.StartsWith('"') && s.Length >= 2 && s.EndsWith('"') && s.IndexOf('"', 1, s.Length - 2) < 0)
+        var builder = new StringBuilder(s.Length + 2);
+        builder.Append('"');
+        int backslashes = 0;
+        foreach (char ch in s)
         {
-            return s;
+            if (ch == '\\')
+            {
+                backslashes++;
+            }
+            else if (ch == '"')
+            {
+                builder.Append('\\', backslashes * 2 + 1);
+                builder.Append('"');
+                backslashes = 0;
+            }
+            else
+            {
+                if (backslashes > 0)
+                {
+                    builder.Append('\\', backslashes);
+                    backslashes = 0;
+                }
+                builder.Append(ch);
+            }
         }
-        return "\"" + s.Replace("\"", "\"\"") + "\"";
+        if (backslashes > 0)
+        {
+            builder.Append('\\', backslashes * 2);
+        }
+        builder.Append('"');
+        return builder.ToString();
     }
 
     private static void PrintHelp()
@@ -330,6 +370,7 @@ MAIN OPTIONS
                       Linger)
   --show-console      Show the loader console window after the start
                       (INI: ShowConsole; default off = hidden)
+  --hidden            Compatibility alias for the default hidden console
   --remove-steam-appid Move an EXISTING steam_appid.txt aside while the game
                       runs (GoldSrc games otherwise trigger a Steam relaunch
                       without emulation) and move it back afterwards (default

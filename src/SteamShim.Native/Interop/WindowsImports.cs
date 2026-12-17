@@ -92,6 +92,12 @@ public static unsafe partial class Native
         uint* returned
     );
 
+    [DllImport("ntdll.dll")]
+    private static extern int LdrLockLoaderLock(uint flags, out uint state, out nint cookie);
+
+    [DllImport("ntdll.dll")]
+    private static extern int LdrUnlockLoaderLock(uint flags, nint cookie);
+
     // Loader <-> module readiness handshake. The loader creates the event
     // before CreateProcess and passes its name through STEAMSHIM_READY_EVENT;
     // a cloaked module cannot be found in the loader lists for verification.
@@ -108,6 +114,13 @@ public static unsafe partial class Native
 
     [DllImport("kernel32.dll")]
     private static extern bool VirtualProtect(nint address, nuint size, uint protection, out uint previous);
+
+    [DllImport("kernel32.dll")]
+    private static extern nuint VirtualQuery(
+        nint address,
+        out MemoryBasicInformation information,
+        nuint length
+    );
 
     [DllImport("kernel32.dll")]
     private static extern bool FlushInstructionCache(nint process, nint address, nuint size);

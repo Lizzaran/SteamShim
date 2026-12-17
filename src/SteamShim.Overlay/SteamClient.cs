@@ -113,6 +113,39 @@ internal sealed unsafe partial class SteamClient : ISteamClient
             return null;
         }
 
+        EntryPointNotFoundException? failure = null;
+        try
+        {
+            return BindModule(module, requireActive);
+        }
+        catch (EntryPointNotFoundException error)
+        {
+            failure = error;
+        }
+
+        // The first name match was not a usable SDK module ( e.g. a decoy or
+        // an incomplete file ). Keep the zero-allocation fast path above and
+        // only enumerate the remaining candidates on this failure path.
+        foreach (var candidate in SteamApiLocator.FindAlternativeSteamApiModules(module))
+        {
+            try
+            {
+                if (BindModule(candidate, requireActive) is { } bound)
+                {
+                    return bound;
+                }
+            }
+            catch (EntryPointNotFoundException)
+            {
+                // Try the next candidate.
+            }
+        }
+
+        throw failure;
+    }
+
+    private static SteamClient? BindModule(nint module, bool requireActive)
+    {
         bool transferred = false;
         try
         {
@@ -226,5 +259,14 @@ internal sealed unsafe partial class SteamClient : ISteamClient
         {
             GC.KeepAlive(moduleReference);
         }
+    }
+
+    // Deterministic release of the pinned module reference; the session owns
+    // the binding and disposes it when a connection is replaced or stopped.
+    public void Dispose()
+    {
+        var reference = moduleReference;
+        moduleReference = null;
+        reference?.Dispose();
     }
 }

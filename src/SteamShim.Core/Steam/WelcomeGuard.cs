@@ -60,7 +60,9 @@ public static class WelcomeGuard
         try
         {
             Directory.CreateDirectory(dataDirectory);
-            File.WriteAllText(marker, fingerprint);
+            // Write atomically so an interrupted or concurrent launch never
+            // leaves a partial marker behind.
+            AtomicFile.Write(marker, System.Text.Encoding.UTF8.GetBytes(fingerprint));
         }
         catch (Exception error)
             when (error

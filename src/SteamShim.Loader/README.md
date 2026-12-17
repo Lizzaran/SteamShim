@@ -95,6 +95,13 @@ idempotent synchronization barrier for any host that drives
 `SteamShim_Initialize` with its own paths ( e.g. the test suite ). Any
 injector that simply `LoadLibrary`s the DLL still gets a fully initialized
 shim — just two seconds later, well before a game reaches its Steam init.
+**Custom bootstrap exports** are called by the loader on a Windows thread
+after the module is loaded, with the module base as their only argument.
+They must use the C calling convention (`__cdecl`) on **both** architectures:
+on x86 a `__stdcall` export would pop the wrong number of stack arguments and
+corrupt the loader's call frame ( the loader always invokes the export through
+a cdecl thunk ). `LoaderTestDll`'s `LoaderTestBootstrap` is explicitly
+`__cdecl` and is exercised on x86 by the loader end-to-end matrix.
 Setting `STEAMSHIM_DISABLE_SELF_BOOTSTRAP=1` turns the self-bootstrap off
 for diagnostics. The explicit call remains as an idempotent synchronization
 barrier: it waits until the attach has completed and is a no-op returning
@@ -238,6 +245,13 @@ completed. Without this gate real games can reach Steam initialization before
 the shim has installed its hooks and then give up permanently; the demo's
 start delay in the live checks only masked that race. The wait is bounded
 (20 s) so a vanished loader cannot keep the game suspended forever.
+
+The `--debug` loop uses `DEBUG_PROCESS` for the whole process tree, so it
+remains attached to every descendant - including helper processes it does not
+inject - and waits for all of them to exit before the loader returns. A
+long-lived helper therefore keeps the loader alive. This is intentional for
+catching late child injections; use the normal watch mode (without `--debug`)
+when helpers should outlive the game or must not be debugged.
 
 Not ported (deliberately): manual mapping, LdrLoadDll/LdrpLoadDll shellcode,
 SetWindowsHookEx, KernelCallback, FakeVEH — those require PDB symbol

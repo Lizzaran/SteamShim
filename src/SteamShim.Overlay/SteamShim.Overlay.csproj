@@ -12,11 +12,7 @@
             >none</DebugType>
         <OptimizationPreference Condition="'$(Configuration)' == 'Release'">Speed</OptimizationPreference>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-        <Description>Automatic Steamworks overlay startup for Windows x64 hosts. Pure managed build: the load-time startup runs via a C# module initializer - no C++ object, no MSVC required, plain dotnet publish.</Description>
-        <!-- CA2255 ( ModuleInitializer in a library ) is the intended pattern
-             here, exactly as in SteamShim.dll: the initializer is the managed
-             equivalent of DllMain and starts the load-time overlay renderer. -->
-        <NoWarn>$(NoWarn);CA2255</NoWarn>
+        <Description>Host-driven Steamworks overlay bridge for Windows hosts. Pure managed build: the host explicitly calls the StartRenderer and Initialize exports (no load-time startup, no C++ object, no MSVC required, plain dotnet publish).</Description>
     </PropertyGroup>
     <ItemGroup>
         <InternalsVisibleTo Include="SteamShim.Overlay.Tests" />

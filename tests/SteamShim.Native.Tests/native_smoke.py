@@ -246,6 +246,53 @@ try:
             "pattern scan",
         )
         check(
+            api(15, c.c_void_p, c.c_void_p, c.c_char_p, c.c_size_t, c.c_char_p)(
+                fix, limits, b"BCD12", 5, b"xxxxx"
+            )
+            == memory + 1,
+            "length-bounded pattern scan",
+        )
+        check(
+            api(15, c.c_void_p, c.c_void_p, c.c_char_p, c.c_size_t, c.c_char_p)(
+                fix, limits, b"BCD12", 4, b"xxxxx"
+            )
+            is None,
+            "bounded pattern scan rejects a short pattern buffer",
+        )
+        check(
+            api(8, c.c_void_p, c.c_void_p, c.c_char_p, c.c_char_p)(
+                fix, limits, b"BCDEFGH", b"xxxxxxx"
+            )
+            is None,
+            "pattern scan ignores a pattern extending past the range",
+        )
+        gap = kernel.VirtualAlloc(None, 8192, 0x3000, 4)
+        try:
+            c.memmove(gap, b"ABCD1234", 8)
+            c.memmove(gap + 4094, b"WXYZ", 4)
+            glimits = (c.c_size_t * 3)(gap, gap + 8192, 0)
+            check(
+                api(15, c.c_void_p, c.c_void_p, c.c_char_p, c.c_size_t, c.c_char_p)(
+                    fix, glimits, b"WXYZ", 4, b"xxxx"
+                )
+                == gap + 4094,
+                "bounded pattern scan crosses adjacent readable pages",
+            )
+            kernel.VirtualFree(gap + 4096, 4096, 0x4000)
+            check(
+                api(15, c.c_void_p, c.c_void_p, c.c_char_p, c.c_size_t, c.c_char_p)(
+                    fix, glimits, b"WXYZ", 4, b"xxxx"
+                )
+                is None
+                and api(15, c.c_void_p, c.c_void_p, c.c_char_p, c.c_size_t, c.c_char_p)(
+                    fix, glimits, b"BCD", 3, b"xxx"
+                )
+                == gap + 1,
+                "pattern scan skips an unmapped page gap without faulting",
+            )
+        finally:
+            kernel.VirtualFree(gap, 0, 0x8000)
+        check(
             api(9, c.c_uint8, c.c_void_p, c.c_void_p, c.c_uint8, c.c_size_t)(
                 fix, limits, memory, 65, 2
             )

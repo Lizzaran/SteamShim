@@ -8,6 +8,11 @@ public sealed partial class LocalInventory
     // Shared by all contexts. Result handles and their payloads stay local to each context.
     private sealed class InventoryData
     {
+        // Definitions and saved properties are local JSON documents. Bound the
+        // largest document read so a damaged or replaced file cannot exhaust
+        // memory during startup; larger files are treated as unreadable.
+        private const long MaximumDocumentBytes = 16L * 1024 * 1024;
+
         internal bool Available { get; }
         internal int[] DefinitionIds { get; } = [];
         internal int DefinitionCount { get; }
@@ -17,6 +22,7 @@ public sealed partial class LocalInventory
 
         internal bool CanSave { get; } = true;
         internal byte[]? SavedBytes { get; set; }
+        internal object SaveGate { get; } = new();
 
         internal InventoryData(string definitionsPath, string savedPath)
         {
@@ -29,9 +35,14 @@ public sealed partial class LocalInventory
                     DefinitionIds = Definitions.TryGetValue(DefinitionIdsKey, out var ids)
                         ? ids.EnumerateArray().Select(element => element.GetInt32()).ToArray()
                         : [];
-                    DefinitionCount = Definitions.TryGetValue(ItemCountKey, out var count)
-                        ? count.GetInt32()
-                        : 0;
+                    // items_count is only a hint written by an editor: validate
+                    // its type for compatibility, but derive the count from the
+                    // ID list native adapters iterate. This prevents a declared
+                    // count from walking past the array and keeps both public
+                    // values consistent.
+                    if (Definitions.TryGetValue(ItemCountKey, out var declared))
+                        _ = declared.GetInt32();
+                    DefinitionCount = DefinitionIds.Length;
                     Available = true;
                 }
             }
@@ -72,6 +83,8 @@ public sealed partial class LocalInventory
 
         private void ReadDefinitions(string path)
         {
+            if (new FileInfo(path).Length > MaximumDocumentBytes)
+                throw new IOException("Inventory definitions exceed the supported size.");
             // Each retained element keeps the same backing JSON document alive.
             var root = JsonElement.Parse(File.ReadAllText(path));
             foreach (var entry in root.EnumerateObject())
@@ -82,6 +95,8 @@ public sealed partial class LocalInventory
 
         private bool ReadSavedProperties(string path)
         {
+            if (new FileInfo(path).Length > MaximumDocumentBytes)
+                throw new IOException("Saved inventory properties exceed the supported size.");
             SavedBytes = File.ReadAllBytes(path);
             using var document = JsonDocument.Parse(
                 IniFile.DecodeText(SavedBytes, out _, allowWindows1252: false)

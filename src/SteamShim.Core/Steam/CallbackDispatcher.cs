@@ -7,10 +7,18 @@ public sealed class CallbackDispatcher
 {
     public const ulong FirstHandle = 1337;
     public const ulong LastHandle = 20000;
+
+    // Handle-less events bypass the handle pool. Keep their number bounded so a
+    // game that triggers notifications without draining the callback pump
+    // cannot grow memory without limit. Repeated identical notifications are
+    // collapsed; beyond the cap the oldest handle-less event is dropped.
+    internal const int MaximumHandlelessEvents = 16384;
     private const string NoCallHandles = "All local API handles are exhausted";
     private const string NoOpaqueHandles = "All local handles are exhausted";
     private ulong nextHandle = FirstHandle;
     private readonly object syncRoot = new();
+    private int handlelessEvents;
+    private long droppedHandlelessEvents;
 
     // A successful result read allows recycling on wraparound, never before.
     // Keep an index into the FIFO so polling consumers cannot leave stale
@@ -66,7 +74,7 @@ public sealed class CallbackDispatcher
                 if (closed)
                     return;
                 var result = new CallbackResult(0, callbackId, payload.ToArray(), false);
-                (events ??= []).Add(dispatcher.pendingEvents.AddLast(new Notification(result, this)));
+                (events ??= []).Add(dispatcher.EnqueueHandlelessLocked(new Notification(result, this)));
             }
         }
 
@@ -85,7 +93,10 @@ public sealed class CallbackDispatcher
                     dispatcher.reservedHandles.Remove(reservation);
                 if (events != null)
                     foreach (var node in events)
+                    {
                         dispatcher.pendingEvents.Remove(node);
+                        dispatcher.handlelessEvents--;
+                    }
                 if (calls != null)
                     foreach (var handle in calls.ToArray())
                         dispatcher.Forget(handle);
@@ -205,6 +216,8 @@ public sealed class CallbackDispatcher
             result = first?.Value.Result;
             if (first == null)
                 return false;
+            if (result is { Handle: 0 })
+                handlelessEvents--;
 
             // completedResults retains this node after it leaves the queue.
             if (result is { Handle: not 0 })
@@ -222,9 +235,71 @@ public sealed class CallbackDispatcher
     {
         lock (syncRoot)
         {
-            pendingEvents.AddLast(
+            var last = pendingEvents.Last;
+            if (
+                last != null
+                && last.Value.Owner == null
+                && last.Value.Result.Handle == 0
+                && last.Value.Result.CallbackId == callbackId
+                && last.Value.Result.Payload.AsSpan().SequenceEqual(payload)
+            )
+            {
+                return;
+            }
+
+            EnqueueHandlelessLocked(
                 new Notification(new CallbackResult(0, callbackId, payload.ToArray(), false))
             );
+        }
+    }
+
+    // Called while holding syncRoot for any event without a call handle
+    // ( AddEvent or Group.Post ). Both sources share one bound: beyond the
+    // cap the oldest handle-less event is dropped and its owner unlinked.
+    private LinkedListNode<Notification> EnqueueHandlelessLocked(Notification notification)
+    {
+        if (handlelessEvents >= MaximumHandlelessEvents)
+        {
+            if (EvictOldestHandlelessLocked())
+                return pendingEvents.AddLast(notification);
+            // Repair an inconsistent counter instead of growing without bound.
+            handlelessEvents = 1;
+            return pendingEvents.AddLast(notification);
+        }
+        handlelessEvents++;
+        return pendingEvents.AddLast(notification);
+    }
+
+    private bool EvictOldestHandlelessLocked()
+    {
+        for (var node = pendingEvents.First; node != null; node = node.Next)
+        {
+            if (node.Value.Result.Handle != 0)
+                continue;
+            var owner = node.Value.Owner;
+            pendingEvents.Remove(node);
+            owner?.UnlinkEvent(node);
+            droppedHandlelessEvents++;
+            return true;
+        }
+        return false;
+    }
+
+    internal int PendingHandlelessEvents
+    {
+        get
+        {
+            lock (syncRoot)
+                return handlelessEvents;
+        }
+    }
+
+    internal long DroppedHandlelessEvents
+    {
+        get
+        {
+            lock (syncRoot)
+                return droppedHandlelessEvents;
         }
     }
 

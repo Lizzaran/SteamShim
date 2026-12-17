@@ -55,7 +55,7 @@ internal sealed partial class Options
             Verbose = Bool("verbose", "Verbose");
         if (!Provided.Contains("quiet") && Has("quiet"))
             Quiet = Bool("quiet", "Quiet");
-        if (!Provided.Contains("showconsole") && Has("showconsole"))
+        if (!Provided.Contains("showconsole") && !Provided.Contains("hidden") && Has("showconsole"))
             ShowConsole = Bool("showconsole", "ShowConsole");
         if (!Provided.Contains("minimize") && Has("minimize"))
             Minimize = Bool("minimize", "Minimize");

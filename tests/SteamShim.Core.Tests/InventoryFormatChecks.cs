@@ -122,10 +122,10 @@ partial class Program
         );
         var mismatch = new LocalInventory(irregular, Path.Combine(root, "absent.json"));
         Check(
-            mismatch.DefinitionCount == 3
+            mismatch.DefinitionCount == 1
                 && mismatch.DefinitionIds.Length == 1
                 && mismatch.DefinitionProperty(5, "NAME") == "B",
-            "declared count and last definition survive loading"
+            "declared count never exceeds the ID list; last definition survives loading"
         );
     }
 }

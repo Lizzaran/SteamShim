@@ -138,13 +138,16 @@ public static unsafe partial class Native
         }
 
         var capacity = (uint*)countPointer;
-        if (idsPointer == 0 || *capacity < inventory.DefinitionCount)
+        // Defensive bound: never index past the actual ID list even if the two
+        // inventory counters ever diverge again.
+        var count = Math.Min(inventory.DefinitionCount, inventory.DefinitionIds.Length);
+        if (idsPointer == 0 || *capacity < (uint)count)
         {
-            *capacity = (uint)inventory.DefinitionCount;
+            *capacity = (uint)count;
             return 1;
         }
 
-        for (int i = 0; i < inventory.DefinitionCount; i++)
+        for (int i = 0; i < count; i++)
         {
             ((int*)idsPointer)[i] = inventory.DefinitionIds[i];
         }
@@ -195,7 +198,7 @@ public static unsafe partial class Native
             || currentPricesPointer == 0
             || basePricesPointer == 0
             || count == 0
-            || count > (uint)inventory.DefinitionCount
+            || count > (uint)Math.Min(inventory.DefinitionCount, inventory.DefinitionIds.Length)
         )
         {
             return 0;

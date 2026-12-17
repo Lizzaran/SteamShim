@@ -15,9 +15,18 @@ internal static unsafe partial class Program
     // lifetime ( child processes inherit only the mapping name ).
     internal static IniMap? activeIniMap;
     internal static string? activeIniText;
+    private static int lastStartedPid;
 
     private static int Main(string[] args)
     {
+        if (
+            args.Length == 3
+            && args[0] == "--restore-appid-after-exit"
+            && int.TryParse(args[1], out int restorePid)
+        )
+        {
+            return RestoreAppIdAfterExit(restorePid, args[2]);
+        }
         if (args.Length == 0 && FindConfigPath() is null)
         {
             PrintHelp();
@@ -100,7 +109,7 @@ internal static unsafe partial class Program
             {
                 return ExitUsage;
             }
-            var svc = new InjectionService(
+            using var svc = new InjectionService(
                 log,
                 attachDlls,
                 o.ResolveMethod(),
@@ -108,7 +117,8 @@ internal static unsafe partial class Program
                 o.EffectiveIniPath,
                 o.IniMapName,
                 o.LogFile,
-                hiddenIniText: o.HideModule && o.IniMapName is not null ? activeIniText : null
+                hiddenIniText: o.HideModule && o.IniMapName is not null ? activeIniText : null,
+                guardSteamAppId: o.RemoveSteamAppId
             );
 
             // steam_appid.txt next to the attached process's exe: the same
@@ -131,7 +141,11 @@ internal static unsafe partial class Program
             }
             finally
             {
-                if (movedAppIdFile && attachAppIdFile is not null)
+                if (
+                    movedAppIdFile
+                    && attachAppIdFile is not null
+                    && !SteamAppIdFile.StartDeferredRestore(o.AttachPid, attachAppIdFile, log)
+                )
                 {
                     SteamAppIdFile.TryMoveBack(attachAppIdFile, log);
                 }
@@ -205,13 +219,22 @@ internal static unsafe partial class Program
             Process? p;
             try
             {
-                p = Process.Start(
-                    new ProcessStartInfo(sib, RebuildChildCommandLine(o))
-                    {
-                        UseShellExecute = false,
-                        CreateNoWindow = !o.ShowConsole,
-                    }
-                );
+                var psi = new ProcessStartInfo(sib)
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = !o.ShowConsole,
+                };
+                string[] argv = Environment.GetCommandLineArgs();
+                for (int i = 1; i < argv.Length; i++)
+                {
+                    psi.ArgumentList.Add(argv[i]);
+                }
+                if (o.IniPath is null && o.EffectiveIniPath is not null)
+                {
+                    psi.ArgumentList.Add("--ini");
+                    psi.ArgumentList.Add(o.EffectiveIniPath);
+                }
+                p = Process.Start(psi);
             }
             catch
             {
@@ -311,6 +334,7 @@ internal static unsafe partial class Program
         // is not owned. Move it aside, push it back later on every exit path - best
         // effort as always.
         bool movedAppIdFile = o.RemoveSteamAppId && SteamAppIdFile.TryMoveAway(appIdFilePath, log);
+        lastStartedPid = 0;
 
         try
         {
@@ -323,7 +347,16 @@ internal static unsafe partial class Program
             // and on launch/injection failures - best effort, never aborting.
             if (movedAppIdFile)
             {
-                SteamAppIdFile.TryMoveBack(appIdFilePath, log);
+                if (
+                    !(
+                        o.NoWait
+                        && lastStartedPid > 0
+                        && SteamAppIdFile.StartDeferredRestore(lastStartedPid, appIdFilePath, log)
+                    )
+                )
+                {
+                    SteamAppIdFile.TryMoveBack(appIdFilePath, log);
+                }
             }
         }
     }
@@ -340,7 +373,7 @@ internal static unsafe partial class Program
         string exeName = Path.GetFileName(exe);
         string dllNames = string.Join(", ", dlls.Select(d => Path.GetFileName(d)));
         bool hiddenProcessConfig = o.HideModule && o.IniMapName is not null;
-        var inject = new InjectionService(
+        using var inject = new InjectionService(
             log,
             dlls,
             o.ResolveMethod(),
@@ -348,7 +381,8 @@ internal static unsafe partial class Program
             o.EffectiveIniPath,
             o.IniMapName,
             o.LogFile,
-            hiddenIniText: hiddenProcessConfig ? activeIniText : null
+            hiddenIniText: hiddenProcessConfig ? activeIniText : null,
+            guardSteamAppId: o.RemoveSteamAppId
         );
         // Pattern hit on the started exe ( name OR path pattern ): the root is
         // injected DIRECTLY - and the watcher keeps running for children ( L1:
@@ -439,9 +473,28 @@ internal static unsafe partial class Program
         // brings the game up before the watcher loop spins up is still detected
         // ( the old first-snapshot-inside-Run missed such processes ).
         var baselinePids = new List<int>(200);
-        foreach (ProcessList.ProcEntry p in ProcessList.Snapshot())
+        bool baselineOk = false;
+        for (int attempt = 0; attempt < 5 && !baselineOk; attempt++)
         {
-            baselinePids.Add(p.Pid);
+            if (ProcessList.TrySnapshot(out var baseline))
+            {
+                foreach (ProcessList.ProcEntry p in baseline)
+                {
+                    baselinePids.Add(p.Pid);
+                }
+                baselineOk = true;
+            }
+            else
+            {
+                Thread.Sleep(50);
+            }
+        }
+        if (!baselineOk && watch)
+        {
+            log.Error(
+                "Could not take the initial process snapshot - the watch baseline cannot be established; aborting."
+            );
+            return ExitLaunchError;
         }
 
         // The injected shim reads the managed runtime configuration from the
@@ -491,6 +544,7 @@ internal static unsafe partial class Program
         IntPtr cmd = Marshal.StringToHGlobalUni(cmdLine);
         IntPtr envBlock = IntPtr.Zero;
         bool okCreate;
+        int createErrorCode = 0;
         ProcessInformation pi;
         try
         {
@@ -582,6 +636,12 @@ internal static unsafe partial class Program
                 (nint)(&siEx),
                 out pi
             );
+            if (!okCreate)
+            {
+                // Capture the Win32 error before any cleanup/logging call can
+                // overwrite the thread's last-error value.
+                createErrorCode = Marshal.GetLastWin32Error();
+            }
             log.Detail($"CreateProcessW returned: {okCreate}");
         }
         finally
@@ -621,12 +681,12 @@ internal static unsafe partial class Program
         }
         if (!okCreate)
         {
-            int err = Injector.Err();
-            log.Error("Could not start the process: " + Injector.Describe(err, "CreateProcessW"));
+            log.Error("Could not start the process: " + Injector.Describe(createErrorCode, "CreateProcessW"));
             return ExitLaunchError;
         }
 
         int pid = (int)pi.dwProcessId;
+        lastStartedPid = pid;
 
         if (o.DebugFollow)
         {
@@ -643,78 +703,122 @@ internal static unsafe partial class Program
 
         if (direct)
         {
-            log.Info($"Target started: {exeName} (PID {pid}).");
-            log.Info($"Injecting {dllNames} ...");
-            if (!inject.TryInjectPid(pid, exeName, pi.hProcess, pi.dwThreadId, verify: false))
+            bool resumed = false;
+            try
             {
-                log.Error(
-                    "Injection into the main process failed - the process is terminated again so "
-                        + "nothing stays half-started."
-                );
-                Native.TerminateProcess(pi.hProcess, 1);
-                Native.CloseHandle(pi.hProcess);
-                Native.CloseHandle(pi.hThread);
-                return ExitInjectError;
-            }
+                log.Info($"Target started: {exeName} (PID {pid}).");
+                log.Info($"Injecting {dllNames} ...");
+                if (
+                    !inject.TryInjectPid(
+                        pid,
+                        exeName,
+                        pi.hProcess,
+                        pi.dwThreadId,
+                        verify: false,
+                        out var injectableDlls
+                    )
+                )
+                {
+                    log.Error(
+                        "Injection into the main process failed - the process is terminated again so "
+                            + "nothing stays half-started."
+                    );
+                    Native.TerminateProcess(pi.hProcess, 1);
+                    Native.CloseHandle(pi.hProcess);
+                    Native.CloseHandle(pi.hThread);
+                    return ExitInjectError;
+                }
 
-            if (
-                selfBootstrapTarget
-                && readyEvent != IntPtr.Zero
-                && inject.IsVerifiedModule(pid, "SteamShim.dll")
-            )
-            {
-                // The game is still suspended here. The shim has already
-                // signaled readiness, so its named handshake event can vanish
-                // before the first game instruction.
-                CloseReadyEvent(inject, ref readyEvent);
-            }
-
-            Native.ResumeThread(pi.hThread);
-            Native.CloseHandle(pi.hThread);
-            log.Info("Main process resumed.");
-
-            // Deferred bootstrap calls (apc/hijack on the suspended start): the
-            // module is loaded only NOW. With loadlib/nt the list is empty and
-            // nothing happens here (performance as before).
-            if (inject.HasPendingBootstrap)
-            {
-                inject.RunPendingBootstrap(pi.hProcess, pid);
                 if (
                     selfBootstrapTarget
                     && readyEvent != IntPtr.Zero
                     && inject.IsVerifiedModule(pid, "SteamShim.dll")
                 )
                 {
+                    // The game is still suspended here. The shim has already
+                    // signaled readiness, so its named handshake event can vanish
+                    // before the first game instruction.
                     CloseReadyEvent(inject, ref readyEvent);
                 }
-            }
 
-            // Release a startup thread that an apc/hijack injection parked
-            // behind LoadLibraryW. It must happen after the deferred bootstrap
-            // and before the hijack cleanup waits for its completion flag.
-            inject.SignalStartupGate();
+                Native.ResumeThread(pi.hThread);
+                resumed = true;
+                Native.CloseHandle(pi.hThread);
+                log.Info("Main process resumed.");
 
-            // Hijack: stub + path block are released in the target now that the
-            // call has demonstrably run ( fixed leak, see InjectorHijack ).
-            if (inject.HasPendingHijackCleanup)
-            {
-                inject.RunPendingHijackCleanup(pi.hProcess, pid);
-            }
-
-            if (o.Verify)
-            {
-                foreach (string dll in dlls)
+                // Deferred bootstrap calls (apc/hijack on the suspended start): the
+                // module is loaded only NOW. With loadlib/nt the list is empty and
+                // nothing happens here (performance as before).
+                if (inject.HasPendingBootstrap)
                 {
-                    if (!inject.VerifyModule(pid, Path.GetFileName(dll), attempts: 8))
+                    bool bootstrapOk = inject.RunPendingBootstrap(pi.hProcess, pid);
+                    if (
+                        bootstrapOk
+                        && selfBootstrapTarget
+                        && readyEvent != IntPtr.Zero
+                        && inject.IsVerifiedModule(pid, "SteamShim.dll")
+                    )
+                    {
+                        CloseReadyEvent(inject, ref readyEvent);
+                    }
+                    if (!bootstrapOk)
                     {
                         log.Error(
-                            $"Verification failed: '{Path.GetFileName(dll)}' is not loaded in the target "
-                                + $"(PID {pid}) - reporting exit code 4."
+                            "The deferred load/bootstrap did not complete after the target started - "
+                                + "terminating the target and reporting exit code 4."
                         );
+                        Native.TerminateProcess(pi.hProcess, 1);
                         Native.CloseHandle(pi.hProcess);
                         return ExitInjectError;
                     }
                 }
+
+                // Release a startup thread that an apc/hijack injection parked
+                // behind LoadLibraryW. It must happen after the deferred bootstrap
+                // and before the hijack cleanup waits for its completion flag.
+                inject.SignalStartupGate();
+
+                // APC wait stub: release its executable page and completion flag
+                // after the startup thread has left the stub.
+                if (inject.HasPendingApcCleanup)
+                {
+                    inject.RunPendingApcCleanup(pi.hProcess, pid);
+                }
+
+                // Hijack: the path block is released in the target now that the
+                // call has demonstrably run ( the stub stays mapped ).
+                if (inject.HasPendingHijackCleanup)
+                {
+                    inject.RunPendingHijackCleanup(pi.hProcess, pid);
+                }
+
+                if (o.Verify)
+                {
+                    foreach (string dll in injectableDlls)
+                    {
+                        if (!inject.VerifyModule(pid, Path.GetFileName(dll), attempts: 8))
+                        {
+                            log.Error(
+                                $"Verification failed: '{Path.GetFileName(dll)}' is not loaded in the target "
+                                    + $"(PID {pid}) - reporting exit code 4."
+                            );
+                            Native.CloseHandle(pi.hProcess);
+                            return ExitInjectError;
+                        }
+                    }
+                }
+            }
+            catch (Exception error)
+            {
+                log.Error("Unexpected error during direct injection: " + error.Message);
+                log.Detail(error.ToString());
+                if (!resumed)
+                {
+                    Native.TerminateProcess(pi.hProcess, 1);
+                    Native.CloseHandle(pi.hThread);
+                }
+                Native.CloseHandle(pi.hProcess);
+                return ExitInjectError;
             }
         }
         else
@@ -767,7 +871,7 @@ internal static unsafe partial class Program
 
         // Watch (also alongside a direct root injection - L1): children matching
         // the pattern are injected; the loader stays until everything is gone.
-        var watcher = new InjectWatch(o, log, inject, pid, pi.hProcess, workDir, SelfNames(), baselinePids);
+        var watcher = new InjectWatch(o, log, inject, pid, pi.hProcess, SelfNames(), baselinePids);
         int exit = watcher.Run();
         log.Info(
             $"All processes exited - the loader is exiting (exit code of the launched process: {exit})."
@@ -780,6 +884,43 @@ internal static unsafe partial class Program
         name.Length == 0
         || name.Equals("SteamShim_Attach", StringComparison.OrdinalIgnoreCase)
         || name.Equals("off", StringComparison.OrdinalIgnoreCase);
+
+    // Internal helper mode: wait for the target process to exit, then restore
+    // the guarded steam_appid.txt. Spawned by StartDeferredRestore for
+    // --no-wait and --attach, where the loader returns before the game ends.
+    private static int RestoreAppIdAfterExit(int pid, string path)
+    {
+        try
+        {
+            Process? target = null;
+            try
+            {
+                target = Process.GetProcessById(pid);
+            }
+            catch (ArgumentException)
+            {
+                // The target already exited; restore immediately.
+            }
+            if (target is not null)
+            {
+                try
+                {
+                    target.WaitForExit();
+                }
+                finally
+                {
+                    target.Dispose();
+                }
+            }
+        }
+        catch (Exception)
+        {
+            // Even if waiting failed, still attempt the restore below.
+        }
+        using var log = new Logger(false, false, null) { ConsoleOut = false };
+        SteamAppIdFile.TryMoveBack(path, log);
+        return ExitOk;
+    }
 
     private static void CloseReadyEvent(InjectionService inject, ref IntPtr readyEvent)
     {

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace SteamShim.Loader.Tests;
@@ -11,7 +12,7 @@ internal static class Exports
     // loader on a Windows thread AFTER the module was loaded, receives the
     // module base ). Writes a marker so scenarios can prove that the bootstrap
     // call actually happened inside the target - including the debug loop path.
-    [UnmanagedCallersOnly(EntryPoint = "LoaderTestBootstrap")]
+    [UnmanagedCallersOnly(EntryPoint = "LoaderTestBootstrap", CallConvs = [typeof(CallConvCdecl)])]
     public static int Bootstrap(IntPtr module)
     {
         try

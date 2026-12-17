@@ -39,7 +39,7 @@ internal static class OverlayDiagnostics
                 : error is System.ComponentModel.Win32Exception native
                     ? $"{operation}: {result} (Win32 {native.NativeErrorCode})."
                 : $"{operation}: {result} ({error.GetType().Name}, 0x{error.HResult:X8}).";
-            message = text.Length <= MaximumCharacters ? text : text[..MaximumCharacters];
+            message = Truncate(text);
             if (error is null && operation.Length <= 64)
             {
                 cachedOperation = operation;
@@ -52,6 +52,22 @@ internal static class OverlayDiagnostics
             // Even an allocation failure in diagnostics must not escape a native export.
             message = null;
         }
+    }
+
+    // Do not cut a surrogate pair in half: a dangling high surrogate would be
+    // reported as U+FFFD by the UTF-8 rune encoder instead of a clean prefix.
+    private static string Truncate(string text)
+    {
+        if (text.Length <= MaximumCharacters)
+        {
+            return text;
+        }
+        var length = MaximumCharacters;
+        if (char.IsHighSurrogate(text[length - 1]))
+        {
+            length--;
+        }
+        return text[..length];
     }
 
     internal static unsafe int Copy(nint buffer, int capacity)

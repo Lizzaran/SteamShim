@@ -35,6 +35,12 @@ internal sealed partial class Options
                 o.ShowConsole = inline == null || ParseBool(inline);
                 o.Provided.Add("showconsole");
                 return TokenResult.Continue;
+            case "--hidden":
+                // Compatibility alias used by launch harnesses: the loader
+                // console is hidden after the start ( the default ).
+                o.ShowConsole = false;
+                o.Provided.Add("hidden");
+                return TokenResult.Continue;
             case "--no-wait":
                 o.NoWait = true;
                 o.Provided.Add("nowait");

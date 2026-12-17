@@ -191,7 +191,7 @@ internal sealed unsafe partial class DebugLoop
         HideDebuggerTraces(hProcess);
 
         bool isRoot = pid == _rootPid;
-        if (!FilterOk(name, isRoot))
+        if (!FilterOk(pid, name, isRoot))
         {
             _log.Detail($"- '{name}' (PID {pid}) is not an injection target.");
             Native.CloseHandle(hProcess);
@@ -265,29 +265,30 @@ internal sealed unsafe partial class DebugLoop
     // Injected: the started exe (if no inject pattern is set, or if it matches the
     // pattern itself - path patterns included) plus child processes matching the
     // inject pattern.
-    private bool FilterOk(string name, bool isRoot)
+    private bool FilterOk(uint pid, string name, bool isRoot)
     {
         if (_selfNames.Contains(name))
         {
             return false;
         }
+        string? image = isRoot ? _exePath : ProcessList.GetImagePath((int)pid);
         if (isRoot)
         {
             // Root injection happens only if an inject pattern matches AND the
             // root is not on the skip list ( '--skip' applies to the started
             // exe as well - it is then debugged without being injected ).
-            return _o.InjectsStartedExe(_exePath) && !_o.SkipsStartedExe(_exePath);
+            return (_o.InjectNames.Count == 0 || _o.MatchesInjectProcess(name, image))
+                && !_o.SkipsProcess(name, image);
         }
         if (_o.InjectNames.Count == 0)
         {
             return false;
         }
-        if (!Wildcard.AnyMatch(_o.InjectNames, name))
+        if (!_o.MatchesInjectProcess(name, image))
         {
             return false;
         }
-        return !Wildcard.AnyMatch(_o.SkipNames, name)
-            && !Wildcard.AnyMatch(Options.DefaultSkipPatterns, name);
+        return !_o.SkipsProcess(name, image);
     }
 
     private void WaitForOutstanding(TimeSpan limit)

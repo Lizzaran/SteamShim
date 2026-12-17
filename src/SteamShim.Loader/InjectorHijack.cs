@@ -39,6 +39,19 @@ internal static unsafe partial class Injector
             return false;
         }
 
+        // Hijacking a live running thread is intentionally refused: the stub
+        // only saves XMM low halves and the x87 control word, not MXCSR, the
+        // upper YMM halves or x87 data registers. Suspended startup threads
+        // and debug-event threads have no live FP/SIMD state to lose.
+        if (knownThreadId == 0)
+        {
+            error =
+                "Refusing to hijack a running thread (live AVX/x87/MXCSR state cannot be preserved); "
+                + "use apc, loadlib or nt for running processes.";
+            Native.VirtualFreeEx(hProcess, remote, UIntPtr.Zero, Native.MEM_RELEASE);
+            return false;
+        }
+
         IntPtr hThread = Native.OpenThread(
             Native.THREAD_GET_CONTEXT | Native.THREAD_SET_CONTEXT | Native.THREAD_SUSPEND_RESUME,
             false,
@@ -90,7 +103,7 @@ internal static unsafe partial class Injector
                 Native.ResumeThread(hThread);
                 selfSuspended = false;
             }
-            cleanup = new HijackCleanup(stubMem, remote, flagAddr);
+            cleanup = new HijackCleanup(stubMem, remote, flagAddr, tid, checked((int)(flagAddr - stubMem)));
             return true;
         }
         finally
@@ -265,9 +278,64 @@ internal static unsafe partial class Injector
             return false;
         }
         Native.VirtualFreeEx(hProcess, cleanup.PathMem, UIntPtr.Zero, Native.MEM_RELEASE);
-        Native.VirtualFreeEx(hProcess, cleanup.StubMem, UIntPtr.Zero, Native.MEM_RELEASE);
-        log.Detail("Hijack stub and DLL path block were released in the target.");
+        // The completion flag is written before popfq/ret. Only release the
+        // stub page after the target thread's RIP has left it.
+        if (IsThreadOutsideStub(cleanup.ThreadId, cleanup.StubMem, cleanup.StubSize))
+        {
+            Native.VirtualFreeEx(hProcess, cleanup.StubMem, UIntPtr.Zero, Native.MEM_RELEASE);
+            log.Detail("Hijack DLL path block was released; stub released after execution.");
+        }
+        else
+        {
+            log.Detail("Hijack DLL path block was released; stub retained until the thread has left it.");
+        }
         return true;
+    }
+
+    /// <summary>
+    /// True when the thread has demonstrably left the executable stub region
+    /// ( or no longer exists ). Uses a short suspend/context query; returns
+    /// false conservatively if the state cannot be observed.
+    /// </summary>
+    internal static bool IsThreadOutsideStub(uint threadId, IntPtr stubMem, int stubSize)
+    {
+        if (stubMem == IntPtr.Zero || stubSize <= 0)
+            return true;
+        IntPtr hThread = Native.OpenThread(
+            Native.THREAD_GET_CONTEXT | Native.THREAD_SUSPEND_RESUME,
+            false,
+            threadId
+        );
+        if (hThread == IntPtr.Zero)
+            return true;
+        IntPtr ctxRaw;
+        IntPtr ctx = Native.AllocContext(out ctxRaw);
+        try
+        {
+            Native.InitContext(ctx);
+            for (int attempt = 0; attempt < 200; attempt++)
+            {
+                uint suspended = Native.SuspendThread(hThread);
+                if (suspended == uint.MaxValue)
+                    return true;
+                bool got = Native.GetThreadContext(hThread, ctx);
+                IntPtr ip = got ? Native.GetIp(ctx) : IntPtr.Zero;
+                Native.ResumeThread(hThread);
+                if (!got)
+                    return false;
+                long start = stubMem.ToInt64();
+                long end = start + stubSize;
+                if (ip.ToInt64() < start || ip.ToInt64() >= end)
+                    return true;
+                Thread.Sleep(1);
+            }
+            return false;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(ctxRaw);
+            Native.CloseHandle(hThread);
+        }
     }
 
     /// <summary>
@@ -335,6 +403,19 @@ internal static unsafe partial class Injector
                 B(0x48, 0xB8);
                 U64((ulong)waitFunction.ToInt64()); // movabs rax, WaitForSingleObject
                 B(0xFF, 0xD0); // call rax
+                IntPtr closeFunction = IntPtr.Zero;
+                IntPtr k32 = Native.GetModuleHandleW("kernel32.dll");
+                if (k32 != IntPtr.Zero)
+                    closeFunction = Native.GetProcAddress(k32, "CloseHandle");
+                if (closeFunction != IntPtr.Zero)
+                {
+                    // Close the duplicated gate handle after it has been used.
+                    B(0x48, 0xB9);
+                    U64((ulong)waitHandle.ToInt64()); // mov rcx, gate handle
+                    B(0x48, 0xB8);
+                    U64((ulong)closeFunction.ToInt64()); // mov rax, CloseHandle
+                    B(0xFF, 0xD0); // call rax
+                }
             }
             // --- restore phase ---
             B(0xD9, 0xAC, 0x24, 0x80, 0x00, 0x00, 0x00); // fldcw word ptr [rsp+0x80]
@@ -391,6 +472,18 @@ internal static unsafe partial class Injector
                 B(0xB8);
                 U32(unchecked((uint)waitFunction.ToInt32())); // mov eax, WaitForSingleObject
                 B(0xFF, 0xD0); // call eax (stdcall pops both arguments)
+                IntPtr closeFunction = IntPtr.Zero;
+                IntPtr k32 = Native.GetModuleHandleW("kernel32.dll");
+                if (k32 != IntPtr.Zero)
+                    closeFunction = Native.GetProcAddress(k32, "CloseHandle");
+                if (closeFunction != IntPtr.Zero)
+                {
+                    B(0x68);
+                    U32(unchecked((uint)waitHandle.ToInt32())); // push gate handle
+                    B(0xB8);
+                    U32(unchecked((uint)closeFunction.ToInt32())); // mov eax, CloseHandle
+                    B(0xFF, 0xD0); // call eax (stdcall pops the argument)
+                }
             }
             // --- restore phase ---
             B(0xD9, 0xAC, 0x24, 0x80, 0x00, 0x00, 0x00); // fldcw word ptr [esp+0x80]

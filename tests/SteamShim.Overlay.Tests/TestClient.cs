@@ -2,6 +2,7 @@ using SteamShim.Overlay;
 
 internal sealed class TestClient : ISteamClient
 {
+    internal int Disposals { get; private set; }
     internal Func<int, int>? ReadPipe { get; init; }
     internal Action? OnShutdown { get; init; }
     private int currentPipe;
@@ -50,4 +51,6 @@ internal sealed class TestClient : ISteamClient
         CurrentPipe = 0;
         OnShutdown?.Invoke();
     }
+
+    public void Dispose() => Disposals++;
 }

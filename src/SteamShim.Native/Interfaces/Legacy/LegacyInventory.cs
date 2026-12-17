@@ -8,7 +8,13 @@ public static unsafe partial class Native
     [UnmanagedCallersOnly(CallConvs = [typeof(STEAMSHIM_CONV)])]
     private static byte LegacyGetItemsWithPrices(nint self, nint definitionIds, nint itemPrices, uint count)
     {
-        if (definitionIds == 0 || itemPrices == 0 || count == 0 || count > Runtime.Inventory.DefinitionCount)
+        if (
+            definitionIds == 0
+            || itemPrices == 0
+            || count == 0
+            || count
+                > (uint)Math.Min(Runtime.Inventory.DefinitionCount, Runtime.Inventory.DefinitionIds.Length)
+        )
         {
             return 0;
         }

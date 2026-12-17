@@ -45,6 +45,7 @@ internal sealed unsafe partial class DebugLoop
         public string? DllAbsPath;
         public string? DllFile;
         public Injector.HijackCleanup? Cleanup;
+        public IntPtr RemoteMem;
     }
 
     private static string GetProcessName(uint pid)
@@ -275,6 +276,7 @@ internal sealed unsafe partial class DebugLoop
                             Name = name,
                             DllAbsPath = dllAbs,
                             DllFile = Path.GetFileName(dllAbs),
+                            RemoteMem = remote,
                         }
                     );
                     started = true;
@@ -309,7 +311,13 @@ internal sealed unsafe partial class DebugLoop
                             Name = name,
                             DllAbsPath = dllAbs,
                             DllFile = Path.GetFileName(dllAbs),
-                            Cleanup = new Injector.HijackCleanup(stubMem, remote, flagAddr),
+                            Cleanup = new Injector.HijackCleanup(
+                                stubMem,
+                                remote,
+                                flagAddr,
+                                tid,
+                                checked((int)(flagAddr - stubMem))
+                            ),
                         }
                     );
                     started = true;
@@ -354,10 +362,16 @@ internal sealed unsafe partial class DebugLoop
                 Native.CloseHandle(thread.Thread);
                 p.Threads.RemoveAt(t);
                 Interlocked.Increment(ref _completed);
-                if (hmod != 0)
+                // A 4-GiB-aligned HMODULE has a zero low dword in the 32-bit
+                // exit code: check the module list before reporting failure.
+                IntPtr listedBase = IntPtr.Zero;
+                bool listed =
+                    hmod == 0 && ProcessList.TryGetModuleBase((int)p.Pid, thread.DllFile, out listedBase);
+                if (hmod != 0 || listed)
                 {
+                    IntPtr reportedBase = hmod != 0 ? new IntPtr(hmod) : listedBase;
                     _log.Info(
-                        $"Injected: '{p.Name}' (PID {p.Pid}) -> {thread.DllFile} via {thread.MethodLabel} (base 0x{hmod:X8})."
+                        $"Injected: '{p.Name}' (PID {p.Pid}) -> {thread.DllFile} via {thread.MethodLabel} (base 0x{reportedBase.ToInt64():X8})."
                     );
                     Native.VirtualFreeEx(p.Process, thread.RemoteMem, UIntPtr.Zero, Native.MEM_RELEASE);
                     // Bootstrap over the export - the debug path initializes
@@ -498,37 +512,51 @@ internal sealed unsafe partial class DebugLoop
             {
                 // The APC was queued before ContinueDebugEvent; the module load
                 // completes asynchronously once the thread continues.
+                IntPtr hProcess = Native.OpenProcess(ProcessList.InjectRights, false, w.Pid);
                 bool loaded = false;
-                for (
-                    int k = 0;
-                    k < 150 && !(loaded = ProcessList.IsModuleLoaded((int)w.Pid, w.DllFile!));
-                    k++
-                )
+                try
                 {
-                    Thread.Sleep(100);
-                }
-                Interlocked.Increment(ref _completed);
-                if (loaded)
-                {
-                    _log.Info(
-                        $"Injected: '{w.Name}' (PID {w.Pid}) -> {w.DllFile} via QueueUserAPC (debug loop)."
-                    );
-                    if (_o.Verify)
+                    for (
+                        int k = 0;
+                        k < 150 && !(loaded = ProcessList.IsModuleLoaded((int)w.Pid, w.DllFile!));
+                        k++
+                    )
                     {
-                        _log.Info($"Verified: '{w.DllFile}' is loaded in PID {w.Pid}.");
+                        Thread.Sleep(100);
                     }
-                    if (_inject.BootstrapEnabled())
+                    Interlocked.Increment(ref _completed);
+                    if (loaded)
                     {
-                        RunBootstrapInTarget(w);
+                        _log.Info(
+                            $"Injected: '{w.Name}' (PID {w.Pid}) -> {w.DllFile} via QueueUserAPC (debug loop)."
+                        );
+                        if (_o.Verify)
+                        {
+                            _log.Info($"Verified: '{w.DllFile}' is loaded in PID {w.Pid}.");
+                        }
+                        if (hProcess != IntPtr.Zero)
+                        {
+                            // The queued APC has consumed the UTF-16 path block.
+                            Native.VirtualFreeEx(hProcess, w.RemoteMem, UIntPtr.Zero, Native.MEM_RELEASE);
+                        }
+                        if (_inject.BootstrapEnabled())
+                        {
+                            RunBootstrapInTarget(w);
+                        }
+                    }
+                    else
+                    {
+                        _log.Warn(
+                            $"Injection of '{w.DllFile}' into '{w.Name}' (PID {w.Pid}) via APC: the module did not "
+                                + "appear within 15 s - counted as a failed injection."
+                        );
+                        Interlocked.Increment(ref _failures);
                     }
                 }
-                else
+                finally
                 {
-                    _log.Warn(
-                        $"Injection of '{w.DllFile}' into '{w.Name}' (PID {w.Pid}) via APC: the module did not "
-                            + "appear within 15 s - counted as a failed injection."
-                    );
-                    Interlocked.Increment(ref _failures);
+                    if (hProcess != IntPtr.Zero)
+                        Native.CloseHandle(hProcess);
                 }
                 break;
             }
@@ -562,35 +590,39 @@ internal sealed unsafe partial class DebugLoop
                         Interlocked.Increment(ref _failures);
                         break;
                     }
-                    _log.Info(
-                        $"Injected: '{w.Name}' (PID {w.Pid}) -> {w.DllFile} via Thread-Hijack (debug loop)."
-                    );
-                    if (_o.Verify)
+                    // The completion flag only proves that the stub executed,
+                    // not that LoadLibraryW succeeded: require the module to be
+                    // present before reporting success.
+                    bool loaded = false;
+                    for (
+                        int k = 0;
+                        k < 50 && !(loaded = ProcessList.IsModuleLoaded((int)w.Pid, w.DllFile!));
+                        k++
+                    )
                     {
-                        bool loaded = false;
-                        for (
-                            int k = 0;
-                            k < 5 && !(loaded = ProcessList.IsModuleLoaded((int)w.Pid, w.DllFile!));
-                            k++
-                        )
-                        {
-                            Thread.Sleep(100);
-                        }
-                        if (loaded)
+                        Thread.Sleep(100);
+                    }
+                    if (loaded)
+                    {
+                        _log.Info(
+                            $"Injected: '{w.Name}' (PID {w.Pid}) -> {w.DllFile} via Thread-Hijack (debug loop)."
+                        );
+                        if (_o.Verify)
                         {
                             _log.Info($"Verified: '{w.DllFile}' is loaded in PID {w.Pid}.");
                         }
-                        else
+                        if (_inject.BootstrapEnabled())
                         {
-                            _log.Warn(
-                                $"Verification: '{w.DllFile}' not found in PID {w.Pid} - counted as a failed injection."
-                            );
-                            Interlocked.Increment(ref _failures);
+                            RunBootstrapInTarget(w);
                         }
                     }
-                    if (_inject.BootstrapEnabled())
+                    else
                     {
-                        RunBootstrapInTarget(w);
+                        _log.Warn(
+                            $"Injection of '{w.DllFile}' into '{w.Name}' (PID {w.Pid}) via hijack: the module was not "
+                                + "loaded - counted as a failed injection."
+                        );
+                        Interlocked.Increment(ref _failures);
                     }
                 }
                 finally

@@ -15,18 +15,17 @@ public static unsafe partial class Native
     private static Dictionary<string, Dictionary<string, int>>? liveSlots;
     private static Dictionary<string, string>? livePins;
     private static bool liveScanAttempted;
+    private static bool liveScanMissingLogged;
 
     /// <summary>Family pin from the live registry ( e.g. "ISteamFriends" -> "SteamFriends017" ).</summary>
     internal static string? GetLivePinnedVersion(string familyName)
     {
-        EnsureLiveScan();
         return livePins != null && livePins.TryGetValue(familyName, out var pin) ? pin : null;
     }
 
     /// <summary>Slot verification against the family's live registry.</summary>
     internal static int? GetLiveSlotForFamily(string familyName, string method)
     {
-        EnsureLiveScan();
         if (
             liveSlots != null
             && liveSlots.TryGetValue(familyName, out var methods)
@@ -39,9 +38,15 @@ public static unsafe partial class Native
         return null;
     }
 
-    private static void EnsureLiveScan()
+    /// <summary>
+    /// Runs the live scan once per dynamic table build. A missing steam_api is
+    /// not latched forever: once the game's steam_api appears later, the next
+    /// resolution scans it. A module that was present but unextractable ( e.g.
+    /// x86 thunks ) is not rescanned.
+    /// </summary>
+    internal static void EnsureLiveRegistry()
     {
-        if (liveScanAttempted)
+        if (liveSlots != null || liveScanAttempted)
         {
             return;
         }
@@ -55,6 +60,15 @@ public static unsafe partial class Native
         {
             DebugLog($"Live slot registry: scan failed ({error.Message}) - keeping the checked-in registry.");
         }
+        if (
+            liveSlots == null
+            && GetModuleHandleW("steam_api64.dll") == 0
+            && GetModuleHandleW("steam_api.dll") == 0
+        )
+        {
+            // Allow a later retry as soon as the game's steam_api is loaded.
+            liveScanAttempted = false;
+        }
     }
 
     private static void ScanSteamApiModule()
@@ -67,7 +81,11 @@ public static unsafe partial class Native
 
         if (module == 0)
         {
-            DebugLog("Live-Slot-Registry: no steam_api loaded - staying with the checked-in registry.");
+            if (!liveScanMissingLogged)
+            {
+                liveScanMissingLogged = true;
+                DebugLog("Live-Slot-Registry: no steam_api loaded - staying with the checked-in registry.");
+            }
             return;
         }
 

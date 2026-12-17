@@ -119,11 +119,12 @@ internal sealed partial class Options
                 o.Provided.Add("linger");
                 return TokenResult.Continue;
             case "--attach":
-                o.AttachPid = Math.Clamp(
-                    ParseInt(TakeValue(argv, ref i, inline, name), name),
-                    1,
-                    int.MaxValue
-                );
+                int attachPid = ParseInt(TakeValue(argv, ref i, inline, name), name);
+                if (attachPid <= 0)
+                {
+                    throw new FormatException($"Option '--attach' expects a positive PID (got {attachPid}).");
+                }
+                o.AttachPid = attachPid;
                 o.Provided.Add("attach");
                 return TokenResult.Continue;
             case "--inject":

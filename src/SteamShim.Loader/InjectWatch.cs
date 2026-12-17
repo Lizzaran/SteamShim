@@ -19,7 +19,6 @@ internal sealed class InjectWatch
     private readonly InjectionService _inject;
     private readonly int _rootPid;
     private readonly IntPtr _rootHandle;
-    private readonly string _workDir;
     private readonly HashSet<string> _selfNames;
     private readonly HashSet<int> _known = new();
     private readonly HashSet<int> _injectedOrMatched = new();
@@ -35,6 +34,7 @@ internal sealed class InjectWatch
     private int _failures;
     private int _completed;
     private int _outstanding;
+    private bool _snapshotFailureLogged;
 
     public InjectWatch(
         Options o,
@@ -42,7 +42,6 @@ internal sealed class InjectWatch
         InjectionService inject,
         int rootPid,
         IntPtr rootHandle,
-        string workDir,
         HashSet<string> selfNames,
         IReadOnlyCollection<int> baselinePids
     )
@@ -52,7 +51,6 @@ internal sealed class InjectWatch
         _inject = inject;
         _rootPid = rootPid;
         _rootHandle = rootHandle;
-        _workDir = workDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         _selfNames = selfNames;
         // Baseline from the caller: captured BEFORE CreateProcessW, not here -
         // a game the launcher started in the meantime must not count as 'known'.
@@ -94,7 +92,21 @@ internal sealed class InjectWatch
                     _log.Detail($"Launched process (PID {_rootPid}) exited (exit code {_rootExitCode}).");
                 }
 
-                List<ProcessList.ProcEntry> snapshot = ProcessList.Snapshot();
+                if (!ProcessList.TrySnapshot(out var snapshot))
+                {
+                    // A failed snapshot is NOT an empty process list: keep the
+                    // baseline intact and skip this round so no already-running
+                    // process gets classified as a new injection target.
+                    if (!_snapshotFailureLogged)
+                    {
+                        _snapshotFailureLogged = true;
+                        _log.Warn(
+                            "Process snapshot failed - skipping the round and keeping the watch baseline."
+                        );
+                    }
+                    Thread.Sleep(_o.PollMs);
+                    continue;
+                }
                 var current = new HashSet<int>(snapshot.Count);
                 foreach (ProcessList.ProcEntry p in snapshot)
                 {
@@ -110,7 +122,8 @@ internal sealed class InjectWatch
 
                     bool skipped =
                         Wildcard.AnyMatch(_o.SkipNames, p.Name)
-                        || Wildcard.AnyMatch(Options.DefaultSkipPatterns, p.Name);
+                        || Wildcard.AnyMatch(Options.DefaultSkipPatterns, p.Name)
+                        || _o.SkipsProcess(p.Name, ProcessList.GetImagePath(p.Pid));
                     if (skipped)
                     {
                         // Positive trace for the skip decision ( an absence
@@ -182,13 +195,24 @@ internal sealed class InjectWatch
     {
         Interlocked.Increment(ref _attempts);
         Interlocked.Increment(ref _outstanding);
+        // Open the process while its identity is current: the handle remains
+        // bound to this process instance even if the PID is later reused.
+        IntPtr detectedHandle = Native.OpenProcess(ProcessList.InjectRights, false, (uint)p.Pid);
+        if (detectedHandle == IntPtr.Zero)
+        {
+            Interlocked.Increment(ref _failures);
+            Interlocked.Increment(ref _completed);
+            Interlocked.Decrement(ref _outstanding);
+            _log.Warn($"Injection into '{p.Name}' (PID {p.Pid}) failed: the process could not be opened.");
+            return;
+        }
         _ = Task.Run(() =>
         {
             try
             {
                 // The watch path honors the configured Verify ( the previous
                 // default 'true' ignored Verify=false from INI/CLI ).
-                if (!_inject.TryInjectPid(p.Pid, p.Name, IntPtr.Zero, 0, _o.Verify))
+                if (!_inject.TryInjectPid(p.Pid, p.Name, detectedHandle, 0, _o.Verify))
                 {
                     Interlocked.Increment(ref _failures);
                     _log.Warn($"Injection into '{p.Name}' (PID {p.Pid}) failed (see messages above).");
@@ -201,6 +225,7 @@ internal sealed class InjectWatch
             }
             finally
             {
+                Native.CloseHandle(detectedHandle);
                 Interlocked.Increment(ref _completed);
                 Interlocked.Decrement(ref _outstanding);
             }
@@ -225,57 +250,9 @@ internal sealed class InjectWatch
         // NOTE: the skip list is evaluated by the CALLER ( with the positive
         // 'Skip target detected' trace ) - this method only answers whether an
         // INJECT pattern matches.
-        if (Wildcard.AnyMatch(_o.InjectNames, p.Name))
-        {
+        if (_o.MatchesInjectProcess(p.Name, null))
             return true;
-        }
-
-        // Patterns containing a path: check against the path relative to the game folder.
-        foreach (string pattern in _o.InjectNames)
-        {
-            if (pattern.IndexOf(Path.DirectorySeparatorChar) < 0)
-            {
-                continue;
-            }
-            string? img = ProcessList.GetImagePath(p.Pid);
-            if (img is null)
-            {
-                continue;
-            }
-            string? dir = Path.GetDirectoryName(img);
-            // Only strict subdirectories carry a relative path to compare against
-            // ( for an exe directly in the game folder the pattern would need a
-            // separator, which a bare filename never matches anyway ).
-            if (string.IsNullOrEmpty(dir) || dir.Length <= _workDir.Length || !IsUnderWorkDir(dir))
-            {
-                continue;
-            }
-            string rel = img[(_workDir.Length + 1)..];
-            if (Wildcard.Matches(pattern, rel))
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /// <summary>
-    /// Separator-firm 'under the working directory' check: 'D:\game' must NOT
-    /// match 'D:\games2' - the next character after the prefix has to be a
-    /// directory separator ( or the directory itself must be the game folder ).
-    /// </summary>
-    private bool IsUnderWorkDir(string dir)
-    {
-        if (!dir.StartsWith(_workDir, StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-        if (dir.Length == _workDir.Length)
-        {
-            return true;
-        }
-        char c = dir[_workDir.Length];
-        return c == Path.DirectorySeparatorChar || c == Path.AltDirectorySeparatorChar;
+        return _o.MatchesInjectProcess(p.Name, ProcessList.GetImagePath(p.Pid));
     }
 
     /// <summary>

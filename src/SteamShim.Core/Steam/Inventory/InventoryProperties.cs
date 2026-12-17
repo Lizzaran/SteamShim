@@ -20,8 +20,119 @@ public sealed partial class LocalInventory
             return false;
         }
 
-        return data.Properties.TryGetValue(item.ToString(CultureInfo.InvariantCulture), out var values)
-            && values.Remove(name.ToLowerInvariant());
+        var itemKey = item.ToString(CultureInfo.InvariantCulture);
+        if (!data.Properties.TryGetValue(itemKey, out var values))
+        {
+            return false;
+        }
+
+        var propertyName = name.ToLowerInvariant();
+        if (!values.Remove(propertyName))
+        {
+            return false;
+        }
+
+        if (propertyName != AvailablePropertiesKey)
+        {
+            RemoveAvailableProperty(values, propertyName);
+        }
+        // A group with no real properties would shadow the item definition
+        // after a reload; delete it together with its metadata.
+        if (!values.Keys.Any(key => key != AvailablePropertiesKey))
+        {
+            data.Properties.Remove(itemKey);
+        }
+        return true;
+    }
+
+    private static void RemoveAvailableProperty(SortedDictionary<string, string> values, string propertyName)
+    {
+        if (!values.TryGetValue(AvailablePropertiesKey, out var available))
+        {
+            return;
+        }
+
+        var tokens = SplitPropertyList(available);
+        var kept = new List<string>(tokens.Count);
+        var removed = false;
+        foreach (var token in tokens)
+        {
+            if (!removed && PropertyTokenEquals(token, propertyName))
+            {
+                removed = true;
+                continue;
+            }
+            kept.Add(token);
+        }
+        if (!removed)
+        {
+            return;
+        }
+        if (kept.Count == 0)
+        {
+            values.Remove(AvailablePropertiesKey);
+        }
+        else
+        {
+            values[AvailablePropertiesKey] = string.Join(',', kept);
+        }
+    }
+
+    // The list stores comma-separated names, with entries containing JSON
+    // special characters quoted ( and legacy entries possibly nested ). Split
+    // only on unquoted commas and keep the original token text for survivors.
+    private static List<string> SplitPropertyList(string list)
+    {
+        var tokens = new List<string>();
+        var start = 0;
+        var quoted = false;
+        for (int index = 0; index < list.Length; index++)
+        {
+            var ch = list[index];
+            if (quoted && ch == '\\')
+            {
+                index++;
+                continue;
+            }
+            if (ch == '"')
+            {
+                quoted = !quoted;
+            }
+            else if (ch == ',' && !quoted)
+            {
+                tokens.Add(list[start..index]);
+                start = index + 1;
+            }
+        }
+        tokens.Add(list[start..]);
+        return tokens;
+    }
+
+    private static bool PropertyTokenEquals(string token, string propertyName)
+    {
+        if (string.Equals(token, propertyName, StringComparison.Ordinal))
+        {
+            return true;
+        }
+        if (token.Length < 2 || token[0] != '"')
+        {
+            return false;
+        }
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(token);
+            return string.Equals(
+                document.RootElement.ValueKind == System.Text.Json.JsonValueKind.String
+                    ? document.RootElement.GetString()
+                    : null,
+                propertyName,
+                StringComparison.Ordinal
+            );
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return false;
+        }
     }
 
     public bool SetProperty(ulong handle, ulong item, string name, string value)
@@ -85,32 +196,55 @@ public sealed partial class LocalInventory
 
     public bool Submit(CallbackDispatcher callbacks, ulong handle)
     {
-        CallbackDispatcher.Group owner;
-        lock (data)
+        // Serialize saves per shared inventory document, but keep the data lock
+        // free during disk I/O so property edits are not blocked by fsync.
+        lock (data.SaveGate)
         {
-            if (
-                !data.CanSave
-                || !CallbackDispatcher.IsLocal(handle)
-                || !results.TryGetValue((int)handle, out var result)
-                || result.Owner.Dispatcher != callbacks
-            )
-                return false;
+            byte[] bytes;
+            byte[]? original;
+            string savedPath;
+            CallbackDispatcher.Group owner;
+            lock (data)
+            {
+                if (
+                    !data.CanSave
+                    || !CallbackDispatcher.IsLocal(handle)
+                    || !results.TryGetValue((int)handle, out var result)
+                    || result.Owner.Dispatcher != callbacks
+                )
+                    return false;
+                bytes = SerializeSavedProperties().ToArray();
+                original = data.SavedBytes;
+                savedPath = data.SavedPath;
+                owner = result.Owner;
+            }
             try
             {
-                var bytes = SerializeSavedProperties().ToArray();
-                AtomicFile.WriteIfUnchanged(data.SavedPath, bytes, data.SavedBytes);
-                data.SavedBytes = bytes;
+                AtomicFile.WriteIfUnchanged(savedPath, bytes, original);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
                 // Keep pending edits for a retry, but never report the save as successful.
                 return false;
             }
-            result.Value.Timestamp = Timestamp();
-            owner = result.Owner;
-        }
 
-        Ready(callbacks, (int)handle, owner);
-        return true;
+            // Publishing the completion and checking liveness share the data
+            // lock: a parallel Destroy either wins before the save completes
+            // ( Submit reports failure ) or sees the posted notification owned
+            // by the group it closes. No completion is lost between the locks.
+            lock (data)
+            {
+                if (
+                    !results.TryGetValue((int)handle, out var current)
+                    || !ReferenceEquals(current.Owner, owner)
+                    || current.Owner.Dispatcher != callbacks
+                )
+                    return false;
+                data.SavedBytes = bytes;
+                current.Value.Timestamp = Timestamp();
+                Ready(callbacks, (int)handle, owner);
+                return true;
+            }
+        }
     }
 }

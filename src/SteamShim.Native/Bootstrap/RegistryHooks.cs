@@ -64,14 +64,19 @@ public static unsafe partial class Native
         || name == 0
         || size == 0
         || !RawStartsWithSteamClient((char*)name)
-        || !(Marshal.PtrToStringUni(name) ?? "").Contains("SteamClientDll", StringComparison.Ordinal);
+        || !IsSteamClientValueName(Marshal.PtrToStringUni(name));
 
     private static bool ShouldBypassAnsi(nint name, nint size) =>
         bypassRegistryHooks
         || name == 0
         || size == 0
         || !RawStartsWithSteamClient((byte*)name)
-        || !ReadUtf8String(name).Contains("SteamClientDll", StringComparison.Ordinal);
+        || !IsSteamClientValueName(ReadUtf8String(name));
+
+    // Only the two exact value names the commercial client queries are
+    // redirected; unrelated values that merely contain the prefix stay intact.
+    private static bool IsSteamClientValueName(string? name) =>
+        name is "SteamClientDll" or "SteamClientDll64";
 
     /// <summary>
     /// A 64-bit process can never load the 32-bit steamclient and vice versa.
@@ -187,10 +192,15 @@ public static unsafe partial class Native
         nint data,
         uint capacity,
         nint size,
+        nint type,
         byte[] bytes,
         string? logPrefix
     )
     {
+        // The synthesized answer is a REG_SZ string ( type out parameter of
+        // RegQueryValueEx / pvType of RegGetValue ).
+        if (type != 0)
+            *(uint*)type = 1;
         *(uint*)size = (uint)bytes.Length;
         if (capacity < bytes.Length)
         {
@@ -233,6 +243,8 @@ public static unsafe partial class Native
             {
                 // Size query: answer with our own module path.
                 DebugLog($"RegQueryW SteamClientDll64 (size query): result={result}");
+                if (type != 0)
+                    *(uint*)type = 1;
                 *(uint*)size = (uint)((moduleFilePath.Length + 1) * 2);
                 return 0;
             }
@@ -270,6 +282,7 @@ public static unsafe partial class Native
                 data,
                 capacity,
                 size,
+                type,
                 Encoding.Unicode.GetBytes(moduleFilePath + "\0"),
                 "RegQueryW"
             );
@@ -298,6 +311,8 @@ public static unsafe partial class Native
             if (data == 0)
             {
                 DebugLog($"RegQueryA SteamClientDll64 (size query): result={result}");
+                if (type != 0)
+                    *(uint*)type = 1;
                 *(uint*)size = (uint)(AnsiEncoding().GetByteCount(moduleFilePath) + 1);
                 return 0;
             }
@@ -325,6 +340,7 @@ public static unsafe partial class Native
                 data,
                 capacity,
                 size,
+                type,
                 AnsiEncoding().GetBytes(moduleFilePath + "\0"),
                 null
             );

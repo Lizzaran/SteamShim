@@ -15,7 +15,10 @@ public sealed class TicketService(FixConfiguration configuration)
     {
         // The ACTUAL ticket length, not the buffer capacity: a short ticket
         // would have its bytes past the real end patched with garbage.
-        if (length >= 0x4c)
+        // The declared length must also fit in the caller's buffer. When it
+        // does not ( or the buffer is too small for the patched region ), leave
+        // the ticket untouched and return the original handle unchanged.
+        if (length >= 0x4c && length <= (uint)ticket.Length)
         {
             BinaryPrimitives.WriteUInt32LittleEndian(ticket[0x48..], configuration.RealAppId);
         }

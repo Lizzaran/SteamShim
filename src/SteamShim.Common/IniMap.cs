@@ -54,11 +54,23 @@ internal sealed class IniMap : IDisposable
     public static IniMap CreateForProcess(int processId, string text) =>
         Create(NameForProcess(processId), text);
 
-    public static string? ReadForProcess(int processId)
+    public static string? ReadForProcess(int processId, bool markConsumed = false)
     {
         try
         {
-            return Read(NameForProcess(processId));
+            if (!markConsumed)
+                return Read(NameForProcess(processId));
+            if (!OperatingSystem.IsWindows())
+                throw new PlatformNotSupportedException("Named configuration mappings require Windows.");
+            using var file = MemoryMappedFile.OpenExisting(
+                NameForProcess(processId),
+                MemoryMappedFileRights.ReadWrite
+            );
+            using var view = file.CreateViewAccessor(0, 0, MemoryMappedFileAccess.ReadWrite);
+            var text = ReadText(view);
+            view.Write(ConsumedOffset, (byte)1);
+            view.Flush();
+            return text;
         }
         catch (FileNotFoundException)
         {

@@ -157,6 +157,14 @@ public static unsafe partial class Native
         {
             CloseHandle(thread);
         }
+        else
+        {
+            var error = new IOException(
+                $"CreateThread failed (Win32 {Marshal.GetLastWin32Error()}); the fallback bootstrap worker was not started."
+            );
+            DebugLog(error.Message);
+            RecordError(error);
+        }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
@@ -188,7 +196,7 @@ public static unsafe partial class Native
             EnsureModule();
             if (AttachCore(moduleHandle) == 0)
             {
-                throw new IOException(lastErrorMessage);
+                throw new IOException(ReadLastError());
             }
         }
     }
@@ -239,7 +247,7 @@ public static unsafe partial class Native
             var initialize = (delegate* unmanaged[Cdecl]<nint, nint, nint, byte>)&Initialize;
             if (initialize(GetUtf8Pointer(ini), GetUtf8Pointer(data), 0) == 0)
             {
-                throw new InvalidOperationException(lastErrorMessage);
+                throw new InvalidOperationException(ReadLastError());
             }
 
             DebugLog($"AttachCore: initialization ok (ini='{ini}', data='{data}').");

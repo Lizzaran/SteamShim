@@ -17,7 +17,19 @@ internal static unsafe partial class Injector
 {
     // Addresses to release in the target once the hijack stub has demonstrably
     // run ( set by TryHijack on success; the caller owns the cleanup then ).
-    internal sealed record HijackCleanup(IntPtr StubMem, IntPtr PathMem, IntPtr FlagAddr);
+    internal sealed record HijackCleanup(
+        IntPtr StubMem,
+        IntPtr PathMem,
+        IntPtr FlagAddr,
+        uint ThreadId,
+        int StubSize
+    );
+
+    // An APC wait stub is queued only for a suspended startup thread. The
+    // completion flag lives in a separate read-write page; once the stub has
+    // written it and the thread's RIP is outside the executable stub page,
+    // both pages are released.
+    internal sealed record ApcCleanup(IntPtr StubMem, IntPtr DataMem, uint ThreadId, int StubSize);
 
     public static int Err() => Marshal.GetLastWin32Error();
 
@@ -54,13 +66,14 @@ internal static unsafe partial class Injector
         string dllAbsPath,
         InjectionMethod method,
         Logger log,
-        IntPtr waitFunction,
-        IntPtr waitHandle,
         out IntPtr moduleBase,
         out InjectionMethod usedMethod,
         out string? methodLabel,
         out string? error,
-        out HijackCleanup? hijackCleanup
+        out HijackCleanup? hijackCleanup,
+        out IntPtr startupGateLoader,
+        out IntPtr apcPathBlock,
+        out ApcCleanup? apcCleanup
     )
     {
         moduleBase = IntPtr.Zero;
@@ -68,6 +81,9 @@ internal static unsafe partial class Injector
         methodLabel = null;
         error = null;
         hijackCleanup = null;
+        startupGateLoader = IntPtr.Zero;
+        apcPathBlock = IntPtr.Zero;
+        apcCleanup = null;
 
         byte[] payload = Encoding.Unicode.GetBytes(dllAbsPath + "\0");
 
@@ -90,12 +106,54 @@ internal static unsafe partial class Injector
         string? labelLocal = null;
         string? lastError = null;
         HijackCleanup? hijackLocal = null;
+        ApcCleanup? apcLocal = null;
+        IntPtr successfulPathBlock = IntPtr.Zero;
+
+        // The startup gate is only created when the APC/hijack stage is
+        // actually attempted ( never for a successful loadlib/nt stage ). It
+        // blocks the suspended startup thread until the bootstrap finished.
+        IntPtr waitFunction = IntPtr.Zero;
+        IntPtr targetGate = IntPtr.Zero;
+        IntPtr loaderGate = IntPtr.Zero;
+        void EnsureStartupGate()
+        {
+            if (targetGate != IntPtr.Zero || loaderGate != IntPtr.Zero)
+            {
+                return;
+            }
+            waitFunction = Native.GetProcAddress(k32, "WaitForSingleObject");
+            IntPtr gate = Native.CreateEventW(IntPtr.Zero, true, false, null);
+            if (
+                waitFunction != IntPtr.Zero
+                && gate != IntPtr.Zero
+                && Native.DuplicateHandle(
+                    Native.GetCurrentProcess(),
+                    gate,
+                    hProcess,
+                    out targetGate,
+                    0,
+                    false,
+                    Native.DuplicateSameAccess
+                )
+            )
+            {
+                loaderGate = gate;
+                log.Detail("Startup gate created for the asynchronous injection method.");
+                return;
+            }
+            if (gate != IntPtr.Zero)
+                Native.CloseHandle(gate);
+            targetGate = IntPtr.Zero;
+            waitFunction = IntPtr.Zero;
+            log.Warn("Startup gate could not be created - apc/hijack may race the game startup.");
+        }
 
         bool Try(InjectionMethod m)
         {
             baseLocal = IntPtr.Zero;
             labelLocal = null;
             hijackLocal = null;
+            apcLocal = null;
             string? err = null;
 
             // A fresh remote block per attempt: a failed stage already frees its
@@ -130,8 +188,9 @@ internal static unsafe partial class Injector
             }
             if (!writeOk || (uint)written != (uint)payload.Length)
             {
+                int writeError = Err();
                 Native.VirtualFreeEx(hProcess, remote, UIntPtr.Zero, Native.MEM_RELEASE);
-                lastError = Describe(Err(), "WriteProcessMemory");
+                lastError = Describe(writeError, "WriteProcessMemory");
                 return false;
             }
 
@@ -163,6 +222,8 @@ internal static unsafe partial class Injector
                     );
                     break;
                 case InjectionMethod.Apc:
+                    if (knownThreadId != 0)
+                        EnsureStartupGate();
                     ok = TryApc(
                         hProcess,
                         pid,
@@ -170,12 +231,15 @@ internal static unsafe partial class Injector
                         loadLibraryW,
                         remote,
                         waitFunction,
-                        waitHandle,
+                        targetGate,
                         out labelLocal,
-                        out err
+                        out err,
+                        out apcLocal
                     );
                     break;
                 case InjectionMethod.Hijack:
+                    if (knownThreadId != 0)
+                        EnsureStartupGate();
                     ok = TryHijack(
                         hProcess,
                         pid,
@@ -183,7 +247,7 @@ internal static unsafe partial class Injector
                         loadLibraryW,
                         remote,
                         waitFunction,
-                        waitHandle,
+                        targetGate,
                         out labelLocal,
                         out err,
                         out hijackLocal
@@ -200,6 +264,8 @@ internal static unsafe partial class Injector
                 lastError = err;
                 return false;
             }
+            if (m == InjectionMethod.Apc)
+                successfulPathBlock = remote;
             return true;
         }
 
@@ -256,6 +322,21 @@ internal static unsafe partial class Injector
         methodLabel = labelLocal;
         error = success ? null : lastError;
         hijackCleanup = hijackLocal;
+        apcCleanup = success ? apcLocal : null;
+        if (success)
+        {
+            startupGateLoader =
+                (usedLocal == InjectionMethod.Apc || usedLocal == InjectionMethod.Hijack)
+                    ? loaderGate
+                    : IntPtr.Zero;
+            apcPathBlock = successfulPathBlock;
+            if (startupGateLoader == IntPtr.Zero && loaderGate != IntPtr.Zero)
+                Native.CloseHandle(loaderGate);
+        }
+        else if (loaderGate != IntPtr.Zero)
+        {
+            Native.CloseHandle(loaderGate);
+        }
         return success;
     }
 }

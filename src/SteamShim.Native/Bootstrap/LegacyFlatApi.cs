@@ -114,6 +114,69 @@ public static unsafe partial class Native
         }
     }
 
+    // Typed forwarding for legacy exports with 64-bit arguments. The generic
+    // nint trampoline above cannot represent a ulong on x86: nint is 32-bit
+    // there and an 8-byte argument occupies two stack slots, so subsequent
+    // arguments would shift. These helpers pass the exact C signatures.
+    private static void ForwardTyped(string name, Action<nint> call)
+    {
+        try
+        {
+            if (flatSessionEnded)
+            {
+                DebugLog($"Legacy flat forward '{name}' ignored: session ended (Steam_Shutdown).");
+                return;
+            }
+            EnsureSteamClient();
+            call(NativeLibrary.GetExport(steamClientHandle, name));
+        }
+        catch (Exception error)
+        {
+            DebugLog($"Legacy flat forward '{name}' failed: {error.Message}");
+            RecordError(error);
+        }
+    }
+
+    private static byte ForwardTypedByte(string name, Func<nint, byte> call)
+    {
+        try
+        {
+            if (flatSessionEnded)
+            {
+                DebugLog($"Legacy flat forward '{name}' ignored: session ended (Steam_Shutdown).");
+                return 0;
+            }
+            EnsureSteamClient();
+            return call(NativeLibrary.GetExport(steamClientHandle, name));
+        }
+        catch (Exception error)
+        {
+            DebugLog($"Legacy flat forward '{name}' failed: {error.Message}");
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    private static int ForwardTypedInt(string name, Func<nint, int> call)
+    {
+        try
+        {
+            if (flatSessionEnded)
+            {
+                DebugLog($"Legacy flat forward '{name}' ignored: session ended (Steam_Shutdown).");
+                return 0;
+            }
+            EnsureSteamClient();
+            return call(NativeLibrary.GetExport(steamClientHandle, name));
+        }
+        catch (Exception error)
+        {
+            DebugLog($"Legacy flat forward '{name}' failed: {error.Message}");
+            RecordError(error);
+            return 0;
+        }
+    }
+
     private static int RunFlat(Func<int> operation, string name)
     {
         try
@@ -348,18 +411,14 @@ public static unsafe partial class Native
                     ((delegate* unmanaged[Cdecl]<void>)shutdown)();
                 }
 
-                // The documented release path of the wrapper registry
-                // ( InterfaceWrapping ): every native wrapper allocation and
-                // its GCHandle built up over the session is freed here.
-                ReleaseAllInterfaceWrappers();
+                // Wrappers and their GCHandles stay alive: the game may still
+                // hold interface pointers or be inside a call that waits for
+                // SynchronizationRoot while shutdown runs. Freeing them here
+                // was a use-after-free ( keep them until process exit ).
                 lock (SynchronizationRoot)
                 {
-                    // The wrapped flat client and the pipe/user session
-                    // context die WITH the released wrappers: reset them so
-                    // no consumer can hand a freed pointer to the original
-                    // client ( FlatClient throws afterwards, the
-                    // CreateInterface fallback and the anchor resolution
-                    // check LastWrappedClient/pipe and decline cleanly ).
+                    // Reset the flat-session context so later callers fail
+                    // cleanly instead of reusing the ended session.
                     flatClient = 0;
                     flatSessionEnded = true;
                     LastSteamPipe = 0;
@@ -371,7 +430,17 @@ public static unsafe partial class Native
                 // that may have died with the original's shutdown - a later
                 // anchor comparison must not dereference them.
                 InvalidateCatalogAnchors();
-                DebugLog("Legacy: Steam_Shutdown completed (wrappers released).");
+                // Close the process's storage write streams; already flushed
+                // bytes stay on disk and their handles are released.
+                try
+                {
+                    Runtime?.Storage.CloseAllStreams();
+                }
+                catch (Exception error)
+                {
+                    DebugLog($"Legacy: closing storage streams after shutdown failed: {error.Message}");
+                }
+                DebugLog("Legacy: Steam_Shutdown completed (wrappers retained).");
                 return 0;
             },
             "Steam_Shutdown"
@@ -383,7 +452,9 @@ public static unsafe partial class Native
 
     [UnmanagedCallersOnly(EntryPoint = "Steam_LogOn", CallConvs = [typeof(CallConvCdecl)])]
     public static void LegacyLogOn(int user, ulong steamId) =>
-        ForwardFlat("Steam_LogOn", user, (nint)steamId);
+        ForwardTyped("Steam_LogOn", export =>
+            ((delegate* unmanaged[Cdecl]<int, ulong, void>)export)(user, steamId)
+        );
 
     [UnmanagedCallersOnly(EntryPoint = "Steam_LogOff", CallConvs = [typeof(CallConvCdecl)])]
     public static void LegacyLogOff(int user) => ForwardFlat("Steam_LogOff", user);
@@ -397,14 +468,15 @@ public static unsafe partial class Native
         ushort serverPort,
         int secure
     ) =>
-        ForwardFlat(
-            "Steam_InitiateGameConnection",
-            blob,
-            blobMax,
-            (nint)gameId,
-            serverIp,
-            (nint)serverPort,
-            (nint)secure
+        ForwardTypedInt("Steam_InitiateGameConnection", export =>
+            ((delegate* unmanaged[Cdecl]<nint, int, ulong, nint, ushort, int, int>)export)(
+                blob,
+                blobMax,
+                gameId,
+                serverIp,
+                serverPort,
+                secure
+            )
         );
 
     [UnmanagedCallersOnly(EntryPoint = "Steam_TerminateGameConnection", CallConvs = [typeof(CallConvCdecl)])]
@@ -464,7 +536,9 @@ public static unsafe partial class Native
 
     [UnmanagedCallersOnly(EntryPoint = "Steam_GSLogOn", CallConvs = [typeof(CallConvCdecl)])]
     public static void LegacyGSLogOn(int pipe, int user, ulong gameId) =>
-        ForwardFlat("Steam_GSLogOn", pipe, user, (nint)gameId);
+        ForwardTyped("Steam_GSLogOn", export =>
+            ((delegate* unmanaged[Cdecl]<int, int, ulong, void>)export)(pipe, user, gameId)
+        );
 
     [UnmanagedCallersOnly(EntryPoint = "Steam_GSRemoveUserConnect", CallConvs = [typeof(CallConvCdecl)])]
     public static void LegacyGSRemoveUserConnect(int pipe, int user, nint ticket) =>
@@ -479,14 +553,15 @@ public static unsafe partial class Native
         ulong userSteamId,
         nint gameserverId
     ) =>
-        (byte)ForwardFlat(
-            "Steam_GSSendSteam2UserConnect",
-            pipe,
-            user,
-            ticket,
-            length,
-            (nint)userSteamId,
-            gameserverId
+        ForwardTypedByte("Steam_GSSendSteam2UserConnect", export =>
+            ((delegate* unmanaged[Cdecl]<int, int, nint, int, ulong, nint, byte>)export)(
+                pipe,
+                user,
+                ticket,
+                length,
+                userSteamId,
+                gameserverId
+            )
         );
 
     [UnmanagedCallersOnly(EntryPoint = "Steam_GSSendSteam3UserConnect", CallConvs = [typeof(CallConvCdecl)])]
@@ -496,11 +571,22 @@ public static unsafe partial class Native
         ulong unID,
         nint pvTicket,
         int cubTicket
-    ) => (byte)ForwardFlat("Steam_GSSendSteam3UserConnect", pipe, user, (nint)unID, pvTicket, cubTicket);
+    ) =>
+        ForwardTypedByte("Steam_GSSendSteam3UserConnect", export =>
+            ((delegate* unmanaged[Cdecl]<int, int, ulong, nint, int, byte>)export)(
+                pipe,
+                user,
+                unID,
+                pvTicket,
+                cubTicket
+            )
+        );
 
     [UnmanagedCallersOnly(EntryPoint = "Steam_GSSendUserDisconnect", CallConvs = [typeof(CallConvCdecl)])]
     public static void LegacyGSSendUserDisconnect(int pipe, int user, ulong userSteamId) =>
-        ForwardFlat("Steam_GSSendUserDisconnect", pipe, user, (nint)userSteamId);
+        ForwardTyped("Steam_GSSendUserDisconnect", export =>
+            ((delegate* unmanaged[Cdecl]<int, int, ulong, void>)export)(pipe, user, userSteamId)
+        );
 
     [UnmanagedCallersOnly(EntryPoint = "Steam_GSSendUserStatusResponse", CallConvs = [typeof(CallConvCdecl)])]
     public static void LegacyGSSendUserStatusResponse(int pipe, int user, nint blob, int length) =>

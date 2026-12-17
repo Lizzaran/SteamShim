@@ -27,7 +27,21 @@ public static unsafe partial class Native
         }
 
         var thread = new Thread(OverlayWorker) { IsBackground = true, Name = "SteamShim overlay host" };
-        thread.Start();
+        try
+        {
+            thread.Start();
+        }
+        catch (Exception error)
+        {
+            lock (SynchronizationRoot)
+            {
+                overlayHostStarted = false;
+            }
+            DebugLog($"Overlay: host thread could not be started ({error.Message}).");
+            RecordError(error);
+            overlayPrepared.Set();
+            return;
+        }
 
         // With HideModule the game must never see the overlay library either.
         // Wait (bounded) until it is loaded and cloaked so a direct launch

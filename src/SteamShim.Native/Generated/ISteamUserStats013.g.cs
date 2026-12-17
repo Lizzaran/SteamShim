@@ -226,7 +226,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUserStats013_GetAchievementDisplayAttribute");
         try
         {
-            return GetUtf8Pointer(Runtime.Schema.Attribute(ReadUtf8String(name), ReadUtf8String(key)));
+            return GetScratchUtf8Pointer(Runtime.Schema.Attribute(ReadUtf8String(name), ReadUtf8String(key)));
         }
         catch (Exception error)
         {
@@ -280,7 +280,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUserStats013_GetAchievementName");
         try
         {
-            return GetUtf8Pointer(
+            return GetScratchUtf8Pointer(
                 iAchievement < Runtime.Schema.Achievements.Count
                     ? Runtime.Schema.Achievements[(int)iAchievement].Name
                     : ""
@@ -478,7 +478,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUserStats013_GetLeaderboardName");
         try
         {
-            return GetUtf8Pointer(GetInterfaceLeaderboards(self).Find(hSteamLeaderboard)?.Name ?? "");
+            return GetScratchUtf8Pointer(GetInterfaceLeaderboards(self).Find(hSteamLeaderboard)?.Name ?? "");
         }
         catch (Exception error)
         {
@@ -1256,7 +1256,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUserStats013_GetAchievementDisplayAttribute");
         try
         {
-            return GetUtf8Pointer(Runtime.Schema.Attribute(ReadUtf8String(name), ReadUtf8String(key)));
+            return GetScratchUtf8Pointer(Runtime.Schema.Attribute(ReadUtf8String(name), ReadUtf8String(key)));
         }
         catch (Exception error)
         {
@@ -1310,7 +1310,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUserStats013_GetAchievementName");
         try
         {
-            return GetUtf8Pointer(
+            return GetScratchUtf8Pointer(
                 iAchievement < Runtime.Schema.Achievements.Count
                     ? Runtime.Schema.Achievements[(int)iAchievement].Name
                     : ""
@@ -1508,7 +1508,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUserStats013_GetLeaderboardName");
         try
         {
-            return GetUtf8Pointer(GetInterfaceLeaderboards(self).Find(hSteamLeaderboard)?.Name ?? "");
+            return GetScratchUtf8Pointer(GetInterfaceLeaderboards(self).Find(hSteamLeaderboard)?.Name ?? "");
         }
         catch (Exception error)
         {

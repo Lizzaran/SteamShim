@@ -33,14 +33,24 @@ internal static unsafe class SteamApiLocator
         fixed char szModule[256];
         fixed char szExePath[260];
 
-        public readonly string ModuleName
+        // Allocation-free prefix/suffix test on the fixed module-name buffer.
+        public readonly bool IsSteamApiModuleName()
         {
-            get
+            fixed (char* p = szModule)
             {
-                fixed (char* p = szModule)
+                var name = new ReadOnlySpan<char>(p, 256);
+                var length = name.IndexOf('\0');
+                if (length < 0)
                 {
-                    return new string(p);
+                    length = name.Length;
                 }
+                if (length < 13)
+                {
+                    return false;
+                }
+                var text = name[..length];
+                return text.StartsWith("steam_api", StringComparison.OrdinalIgnoreCase)
+                    && text.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
             }
         }
     }
@@ -94,11 +104,7 @@ internal static unsafe class SteamApiLocator
 
             do
             {
-                string module = entry.ModuleName;
-                if (
-                    module.StartsWith("steam_api", StringComparison.OrdinalIgnoreCase)
-                    && module.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
-                )
+                if (entry.IsSteamApiModuleName())
                 {
                     // FROM_ADDRESS without UNCHANGED_REFCOUNT: takes a +1
                     // reference on the module containing the base address.
@@ -106,8 +112,8 @@ internal static unsafe class SteamApiLocator
                     {
                         return handle;
                     }
-
-                    return 0;
+                    // Pinning this candidate failed: keep looking for another
+                    // steam_api module instead of committing to the dead one.
                 }
             } while (Module32NextW(snapshot, ref entry));
 
@@ -119,6 +125,64 @@ internal static unsafe class SteamApiLocator
         }
     }
 
+    /// <summary>
+    /// All remaining steam_api candidates ( each with its own +1 reference )
+    /// for the cold failure path when the first match cannot be bound.
+    /// </summary>
+    internal static nint[] FindAlternativeSteamApiModules(nint exclude)
+    {
+        var handles = new List<nint>();
+        void Add(nint handle)
+        {
+            if (handle != 0 && handle != exclude && !handles.Contains(handle))
+            {
+                handles.Add(handle);
+            }
+            else if (handle != 0)
+            {
+                FreeLibrary(handle);
+            }
+        }
+
+        foreach (string name in StandardNames)
+        {
+            if (GetModuleHandleExW(0, name, out var handle) && handle != 0)
+            {
+                Add(handle);
+            }
+        }
+
+        var snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, 0);
+        if (snapshot == 0 || snapshot == -1)
+        {
+            return handles.ToArray();
+        }
+
+        try
+        {
+            var entry = new MODULEENTRY32W { dwSize = (uint)sizeof(MODULEENTRY32W) };
+            if (Module32FirstW(snapshot, ref entry))
+            {
+                do
+                {
+                    if (
+                        entry.IsSteamApiModuleName()
+                        && GetModuleHandleExFromAddress(FromAddress, entry.hModule, out var handle)
+                    )
+                    {
+                        Add(handle);
+                    }
+                } while (Module32NextW(snapshot, ref entry));
+            }
+        }
+        finally
+        {
+            CloseHandle(snapshot);
+        }
+
+        return handles.ToArray();
+    }
+
     private const uint FromAddress = 0x00000004;
 
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
@@ -126,4 +190,7 @@ internal static unsafe class SteamApiLocator
 
     [DllImport("kernel32.dll", SetLastError = true, EntryPoint = "GetModuleHandleExW")]
     private static extern bool GetModuleHandleExFromAddress(uint flags, nint address, out nint module);
+
+    [DllImport("kernel32.dll")]
+    private static extern int FreeLibrary(nint module);
 }

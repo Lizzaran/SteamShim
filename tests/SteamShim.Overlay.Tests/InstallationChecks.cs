@@ -48,6 +48,35 @@ internal static partial class Program
             ),
             OverlayResult.Ok
         );
+
+        const string steam = @"C:\Program Files (x86)\Steam";
+        static bool SteamFiles(string path) =>
+            path == steam + @"\steamclient64.dll" || path == steam + @"\GameOverlayRenderer64.dll";
+        Expect(
+            OverlayInstallation.InspectInstallDirectory(
+                view => view == RegistryView.Registry64 ? steam : null,
+                SteamFiles
+            ),
+            OverlayResult.Ok
+        );
+        Expect(
+            OverlayInstallation.InspectInstallDirectory(
+                view => view == RegistryView.Registry32 ? steam : null,
+                path => path == steam + @"\steamclient64.dll"
+            ),
+            OverlayResult.RendererMissing
+        );
+        Expect(
+            OverlayInstallation.InspectInstallDirectory(_ => null, UnexpectedProbe),
+            OverlayResult.ClientPathMissing
+        );
+        Expect(
+            OverlayInstallation.InspectInstallDirectory(
+                _ => throw new UnauthorizedAccessException(),
+                UnexpectedProbe
+            ),
+            OverlayResult.RegistryAccessDenied
+        );
     }
 
     private static void CheckInstallationMismatch()
@@ -260,6 +289,7 @@ internal static partial class Program
         );
         Expect(host.Starts, 0);
         Expect(host.Stops, 0);
+        Expect(host.Disposals, 3);
     }
 
     // Archive checks never load a renderer or alter Steam. The client paths are

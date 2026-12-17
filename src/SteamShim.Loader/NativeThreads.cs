@@ -11,6 +11,7 @@ internal static unsafe partial class Native
     public const uint THREAD_SUSPEND_RESUME = 0x0002;
     public const uint QUEUE_USER_APC_FLAGS_SPECIAL_USER_APC = 1;
     public const uint THREAD_ALL_ACCESS = 0x1FFFFF;
+    public const uint PAGE_EXECUTE_READ = 0x20;
 
     // CONTEXT (size and offsets depend on bitness)
     public const int CONTEXT_X64_SIZE = 0x4D0;
@@ -33,6 +34,15 @@ internal static unsafe partial class Native
 
     [DllImport("kernel32.dll", SetLastError = true)]
     public static extern bool GetThreadContext(IntPtr thread, IntPtr context);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool VirtualProtectEx(
+        IntPtr hProcess,
+        IntPtr lpAddress,
+        UIntPtr dwSize,
+        uint flNewProtect,
+        out uint lpflOldProtect
+    );
 
     [DllImport("kernel32.dll", SetLastError = true)]
     public static extern bool SetThreadContext(IntPtr thread, IntPtr context);

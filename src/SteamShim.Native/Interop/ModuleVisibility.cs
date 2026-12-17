@@ -66,7 +66,8 @@ public static unsafe partial class Native
     private static void HideModuleFromPeb(nint module)
     {
         // The native helper unlinks this module from the three PEB loader lists.
-        UnlinkEntry(FindLoaderEntry(module));
+        // Modifying the loader lists requires the Windows loader lock.
+        UnderLoaderLock(() => UnlinkEntry(FindLoaderEntry(module)));
     }
 
     /// <summary>
@@ -98,10 +99,40 @@ public static unsafe partial class Native
     /// </summary>
     internal static void HideModuleEntry(nint module)
     {
+        // Never mutate the loader lists protocol-free while other threads may
+        // load or unload modules; take the Windows loader lock around the edit.
+        UnderLoaderLock(() => HideModuleEntryUnderLoaderLock(module));
+    }
+
+    /// <summary>
+    /// Hides a module entry when the caller already holds the loader lock
+    /// ( the module initializer / early-cloak path runs under the loader lock ).
+    /// </summary>
+    internal static void HideModuleEntryUnderLoaderLock(nint module)
+    {
         var entry = FindLoaderEntry(module);
         WipeEntryString(entry, PebLayout.FullDllNameLengthOffset, PebLayout.FullDllNameBufferOffset);
         WipeEntryString(entry, PebLayout.BaseDllNameLengthOffset, PebLayout.BaseDllNameBufferOffset);
         UnlinkEntry(entry);
+    }
+
+    private static void UnderLoaderLock(Action action)
+    {
+        // LdrLockLoaderLock is recursive for the owning thread; callers that
+        // already hold the loader lock should use the *UnderLoaderLock helper.
+        var status = LdrLockLoaderLock(0, out _, out var cookie);
+        if (status < 0)
+        {
+            throw new IOException($"Failed to acquire the loader lock (0x{status:X8}).");
+        }
+        try
+        {
+            action();
+        }
+        finally
+        {
+            LdrUnlockLoaderLock(0, cookie);
+        }
     }
 
     private static void UnlinkEntry(nint* entry)

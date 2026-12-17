@@ -13,7 +13,7 @@ public static unsafe partial class Native
         public readonly LocalLeaderboards Leaderboards = new(runtime.Callbacks);
         public readonly System.Collections.Concurrent.ConcurrentDictionary<
             ulong,
-            (string Name, uint Offset, uint Count)
+            (string Name, uint Offset, uint Count, long Sequence)
         > AsyncReads = new();
     }
 

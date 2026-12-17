@@ -6,7 +6,8 @@ namespace SteamShim;
 
 public static unsafe partial class Native
 {
-    // Export SteamShim, original vftable RVA 0x22bee0, 15 slots.
+    // Export SteamShim, original vftable RVA 0x22bee0, 15 slots plus the
+    // additive length-bounded pattern-scan slot at index 15.
     // These functions return independent CRT allocations, owned by the caller.
     private static nint fixApiInstance;
 
@@ -32,7 +33,7 @@ public static unsafe partial class Native
                 return fixApiInstance;
             }
 
-            var table = (nint*)NativeMemory.Alloc((nuint)(15 * sizeof(nint)));
+            var table = (nint*)NativeMemory.Alloc((nuint)(16 * sizeof(nint)));
             table[0] = (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint>)&ConvertUtf8ToUtf16;
             table[1] = (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint, nint>)&ReadConfigurationString;
             table[2] = (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint, byte>)&ReadConfigurationFlag;
@@ -48,6 +49,8 @@ public static unsafe partial class Native
             table[12] = (nint)(delegate* unmanaged[Cdecl]<nint, nint, byte>)&RemoveNativeHook;
             table[13] = (nint)(delegate* unmanaged[Cdecl]<nint, nint, byte, nint>)&GetGenericSteamInterface;
             table[14] = (nint)(delegate* unmanaged[Cdecl]<nint, nint>)&GetDataDirectory;
+            table[15] = (nint)
+                (delegate* unmanaged[Cdecl]<nint, nint, nint, nint, nint, nint>)&FindBytePatternBounded;
             var instance = (nint*)NativeMemory.AllocZeroed(2, (nuint)sizeof(nint));
             instance[0] = (nint)table;
             fixApiInstance = (nint)instance;

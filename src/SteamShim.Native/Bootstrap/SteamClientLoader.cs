@@ -147,12 +147,20 @@ public static unsafe partial class Native
                     );
                 }
 
-                if (NativeLibrary.TryGetExport(clientModule, "SteamShim_Initialize", out _))
+                try
                 {
-                    throw new IOException("Original steamclient required");
+                    if (NativeLibrary.TryGetExport(clientModule, "SteamShim_Initialize", out _))
+                    {
+                        throw new IOException("Original steamclient required");
+                    }
+                    steamClientHandle = clientModule;
+                }
+                catch
+                {
+                    NativeLibrary.Free(clientModule);
+                    throw;
                 }
 
-                steamClientHandle = clientModule;
                 DebugLog("LoadSteamClient: original steamclient loaded.");
                 // Steam ships the overlay renderer per architecture side by
                 // side; a 32-bit process must preload the 32-bit renderer.

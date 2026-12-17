@@ -43,7 +43,9 @@ internal static unsafe partial class Injector
             return null;
         }
 
-        IntPtr proc = baseAddress + (int)rva;
+        // Unsigned pointer arithmetic: (int)rva would sign-extend an RVA with
+        // bit 31 set on x64 and point before the module base.
+        IntPtr proc = (IntPtr)((ulong)baseAddress.ToInt64() + rva);
         if (sizeof(IntPtr) == 4)
         {
             // x86 calling-convention bridge: the remote thread proc is stdcall

@@ -24,10 +24,14 @@ public static unsafe partial class Native
                 && result != null
             )
             {
-                if (currentCallbackBuffer != 0)
-                {
-                    NativeMemory.Free((void*)currentCallbackBuffer);
-                }
+                // Clear the field immediately after freeing: if the new
+                // allocation or copy below throws, the stale pointer must not
+                // be freed again by the next callback call.
+                var previous = currentCallbackBuffer;
+                currentCallbackBuffer = 0;
+                isCurrentCallbackLocal = false;
+                if (previous != 0)
+                    NativeMemory.Free((void*)previous);
 
                 var payload = result.Payload;
                 var id = result.CallbackId;
@@ -40,8 +44,17 @@ public static unsafe partial class Native
                     BinaryPrimitives.WriteInt32LittleEndian(payload.AsSpan(12), result.Payload.Length);
                 }
 
-                currentCallbackBuffer = (nint)NativeMemory.Alloc((nuint)payload.Length);
-                payload.CopyTo(new Span<byte>((void*)currentCallbackBuffer, payload.Length));
+                var buffer = (nint)NativeMemory.Alloc((nuint)payload.Length);
+                try
+                {
+                    payload.CopyTo(new Span<byte>((void*)buffer, payload.Length));
+                }
+                catch
+                {
+                    NativeMemory.Free((void*)buffer);
+                    throw;
+                }
+                currentCallbackBuffer = buffer;
                 *(NativeCallbackMessage*)message = new NativeCallbackMessage
                 {
                     User = 1,
@@ -54,6 +67,13 @@ public static unsafe partial class Native
             }
 
             isCurrentCallbackLocal = false;
+            // A local buffer that FreeLastCallback never consumed would stay
+            // allocated forever once this thread forwards callbacks instead.
+            if (currentCallbackBuffer != 0)
+            {
+                NativeMemory.Free((void*)currentCallbackBuffer);
+                currentCallbackBuffer = 0;
+            }
             if (steamClientHandle == 0)
             {
                 return 0;

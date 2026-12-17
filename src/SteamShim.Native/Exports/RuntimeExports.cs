@@ -8,6 +8,7 @@ public static unsafe partial class Native
     [UnmanagedCallersOnly(EntryPoint = "SteamShim_Initialize", CallConvs = [typeof(CallConvCdecl)])]
     public static byte Initialize(nint iniPath, nint dataPath, nint steamClientPath)
     {
+        nint loadedModule = 0;
         try
         {
             lock (SynchronizationRoot)
@@ -51,16 +52,22 @@ public static unsafe partial class Native
                         throw new ArgumentException("CreateInterface is missing from the steam client");
                     }
 
-                    steamClientHandle = module;
+                    loadedModule = module;
                 }
 
-                Runtime = runtime;
                 FixConfiguration.ApplyEnvironment(config.InitialEnvironment());
+                Runtime = runtime;
+                steamClientHandle = loadedModule;
+                loadedModule = 0;
                 return 1;
             }
         }
         catch (Exception error)
         {
+            // Publish nothing until every fallible step succeeded; a failed
+            // retry must neither report "Already initialized" nor leak a module.
+            if (loadedModule != 0)
+                NativeLibrary.Free(loadedModule);
             RecordError(error);
             return 0;
         }
@@ -81,7 +88,7 @@ public static unsafe partial class Native
     }
 
     [UnmanagedCallersOnly(EntryPoint = "SteamShim_LastError", CallConvs = [typeof(CallConvCdecl)])]
-    public static nint LastError() => GetUtf8Pointer(lastErrorMessage ?? "");
+    public static nint LastError() => GetScratchUtf8Pointer(ReadLastError());
 
     [UnmanagedCallersOnly(EntryPoint = "CreateInterface", CallConvs = [typeof(CallConvCdecl)])]
     public static nint CreateInterface(nint version, nint returnCode)
@@ -168,7 +175,7 @@ public static unsafe partial class Native
         }
     }
 
-    private static bool moduleCloaked;
+    private static volatile bool moduleCloaked;
 
     /// <summary>
     /// Cloaks the module before the game can enumerate its loader lists. The
@@ -180,32 +187,34 @@ public static unsafe partial class Native
     /// </summary>
     internal static void EarlyCloakFromLoader()
     {
-        lock (SynchronizationRoot)
+        // Runs from the module initializer while the Windows loader lock is
+        // held. Never take SynchronizationRoot here: a shim thread that holds
+        // SynchronizationRoot and calls LoadLibrary waits for the loader lock
+        // ( ABBA deadlock ). The raw PEB unlink is safe because the loader
+        // lock is already held; the attach-time path acquires it explicitly.
+        if (moduleCloaked)
         {
-            if (moduleCloaked)
+            return;
+        }
+
+        try
+        {
+            EnsureModule();
+            if (moduleHandle == 0)
             {
                 return;
             }
 
-            try
-            {
-                EnsureModule();
-                if (moduleHandle == 0)
-                {
-                    return;
-                }
-
-                PinModule();
-                HideModuleEntry(moduleHandle);
-                moduleCloaked = true;
-                DebugLog(
-                    "Module cloaking engaged early (module initializer: PEB unlink, headers kept for GetProcAddress)."
-                );
-            }
-            catch (Exception error)
-            {
-                DebugLog($"Early module cloaking failed (attach-time cloaking retries): {error.Message}");
-            }
+            PinModule();
+            HideModuleEntryUnderLoaderLock(moduleHandle);
+            moduleCloaked = true;
+            DebugLog(
+                "Module cloaking engaged early (module initializer: PEB unlink, headers kept for GetProcAddress)."
+            );
+        }
+        catch (Exception error)
+        {
+            DebugLog($"Early module cloaking failed (attach-time cloaking retries): {error.Message}");
         }
     }
 

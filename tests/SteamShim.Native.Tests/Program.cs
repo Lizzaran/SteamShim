@@ -30,6 +30,9 @@ unsafe partial class Program
         return self == expectedSelf ? (byte)1 : (byte)0;
     }
 
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static byte OriginalUgcResult(nint self, ulong handle, uint index, nint details) => 42;
+
     static nint Utf8(string text) => Marshal.StringToCoTaskMemUTF8(text);
 
     static int Main(string[] args)

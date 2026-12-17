@@ -9,6 +9,7 @@ public static unsafe partial class Native
     // space is the hard limit, this cap drops pending requests long before
     // that - their completion then fails cleanly with 0, the game can retry.
     private const int MaximumPendingAsyncReads = 1024;
+    private static long nextReadSequence;
 
     internal static ulong FileWriteAsync(nint name, nint data, uint length)
     {
@@ -45,19 +46,27 @@ public static unsafe partial class Native
                 // Register before publishing the event so a concurrent consumer sees the request.
                 if (reads.Count >= MaximumPendingAsyncReads)
                 {
-                    foreach (var stale in reads.Keys)
+                    // Evict the oldest requests first and end their transfers so
+                    // the dispatcher can recycle the handles.
+                    var stale = reads.ToArray();
+                    Array.Sort(stale, static (left, right) =>
+                        left.Value.Sequence.CompareTo(right.Value.Sequence)
+                    );
+                    var toRemove = reads.Count - MaximumPendingAsyncReads + 1;
+                    foreach (var entry in stale)
                     {
-                        reads.TryRemove(stale, out _);
-                        if (reads.Count < MaximumPendingAsyncReads / 2)
-                        {
+                        if (toRemove-- <= 0)
                             break;
+                        if (reads.TryRemove(entry.Key, out _))
+                        {
+                            Runtime.Callbacks.EndTransfer(entry.Key);
                         }
                     }
 
                     DebugLog($"FileReadAsync: capped the pending async reads at {MaximumPendingAsyncReads}.");
                 }
 
-                reads[handle] = (path, offset, count);
+                reads[handle] = (path, offset, count, Interlocked.Increment(ref nextReadSequence));
                 return payload;
             }
         );
@@ -66,16 +75,15 @@ public static unsafe partial class Native
     internal static byte FileReadAsyncComplete(nint self, ulong handle, nint destination, uint length)
     {
         var reads = GetInterfaceContext(self).AsyncReads;
-        if (
-            !reads.TryGetValue(handle, out var request)
-            || length < request.Count
-            || (destination == 0 && request.Count != 0)
-            || !reads.TryRemove(new(handle, request))
-        )
+        if (!reads.TryGetValue(handle, out var request) || !reads.TryRemove(new(handle, request)))
             return 0;
 
+        // Every terminal path removes the pending entry and ends its transfer,
+        // including argument rejections, so the dispatcher handle is recycled.
         try
         {
+            if (length < request.Count || (destination == 0 && request.Count != 0))
+                return 0;
             var buffer = new Span<byte>((void*)destination, (int)request.Count);
             return ToNativeBool(Runtime.Storage.Read(request.Name, buffer, request.Offset) == request.Count);
         }

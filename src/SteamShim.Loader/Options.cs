@@ -72,11 +72,26 @@ internal sealed partial class Options
         {
             return true;
         }
-        string startedName = Path.GetFileName(exeFullPath);
-        if (Wildcard.AnyMatch(InjectNames, startedName))
+        return MatchesInjectProcess(Path.GetFileName(exeFullPath), exeFullPath);
+    }
+
+    /// <summary>
+    /// Shared path-aware inject matching for start, watch and debug mode.
+    /// Bare name patterns match the exe name; patterns containing a separator
+    /// match the full image path ( absolute ) or any path tail ( e.g.
+    /// 'Binaries\Win64\Game.exe' or 'tests\x64\Game.exe' ).
+    /// </summary>
+    internal bool MatchesInjectProcess(string name, string? fullPath)
+    {
+        if (Wildcard.AnyMatch(InjectNames, name))
         {
             return true;
         }
+        if (string.IsNullOrEmpty(fullPath))
+        {
+            return false;
+        }
+        string normalizedImage = fullPath.Replace('/', '\\');
         foreach (string pattern in InjectNames)
         {
             string rel = pattern.Replace('/', '\\');
@@ -84,14 +99,15 @@ internal sealed partial class Options
             {
                 continue;
             }
-            // Path pattern: match against the full exe path ...
-            if (Wildcard.Matches(rel, exeFullPath))
+            if (Wildcard.Matches(rel, normalizedImage))
             {
                 return true;
             }
-            // ... and against its tail, so 'Binaries\Win64\Game.exe' also hits
-            // 'D:\Games\X\Binaries\Win64\Game.exe'.
-            if (!rel.StartsWith("\\") && Wildcard.Matches("*\\" + rel, exeFullPath))
+            if (
+                !Path.IsPathRooted(rel)
+                && !rel.StartsWith('\\')
+                && Wildcard.Matches("*\\" + rel, normalizedImage)
+            )
             {
                 return true;
             }
@@ -104,10 +120,31 @@ internal sealed partial class Options
     /// defaults ) - it is then launched WITHOUT injection, exactly like the
     /// launcher case; the watcher stays active for child processes.
     /// </summary>
-    public bool SkipsStartedExe(string exeFullPath)
+    public bool SkipsStartedExe(string exeFullPath) =>
+        SkipsProcess(Path.GetFileName(exeFullPath), exeFullPath);
+
+    internal bool SkipsProcess(string name, string? fullPath)
     {
-        string name = Path.GetFileName(exeFullPath);
-        return Wildcard.AnyMatch(SkipNames, name) || Wildcard.AnyMatch(DefaultSkipPatterns, name);
+        if (Wildcard.AnyMatch(SkipNames, name) || Wildcard.AnyMatch(DefaultSkipPatterns, name))
+            return true;
+        if (string.IsNullOrEmpty(fullPath))
+            return false;
+        string normalizedImage = fullPath.Replace('/', '\\');
+        foreach (string pattern in SkipNames)
+        {
+            string rel = pattern.Replace('/', '\\');
+            if (rel.IndexOf('\\') < 0)
+                continue;
+            if (Wildcard.Matches(rel, normalizedImage))
+                return true;
+            if (
+                !Path.IsPathRooted(rel)
+                && !rel.StartsWith('\\')
+                && Wildcard.Matches("*\\" + rel, normalizedImage)
+            )
+                return true;
+        }
+        return false;
     }
 
     public static string NormalizeMethodName(string raw)

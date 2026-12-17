@@ -119,6 +119,7 @@ internal static partial class Program
             CheckMixedCalls,
             CheckTenThousandStarts,
             CheckPollingAllocations,
+            CheckExportPollingAllocations,
             CheckFailedPipeAfterStart,
             CheckFailedPipeOnStop,
             CheckReentrantShutdown,

@@ -27,28 +27,38 @@ internal sealed partial class InjectionService
             "The sibling logs into the same --log file as this loader (FileShare.ReadWrite) - "
                 + "interleaved lines are expected."
         );
-        string bootstrapArg = BootstrapEnabled() ? $"--bootstrap {_bootstrapName}" : "--bootstrap off";
+        // ArgumentList performs canonical Windows quoting for every value;
+        // building one command-line string broke on paths with quotes or
+        // trailing backslashes and left --bootstrap unquoted.
+        var psi = new ProcessStartInfo(sib) { UseShellExecute = false, CreateNoWindow = true };
+        psi.ArgumentList.Add("--attach");
+        psi.ArgumentList.Add(pid.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        psi.ArgumentList.Add("--dll");
+        psi.ArgumentList.Add(string.Join(";", dllAbsPaths));
+        psi.ArgumentList.Add("--method");
+        psi.ArgumentList.Add(Injector.MethodToName(Method));
+        psi.ArgumentList.Add("--bootstrap");
+        psi.ArgumentList.Add(BootstrapEnabled() ? _bootstrapName : "off");
         // The ACTUALLY read configuration travels along ( L8 ): otherwise a
         // sibling started via <loadername>.ini or a SteamShim.ini outside its
         // own search paths would silently lose INI-only options.
-        string iniArg =
-            _iniMapName is not null ? $" --ini-map \"{_iniMapName}\""
-            : _iniPath is not null ? $" --ini \"{_iniPath}\""
-            : "";
-        // A CLI --log travels along as well: the sibling writes into the SAME
-        // log file ( FileShare.ReadWrite ), as the detail message below promises.
-        string logArg = _logFile is null ? "" : $" --log \"{_logFile}\"";
-        // Pass all DLLs as ONE argument ('a;b' quoted); the sibling loader splits
-        // the semicolons apart again.
-        string dllArg = string.Join(";", dllAbsPaths);
-        var psi = new ProcessStartInfo(
-            sib,
-            $"--attach {pid} --dll \"{dllArg}\" --method {Injector.MethodToName(Method)} {bootstrapArg}{iniArg}{logArg} --quiet"
-        )
+        if (_iniMapName is not null)
         {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
+            psi.ArgumentList.Add("--ini-map");
+            psi.ArgumentList.Add(_iniMapName);
+        }
+        else if (_iniPath is not null)
+        {
+            psi.ArgumentList.Add("--ini");
+            psi.ArgumentList.Add(_iniPath);
+        }
+        // A CLI --log travels along so the sibling writes into the SAME log file.
+        if (_logFile is not null)
+        {
+            psi.ArgumentList.Add("--log");
+            psi.ArgumentList.Add(_logFile);
+        }
+        psi.ArgumentList.Add("--quiet");
         using Process? p = Process.Start(psi);
         if (p is null)
         {
