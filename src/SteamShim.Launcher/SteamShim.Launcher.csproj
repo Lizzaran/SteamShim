@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
         <DesktopApp>Launcher</DesktopApp>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <Description>Windows application for managing the local game library and game profiles.</Description>
     </PropertyGroup>
     <Import Project="../../build/Desktop.props" />

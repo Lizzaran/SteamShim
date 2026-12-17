@@ -14,7 +14,14 @@ using SteamShim.Shell.Views;
 
 namespace SteamShim.Shell.Desktop;
 
-internal sealed record DesktopPlacement(int Left, int Top, double Width, double Height, long? SelectedId);
+internal sealed record DesktopPlacement(
+    int Left,
+    int Top,
+    double Width,
+    double Height,
+    long? SelectedId,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SortOrder = null
+);
 
 [JsonSerializable(typeof(DesktopPlacement))]
 internal sealed partial class PlacementContext : JsonSerializerContext;
@@ -39,6 +46,7 @@ internal sealed class DesktopWindow
     private readonly Size initialSize;
     private readonly PixelPoint? initialPosition;
     internal long? SelectedId => last?.SelectedId;
+    internal string? SortOrder { get; set; }
 
     internal DesktopWindow(Window window, string? name = null, Func<long?>? selection = null)
     {
@@ -71,6 +79,7 @@ internal sealed class DesktopWindow
                         File.ReadAllBytes(path),
                         PlacementContext.Default.DesktopPlacement
                     );
+                SortOrder = last?.SortOrder;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
             {
@@ -215,6 +224,7 @@ internal sealed class DesktopWindow
                     last with
                     {
                         SelectedId = selection == null ? last.SelectedId : selection(),
+                        SortOrder = SortOrder,
                     },
                     PlacementContext.Default.DesktopPlacement
                 )

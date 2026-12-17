@@ -14,6 +14,9 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        if (LauncherCommand.TryParsePlay(args, out var requestedGame))
+            return RunPlayRequest(requestedGame);
+
         var instanceCheck = args is ["--ui-check-instance", _] && Guid.TryParseExact(args[1], "N", out _);
         using var owner = args is not ["--ui-check"]
             ? new LauncherInstance(instanceCheck ? "SteamShim.Test." + args[1] : "SteamShim.Desktop.Launcher")
@@ -39,6 +42,28 @@ internal static class Program
         );
     }
 
+    private static int RunPlayRequest(long gameId)
+    {
+        // A shortcut starts the game without opening a second launcher window.
+        // An already open window owns the library and handles the request there.
+        if (LauncherCommand.TrySendPlay(gameId))
+            return 0;
+
+        DesktopInfo.Initialize(DesktopBuildInfo.Version, DesktopBuildInfo.Id, check: false);
+        using var library = new GameLibrary();
+        try
+        {
+            _ = GameLauncher.Start(library, gameId);
+            return 0;
+        }
+        catch (Exception error)
+        {
+            DesktopInfo.Record("shortcut-launch", error);
+            LauncherCommand.ShowLaunchError(error.Message);
+            return 1;
+        }
+    }
+
     private static Window CreateMainWindow(
         IClassicDesktopStyleApplicationLifetime life,
         LauncherInstance? instance,
@@ -47,6 +72,15 @@ internal static class Program
     {
         var temporary = DesktopSession.IsCheck ? GameLibrary.CreateTemporary() : null;
         var main = temporary != null ? new MainWindow(temporary) : new MainWindow();
+        if (temporary == null && !instanceCheck && instance is { IsPrimary: true })
+        {
+            var model = (LauncherViewModel)main.DataContext!;
+            var listener = LauncherPlayListener.TryStart(id =>
+                Dispatcher.UIThread.Post(() => model.RequestPlay(id))
+            );
+            if (listener != null)
+                main.Closed += (_, _) => listener.Dispose();
+        }
         main.Opened += (_, _) =>
             instance?.OnActivation(() =>
                 Dispatcher.UIThread.Post(() =>

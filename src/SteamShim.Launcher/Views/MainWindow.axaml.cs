@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -43,40 +44,51 @@ public partial class MainWindow : Window
             );
     }
 
-    private void OnEditCard(object? sender, TappedEventArgs args)
-    {
-        if (sender is Control { DataContext: GameCardViewModel card })
-        {
-            model.Selected = card;
-            model.EditCommand.Execute(null);
-        }
-    }
-
     private void SetupActions()
     {
+        LocationFilter.Flyout = CreateLocationMenu();
         DragDrop.SetAllowDrop(this, true);
         AddHandler(DragDrop.DragOverEvent, DragOver);
         AddHandler(DragDrop.DropEvent, DropFolders);
         GameList.ContextRequested += ContextActions;
         KeyDown += Shortcuts;
-        SizeChanged += AdjustBanner;
+        SizeChanged += AdjustTitle;
         GameExtras.SizeChanged += LayoutDetails;
+        AboutPanel.SizeChanged += LayoutAbout;
         Closed += (_, _) =>
         {
             RemoveHandler(DragDrop.DragOverEvent, DragOver);
             RemoveHandler(DragDrop.DropEvent, DropFolders);
             GameList.ContextRequested -= ContextActions;
             KeyDown -= Shortcuts;
-            SizeChanged -= AdjustBanner;
+            SizeChanged -= AdjustTitle;
             GameExtras.SizeChanged -= LayoutDetails;
+            AboutPanel.SizeChanged -= LayoutAbout;
         };
     }
 
-    private void AdjustBanner(object? sender, SizeChangedEventArgs e)
+    private MenuFlyout CreateLocationMenu()
     {
-        Banner.Height = Math.Clamp(e.NewSize.Height - 580, 164, 300);
-        HeroTitle.FontSize = Math.Clamp(e.NewSize.Width / 34, 24, 38);
+        var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedRight };
+        foreach (var (index, label) in LauncherViewModel.Locations.Index())
+        {
+            var item = new MenuItem
+            {
+                Header = label,
+                ToggleType = MenuItemToggleType.Radio,
+                Command = new RelayCommand(() => model.ModeFilter = index),
+            };
+            menu.Opening += (_, _) => item.IsChecked = model.ModeFilter == index;
+            menu.Items.Add(item);
+        }
+        return menu;
     }
+
+    private void ClearLocation(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        model.ModeFilter = 0;
+
+    private void AdjustTitle(object? sender, SizeChangedEventArgs e) =>
+        HeroTitle.FontSize = Math.Clamp(e.NewSize.Width / 27, 30, 50);
 
     private void LayoutDetails(object? sender, SizeChangedEventArgs e)
     {
@@ -88,6 +100,17 @@ public partial class MainWindow : Window
         Grid.SetColumnSpan(QuickPanel, narrow ? 2 : 1);
         Grid.SetRow(QuickPanel, narrow ? 1 : 0);
         GameExtras.RowSpacing = narrow ? 14 : 0;
+    }
+
+    private void LayoutAbout(object? sender, SizeChangedEventArgs e)
+    {
+        if (!e.WidthChanged)
+            return;
+        var narrow = e.NewSize.Width < 454;
+        Grid.SetRow(GuidesLink, narrow ? 1 : 0);
+        Grid.SetRow(DatabaseLink, narrow ? 1 : 0);
+        Grid.SetColumn(GuidesLink, narrow ? 0 : 4);
+        Grid.SetColumn(DatabaseLink, narrow ? 2 : 6);
     }
 
     private void DragOver(object? sender, DragEventArgs e)
@@ -151,7 +174,7 @@ public partial class MainWindow : Window
             model.AddCommand.Execute(null);
             return;
         }
-        if (model.Selected is not { } card || LibrarySearch.IsFocused && e.Key != Key.Enter)
+        if (model.Selected is not { } card || LibrarySearch.IsFocused)
             return;
         if (e.Key == Key.F2)
         {
@@ -162,11 +185,6 @@ public partial class MainWindow : Window
         {
             e.Handled = true;
             await model.RemoveAsync(card);
-        }
-        else if (e.Key == Key.Enter && (GameList.IsKeyboardFocusWithin || LibrarySearch.IsFocused))
-        {
-            e.Handled = true;
-            model.EditCommand.Execute(null);
         }
     }
 
@@ -180,10 +198,53 @@ public partial class MainWindow : Window
         Actions(tile, card);
     }
 
-    private async void LocateSelected(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    private async void ResolveWarning(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
-        if (model.Selected is { } card)
-            await model.EditEntryAsync(card, true);
+        if (model.Selected is not { } card || model.IsLoading)
+            return;
+        switch (card.Issue)
+        {
+            case ProfileIssue.FolderUnavailable:
+                await model.EditEntryAsync(card, true);
+                break;
+            case ProfileIssue.MissingIni:
+                await DesktopWindow.PathAction(this, card.Record.Folder, false);
+                break;
+            case ProfileIssue.InvalidLibraryProfile:
+                await DesktopWindow.PathAction(this, model.LibraryFolder, false);
+                break;
+            case ProfileIssue.UnreadableIni:
+                await model.RefreshAsync();
+                break;
+            case ProfileIssue.InvalidIni:
+                try
+                {
+                    var path = Path.Combine(card.Record.Folder, "SteamShim.ini");
+                    if (!File.Exists(path))
+                    {
+                        await model.RefreshAsync();
+                        return;
+                    }
+                    using var editor = Process.Start(
+                        new ProcessStartInfo
+                        {
+                            FileName = Path.Combine(Environment.SystemDirectory, "notepad.exe"),
+                            UseShellExecute = false,
+                            ArgumentList = { path },
+                        }
+                    );
+                }
+                catch (Exception error)
+                {
+                    await DesktopInfo.ReportAsync(
+                        new EditorDialogs(this),
+                        "edit-ini",
+                        "Cannot open SteamShim.ini",
+                        error
+                    );
+                }
+                break;
+        }
     }
 
     private void MoreActions(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
@@ -195,7 +256,7 @@ public partial class MainWindow : Window
     private void Actions(Control anchor, GameCardViewModel card)
     {
         var menu = new ContextMenu();
-        void Item(string text, Func<Task> click, bool enabled = true)
+        void Item(string text, Func<Task> click, bool enabled = true, string? hint = null)
         {
             var item = new MenuItem
             {
@@ -203,6 +264,8 @@ public partial class MainWindow : Window
                 IsEnabled = enabled,
                 Command = RelayCommand.Async(click),
             };
+            if (hint != null)
+                ToolTip.SetTip(item, hint);
             menu.Items.Add(item);
         }
         Item("Play", () =>
@@ -210,11 +273,18 @@ public partial class MainWindow : Window
             model.Selected = card;
             return model.PlayAsync(card);
         });
-        Item("Settings", () =>
+        Item("Game settings", () =>
         {
             model.Selected = card;
             return model.EditCommand.ExecuteAsync();
         });
+        Item(card.FavoriteAction, () => model.ToggleFavoriteAsync(card));
+        Item(
+            "Create desktop shortcut",
+            () => model.CreateShortcutAsync(card),
+            hint: "Starts the game through the loader with its current settings."
+        );
+        menu.Items.Add(new Separator());
         Item("Rename…", () => model.EditEntryAsync(card, false));
         Item("Change folder…", () => model.EditEntryAsync(card, true));
         menu.Items.Add(new Separator());
@@ -228,11 +298,5 @@ public partial class MainWindow : Window
         menu.Items.Add(new Separator());
         Item("Remove from library…", () => model.RemoveAsync(card));
         menu.Open(anchor);
-    }
-
-    private async void FolderAction(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
-    {
-        if (model.Selected is { } card)
-            await DesktopWindow.PathAction(this, card.Record.Folder, sender is Button { Tag: "copy" });
     }
 }

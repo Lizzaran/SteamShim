@@ -6,6 +6,21 @@ using SteamShim.Shell.ViewModels;
 public sealed partial class LauncherTests
 {
     [TestMethod]
+    public void CheckGameFolderLabel()
+    {
+        using var library = GameLibrary.CreateTemporary();
+        var game = new GameRecord
+        {
+            Title = "Sample",
+            Folder = root.FullName,
+            ProfileMode = "Standalone",
+        };
+        File.WriteAllText(Path.Combine(root.FullName, "SteamShim.ini"), "[Main]\nLanguage=english\n");
+        var editor = new ProfileEditorViewModel(GameProfiles.ForGame(game, library));
+        Check(editor.ProfileMode == "In game folder", "the editor uses the launcher storage label");
+    }
+
+    [TestMethod]
     public async Task CheckManagedEditor()
     {
         using var library = GameLibrary.CreateTemporary();
@@ -15,7 +30,7 @@ public sealed partial class LauncherTests
         var editor = new ProfileEditorViewModel(GameProfiles.ForGame(game, library));
         editor.AttachDialogs(dialogs);
         Check(
-            editor.ProfileName == game.Title && editor.ProfileMode == "Managed",
+            editor.ProfileName == game.Title && editor.ProfileMode == "In library",
             "library context reaches editor"
         );
 

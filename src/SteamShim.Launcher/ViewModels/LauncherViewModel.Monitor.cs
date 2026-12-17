@@ -4,16 +4,29 @@ namespace SteamShim.Launcher.ViewModels;
 
 public sealed partial class LauncherViewModel
 {
+    internal static IReadOnlyList<string> Locations { get; } =
+    ["All locations", "In library", "In game folder"];
     private int modeFilter;
+    private bool favoritesOnly;
     public string ResultCount =>
         VisibleGames.Count == Games.Count ? $"{Games.Count}" : $"{VisibleGames.Count}/{Games.Count}";
+    public bool FavoritesOnly
+    {
+        get => favoritesOnly;
+        set => Set(ref favoritesOnly, value, () => Filter(Selected));
+    }
+    public bool HasLocationFilter => ModeFilter != 0;
+    public string LocationLabel => Locations[ModeFilter];
     public int ModeFilter
     {
         get => modeFilter;
         set
         {
-            if (value is >= 0 and <= 2)
-                Set(ref modeFilter, value, () => Filter(Selected));
+            if (value < 0 || value >= Locations.Count || !Set(ref modeFilter, value))
+                return;
+            Raise(nameof(HasLocationFilter));
+            Raise(nameof(LocationLabel));
+            Filter(Selected);
         }
     }
 
@@ -21,6 +34,7 @@ public sealed partial class LauncherViewModel
     {
         SearchText = "";
         ModeFilter = 0;
+        FavoritesOnly = false;
     }
 
     private void StopMonitoring(object? sender, EventArgs e)

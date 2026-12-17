@@ -5,13 +5,34 @@ using SteamShim.Shell.Profiles;
 
 namespace SteamShim.Launcher.Library;
 
+internal enum ProfileIssue
+{
+    FolderUnavailable,
+    MissingIni,
+    InvalidIni,
+    UnreadableIni,
+    InvalidLibraryProfile,
+}
+
 internal readonly record struct CardDetails(
     string? Id,
     string? Exe,
-    string? Warning,
-    QuickValues? Quick = null
+    ProfileIssue? Issue,
+    QuickValues? Quick = null,
+    string? Reason = null
 )
 {
+    internal string? Warning =>
+        Issue switch
+        {
+            ProfileIssue.FolderUnavailable => "Game folder unavailable",
+            ProfileIssue.MissingIni => "SteamShim.ini is missing",
+            ProfileIssue.InvalidIni => "Invalid SteamShim.ini",
+            ProfileIssue.UnreadableIni => "Cannot read SteamShim.ini",
+            ProfileIssue.InvalidLibraryProfile => "Invalid library profile",
+            _ => null,
+        };
+
     internal static CardDetails From(Preferences values) =>
         new(values.AppId, values.Executable, null, new(values.Language, values.Overlay, values.Arguments));
 }
@@ -141,7 +162,7 @@ internal sealed class ProfileIndex
                         or OverflowException
             )
         {
-            return new(null, null, "Invalid managed profile");
+            return new(null, null, ProfileIssue.InvalidLibraryProfile, Reason: e.Message);
         }
     }
 
@@ -157,10 +178,16 @@ internal sealed class ProfileIndex
             checkFolder && (!Path.IsPathFullyQualified(game.Folder) || !Directory.Exists(game.Folder));
         if (standalone)
             return missingFolder
-                ? new(null, null, "Game folder unavailable")
+                ? new(null, null, ProfileIssue.FolderUnavailable)
                 : ReadIni(Path.Combine(game.Folder, "SteamShim.ini"));
         var managed = stored ?? LibraryDetails(game);
-        return missingFolder ? managed with { Warning = "Game folder unavailable" } : managed;
+        return missingFolder
+            ? managed with
+            {
+                Issue = ProfileIssue.FolderUnavailable,
+                Reason = null,
+            }
+            : managed;
     }
 
     private CardDetails ReadIni(string path)
@@ -176,7 +203,7 @@ internal sealed class ProfileIndex
             {
                 lock (cache)
                     cache.Remove(path);
-                return new(null, null, "SteamShim.ini is missing");
+                return new(null, null, ProfileIssue.MissingIni);
             }
             if (bytes == null)
                 return prior.Details;
@@ -194,13 +221,13 @@ internal sealed class ProfileIndex
             {
                 var profile = Profile.ReadIniSnapshot(path, bytes);
                 if (!profile.HasProfileValues)
-                    throw new InvalidDataException("No supported settings in the INI");
+                    throw new InvalidDataException("The file contains no recognized settings.");
                 details = CardDetails.From(profile.Saved);
             }
             catch (Exception e)
                 when (e is InvalidDataException or FormatException or ArgumentException or OverflowException)
             {
-                details = new(null, null, "Invalid SteamShim.ini");
+                details = new(null, null, ProfileIssue.InvalidIni, Reason: e.Message);
             }
             lock (cache)
             {
@@ -221,7 +248,7 @@ internal sealed class ProfileIndex
         {
             lock (cache)
                 cache.Remove(path);
-            return new(null, null, "Profile unavailable");
+            return new(null, null, ProfileIssue.UnreadableIni);
         }
     }
 }

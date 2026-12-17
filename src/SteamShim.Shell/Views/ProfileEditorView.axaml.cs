@@ -22,7 +22,7 @@ public partial class ProfileEditorView : UserControl
     private static readonly Setting[] Choices =
     [
         new("Game executable   ·   Launch", 0, "FieldExecutable"),
-        new("Game arguments   ·   Launch", 0, "FieldArguments"),
+        new("Launch options   ·   Launch", 0, "FieldArguments"),
         new("Working directory   ·   Launch", 0, "FieldWorkingFolder"),
         new("Start minimized   ·   Launch", 0, "FieldMinimize"),
         new("Show console window   ·   Launch", 0, "FieldShowConsole"),

@@ -7,50 +7,77 @@ namespace SteamShim.Launcher.ViewModels;
 
 public sealed partial class LauncherViewModel
 {
-    internal async Task PlayAsync(GameCardViewModel card)
+    internal async Task CreateShortcutAsync(GameCardViewModel card)
     {
         if (confirming || IsLoading || !Games.Contains(card))
             return;
         try
         {
-            var launched = await WriteAsync(() =>
+            var path = await WriteAsync(() =>
             {
                 var game = library.LoadGames().FirstOrDefault(entry => entry.Id == card.Record.Id)
                     ?? throw new InvalidOperationException("This game is no longer in the library.");
                 if (!Directory.Exists(game.Folder))
                     throw new DirectoryNotFoundException($"The game folder is missing.\n\n{game.Folder}");
-
-                var standalone = GameProfiles.UsesGameIni(game);
-                var launch = GameProfiles.ForLaunch(game, library);
-                if (!standalone && string.IsNullOrWhiteSpace(launch.Exe))
-                    throw new InvalidOperationException(
-                        "No game executable is configured. Choose the executable in the Configurator first."
-                    );
-
-                // The loader may correct the standalone [Loader] Exe value and
-                // thereby change the receipt of the game INI. Persist that
-                // change while the write operation still owns the library.
-                var loaderFolder = standalone ? launch.Folder : GameRunner.DefaultBundleFolder();
-                var startedAt = DateTime.UtcNow;
-                using var process = standalone
-                    ? GameRunner.LaunchStandalone(launch)
-                    : GameRunner.LaunchManaged(launch, loaderFolder);
-                if (standalone && !GameProfiles.SameReceipts(launch.FileHashes, game.FileHashes))
-                {
-                    game.FileHashes = launch.FileHashes is null
-                        ? null
-                        : new Dictionary<string, string>(launch.FileHashes, StringComparer.OrdinalIgnoreCase);
-                    library.Update(game);
-                }
-                library.MarkPlayed(game.Id);
-                return (
-                    Id: process.Id,
-                    StartedAt: startedAt,
-                    Folder: launch.Folder,
-                    Exe: launch.Exe,
-                    LoaderPath: Path.Combine(loaderFolder, "SteamShim.Loader.exe")
+                return DesktopShortcut.Create(
+                    Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+                    card.Title,
+                    LauncherCommand.CurrentLauncherPath(),
+                    LauncherCommand.PlayArguments(game.Id)
                 );
             });
+            Success($"Desktop shortcut created for {Path.GetFileNameWithoutExtension(path)}");
+        }
+        catch (Exception error)
+        {
+            await DesktopInfo.ReportAsync(
+                dialogs,
+                "desktop-shortcut",
+                "Cannot create desktop shortcut",
+                error,
+                session.Token
+            );
+        }
+    }
+
+    internal async Task ToggleFavoriteAsync(GameCardViewModel card)
+    {
+        if (confirming || IsLoading || !Games.Contains(card))
+            return;
+        var updated = card.Record.Copy();
+        updated.Favorite = !updated.Favorite;
+        try
+        {
+            await WriteAsync(() =>
+            {
+                library.Update(updated);
+                return true;
+            });
+            await ReloadAsync(updated.Id);
+            Success(updated.Favorite ? "Pinned to favorites" : "Unpinned from favorites");
+        }
+        catch (Exception error)
+        {
+            await ReloadAsync(updated.Id);
+            await DesktopInfo.ReportAsync(
+                dialogs,
+                "favorite",
+                "Cannot update favorites",
+                error,
+                session.Token
+            );
+        }
+    }
+
+    internal async Task PlayAsync(GameCardViewModel card)
+    {
+        if (confirming || IsLoading || !Games.Contains(card))
+            return;
+        launchStatus = $"Starting {card.Title}…";
+        Raise(nameof(Status));
+        try
+        {
+            var launched = await WriteAsync(() => GameLauncher.Start(library, card.Record.Id));
             await ReloadAsync(card.Record.Id);
             _ = GameWindowActivator.ActivateAsync(
                 launched.Folder,
@@ -60,7 +87,7 @@ public sealed partial class LauncherViewModel
                 launched.LoaderPath,
                 session.Token
             );
-            Success($"Game launched · PID {launched.Id}");
+            Success(launchStatus);
         }
         catch (Exception error)
         {
@@ -68,6 +95,11 @@ public sealed partial class LauncherViewModel
                 return;
             await ReloadAsync(card.Record.Id);
             await DesktopInfo.ReportAsync(dialogs, "game-launch", "Cannot launch game", error, session.Token);
+        }
+        finally
+        {
+            launchStatus = null;
+            Raise(nameof(Status));
         }
     }
 

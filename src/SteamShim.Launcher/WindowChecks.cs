@@ -26,7 +26,7 @@ internal static class WindowChecks
                 new Size(440, 220),
                 new Size(440, 300)
             )
-            || !await CheckEditorAsync(main, model)
+            || !await CheckEditorAsync(main, model, root)
             || !await CheckAddWizardAsync(main, root)
         )
             return false;
@@ -118,7 +118,11 @@ internal static class WindowChecks
             return false;
         File.WriteAllText(ini, "[Main\nLanguage=french\n");
         await model.RefreshDetailsAsync(default);
-        if (model.Selected is not { HasWarning: true, Executable: "" })
+        if (
+            model.Selected is not { HasWarning: true, Executable: "", Issue: ProfileIssue.InvalidIni }
+            || ((MainWindow)main).WarningButton.Content as string != "Edit in Notepad"
+            || ((MainWindow)main).DetailsPanel.Summary.Text != "In game folder · x64"
+        )
             return false;
         var point = DesktopWindow.Clamp(new PixelRect(-1920, 0, 1920, 1040), 1.5, 50, -300, 900, 620);
         if (
@@ -127,6 +131,33 @@ internal static class WindowChecks
             || !before.AsSpan().SequenceEqual(File.ReadAllBytes(temporary.LibraryPath))
         )
             return false;
+        var launcher = (MainWindow)main;
+        launcher.LibrarySortPicker.SelectedIndex = (int)LibrarySort.TitleDescending;
+        if (model.VisibleGames[0].Title != "Second" || model.Selected?.Title != "Second")
+            return false;
+        launcher.LibrarySortPicker.SelectedIndex = (int)LibrarySort.TitleAscending;
+        if (model.VisibleGames[0].Title != "First" || model.Selected?.Title != "Second")
+            return false;
+        await model.FavoriteCommand.ExecuteAsync();
+        if (
+            model.VisibleGames[0] != model.Selected
+            || model.Selected is not { IsFavorite: true, Title: "Second" }
+            || !await CheckSidebarFiltersAsync(launcher, model)
+        )
+            return false;
+        model.SearchText = "first";
+        await model.SearchCompletion;
+        if (model.VisibleGames.Count != 1 || model.Selected?.Title != "First")
+            return false;
+        model.SearchText = "";
+        model.Selected = model.VisibleGames[0];
+        await model.FavoriteCommand.ExecuteAsync();
+        if (
+            model.VisibleGames[0].Title != "First"
+            || model.Selected is not { IsFavorite: false, Title: "Second" }
+        )
+            return false;
+
         // The user can add a folder again before the next external-change poll.
         using var other = new GameLibrary(root);
         other.Delete(model.Selected.Record.Id);
@@ -149,6 +180,40 @@ internal static class WindowChecks
             && model.Selected?.Record.Folder == folder
             && await CheckGameIconsAsync(folder)
             && await CheckGameDetailsAsync((MainWindow)main, model, temporary, folder);
+    }
+
+    private static async Task<bool> CheckSidebarFiltersAsync(MainWindow main, LauncherViewModel model)
+    {
+        if (main.LocationFilter.Flyout is not MenuFlyout menu)
+            return false;
+        var choices = menu.Items.OfType<MenuItem>().ToArray();
+        if (choices.Length != 3 || choices[2].Header as string != "In game folder")
+            return false;
+        main.LibrarySortPicker.SelectedIndex = (int)LibrarySort.LastPlayed;
+        main.FavoritesFilter.IsChecked = true;
+        if (model.ResultCount != "1/2" || model.VisibleGames.Single().Title != "Second")
+            return false;
+        choices[2].Command!.Execute(null);
+        model.SearchText = "second";
+        await model.SearchCompletion;
+        if (!main.ClearLocationFilter.IsVisible || model.LocationLabel != "In game folder" || model.NoMatches)
+            return false;
+        main.ClearLocationFilter.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        await model.SearchCompletion;
+        if (main.ClearLocationFilter.IsVisible || !model.FavoritesOnly || model.SearchText != "second")
+            return false;
+        model.SearchText = "";
+        choices[1].Command!.Execute(null);
+        if (!model.NoMatches || !model.FavoritesOnly)
+            return false;
+        model.ClearFiltersCommand.Execute(null);
+        var cleared =
+            main.FavoritesFilter.IsChecked == false
+            && !model.HasLocationFilter
+            && model.VisibleGames.Count == 2
+            && model.SortIndex == (int)LibrarySort.LastPlayed;
+        main.LibrarySortPicker.SelectedIndex = (int)LibrarySort.TitleAscending;
+        return cleared;
     }
 
     private static async Task<bool> CheckGameIconsAsync(string folder)
@@ -201,13 +266,21 @@ internal static class WindowChecks
         library.Insert(game);
         await model.ReloadAsync(game.Id);
         var panel = main.QuickPanel;
+        var details = main.DetailsPanel;
         if (
             main.GameDescription.MaxLines != 3
+            || main.GameCover.DataContext != model.Selected
+            || !main.GameCover.GetVisualAncestors().Contains(main.AboutPanel)
+            || !details.Details.IsExpanded
+            || details.Summary.Text != "In library · x64"
+            || Grid.GetRow(panel.Overlay) >= Grid.GetRow(panel.Languages)
+            || Grid.GetRow(panel.Languages) >= Grid.GetRow(panel.Arguments)
             || panel.Languages.SelectedItem?.ToString() != "English"
             || main.GameLinks.Children.OfType<HyperlinkButton>().Count(b => b.NavigateUri?.Scheme == "https")
                 != 4
         )
             return false;
+        details.Details.IsExpanded = false;
         panel.Arguments.Text = "-windowed";
         panel.Overlay.IsChecked = true;
         if (
@@ -225,6 +298,7 @@ internal static class WindowChecks
             await model.RefreshDetailsAsync(default);
             if (
                 model.Selected?.Record.Id != game.Id
+                || details.Details.IsExpanded
                 || !panel.HasPendingArguments
                 || panel.Arguments.Text != "unsaved draft"
                 || panel.ArgumentsConflict.IsVisible
@@ -256,12 +330,23 @@ internal static class WindowChecks
             )
                 return false;
         }
+        details.Details.IsExpanded = true;
         main.Width = 1028;
         main.Height = 852;
         await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(
             () => main.UpdateLayout(),
             Avalonia.Threading.DispatcherPriority.Background
         );
+        var hero = main.Banner.GetVisualDescendants().OfType<GameImage>().Single(image => image.Hero);
+        var links = main.GameLinks.Children.OfType<HyperlinkButton>();
+        if (
+            new Size(hero.Width, hero.Height) != main.Banner.Bounds.Size
+            || hero.DataContext != model.Selected
+            || links.Any(link =>
+                !link.GetVisualDescendants().OfType<PathIcon>().Any(icon => icon.Data != null)
+            )
+        )
+            return false;
         if (
             main.GameExtras.Bounds.Width >= 620
             && (
@@ -274,19 +359,29 @@ internal static class WindowChecks
         return !model.About.HasId && !panel.HasPendingArguments && panel.Arguments.Text != "-windowed";
     }
 
-    private static async Task<bool> CheckEditorAsync(Window main, LauncherViewModel model)
+    private static async Task<bool> CheckEditorAsync(Window main, LauncherViewModel model, string root)
     {
         var open = main.GetVisualDescendants()
             .OfType<Button>()
             .SingleOrDefault(button => button.Command == model.OpenEditorCommand);
         if (open is not { IsEffectivelyEnabled: true, IsEffectivelyVisible: true })
             return false;
-        open.Command!.Execute(null);
+        var path = Path.Combine(root, "Example.ini");
+        File.WriteAllText(path, "[Main]\nLanguage=french\n");
+        open.Command!.Execute(path);
+        for (var attempt = 0; attempt < 100 && main.OwnedWindows.Count == 0; attempt++)
+            await Task.Delay(20);
         if (main.OwnedWindows.SingleOrDefault() is not ProfileEditorWindow editor)
             return false;
         try
         {
-            return editor.DataContext is ProfileEditorViewModel { IsDirty: false }
+            return editor.DataContext
+                    is ProfileEditorViewModel
+                    {
+                        IsDirty: false,
+                        Language: "french",
+                        ProfileName: "Example.ini"
+                    }
                 && await DesktopSession.CheckEditorLayoutAsync(editor);
         }
         finally
@@ -300,6 +395,16 @@ internal static class WindowChecks
         var folder = Directory.CreateDirectory(Path.Combine(rootFolder, "AddWizard")).FullName;
         var exe = Path.Combine(folder, "Game.exe");
         File.Copy(Environment.ProcessPath!, exe);
+        var shortcut = await Task.Run(() =>
+            DesktopShortcut.Create(
+                rootFolder,
+                "Sample game",
+                Environment.ProcessPath!,
+                LauncherCommand.PlayArguments(70)
+            )
+        );
+        if (!File.Exists(shortcut) || Path.GetFileName(shortcut) != "Sample game.lnk")
+            return false;
         File.WriteAllText(Path.Combine(folder, "steam_appid.txt"), "70");
 
         var dialog = new AddGameWindow(folder);

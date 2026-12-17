@@ -34,7 +34,7 @@ public sealed class GameAbout : ObservableObject
     public string Description =>
         info?.Description
         ?? (
-            !HasId ? "Add a Steam App ID in Settings to see the description, tags and links."
+            !HasId ? "Add a Steam App ID in Game settings to see the description, tags and links."
             : loadingFromSteam ? "Loading game information…"
             : active != null ? ""
             : "No description available."

@@ -35,6 +35,9 @@ public sealed class GameRecord
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? LastPlayed { get; set; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Favorite { get; set; }
+
     // Older records lack ownership evidence. They must never authorize removal.
     public Dictionary<string, string>? FileHashes { get; set; }
 

@@ -5,41 +5,26 @@
     x:Class="SteamShim.Launcher.Views.QuickSettings"
     x:DataType="vm:GameCardViewModel"
 >
-    <Border Classes="panel" Padding="18,16" MinHeight="224">
+    <Border Classes="panel" Padding="19,14,19,12" MinHeight="194">
         <Grid RowDefinitions="Auto,*">
-            <StackPanel Orientation="Horizontal" Spacing="9" Margin="0,0,0,10">
+            <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,0,0,6">
                 <PathIcon
-                    Width="17"
-                    Height="17"
+                    Width="19"
+                    Height="19"
                     Data="{DynamicResource SettingsIcon}"
                     Foreground="{DynamicResource AccentText}"
                 />
-                <TextBlock Classes="heading" FontSize="16" Text="Quick settings" />
+                <TextBlock Classes="heading" FontSize="18" Text="Quick settings" />
             </StackPanel>
             <Grid
                 Name="Fields"
                 Grid.Row="1"
                 ColumnDefinitions="Auto,*"
                 RowDefinitions="*,Auto,*,Auto,*,Auto"
-                ColumnSpacing="10"
+                ColumnSpacing="16"
             >
-                <TextBlock Classes="subtle" Text="Language" />
-                <ComboBox
-                    Name="Languages"
-                    Grid.Column="1"
-                    MinHeight="34"
-                    MinWidth="0"
-                    Padding="9,5"
-                    CornerRadius="7"
-                    BorderBrush="#40425A"
-                    VerticalAlignment="Center"
-                    AutomationProperties.Name="Language"
-                    SelectionChanged="LanguageChanged"
-                />
-                <Border Grid.Row="1" Grid.ColumnSpan="2" Classes="divider" />
-                <TextBlock Grid.Row="2" Classes="subtle" Text="Steam overlay" />
+                <TextBlock VerticalAlignment="Center" Text="Steam overlay" />
                 <ToggleSwitch
-                    Grid.Row="2"
                     Grid.Column="1"
                     Name="Overlay"
                     OnContent="{x:Null}"
@@ -50,8 +35,23 @@
                     AutomationProperties.Name="Steam overlay"
                     Click="OverlayClicked"
                 />
+                <Border Grid.Row="1" Grid.ColumnSpan="2" Classes="divider" />
+                <TextBlock Grid.Row="2" VerticalAlignment="Center" Text="Language" />
+                <ComboBox
+                    Name="Languages"
+                    Grid.Row="2"
+                    Grid.Column="1"
+                    MinHeight="34"
+                    MinWidth="0"
+                    Padding="9,5"
+                    CornerRadius="7"
+                    BorderBrush="#40425A"
+                    VerticalAlignment="Center"
+                    AutomationProperties.Name="Language"
+                    SelectionChanged="LanguageChanged"
+                />
                 <Border Grid.Row="3" Grid.ColumnSpan="2" Classes="divider" />
-                <TextBlock Grid.Row="4" Classes="subtle" Text="Launch options" />
+                <TextBlock Grid.Row="4" VerticalAlignment="Center" Text="Launch options" />
                 <TextBox
                     Grid.Row="4"
                     Grid.Column="1"

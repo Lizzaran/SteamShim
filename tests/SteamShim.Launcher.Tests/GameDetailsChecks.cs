@@ -5,6 +5,32 @@ using SteamShim.Launcher.ViewModels;
 
 public sealed partial class LauncherTests
 {
+    [TestMethod]
+    public void DetailsShowSettingsLocationAndLocalPlayHistory()
+    {
+        var fresh = new GameCardViewModel(new GameRecord());
+        Check(
+            fresh.DetailsSummary == "In library · x64"
+                && fresh.LastPlayedText == "Not played yet"
+                && fresh.LastPlayedAt == null,
+            "a new game has no play date"
+        );
+        var card = new GameCardViewModel(
+            new GameRecord
+            {
+                Arch = "x86",
+                ProfileMode = "Standalone",
+                LastPlayed = new DateTime(2020, 5, 23, 0, 15, 0, DateTimeKind.Local).ToUniversalTime(),
+            }
+        );
+        Check(
+            card.DetailsSummary == "In game folder · x86"
+                && card.LastPlayedText == "Last played 23 May 2020"
+                && card.LastPlayedAt == "23 May 2020, 00:15",
+            "the header and tooltip use the same local date"
+        );
+    }
+
     private sealed class PausedInfo : HttpMessageHandler
     {
         internal TaskCompletionSource Started { get; } =

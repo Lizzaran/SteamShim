@@ -97,7 +97,7 @@
                             <TextBlock Classes="sectionTitle" Text="Launch" />
                             <TextBlock
                                 Classes="description"
-                                Text="These paths and arguments are saved as local profile information."
+                                Text="These paths and launch options are saved in your local profile."
                             />
                         </StackPanel>
                         <Border Classes="panel">
@@ -163,7 +163,7 @@
                                 </StackPanel>
                                 <StackPanel Spacing="6">
                                     <TextBlock
-                                        Text="Game arguments"
+                                        Text="Launch options"
                                         Classes="fieldLabel"
                                         Classes.modified="{Binding ArgumentsChanged}"
                                         ToolTip.Tip="Optional text saved as one line."
@@ -172,9 +172,9 @@
                                         <TextBox
                                             Text="{Binding Arguments,Mode=TwoWay}"
                                             Name="FieldArguments"
-                                            PlaceholderText="Optional arguments"
+                                            PlaceholderText="None"
                                             ToolTip.Tip="Optional text saved as one line."
-                                            AutomationProperties.Name="Game arguments"
+                                            AutomationProperties.Name="Launch options"
                                             Classes.modified="{Binding ArgumentsChanged}"
                                         />
                                         <Button
@@ -182,7 +182,7 @@
                                             Classes="flat mini reset"
                                             Command="{Binding ResetCommand}"
                                             CommandParameter="Arguments"
-                                            AutomationProperties.Name="Reset Game arguments"
+                                            AutomationProperties.Name="Reset launch options"
                                         />
                                     </Grid>
                                 </StackPanel>

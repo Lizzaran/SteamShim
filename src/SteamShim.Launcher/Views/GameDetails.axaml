@@ -1,0 +1,182 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="clr-namespace:SteamShim.Launcher.ViewModels"
+    xmlns:views="clr-namespace:SteamShim.Launcher.Views"
+    x:Class="SteamShim.Launcher.Views.GameDetails"
+    x:DataType="vm:LauncherViewModel"
+>
+    <Expander
+        Name="Details"
+        IsExpanded="True"
+        HorizontalAlignment="Stretch"
+        HorizontalContentAlignment="Stretch"
+        Background="#1D1D30"
+        BorderBrush="#38394C"
+        CornerRadius="13"
+        Padding="18,12"
+        AutomationProperties.Name="Game details"
+    >
+        <Expander.Header>
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="12">
+                <PathIcon
+                    Data="M12,1 A11,11 0 1 1 11.99,1 Z M12,3 A9,9 0 1 0 12.01,3 Z M11,10 H13 V18 H11 Z M11,6 H13 V8 H11 Z"
+                    Width="18"
+                    Height="18"
+                    Foreground="{DynamicResource AccentText}"
+                />
+                <TextBlock Grid.Column="1" Classes="heading" FontSize="16" Text="Game details" />
+                <TextBlock
+                    Grid.Column="3"
+                    Name="Summary"
+                    Text="{Binding Selected.DetailsSummary}"
+                    ToolTip.Tip="{Binding Selected.ModeHint}"
+                    VerticalAlignment="Center"
+                    Foreground="#C5C6E2"
+                    Margin="0,0,9,0"
+                />
+            </Grid>
+        </Expander.Header>
+        <Grid Name="Fields" ColumnDefinitions="58*,42*" RowDefinitions="Auto,Auto" SizeChanged="LayoutFields">
+            <Grid Name="Storage" RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
+                <Grid ColumnDefinitions="122,*" MinHeight="38">
+                    <TextBlock Classes="label" Text="Settings location" />
+                    <Border
+                        Grid.Column="1"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Center"
+                        Background="{DynamicResource FieldBrush}"
+                        BorderBrush="#44455C"
+                        BorderThickness="1"
+                        CornerRadius="9"
+                        Padding="3"
+                        ToolTip.Tip="{Binding Selected.ModeHint}"
+                    >
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="4">
+                            <views:ModeOption
+                                Classes="mode"
+                                Content="In library"
+                                GroupName="SettingsStorage"
+                                AutomationProperties.Name="Store settings in library.json"
+                                IsChecked="{Binding Selected.IsManaged, Mode=OneWay}"
+                                Command="{Binding ChangeModeCommand}"
+                                CommandParameter="Managed"
+                            />
+                            <views:ModeOption
+                                Grid.Column="1"
+                                Classes="mode"
+                                Content="In game folder"
+                                GroupName="SettingsStorage"
+                                AutomationProperties.Name="Store settings in the game folder"
+                                IsChecked="{Binding Selected.IsStandalone, Mode=OneWay}"
+                                Command="{Binding ChangeModeCommand}"
+                                CommandParameter="Standalone"
+                            />
+                        </Grid>
+                    </Border>
+                </Grid>
+                <Border Grid.Row="1" Classes="divider" />
+                <Grid Grid.Row="2" ColumnDefinitions="122,*,Auto,Auto" MinHeight="34">
+                    <TextBlock Classes="label" Text="Game folder" />
+                    <SelectableTextBlock
+                        Grid.Column="1"
+                        Text="{Binding Selected.Record.Folder}"
+                        TextTrimming="CharacterEllipsis"
+                        VerticalAlignment="Center"
+                        ToolTip.Tip="{Binding Selected.Record.Folder}"
+                        Margin="0,0,6,0"
+                    />
+                    <Button
+                        Classes="flat mini"
+                        Grid.Column="2"
+                        Tag="copy"
+                        Click="FolderAction"
+                        ToolTip.Tip="Copy folder path"
+                        AutomationProperties.Name="Copy folder path"
+                    >
+                        <PathIcon Classes="small" Data="{DynamicResource CopyIcon}" />
+                    </Button>
+                    <Button
+                        Classes="flat mini"
+                        Grid.Column="3"
+                        Click="FolderAction"
+                        ToolTip.Tip="Open in Explorer"
+                        AutomationProperties.Name="Open game folder"
+                    >
+                        <PathIcon Classes="small" Data="{DynamicResource FolderIcon}" />
+                    </Button>
+                </Grid>
+            </Grid>
+            <Border
+                Name="Metadata"
+                Grid.Column="1"
+                Margin="16,0,0,0"
+                Padding="18,0,0,0"
+                BorderBrush="{DynamicResource EdgeBrush}"
+                BorderThickness="1,0,0,0"
+            >
+                <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
+                    <Grid Name="IdRow" ColumnDefinitions="110,*" MinHeight="38">
+                        <TextBlock Classes="label" Text="Steam App ID" />
+                        <SelectableTextBlock Grid.Column="1" Text="{Binding Selected.AppIdText}" />
+                    </Grid>
+                    <Border Grid.Row="1" Classes="divider" />
+                    <Grid Name="ExeRow" Grid.Row="2" ColumnDefinitions="110,*" MinHeight="34">
+                        <TextBlock Classes="label" Text="Executable" />
+                        <SelectableTextBlock
+                            Grid.Column="1"
+                            Text="{Binding Selected.DisplayExe}"
+                            ToolTip.Tip="{Binding Selected.Executable}"
+                            TextTrimming="CharacterEllipsis"
+                        />
+                    </Grid>
+                </Grid>
+            </Border>
+        </Grid>
+    </Expander>
+    <UserControl.Styles>
+        <Style Selector="Expander /template/ ToggleButton#ExpanderHeader">
+            <Setter Property="Background" Value="#1D1D30" />
+            <Setter Property="BorderBrush" Value="#38394C" />
+        </Style>
+        <Style Selector="Expander /template/ ToggleButton#ExpanderHeader:pointerover">
+            <Setter Property="Background" Value="#292942" />
+        </Style>
+        <Style Selector="TextBlock.label">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="SelectableTextBlock">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="#C5C6E2" />
+        </Style>
+        <Style Selector="RadioButton.mode">
+            <Setter Property="Width" Value="108" />
+            <Setter Property="MinHeight" Value="29" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Foreground" Value="{DynamicResource SubText}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="{TemplateBinding Background}" CornerRadius="7">
+                        <ContentPresenter
+                            Name="PART_ContentPresenter"
+                            Content="{TemplateBinding Content}"
+                            HorizontalContentAlignment="Center"
+                            VerticalContentAlignment="Center"
+                        />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="RadioButton.mode:pointerover">
+            <Setter Property="Background" Value="#292B3B" />
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+        <Style Selector="RadioButton.mode:checked">
+            <Setter Property="Background" Value="#6955DE" />
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+    </UserControl.Styles>
+</UserControl>

@@ -356,7 +356,7 @@ public static class GameRunner
         if (!File.Exists(loaderPath))
         {
             throw new FileNotFoundException(
-                "The standalone loader is missing - convert the game to standalone first.",
+                "The game folder is missing a required launcher file.",
                 loaderPath
             );
         }

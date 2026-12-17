@@ -1,3 +1,4 @@
+using System.Globalization;
 using Avalonia.Media;
 using SteamShim.Launcher.Library;
 using SteamShim.Shell.Desktop;
@@ -29,7 +30,7 @@ public sealed class GameCardViewModel : ObservableObject
     }
 
     public string Title => string.IsNullOrWhiteSpace(Record.Title) ? Record.Folder : Record.Title;
-    public string Initial => System.Globalization.StringInfo.GetNextTextElement(Title).ToUpperInvariant();
+    public string Initial => StringInfo.GetNextTextElement(Title).ToUpperInvariant();
     public int ArtworkVariant => (int)((Record.Id - 1) % Colors.Length);
     public IBrush TileBrush => Colors[ArtworkVariant];
     private int detailVersion;
@@ -37,23 +38,59 @@ public sealed class GameCardViewModel : ObservableObject
     public string Arch => string.IsNullOrWhiteSpace(Record.Arch) ? "—" : Record.Arch;
     public bool IsStandalone { get; }
     public bool IsManaged => !IsStandalone;
-    public string ModeName => IsStandalone ? "Standalone" : "Managed";
+    public string DetailsSummary => $"{(IsStandalone ? "In game folder" : "In library")} · {Arch}";
+    public bool IsFavorite => Record.Favorite;
+    public string FavoriteAction => IsFavorite ? "Unpin from favorites" : "Pin to favorites";
     public string ModeHint =>
         IsStandalone
-            ? "Settings are stored in the game folder’s SteamShim.ini."
-            : "Settings are managed in library.json.";
+            ? "Settings are saved in SteamShim.ini in the game folder."
+            : "Settings are saved in your library.";
 
-    public string LastPlayedText =>
-        Record.LastPlayed is { } whenPlayed
-            ? $"Last played   {whenPlayed.ToLocalTime():d MMM yyyy, HH:mm}"
-            : "No play history";
+    public string? LastPlayedAt =>
+        Record.LastPlayed?.ToLocalTime().ToString("d MMM yyyy, HH:mm", CultureInfo.InvariantCulture);
+
+    public string LastPlayedText
+    {
+        get
+        {
+            if (Record.LastPlayed is not { } last)
+                return "Not played yet";
+            var local = last.ToLocalTime();
+            return (DateTime.Today - local.Date).Days switch
+            {
+                0 => "Last played today",
+                1 => "Last played yesterday",
+                _ => "Last played " + local.ToString("d MMM yyyy", CultureInfo.InvariantCulture),
+            };
+        }
+    }
+
     public string Executable => details.Exe ?? "";
     public string ExeName => Path.GetFileName(Executable);
     public string DisplayExe => string.IsNullOrEmpty(ExeName) ? "—" : ExeName;
     public string Subtitle => string.IsNullOrEmpty(ExeName) ? Record.Folder : ExeName;
 
     public string? Warning => details.Warning;
-    public bool HasWarning => Warning != null;
+    public bool HasWarning => details.Issue != null;
+    internal ProfileIssue? Issue => details.Issue;
+    public string? WarningDetail =>
+        Issue switch
+        {
+            ProfileIssue.MissingIni => "SteamShim.ini is missing. Restore the file in the game folder.",
+            ProfileIssue.UnreadableIni => "Cannot read SteamShim.ini. Check file access and try again.",
+            ProfileIssue.InvalidIni or ProfileIssue.InvalidLibraryProfile => $"{Warning}. {details.Reason}",
+            _ => Warning,
+        };
+    public string? WarningAction =>
+        Issue switch
+        {
+            ProfileIssue.FolderUnavailable => "Change folder…",
+            ProfileIssue.MissingIni => "Open folder",
+            ProfileIssue.InvalidIni => "Edit in Notepad",
+            ProfileIssue.InvalidLibraryProfile => "Open library folder",
+            ProfileIssue.UnreadableIni => "Try again",
+            _ => null,
+        };
     internal QuickValues? Quick => details.Quick;
 
     internal void RefreshArtwork() => RaiseAll();
@@ -76,10 +113,12 @@ public sealed class GameCardViewModel : ObservableObject
         this.details = details;
         if (previous.Quick != details.Quick)
             Raise(nameof(Quick));
-        if (details.Warning != previous.Warning)
+        if (details.Issue != previous.Issue || details.Reason != previous.Reason)
         {
             Raise(nameof(Warning));
             Raise(nameof(HasWarning));
+            Raise(nameof(WarningDetail));
+            Raise(nameof(WarningAction));
         }
         if ((previous.Id, previous.Exe) == (details.Id, details.Exe))
             return;

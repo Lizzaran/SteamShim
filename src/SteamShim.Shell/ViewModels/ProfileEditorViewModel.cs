@@ -383,8 +383,8 @@ public sealed partial class ProfileEditorViewModel : ObservableObject
         : FilePath.Length > 0 ? Path.GetFileName(FilePath)
         : "Untitled configuration";
     public string ProfileMode =>
-        profile.IsStandaloneIni ? "Standalone"
-        : profile.IsManaged ? "Managed"
+        profile.IsStandaloneIni ? "In game folder"
+        : profile.IsManaged ? "In library"
         : "Local profile";
     public string WindowTitle =>
         "SteamShim Configurator" + (FilePath.Length == 0 ? "" : " — " + ProfileName) + (IsDirty ? " *" : "");

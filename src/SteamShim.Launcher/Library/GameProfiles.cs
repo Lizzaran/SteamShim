@@ -42,7 +42,7 @@ internal static partial class GameProfiles
             catch (IOException e) when (e is FileNotFoundException or DirectoryNotFoundException)
             {
                 throw new FileNotFoundException(
-                    $"The standalone settings file is missing. Check the game folder.\n\n{path}",
+                    $"SteamShim.ini is missing. Restore this file in the game folder.\n\n{path}",
                     path,
                     e
                 );

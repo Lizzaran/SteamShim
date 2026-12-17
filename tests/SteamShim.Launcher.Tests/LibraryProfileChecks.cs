@@ -520,7 +520,7 @@ public sealed partial class LauncherTests
         var game = Current();
         game.ProfileMode = "Standalone";
         var index = new ProfileIndex();
-        Check(index.Read(library, game).Warning != null, "missing file marked");
+        Check(index.Read(library, game).Issue == ProfileIssue.MissingIni, "missing file marked");
         var ini = Path.Combine(moved, "SteamShim.ini");
         File.WriteAllText(ini, "[Main]\nRealAppId=42\n");
         Check(
@@ -532,15 +532,15 @@ public sealed partial class LauncherTests
         Check(index.Read(library, game).Id == "43" && index.Reads == 2, "external edit with same length");
         File.WriteAllText(ini, "[Main]\nRealAppId=bad\n");
         Check(
-            index.Read(library, game) is { Warning: not null, Id: null },
+            index.Read(library, game) is { Issue: ProfileIssue.InvalidIni, Reason: not null, Id: null },
             "malformed INI never returns old details"
         );
         File.WriteAllText(ini, "[Main]\nRealAppId=44\n[Loader]\nExe=fixed.exe");
         using (File.Open(ini, FileMode.Open, FileAccess.Write, FileShare.None))
-            Check(index.Read(library, game).Warning != null, "locked INI flagged");
+            Check(index.Read(library, game).Issue == ProfileIssue.UnreadableIni, "locked INI flagged");
         Check(index.Read(library, game).Exe == "fixed.exe", "retries after temporary lock");
         File.Delete(ini);
         Directory.Delete(moved);
-        Check(index.Read(library, game).Warning?.Contains("folder") == true, "missing game folder");
+        Check(index.Read(library, game).Issue == ProfileIssue.FolderUnavailable, "missing game folder");
     }
 }

@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using SteamShim.Launcher.Library;
 using SteamShim.Launcher.Views;
 using SteamShim.Shell.Desktop;
+using SteamShim.Shell.Profiles;
 using SteamShim.Shell.ViewModels;
 using SteamShim.Shell.Views;
 
@@ -13,6 +14,9 @@ public sealed partial class LauncherViewModel : ObservableObject
     private readonly GameLibrary library;
     private readonly EditorDialogs dialogs;
     private readonly LibrarySession session;
+    private readonly DesktopWindow placement;
+    private LibrarySort sortOrder;
+    private string? launchStatus;
     private string search = "";
     private CancellationTokenSource? activeSearch;
     private bool applyingSearchResults;
@@ -25,6 +29,8 @@ public sealed partial class LauncherViewModel : ObservableObject
     private bool canRestore;
     private bool confirming;
     private bool loading;
+    private readonly Queue<long> playRequests = new();
+    private bool processingPlayRequests;
     public Task InitialLoad { get; }
     public bool IsLoading
     {
@@ -36,9 +42,25 @@ public sealed partial class LauncherViewModel : ObservableObject
             });
     }
     public bool ShowWelcome => !IsLoading && !LoadFailed;
+    internal string LibraryFolder => Path.GetDirectoryName(library.LibraryPath)!;
 
     public IReadOnlyList<GameCardViewModel> Games { get; private set; } = [];
     public IReadOnlyList<GameCardViewModel> VisibleGames { get; private set; } = [];
+    public int SortIndex
+    {
+        get => (int)sortOrder;
+        set
+        {
+            var order = (LibrarySort)value;
+            if (!Enum.IsDefined(order) || !Set(ref sortOrder, order))
+                return;
+            placement.SortOrder = order.ToString();
+            Games = order.Apply(Games);
+            Raise(nameof(Games));
+            ShowMatches(Selected, search.Trim());
+        }
+    }
+
     public GameAbout About { get; }
     public GameCardViewModel? Selected
     {
@@ -61,7 +83,9 @@ public sealed partial class LauncherViewModel : ObservableObject
     public bool HasSearch => search.Length > 0;
     public bool NoMatches => HasGames && VisibleGames.Count == 0;
     public string EmptySearchText =>
-        activeSearch == null ? "No matching games" : "Searching standalone profiles…";
+        activeSearch != null ? "Searching profiles in game folders…"
+        : FavoritesOnly && !HasLocationFilter && !HasSearch ? "No favorites yet"
+        : "No matching games";
     public bool HasSelection => Selected != null;
     public bool LoadFailed => loadError != null;
     public bool CanRestore => canRestore;
@@ -70,7 +94,8 @@ public sealed partial class LauncherViewModel : ObservableObject
             ? "A previous version is available. Check the game count before restoring. Any damaged file will be kept."
             : "Resolve the issue below, then try again. Your saved library has been left unchanged.";
     public string Status =>
-        IsLoading ? "Loading library…" : loadError ?? "Library changes are saved automatically.";
+        launchStatus
+        ?? (IsLoading ? "Loading library…" : loadError ?? "Library changes are saved automatically.");
     public RelayCommand ClearSearchCommand { get; }
     public RelayCommand ClearFiltersCommand { get; }
     public RelayCommand OpenEditorCommand { get; }
@@ -79,6 +104,7 @@ public sealed partial class LauncherViewModel : ObservableObject
     public RelayCommand AddCommand { get; }
     public RelayCommand EditCommand { get; }
     public RelayCommand PlayCommand { get; }
+    public RelayCommand FavoriteCommand { get; }
     public RelayCommand ChangeModeCommand { get; }
 
     public LauncherViewModel(Window window, GameLibrary library)
@@ -93,7 +119,7 @@ public sealed partial class LauncherViewModel : ObservableObject
         ClearFiltersCommand = new RelayCommand(ClearFilters);
         RetryCommand = RelayCommand.Async(() => ReloadAsync());
         RestoreCommand = RelayCommand.Async(RestoreAsync);
-        OpenEditorCommand = RelayCommand.Async(() => ShowEditor(null));
+        OpenEditorCommand = RelayCommand.Async(file => ShowEditor(null, file as string));
         EditCommand = RelayCommand.Async(async () =>
         {
             if (Selected is { } card)
@@ -105,13 +131,19 @@ public sealed partial class LauncherViewModel : ObservableObject
                 await PlayAsync(card);
         });
         AddCommand = RelayCommand.Async(PickFolderAsync);
+        FavoriteCommand = RelayCommand.Async(async () =>
+        {
+            if (Selected is { } card)
+                await ToggleFavoriteAsync(card);
+        });
         ChangeModeCommand = RelayCommand.Async(async choice =>
         {
             if (Selected is { } card && choice is string mode)
                 await ConfirmModeChangeAsync(card, mode);
         });
-        var placement = new DesktopWindow(window, "launcher", () => lastSelectedId);
+        placement = new DesktopWindow(window, "launcher", () => lastSelectedId);
         lastSelectedId = placement.SelectedId;
+        sortOrder = LibraryOrdering.Restore(placement.SortOrder);
         InitialLoad = ReloadAsync(lastSelectedId);
         _ = MonitorAsync(session.Token);
     }
@@ -135,11 +167,12 @@ public sealed partial class LauncherViewModel : ObservableObject
             var details = toStandalone
                 ? "The profile will move from library.json to SteamShim.ini in the game folder. The SteamShim runtime files (loader, shim, overlay and configurator) will be copied there as well. Any existing INI will be backed up and replaced."
                 : "SteamShim.ini will be backed up. After the profile has been saved and verified in library.json, the INI and the SteamShim runtime files (loader, shim, overlay and configurator) will be removed from the game folder.";
+            var destination = toStandalone ? "in the game folder" : "in the library";
             if (
                 !await dialogs.Confirm(
-                    "Change settings mode",
-                    $"Switch “{card.Title}” to {mode}?\n\n{details}",
-                    "Change",
+                    "Move game settings",
+                    $"Save settings for “{card.Title}” {destination}?\n\n{details}",
+                    "Move settings",
                     "Cancel"
                 )
             )
@@ -153,7 +186,7 @@ public sealed partial class LauncherViewModel : ObservableObject
             session.Index.Forget(card.Record.Folder);
             ModeFilter = 0;
             await ReloadAsync(card.Record.Id);
-            Success("Settings moved to " + mode);
+            Success($"Settings saved {destination}");
         }
         catch (Exception e)
         {
@@ -161,7 +194,7 @@ public sealed partial class LauncherViewModel : ObservableObject
             await DesktopInfo.ReportAsync(
                 dialogs,
                 "profile-move",
-                "Could not change settings mode",
+                "Could not move game settings",
                 e,
                 session.Token
             );
@@ -181,7 +214,8 @@ public sealed partial class LauncherViewModel : ObservableObject
         canRestore = false;
         try
         {
-            Games = await BusyAsync(session.LoadAsync);
+            var loaded = await BusyAsync(session.LoadAsync);
+            Games = sortOrder.Apply(loaded);
             loadError = null;
         }
         catch (Exception e)
@@ -205,6 +239,63 @@ public sealed partial class LauncherViewModel : ObservableObject
         var preferred = Games.FirstOrDefault(g => g.Record.Id == (preferredId ?? lastSelectedId));
         Filter(preferred);
         return preferred;
+    }
+
+    /// <summary>
+    /// Queues a launch requested by a desktop shortcut or another launcher
+    /// invocation. The request is resolved against the current library and
+    /// profile mode when this window reaches it.
+    /// </summary>
+    internal void RequestPlay(long gameId)
+    {
+        if (session.Stopping)
+            return;
+        playRequests.Enqueue(gameId);
+        if (!processingPlayRequests)
+            _ = ProcessPlayRequestsAsync();
+    }
+
+    private async Task ProcessPlayRequestsAsync()
+    {
+        processingPlayRequests = true;
+        try
+        {
+            await InitialLoad;
+            while (!session.Stopping && playRequests.Count > 0)
+            {
+                var gameId = playRequests.Dequeue();
+                while (!session.Stopping && (IsLoading || confirming))
+                    await Task.Delay(100, session.Token);
+                if (session.Stopping)
+                    return;
+
+                ClearFilters();
+                var card = await ReloadAsync(gameId);
+                if (card == null)
+                {
+                    await DesktopInfo.ReportAsync(
+                        dialogs,
+                        "shortcut-launch",
+                        "Cannot launch game",
+                        LoadFailed
+                            ? new InvalidDataException(loadError ?? "The library could not be loaded.")
+                            : new InvalidOperationException("This game is no longer in the library."),
+                        session.Token
+                    );
+                    continue;
+                }
+                await PlayAsync(card);
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception error)
+        {
+            DesktopInfo.Record("shortcut-launch", error);
+        }
+        finally
+        {
+            processingPlayRequests = false;
+        }
     }
 
     private Task<T> WriteAsync<T>(Func<T> work) => BusyAsync(() => session.WriteAsync(work));
@@ -399,7 +490,11 @@ public sealed partial class LauncherViewModel : ObservableObject
         if (session.Stopping)
             return;
         var term = search.Trim();
-        if (ModeFilter != 1 && term.Length > 0 && Games.Any(g => g.IsStandalone))
+        if (
+            ModeFilter != 1
+            && term.Length > 0
+            && Games.Any(g => g.IsStandalone && (!FavoritesOnly || g.IsFavorite))
+        )
             activeSearch = CancellationTokenSource.CreateLinkedTokenSource(session.Token);
         Raise(nameof(EmptySearchText));
         ShowMatches(preferred, term);
@@ -424,6 +519,7 @@ public sealed partial class LauncherViewModel : ObservableObject
     {
         var token = request.Token;
         var initial = Selected;
+        var onlyPinned = FavoritesOnly;
         try
         {
             await Task.Delay(180, token);
@@ -434,7 +530,7 @@ public sealed partial class LauncherViewModel : ObservableObject
                     foreach (var card in cards)
                     {
                         token.ThrowIfCancellationRequested();
-                        if (card.IsStandalone)
+                        if (card.IsStandalone && (!onlyPinned || card.IsFavorite))
                             rows.Add((card, session.Index.Read(library, card.Record)));
                     }
                     return rows;
@@ -467,13 +563,15 @@ public sealed partial class LauncherViewModel : ObservableObject
     private void ShowMatches(GameCardViewModel? preferred, string term)
     {
         var matches =
-            term.Length == 0 && ModeFilter == 0
+            term.Length == 0 && !HasLocationFilter && !FavoritesOnly
                 ? Games
                 : Games
                     .Where(g =>
-                        (ModeFilter == 0 || g.IsStandalone == (ModeFilter == 2))
+                        (!FavoritesOnly || g.IsFavorite)
+                        && (!HasLocationFilter || g.IsStandalone == (ModeFilter == 2))
                         && (
-                            g.Title.Contains(term, StringComparison.OrdinalIgnoreCase)
+                            term.Length == 0
+                            || g.Title.Contains(term, StringComparison.OrdinalIgnoreCase)
                             || g.Record.Folder.Contains(term, StringComparison.OrdinalIgnoreCase)
                             || g.ExeName.Contains(term, StringComparison.OrdinalIgnoreCase)
                             || g.AppIdText.Contains(term, StringComparison.OrdinalIgnoreCase)
@@ -494,11 +592,19 @@ public sealed partial class LauncherViewModel : ObservableObject
             preferred != null && VisibleGames.Contains(preferred) ? preferred : VisibleGames.FirstOrDefault();
     }
 
-    private async Task ShowEditor(GameCardViewModel? card)
+    private async Task ShowEditor(GameCardViewModel? card, string? file = null)
     {
         try
         {
-            if (card != null)
+            Profile profile;
+            if (card == null)
+            {
+                file ??= await dialogs.PickOpenFile("Open profile", "Profiles", "*.ini", "*.json");
+                if (file == null)
+                    return;
+                profile = await ReadAsync(() => Profile.Open(file));
+            }
+            else
             {
                 // Refresh the mode and folder, but never open the next game if this one was removed.
                 card = await ReloadAsync(card.Record.Id);
@@ -506,13 +612,9 @@ public sealed partial class LauncherViewModel : ObservableObject
                     return;
                 if (card == null)
                     throw new InvalidOperationException("This game is no longer in the library.");
+                profile = await ReadAsync(() => GameProfiles.ForGame(card.Record, library));
             }
-            var editor =
-                card == null
-                    ? new ProfileEditorViewModel()
-                    : new ProfileEditorViewModel(
-                        await ReadAsync(() => GameProfiles.ForGame(card.Record, library))
-                    );
+            var editor = new ProfileEditorViewModel(profile);
             await new ProfileEditorWindow(editor).ShowDialog(owner);
             if (card != null)
             {
@@ -523,7 +625,7 @@ public sealed partial class LauncherViewModel : ObservableObject
         }
         catch (Exception e)
         {
-            await DesktopInfo.ReportAsync(dialogs, "profile-edit", "Cannot open settings", e, session.Token);
+            await DesktopInfo.ReportAsync(dialogs, "profile-edit", "Cannot open profile", e, session.Token);
         }
     }
 }
