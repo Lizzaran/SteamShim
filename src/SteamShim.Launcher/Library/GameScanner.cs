@@ -13,6 +13,7 @@ public static class GameScanner
     private static readonly string[] IgnoredNameParts =
     [
         "crashhandler",
+        "crashreportclient",
         "unitycrashhandler",
         "launchersetup",
         "setup",
@@ -21,11 +22,34 @@ public static class GameScanner
         "dxsetup",
         "vc_redist",
         "install",
+        // The launcher's own runtime may already sit in a standalone game
+        // folder. It must never be mistaken for the game executable.
+        "steamshim",
+    ];
+
+    // Names that usually describe a wrapper around the real game. A wrapper is
+    // only penalized, not excluded: some games really do ship Launcher.exe as
+    // their only executable.
+    private static readonly string[] WrapperNameParts = ["launcher", "bootstrap", "updater", "reportclient"];
+
+    // Known helper locations from redistributable/installer/fix bundles. Their
+    // executables are never the game, even when their names look plausible.
+    private static readonly string[] HelperDirectories =
+    [
+        "_commonredist",
+        "_originalfix_backup",
+        "redist",
+        "vcredist",
+        "directx",
+        "fix repair",
+        "support",
+        "installers",
     ];
 
     public static IList<ExeCandidate> ScanExecutables(string folder)
     {
         var candidates = new List<ExeCandidate>();
+        var fullFolder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
         var options = new EnumerationOptions
         {
             RecurseSubdirectories = true,
@@ -54,12 +78,41 @@ public static class GameScanner
                 }
 
                 var name = Path.GetFileNameWithoutExtension(file);
+                var relative = Path.GetRelativePath(fullFolder, file);
+                var directory = Path.GetDirectoryName(relative) ?? "";
+                var segments = directory.Split(
+                    [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
+                    StringSplitOptions.RemoveEmptyEntries
+                );
                 var ignored = IgnoredNameParts.Any(part =>
                     name.Contains(part, StringComparison.OrdinalIgnoreCase)
                 );
+                var helperDirectory = segments.Any(segment =>
+                    HelperDirectories.Contains(segment, StringComparer.OrdinalIgnoreCase)
+                );
+                var wrapper = WrapperNameParts.Any(part =>
+                    name.Contains(part, StringComparison.OrdinalIgnoreCase)
+                );
+                var normalizedName = NormalizeName(name);
+                var normalizedFolder = NormalizeName(Path.GetFileName(Path.GetDirectoryName(file)));
+                var nameKind =
+                    normalizedName.Length > 0
+                    && normalizedFolder.Length > 0
+                    && (
+                        normalizedFolder.Contains(normalizedName, StringComparison.Ordinal)
+                        || normalizedName.Contains(normalizedFolder, StringComparison.Ordinal)
+                    );
+                var executableDirectory = Path.GetDirectoryName(file)!;
+                var looksLikeGameData =
+                    File.Exists(Path.Combine(executableDirectory, "UnityPlayer.dll"))
+                    || Directory.Exists(Path.Combine(executableDirectory, name + "_Data"))
+                    || File.Exists(Path.Combine(executableDirectory, "steam_api64.dll"))
+                    || File.Exists(Path.Combine(executableDirectory, "steam_api.dll"))
+                    || File.Exists(Path.Combine(executableDirectory, "data.win"))
+                    || Directory.EnumerateFiles(executableDirectory, "*.pck").Any();
                 var hasIcon = HasIcon(stream, headers);
                 var score = 0;
-                if (!ignored)
+                if (!ignored && !helperDirectory)
                 {
                     score += 100;
                 }
@@ -67,6 +120,17 @@ public static class GameScanner
                 score += hasIcon ? 30 : 0;
                 score += arch == "x64" ? 5 : 0;
                 score += (int)Math.Min(info.Length / (1024L * 1024L), 60);
+                score += nameKind ? 35 : 0;
+                score += looksLikeGameData ? 20 : 0;
+                score -= Math.Min(segments.Length * 3, 15);
+                if (wrapper && !nameKind)
+                {
+                    score -= 60;
+                }
+                if (ignored || helperDirectory)
+                {
+                    score -= 150;
+                }
                 candidates.Add(
                     new ExeCandidate
                     {
@@ -90,6 +154,19 @@ public static class GameScanner
             .ThenBy(c => c.Path, StringComparer.OrdinalIgnoreCase)
             .Take(200)
             .ToList();
+    }
+
+    private static string NormalizeName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            return "";
+        var builder = new System.Text.StringBuilder(name.Length);
+        foreach (var character in name)
+        {
+            if (char.IsLetterOrDigit(character))
+                builder.Append(char.ToLowerInvariant(character));
+        }
+        return builder.ToString();
     }
 
     /// <summary>PE machine architecture of one executable, or an empty string when unreadable.</summary>
@@ -198,15 +275,25 @@ public static class GameScanner
     }
 
     /// <summary>Best-effort AppID import: steam_appid.txt, then the existing INI's RealAppId.</summary>
-    public static long DetectAppId(string folder)
+    public static long DetectAppId(string folder) => DetectAppId(folder, null);
+
+    /// <summary>
+    /// Best-effort AppID import. The steam_appid.txt next to the selected
+    /// executable wins over the game-folder root file because the loader and
+    /// the game itself resolve the trap file relative to the executable.
+    /// </summary>
+    public static long DetectAppId(string folder, string? exePath)
     {
-        try
+        if (FindSteamAppIdFile(folder, exePath) is { } file)
         {
-            var text = File.ReadAllText(Path.Combine(folder, "steam_appid.txt")).Trim();
-            if (ProfileNumbers.TryId(text, out var appId))
-                return appId;
+            try
+            {
+                var text = File.ReadAllText(file).Trim();
+                if (ProfileNumbers.TryId(text, out var appId))
+                    return appId;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
 
         try
         {
@@ -217,6 +304,36 @@ public static class GameScanner
         {
             return 0;
         }
+    }
+
+    /// <summary>
+    /// The steam_appid.txt used for detection, preferring the file next to the
+    /// selected executable over the one in the selected game folder.
+    /// </summary>
+    internal static string? FindSteamAppIdFile(string folder, string? exePath)
+    {
+        var files = new List<string>(2);
+        if (!string.IsNullOrWhiteSpace(exePath))
+        {
+            try
+            {
+                var fullExe = Path.IsPathRooted(exePath)
+                    ? Path.GetFullPath(exePath)
+                    : Path.GetFullPath(Path.Combine(folder, exePath));
+                files.Add(Path.Combine(Path.GetDirectoryName(fullExe)!, "steam_appid.txt"));
+            }
+            catch (Exception error)
+                when (error is ArgumentException or NotSupportedException or PathTooLongException) { }
+        }
+
+        try
+        {
+            files.Add(Path.Combine(Path.GetFullPath(folder), "steam_appid.txt"));
+        }
+        catch (Exception error)
+            when (error is ArgumentException or NotSupportedException or PathTooLongException) { }
+
+        return files.Distinct(StringComparer.OrdinalIgnoreCase).FirstOrDefault(File.Exists);
     }
 
     internal static long ReadAppId(string? ini) =>

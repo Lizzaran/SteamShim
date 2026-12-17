@@ -282,7 +282,7 @@ if (flags.Contains("--seed"))
 // --- Auto-configuration: static analysis over the GIVEN game folders ---
 Console.WriteLine();
 Console.WriteLine("Auto-configuration analysis over the given game folders:");
-var goldSrcPlans = new List<AutoConfigPlan>();
+var relaunchTrapPlans = new List<AutoConfigPlan>();
 var neutralPlans = new List<AutoConfigPlan>();
 var probePlan = default(AutoConfigPlan);
 foreach (var folder in folders)
@@ -306,9 +306,12 @@ foreach (var folder in folders)
             Console.WriteLine($"      - {note}");
         }
 
-        if (plan.Engine == "GoldSrc")
+        if (
+            plan.Engine == "GoldSrc"
+            || File.Exists(Path.Combine(Path.GetDirectoryName(plan.Record.Exe)!, "steam_appid.txt"))
+        )
         {
-            goldSrcPlans.Add(plan);
+            relaunchTrapPlans.Add(plan);
         }
         else
         {
@@ -323,17 +326,17 @@ foreach (var folder in folders)
     }
 }
 
-if (goldSrcPlans.Count > 0)
+if (relaunchTrapPlans.Count > 0)
 {
-    Check(goldSrcPlans.All(p => p.RemoveSteamAppId), "GoldSrc plans enable the relaunch defense");
+    Check(
+        relaunchTrapPlans.All(p => p.RemoveSteamAppId),
+        "GoldSrc and steam_appid.txt plans enable the relaunch defense"
+    );
 }
 
 if (neutralPlans.Count > 0)
 {
-    Check(
-        neutralPlans.All(p => !p.RemoveSteamAppId),
-        "non-GoldSrc plans stay neutral on the relaunch defense"
-    );
+    Check(neutralPlans.All(p => !p.RemoveSteamAppId), "plans without a relaunch trap stay neutral");
 }
 
 // --- Live probe through the real loader ( --probe ) ---

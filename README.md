@@ -151,8 +151,9 @@ The editor asks whether to save, discard or cancel before switching files or clo
   NativeAOT publish → PE finalization/verification → native smoke, the SDK
   lifetime probe and the protocol snapshot against the frozen contract.
 - **Live shim checks** (`tests/Check-Shim.ps1`) run the published x64/x86 demo through the
-  loader and the explicitly injected Core/Native checks. They need the `Build` and `Demo`
-  artifacts plus a running, signed-in Steam client.
+  loader and the explicitly injected Core/Native checks, covering all nine Core interface
+  groups, the AppTicket ownership-ticket path and an AppTicket-disabled pass-through run. They
+  need the `Build` and `Demo` artifacts plus a running, signed-in Steam client.
 - **Live stealth checks** (`tests/Check-Stealth.ps1`) run the published demo in normal mode
   with its anti-injection, anti-tamper and anti-debug protection active. They cover every
   injection method on x64/x86, `HideModule`, overlay, bootstrap, verify, no-wait, parent

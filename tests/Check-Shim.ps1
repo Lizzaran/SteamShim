@@ -117,7 +117,16 @@ function Wait-ForReport([string] $Path, [int] $TimeoutMs) {
     return $null
 }
 
-function Write-ShimConfig([string] $GameDir, [string] $DataDir) {
+function Write-ShimConfig(
+    [string] $GameDir,
+    [string] $DataDir,
+    [string[]] $DisabledInterfaces = @()
+) {
+    $interfaceNames = 'Apps', 'User', 'Utils', 'Storage', 'UserStats', 'Friends', 'UGC', 'Inventory', 'AppTicket'
+    $interfaceLines = foreach ($name in $interfaceNames) {
+        $value = if ($DisabledInterfaces -contains $name) { 'false' } else { 'true' }
+        "$name=$value"
+    }
     $text = @"
 [Main]
 RealAppId=480
@@ -131,15 +140,7 @@ Overlay=false
 HideModule=false
 PhotonIntegration=true
 [Interfaces]
-Apps=true
-User=true
-Utils=true
-Storage=true
-UserStats=true
-Friends=true
-UGC=true
-Inventory=true
-AppTicket=true
+$($interfaceLines -join "`n")
 [DLC]
 110902=Aurora Pass
 [Storage]
@@ -258,6 +259,7 @@ $expectedChecks = @(
     'native.steam-id', 'native.persona', 'native.generic-interface',
     'apps.app-id', 'apps.build-id', 'apps.language', 'apps.subscribed',
     'apps.real-app', 'apps.unowned', 'apps.dlc-count', 'apps.dlc-entry', 'apps.ticket',
+    'appticket.ownership',
     'storage.quota', 'storage.roundtrip', 'storage.async', 'storage.stream', 'storage.safety',
     'stats.values', 'stats.achievement', 'stats.user', 'stats.store', 'stats.clear',
     'stats.schema', 'stats.leaderboard', 'stats.leaderboard-download',
@@ -454,9 +456,13 @@ try {
         [pscustomobject]@{ Name = 'x64-no-wait'; Architecture = 'x64'; Loader = 'x64'; Method = 'loadlib'; Mode = 'shim'; NoWait = $true; BootstrapOff = $false; Attach = $false; StartDelay = 3000 }
         [pscustomobject]@{ Name = 'x64-bootstrap-off'; Architecture = 'x64'; Loader = 'x64'; Method = 'loadlib'; Mode = 'shim'; NoWait = $false; BootstrapOff = $true; Attach = $false; StartDelay = 3500 }
         [pscustomobject]@{ Name = 'x64-attach'; Architecture = 'x64'; Loader = 'x64'; Method = 'loadlib'; Mode = 'shim'; NoWait = $false; BootstrapOff = $false; Attach = $true; StartDelay = 2000 }
+        # AppTicket disabled: the original interface must be passed through and
+        # the shim must not substitute FakeAppId for the caller's probe app id.
+        [pscustomobject]@{ Name = 'x64-appticket-off'; Architecture = 'x64'; Loader = 'x64'; Method = 'loadlib'; Mode = 'shim'; NoWait = $false; BootstrapOff = $false; Attach = $false; StartDelay = 0; DisabledInterfaces = @('AppTicket') }
         [pscustomobject]@{ Name = 'x64-reject-normal'; Architecture = 'x64'; Loader = 'x64'; Method = 'loadlib'; Mode = 'reject'; NoWait = $false; BootstrapOff = $false; Attach = $false; StartDelay = 0 }
         [pscustomobject]@{ Name = 'x86-delegate'; Architecture = 'x86'; Loader = 'x64'; Method = 'loadlib'; Mode = 'shim'; NoWait = $false; BootstrapOff = $false; Attach = $false; StartDelay = 0 }
         [pscustomobject]@{ Name = 'x86-direct-loadlib'; Architecture = 'x86'; Loader = 'x86'; Method = 'loadlib'; Mode = 'shim'; NoWait = $false; BootstrapOff = $false; Attach = $false; StartDelay = 0 }
+        [pscustomobject]@{ Name = 'x86-appticket-off'; Architecture = 'x86'; Loader = 'x86'; Method = 'loadlib'; Mode = 'shim'; NoWait = $false; BootstrapOff = $false; Attach = $false; StartDelay = 0; DisabledInterfaces = @('AppTicket') }
         [pscustomobject]@{ Name = 'x86-direct-hijack'; Architecture = 'x86'; Loader = 'x86'; Method = 'hijack'; Mode = 'shim'; NoWait = $false; BootstrapOff = $false; Attach = $false; StartDelay = 4000 }
     )
     if ($SkipX86) {
@@ -478,7 +484,10 @@ try {
         $demo = Join-Path $gameDir 'SteamShim.Demo.exe'
         $shim = Join-Path $gameDir 'SteamShim.dll'
         $ini = Join-Path $gameDir 'SteamShim.ini'
-        Write-ShimConfig $gameDir $dataDir
+        $disabledInterfaces =
+            if ($scenario.PSObject.Properties['DisabledInterfaces']) { @($scenario.DisabledInterfaces) }
+            else { @() }
+        Write-ShimConfig $gameDir $dataDir $disabledInterfaces
         $null = Remove-Item -LiteralPath $context.Report -Force -ErrorAction SilentlyContinue
         $null = Remove-Item -LiteralPath $context.Trace -Force -ErrorAction SilentlyContinue
         Stop-ShimTestGames $work

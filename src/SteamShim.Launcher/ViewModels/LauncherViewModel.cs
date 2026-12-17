@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using SteamShim.Launcher.Library;
+using SteamShim.Launcher.Views;
 using SteamShim.Shell.Desktop;
 using SteamShim.Shell.ViewModels;
 using SteamShim.Shell.Views;
@@ -270,7 +271,7 @@ public sealed partial class LauncherViewModel : ObservableObject
         try
         {
             if (await dialogs.PickDirectory("Choose a game folder") is string folder)
-                await AddFolderAsync(folder);
+                await ShowAddWizardAsync(folder);
         }
         catch (Exception e)
         {
@@ -279,19 +280,69 @@ public sealed partial class LauncherViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// The primary add flow: a selected folder opens the wizard with the
+    /// automatic analysis already running. An already-known folder is only
+    /// selected so it cannot be added twice.
+    /// </summary>
+    private async Task ShowAddWizardAsync(string folder)
+    {
+        if (IsLoading)
+            return;
+        var path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+        var known = await ReadAsync(() => library.FindByFolder(path, refresh: true));
+        if (known is not null)
+        {
+            ClearFilters();
+            if (await ReloadAsync(known.Id) != null)
+                Success("Game already in library - selected");
+            return;
+        }
+
+        var dialog = new AddGameWindow(path);
+        await dialog.ShowDialog(owner);
+        if (dialog.Candidate is not { } candidate)
+            return;
+
+        var id = await WriteAsync(() => library.Insert(candidate));
+        ClearFilters();
+        if (await ReloadAsync(id) != null)
+            Success("Game added with automatic settings");
+    }
+
     private (long Id, bool Added) AddOrSelect(DirectoryInfo folder, bool refresh)
     {
         var path = Path.TrimEndingDirectorySeparator(folder.FullName);
         if (library.FindByFolder(path, refresh) is { } known)
             return (known.Id, false);
-        var id = library.Insert(
-            new GameRecord
+        // Drag-and-drop adds the folder immediately; the same analysis that
+        // powers the wizard fills executable, engine and AppID without making
+        // the user open the dialog first. A folder without a usable
+        // executable still becomes an editable bare entry.
+        GameRecord record;
+        try
+        {
+            record = GameAutoConfig.Analyze(path).Record;
+        }
+        catch (Exception error)
+            when (error
+                    is InvalidOperationException
+                        or IOException
+                        or InvalidDataException
+                        or UnauthorizedAccessException
+                        or NotSupportedException
+                        or System.Text.DecoderFallbackException
+            )
+        {
+            record = new GameRecord
             {
                 Title = folder.Name,
                 Folder = path,
                 Arch = "",
-            }
-        );
+            };
+        }
+
+        var id = library.Insert(record);
         return (id, true);
     }
 

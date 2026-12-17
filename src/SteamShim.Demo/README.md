@@ -231,6 +231,14 @@ expliziten Core-/Native-Prüfungen (`--shim-test`) aus. Es deckt die x64-Methode
 muss alle erwarteten Prüfungen bestehen, die richtige Architektur melden und die Fixture-Dateien
 im getrennten Datenverzeichnis ablegen.
 
+Der Shim-Test deckt alle neun `[Interfaces]`-Gruppen ab: Apps, User, Utils, Storage, UserStats,
+Friends, UGC, Inventory und AppTicket. `ISteamAppTicket001::GetAppOwnershipTicketData` wird
+direkt über die exportierte `CreateInterface`-Schnittstelle geholt, weil die flache API keinen
+Getter dafür exportiert; der Check prüft mit einer nicht zugeordneten Probe-AppId, dass der
+Shim `FakeAppId` einsetzt. Die Szenarien `x64-appticket-off` und `x86-appticket-off` setzen
+`[Interfaces] AppTicket=false` und prüfen, dass die Original-Schnittstelle ohne
+`FakeAppId`-Ersetzung durchgereicht wird.
+
 ```powershell
 ./build-release.ps1 Build
 ./build-release.ps1 Demo

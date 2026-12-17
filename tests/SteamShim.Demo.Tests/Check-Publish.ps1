@@ -62,7 +62,9 @@ function Invoke-DemoProcess([string] $File, [string[]] $Arguments, [int] $Expect
             throw "Timed out running the demo with $Arguments."
         }
         if ($process.ExitCode -ne $ExpectedExit) {
-            throw "Demo exited with $($process.ExitCode), expected $ExpectedExit for $Arguments."
+            $detail = $stderr.GetAwaiter().GetResult().Trim()
+            $suffix = if ($detail) { [Environment]::NewLine + $detail } else { '' }
+            throw "Demo exited with $($process.ExitCode), expected $ExpectedExit for $Arguments.$suffix"
         }
         $output = $stdout.GetAwaiter().GetResult().Trim()
         if ($ExpectedExit -in 1, 64 -and ($output -or !$stderr.GetAwaiter().GetResult().Trim())) {

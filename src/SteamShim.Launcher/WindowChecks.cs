@@ -16,10 +16,14 @@ internal static class WindowChecks
     // Called only for a hidden --ui-check window with its own disposable library.
     internal static async Task<bool> VerifyAsync(Window main, LauncherViewModel model, GameLibrary temporary)
     {
-        if (!await DesktopSession.CheckLayoutAsync(main, 880, 580) || !await CheckEditorAsync(main, model))
+        var root = Path.GetDirectoryName(temporary.LibraryPath)!;
+        if (
+            !await DesktopSession.CheckLayoutAsync(main, 880, 580)
+            || !await CheckEditorAsync(main, model)
+            || !await CheckAddWizardAsync(main, root)
+        )
             return false;
 
-        var root = Path.GetDirectoryName(temporary.LibraryPath)!;
         var folder = Directory.CreateDirectory(Path.Combine(root, "Second")).FullName;
         var ini = Path.Combine(folder, "SteamShim.ini");
         temporary.Insert(
@@ -238,6 +242,47 @@ internal static class WindowChecks
         finally
         {
             editor.Close();
+        }
+    }
+
+    private static async Task<bool> CheckAddWizardAsync(Window main, string rootFolder)
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(rootFolder, "AddWizard")).FullName;
+        var exe = Path.Combine(folder, "Game.exe");
+        File.Copy(Environment.ProcessPath!, exe);
+        File.WriteAllText(Path.Combine(folder, "steam_appid.txt"), "70");
+
+        var dialog = new AddGameWindow(folder)
+        {
+            Opacity = 0,
+            ShowInTaskbar = false,
+            ShowActivated = false,
+        };
+        var closed = dialog.ShowDialog(main);
+        try
+        {
+            var model = (AddGameViewModel)dialog.DataContext!;
+            for (var attempt = 0; attempt < 200 && (model.Busy || model.Plan is null); attempt++)
+                await Task.Delay(50);
+            if (
+                model.Plan is null
+                || model.Busy
+                || model.SelectedExe?.Path != exe
+                || model.AppIdText != "70"
+                || !model.CanAdd
+                || !dialog.GetVisualDescendants().OfType<TextBox>().Any()
+            )
+                return false;
+
+            var record = model.ToRecord();
+            return record is { AppId: 70 }
+                && record.Exe == exe
+                && record.IniText.Contains("RemoveSteamAppId=true", StringComparison.Ordinal);
+        }
+        finally
+        {
+            dialog.Close();
+            await closed;
         }
     }
 }

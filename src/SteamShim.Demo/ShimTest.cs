@@ -218,6 +218,7 @@ internal static unsafe class ShimTest
             if (fixtureEnabled && steamReady)
             {
                 RunCategory("apps", AppsChecks);
+                RunCategory("appticket", AppTicketChecks);
                 RunCategory("storage", StorageChecks);
                 RunCategory("stats", StatsChecks);
                 RunCategory("inventory", InventoryChecks);
@@ -942,6 +943,165 @@ internal static unsafe class ShimTest
                 Fail("apps", "apps.ticket", "PhotonIntegration is not enabled or RealAppId is invalid");
             }
         }
+
+        private void AppTicketChecks()
+        {
+            // The flat Steamworks API has no AppTicket getter. A legacy game
+            // reaches ISteamAppTicket001 through the steamclient export, so
+            // the demo asks the injected shim for that interface directly.
+            // Requesting an unowned app id makes the FakeAppId replacement
+            // observable: with AppTicket enabled the result must still be a
+            // ticket for FakeAppId, with the interface disabled it must not.
+            const uint probeAppId = 0x7FFFFFFF;
+            bool enabled = InterfaceEnabled("AppTicket");
+            uint? fakeApp = ParseConfigUInt("Main", "FakeAppId");
+            nint appTicket = CreateInterface("STEAMAPPTICKET_INTERFACE_VERSION001");
+            if (appTicket == 0)
+            {
+                Fail(
+                    "appticket",
+                    "appticket.ownership",
+                    "CreateInterface('STEAMAPPTICKET_INTERFACE_VERSION001') returned null"
+                );
+                return;
+            }
+
+            byte[] ticket = new byte[4096];
+            uint appOffset = 0;
+            uint steamIdOffset = 0;
+            uint signatureOffset = 0;
+            uint signatureLength = 0;
+            uint length;
+            fixed (byte* pointer = ticket)
+            {
+                length = CallGetAppOwnershipTicketData(
+                    appTicket,
+                    probeAppId,
+                    (nint)pointer,
+                    (uint)ticket.Length,
+                    (nint)(&appOffset),
+                    (nint)(&steamIdOffset),
+                    (nint)(&signatureOffset),
+                    (nint)(&signatureLength)
+                );
+            }
+
+            bool returned = length > 0 && length <= ticket.Length;
+            bool layout =
+                returned
+                && (ulong)appOffset + sizeof(uint) <= length
+                && (ulong)steamIdOffset + sizeof(ulong) <= length
+                && (ulong)signatureOffset + signatureLength <= length;
+            uint ticketApp = layout
+                ? BinaryPrimitives.ReadUInt32LittleEndian(ticket.AsSpan((int)appOffset, sizeof(uint)))
+                : 0;
+            ulong ticketSteamId = layout
+                ? BinaryPrimitives.ReadUInt64LittleEndian(ticket.AsSpan((int)steamIdOffset, sizeof(ulong)))
+                : 0;
+            ulong currentSteamId = steamReady ? SteamAPI_ISteamUser_GetSteamID(session.User) : 0;
+            uint fakeAppId = fakeApp ?? 0;
+            bool substituted =
+                enabled
+                && returned
+                && layout
+                && fakeAppId != 0
+                && ticketApp == fakeAppId
+                && (currentSteamId == 0 || ticketSteamId == currentSteamId);
+            // With [Interfaces] AppTicket=false the original interface is passed
+            // through unwrapped: the shim must not replace the caller's app id.
+            bool bypassed = !enabled && (!returned || (layout && ticketApp != fakeAppId));
+            bool okay = substituted || bypassed;
+            string summary =
+                $"enabled={enabled}, requested=0x{probeAppId:X}, length={length}, "
+                + $"appOffset={appOffset}, ticketAppId={ticketApp}, fakeAppId={fakeAppId}, "
+                + $"steamIdOffset={steamIdOffset}, ticketSteamId={ticketSteamId}, "
+                + $"currentSteamId={currentSteamId}, signatureOffset={signatureOffset}, "
+                + $"signatureLength={signatureLength}";
+            Add(
+                "appticket",
+                "appticket.ownership",
+                okay,
+                enabled
+                    ? $"ISteamAppTicket001 returned a {length}-byte ticket for FakeAppId {fakeAppId} ({summary})"
+                    : $"ISteamAppTicket001 bypassed the FakeAppId replacement ({summary})",
+                summary
+            );
+        }
+
+        private bool InterfaceEnabled(string name)
+        {
+            string? value = ConfigString("Interfaces", name);
+            if (string.IsNullOrWhiteSpace(value))
+                return true;
+            return value.Trim().ToLowerInvariant() is "true" or "1" or "yes" or "on";
+        }
+
+        private nint CreateInterface(string version)
+        {
+            if (!TryExport("CreateInterface", out nint createInterface))
+                return 0;
+            nint versionPointer = Marshal.StringToCoTaskMemUTF8(version);
+            try
+            {
+                return ((delegate* unmanaged[Cdecl]<nint, nint, nint>)createInterface)(versionPointer, 0);
+            }
+            finally
+            {
+                Marshal.FreeCoTaskMem(versionPointer);
+            }
+        }
+
+#if DEMO_X86
+        private static uint CallGetAppOwnershipTicketData(
+            nint self,
+            uint appId,
+            nint buffer,
+            uint bufferLength,
+            nint appIdOffset,
+            nint steamIdOffset,
+            nint signatureOffset,
+            nint signatureLength
+        ) =>
+            (
+                (delegate* unmanaged[Thiscall]<nint, uint, nint, uint, nint, nint, nint, nint, uint>)(
+                    (*(nint**)self)[0]
+                )
+            )(
+                self,
+                appId,
+                buffer,
+                bufferLength,
+                appIdOffset,
+                steamIdOffset,
+                signatureOffset,
+                signatureLength
+            );
+#else
+        private static uint CallGetAppOwnershipTicketData(
+            nint self,
+            uint appId,
+            nint buffer,
+            uint bufferLength,
+            nint appIdOffset,
+            nint steamIdOffset,
+            nint signatureOffset,
+            nint signatureLength
+        ) =>
+            (
+                (delegate* unmanaged[Cdecl]<nint, uint, nint, uint, nint, nint, nint, nint, uint>)(
+                    (*(nint**)self)[0]
+                )
+            )(
+                self,
+                appId,
+                buffer,
+                bufferLength,
+                appIdOffset,
+                steamIdOffset,
+                signatureOffset,
+                signatureLength
+            );
+#endif
 
         private void StorageChecks()
         {

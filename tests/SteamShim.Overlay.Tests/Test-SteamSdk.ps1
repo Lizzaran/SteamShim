@@ -5,13 +5,24 @@ param(
     [Parameter(Mandatory,ParameterSetName='Files')][string[]]$ApiPath,
     [Parameter(Mandatory,ParameterSetName='Directory')][string]$SdkDirectory,
     [string]$ArtifactsDirectory,
-    [ValidateSet('D3D9','D3D10','D3D11','D3D12','OpenGL','Vulkan')][string[]]$Graphics = @('D3D11'),
+    [string[]]$Graphics = @('D3D11'),
     [ValidateRange(0,31)][int[]]$Adapter = @(0),
     [ValidateRange(1,180)][int]$TimeoutSeconds = 20,
     [string]$ReportDirectory,
     [switch]$AllowFailures
 )
 $ErrorActionPreference = 'Stop'
+# Accept both an array and a single comma-separated value (for example when a
+# caller forwards "D3D9,D3D10,..." as one string). Normalize to the exact
+# backend names the native sample compares case-sensitively.
+$supportedGraphics = @('D3D9','D3D10','D3D11','D3D12','OpenGL','Vulkan')
+$normalizedGraphics = [Collections.Generic.List[string]]::new()
+foreach ($token in @($Graphics | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
+    $canonical = $supportedGraphics | Where-Object { $_ -ieq $token } | Select-Object -First 1
+    if (!$canonical) { throw "Unsupported graphics backend '$token'. Choose one of: $($supportedGraphics -join ', ')." }
+    $normalizedGraphics.Add($canonical)
+}
+$Graphics = if ($normalizedGraphics.Count) { $normalizedGraphics.ToArray() } else { @('D3D11') }
 if (-not [Environment]::Is64BitProcess -or $env:SteamAppId -or $env:SteamGameId) {
     throw 'Use an independent 64-bit PowerShell process outside a game.'
 }
@@ -145,8 +156,19 @@ foreach($path in $ApiPath) {
         Save-GraphicsReport 'Running'
     }
 }
-$failures=@($rows | Where-Object Outcome -ne 'Passed').Count
+# Exit 15 means the requested adapter index does not exist. Extra indices
+# beyond the installed adapters are not failures once the same backend has
+# passed on at least one adapter; a backend with no passing adapter still is.
+$failures=0
+foreach($group in ($rows | Group-Object File,Graphics)) {
+    $entries=@($group.Group)
+    $passed=@($entries | Where-Object Outcome -eq 'Passed').Count
+    $unexpected=@($entries | Where-Object {
+        $_.Outcome -ne 'Passed' -and -not ($_.Outcome -eq 'Unavailable' -and $_.ExitCode -eq 15)
+    })
+    if (!$passed -or $unexpected.Count) { $failures++ }
+}
 if (!$rows.Count -or $failures) {
     Save-GraphicsReport 'Incomplete'
-    if (!$AllowFailures) {throw "Graphics checks incomplete. $failures of $($rows.Count) did not pass. See graphics.json."}
+    if (!$AllowFailures) {throw "Graphics checks incomplete. $failures of $(@($rows | Group-Object File,Graphics).Count) graphics checks did not pass. See graphics.json."}
 } else {Save-GraphicsReport 'Passed'}

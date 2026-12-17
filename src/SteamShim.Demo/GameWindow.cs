@@ -18,6 +18,7 @@ internal static class GameWindow
         ShimTestResult? shim = null
     )
     {
+        OpenGlPreflight.Verify();
         SetTraceLogLevel(TraceLogLevel.Error);
         SetConfigFlags(ConfigFlags.Msaa4xHint | ConfigFlags.AlwaysRunWindow);
         InitWindow(Width, Height, "Solar Run  /  SteamShim.Demo");

@@ -244,6 +244,7 @@ $expectedChecks = @(
     'native.steam-id', 'native.persona', 'native.generic-interface',
     'apps.app-id', 'apps.build-id', 'apps.language', 'apps.subscribed',
     'apps.real-app', 'apps.unowned', 'apps.dlc-count', 'apps.dlc-entry', 'apps.ticket',
+    'appticket.ownership',
     'storage.quota', 'storage.roundtrip', 'storage.async', 'storage.stream', 'storage.safety',
     'stats.values', 'stats.achievement', 'stats.user', 'stats.store', 'stats.clear',
     'stats.schema', 'stats.leaderboard', 'stats.leaderboard-download',
@@ -646,7 +647,10 @@ function Invoke-AttachScenario {
     Stop-DemoProcesses $work
 
     $psi = [Diagnostics.ProcessStartInfo]::new($demo)
-    foreach ($argument in @('--probe', '--shim-test', '--wait-shim', '15000', '--report', $reportPath)) {
+    # --wait-shim only proves the DLL is mapped; the loader runs the explicit
+    # SteamShim_Attach call after the injection thread returns. Leave it time
+    # to install the hooks before Steam initializes.
+    foreach ($argument in @('--probe', '--shim-test', '--wait-shim', '15000', '--start-delay', '2000', '--report', $reportPath)) {
         $psi.ArgumentList.Add($argument)
     }
     $psi.UseShellExecute = $false
