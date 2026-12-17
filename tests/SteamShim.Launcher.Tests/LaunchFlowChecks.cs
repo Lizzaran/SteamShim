@@ -226,10 +226,6 @@ public sealed partial class LauncherTests
             "only the copied configurator receives an ownership receipt"
         );
 
-        // A license copied by an earlier launcher build is still cleaned up
-        // through its receipt, but it is never deployed again.
-        File.WriteAllText(notice, "license");
-        game.FileHashes[Path.GetFullPath(notice)] = FileOwnership.Fingerprint(notice);
         GameRunner.RevertStandalone(game);
         Check(
             !File.Exists(configurator)
@@ -490,28 +486,28 @@ public sealed partial class LauncherTests
             "auto-config repairs a bare name for a nested exe"
         );
 
-        // Section priority mirrors LoaderIni: [Loader] wins over [SteamShim].
-        File.WriteAllText(iniPath, $"[SteamShim]\r\nExe={exe}\r\n[Loader]\r\nExe=Game.exe\r\n");
+        // The correction targets [Loader] and leaves unrelated sections alone.
+        File.WriteAllText(iniPath, $"[Other]\r\nExe={exe}\r\n[Loader]\r\nExe=Game.exe\r\n");
         var prioritized = GameAutoConfig.Analyze(folder);
         Check(
             prioritized.Record.IniText.Contains(
                 "[Loader]\r\nExe=Binaries\\Win64\\Game.exe",
                 StringComparison.Ordinal
-            ) && prioritized.Record.IniText.Contains($"[SteamShim]\r\nExe={exe}", StringComparison.Ordinal),
-            "with both sections the correction targets [Loader] ( the loader honors it first )"
+            ) && prioritized.Record.IniText.Contains($"[Other]\r\nExe={exe}", StringComparison.Ordinal),
+            "the correction targets [Loader] and leaves an unrelated section untouched"
         );
 
         // A section name inside a comment must not divert the correction.
         File.WriteAllText(
             iniPath,
-            "; notes mentioning [SteamShim] in a comment\r\n[Loader]\r\nExe=Game.exe\r\n"
+            "; notes mentioning [Loader] in a comment\r\n[Loader]\r\nExe=Game.exe\r\n"
         );
         var commented = GameAutoConfig.Analyze(folder);
         Check(
             commented.Record.IniText.Contains(
                 "[Loader]\r\nExe=Binaries\\Win64\\Game.exe",
                 StringComparison.Ordinal
-            ) && !commented.Record.IniText.Contains("[SteamShim]\r\n", StringComparison.Ordinal),
+            ),
             "a section name inside a comment does not divert the Exe correction"
         );
 

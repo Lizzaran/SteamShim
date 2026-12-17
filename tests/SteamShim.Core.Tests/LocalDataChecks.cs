@@ -329,7 +329,7 @@ partial class Program
             var file = Path.GetRandomFileName();
             File.WriteAllText(Path.Combine(root, file), json);
             var ini = new IniDocument();
-            ini.Set("Reconstruction", "SchemaCache", file);
+            ini.Set("Storage", "SchemaCache", file);
             return new SchemaCatalog(new FixConfiguration { SourceDirectory = root, SourceIni = ini });
         }
 

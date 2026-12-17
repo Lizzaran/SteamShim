@@ -15,11 +15,7 @@ public sealed class GameImage : Image
     internal static readonly CoverStore Covers = new(
         CoverStore.NewClient(),
         diagnose: DesktopInfo.Record,
-        directory: Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "SteamShim",
-            "Artwork"
-        ),
+        gamesRoot: SteamShimPaths.GamesRoot,
         decodable: bytes =>
         {
             try

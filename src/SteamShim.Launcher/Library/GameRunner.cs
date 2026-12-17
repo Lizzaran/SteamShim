@@ -79,22 +79,8 @@ public static class GameRunner
         return File.Exists(fallback) ? fallback : null;
     }
 
-    // Files deployed by earlier launcher builds. They are only removed when a
-    // matching ownership receipt exists; a plain current deployment never
-    // requires or copies them.
-    private static readonly string[] LegacyRuntimeTargets =
-    [
-        "SteamShimLoader.exe",
-        "SteamShimLoader.x86.exe",
-        "SteamOverlay.dll",
-        "SteamShimConfigurator.exe",
-        "MinHook-LICENSE.txt",
-        Path.Combine("x86", "SteamOverlay.dll"),
-        Path.Combine("x86", "SteamShim.Loader.exe"),
-    ];
-
     private static IEnumerable<string> RuntimeTargets() =>
-        RuntimeSet.Select(file => file.Target).Concat(LegacyRuntimeTargets).Append("SteamShim.ini");
+        RuntimeSet.Select(file => file.Target).Append("SteamShim.ini");
 
     /// <summary>
     /// Copies the runtime files ( everything except SteamShim.ini ) into the game
@@ -356,12 +342,10 @@ public static class GameRunner
         }
     }
 
-    // Message the loader's key-wise precedence: flat keys < [SteamShim] < [Loader].
+    // Only the [Loader] section configures the loader console.
     private static bool ReadsShowConsole(IniFile document)
     {
-        var raw = document.Get("Loader", "ShowConsole")
-            ?? document.Get("SteamShim", "ShowConsole")
-            ?? document.Get("", "ShowConsole");
+        var raw = document.Get("Loader", "ShowConsole");
         return raw is not null && IniSchema.IsValidBool(raw) && IniSchema.FromIni(raw);
     }
 
@@ -458,7 +442,7 @@ public static class GameRunner
     {
         if (string.IsNullOrWhiteSpace(game.Exe))
         {
-            // Historical behavior: an empty Exe wrote an empty value, never a crash.
+            // An empty Exe writes an empty value, never a crash.
             return "";
         }
 
@@ -528,7 +512,7 @@ public static class GameRunner
         var original = File.ReadAllBytes(fullPath);
         var ini = IniFile.FromBytes(fullPath, original);
         ini.ValidateForEditing();
-        var section = ini.HasSection("Loader") || !ini.HasSection("SteamShim") ? "Loader" : "SteamShim";
+        const string section = "Loader";
         if (ExeValueMatches(ini.Get(section, "Exe"), game.Folder, game.Exe))
         {
             return;

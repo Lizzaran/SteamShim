@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -13,6 +14,8 @@ internal sealed record ShimTestResult(string Module, string? DataDirectory, Shim
     public bool Passed => Checks.Length > 0 && Checks.All(check => check.Status == "passed");
     public int PassedCount => Checks.Count(check => check.Status == "passed");
     public int FailedCount => Checks.Count(check => check.Status == "failed");
+    public ShimCheck[] OptionalChecks { get; init; } = [];
+    public int OptionalFailedCount => OptionalChecks.Count(check => check.Status != "passed");
 }
 
 // Explicit live checks for the SteamShim Core and Native components. The runner
@@ -95,12 +98,15 @@ internal static unsafe class ShimTest
         }
     }
 
-    internal static ShimTestResult Run(SteamSession session) => new Runner(session).Run();
+    internal static ShimTestResult Run(SteamSession session, RuntimeProtection? runtime = null) =>
+        new Runner(session, runtime).Run();
 
     private sealed unsafe class Runner
     {
         private readonly SteamSession session;
+        private readonly RuntimeProtection? runtime;
         private readonly List<ShimCheck> checks = [];
+        private readonly List<ShimCheck> optionalChecks = [];
         private readonly Dictionary<ulong, ApiCallResult> callResults = [];
         private readonly HashSet<int> events = [];
         private readonly int processId = Environment.ProcessId;
@@ -119,9 +125,10 @@ internal static unsafe class ShimTest
         private int apiCallCompletions;
         private int apiCallMismatches;
 
-        public Runner(SteamSession session)
+        public Runner(SteamSession session, RuntimeProtection? runtime)
         {
             this.session = session;
+            this.runtime = runtime;
         }
 
         public ShimTestResult Run()
@@ -246,6 +253,7 @@ internal static unsafe class ShimTest
 
             RunNativeChecks();
             RunDetectionChecks();
+            RunExposureChecks();
             if (fixtureEnabled && steamReady)
             {
                 RunCategory("apps", AppsChecks);
@@ -260,7 +268,8 @@ internal static unsafe class ShimTest
             return Finish();
         }
 
-        private ShimTestResult Finish() => new(modulePath, dataDirectory, [.. checks]);
+        private ShimTestResult Finish() =>
+            new(modulePath, dataDirectory, [.. checks]) { OptionalChecks = [.. optionalChecks] };
 
         private void RunCategory(string category, Action action)
         {
@@ -290,6 +299,20 @@ internal static unsafe class ShimTest
             }
         }
 
+        private void TestOptional(string category, string name, Action action)
+        {
+            Trace($"{category}:{name}: start");
+            try
+            {
+                action();
+                Trace($"{category}:{name}: done");
+            }
+            catch (Exception error)
+            {
+                AddOptional(category, name, false, "", Describe(error));
+            }
+        }
+
         private static string Describe(Exception error) => $"{error.GetType().Name}: {error.Message}";
 
         private void Trace(string message)
@@ -314,6 +337,20 @@ internal static unsafe class ShimTest
             checks.Add(
                 new(category, name, condition ? "passed" : "failed", condition ? passDetail : failDetail)
             );
+        }
+
+        private void AddOptional(
+            string category,
+            string name,
+            bool condition,
+            string passDetail,
+            string failDetail
+        )
+        {
+            string status = condition ? "passed" : "failed";
+            string detail = condition ? passDetail : failDetail;
+            Trace($"{category}/{name}: {status} {detail}");
+            optionalChecks.Add(new(category, name, status, detail));
         }
 
         private void Pass(string category, string name, string? detail = null) =>
@@ -471,7 +508,38 @@ internal static unsafe class ShimTest
 
         private void RunDetectionChecks()
         {
+            Test("detection", "detection.environment", EnvironmentDetectionCheck);
             Test("detection", "detection.ini-map", IniMapDetectionCheck);
+        }
+
+        private void EnvironmentDetectionCheck()
+        {
+            var markers = new List<string>();
+            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("STEAMSHIM_READY_EVENT")))
+                markers.Add("STEAMSHIM_READY_EVENT");
+            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("STEAMSHIM_EARLY_CLOAK")))
+                markers.Add("STEAMSHIM_EARLY_CLOAK");
+            if (
+                ConfigFlag("Misc", "HideModule")
+                && !string.IsNullOrEmpty(
+                    Environment.GetEnvironmentVariable(IniMapDetection.EnvironmentVariable)
+                )
+            )
+                markers.Add(IniMapDetection.EnvironmentVariable);
+
+            NamedObjectScan events = NamedObjectProbe.FindEvents("");
+            string namedEvents = events.Names.Length == 0 ? "none" : string.Join(", ", events.Names);
+            string environmentMarkers = markers.Count == 0 ? "none" : string.Join(", ", markers);
+            string detail = $"environmentMarkers=[{environmentMarkers}], namedEvents=[{namedEvents}]";
+            if (!string.IsNullOrEmpty(events.Error))
+                detail += $", probeError={events.Error}";
+            Add(
+                "detection",
+                "detection.environment",
+                markers.Count == 0 && events.Names.Length == 0 && string.IsNullOrEmpty(events.Error),
+                $"No loader handshake markers or SteamShim-named events are visible: {detail}.",
+                $"Loader handshake markers or SteamShim-named events are visible: {detail}."
+            );
         }
 
         private void IniMapDetectionCheck()
@@ -521,6 +589,83 @@ internal static unsafe class ShimTest
                 exposure.SectionVisible && exposure.Openable,
                 $"The game can detect the named configuration mapping: {detail}",
                 $"The configured named mapping is not fully detectable: {detail}"
+            );
+        }
+
+        private void RunExposureChecks()
+        {
+            TestOptional("exposure", "exposure.hidden-image", HiddenImageAudit);
+            TestOptional("exposure", "exposure.loader", LoaderProcessAudit);
+            TestOptional("exposure", "exposure.hooks", HookAudit);
+        }
+
+        private void HiddenImageAudit()
+        {
+            nint mapped = FindMappedModule(ModuleName);
+            bool visible = GetModuleHandleW(ModuleName) != 0;
+            string presence = mapped == 0 ? "none" : $"0x{mapped:X}";
+            AddOptional(
+                "exposure",
+                "exposure.hidden-image",
+                mapped == 0,
+                "No mapped SteamShim.dll image was found by the memory scan.",
+                $"SteamShim.dll is mapped as an image ({presence}, PEB-visible={visible}); "
+                    + "a memory scan can find it even with HideModule."
+            );
+        }
+
+        private void LoaderProcessAudit()
+        {
+            Process[] processes =
+            [
+                .. Process.GetProcessesByName("SteamShim.Loader"),
+                .. Process.GetProcessesByName("SteamShim.Loader.x86"),
+            ];
+            try
+            {
+                string loaders =
+                    processes.Length == 0
+                        ? "none"
+                        : string.Join(
+                            ", ",
+                            processes.Select(process => $"{process.ProcessName}:{process.Id}")
+                        );
+                AddOptional(
+                    "exposure",
+                    "exposure.loader",
+                    processes.Length == 0,
+                    "No SteamShim loader process is visible.",
+                    $"SteamShim loader process(es) are visible: [{loaders}]."
+                );
+            }
+            finally
+            {
+                foreach (Process process in processes)
+                    process.Dispose();
+            }
+        }
+
+        private void HookAudit()
+        {
+            if (runtime is null)
+            {
+                AddOptional(
+                    "exposure",
+                    "exposure.hooks",
+                    false,
+                    "",
+                    "The runtime protection instance is unavailable for the hook audit."
+                );
+                return;
+            }
+
+            (string status, string? finding) = runtime.AuditHooks();
+            AddOptional(
+                "exposure",
+                "exposure.hooks",
+                status == "clear",
+                "No inline hooks were found on the audited LoadLibrary/registry exports.",
+                $"Inline hooks detected on LoadLibrary/registry exports ({status}): {finding}"
             );
         }
 

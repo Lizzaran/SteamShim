@@ -245,7 +245,9 @@ internal static class Program
             if (options.ShimTest)
             {
                 ShimTest.TraceStartup("shim test stage");
-                shim = files.Passed ? ShimTest.Run(steam) : ShimTest.NotRun($"integrity:{files.Failure}");
+                shim = files.Passed
+                    ? ShimTest.Run(steam, files.Runtime)
+                    : ShimTest.NotRun($"integrity:{files.Failure}");
                 ShimTest.TraceStartup($"shim test stage complete: passed={shim.Passed}");
             }
             ShimTest.TraceStartup("flight stage");

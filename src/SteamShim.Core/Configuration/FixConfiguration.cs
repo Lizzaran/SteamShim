@@ -126,10 +126,7 @@ public sealed class FixConfiguration
 
     internal string ResolveDataDirectory()
     {
-        var value = DataDirectoryPath.Select(
-            SourceIni.Get("Storage", "DataDirectory"),
-            SourceIni.Get("Reconstruction", "DataDirectory")
-        );
+        var value = SourceIni.Get("Storage", "DataDirectory");
         return DataDirectoryPath.Resolve(
             value.Length == 0 ? DataDirectoryPath.Default(RealAppId) : value,
             SourceDirectory

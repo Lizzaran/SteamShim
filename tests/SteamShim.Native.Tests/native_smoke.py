@@ -17,7 +17,7 @@ args = parser.parse_args()
 folder = args.dll.resolve().parent
 app = 5472080
 kernel = c.WinDLL("kernel32", use_last_error=True)
-ini = f"[Main]\nRealAppId={app}\nFakeAppId=480\n[Misc]\nHideModule={str(args.hide_module).lower()}\n[DLC]\n5473560=Supporter Pack\n[Reconstruction]\nSchemaCache=schema.json\nDataDirectory=data\n"
+ini = f"[Main]\nRealAppId={app}\nFakeAppId=480\n[Misc]\nHideModule={str(args.hide_module).lower()}\n[DLC]\n5473560=Supporter Pack\n[Storage]\nSchemaCache=schema.json\nDataDirectory=data\n"
 boolean_cases = {
     "One": ("1", 1),
     "True": ("true", 1),

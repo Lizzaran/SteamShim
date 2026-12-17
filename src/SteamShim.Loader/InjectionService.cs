@@ -89,6 +89,8 @@ internal sealed partial class InjectionService
         }
     }
 
+    internal bool IsVerifiedModule(int pid, string dllFile) => IsVerified(pid, dllFile);
+
     private void MarkVerified(int pid, string dllFile)
     {
         lock (_verified)

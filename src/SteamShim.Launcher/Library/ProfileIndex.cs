@@ -45,8 +45,8 @@ internal readonly record struct FileStamp(long Size, long Written, long Changed,
     internal static FileStamp Read(string path, FileStamp? settled, bool keepBytes, out byte[]? bytes)
     {
         bytes = null;
-        // A directory occupying a legacy profile name is an error. Reporting it
-        // as missing would show embedded defaults that the editor cannot open.
+        // A directory occupying an expected profile path is an error. Reporting
+        // it as missing would show embedded defaults that the editor cannot open.
         if (!Path.Exists(path))
             return new(-1, 0, 0);
         try
@@ -123,11 +123,7 @@ internal sealed class ProfileIndex
             cache.Remove(Path.Combine(folder, "SteamShim.ini"));
     }
 
-    internal static bool HasLegacyProfiles(GameLibrary library) =>
-        Directory.Exists(Path.Combine(Path.GetDirectoryName(library.LibraryPath)!, "Profiles"));
-
-    // Computed once per library snapshot. A separate legacy INI can take precedence
-    // until the user next saves the managed profile to library.json.
+    // Computed once per library snapshot.
     internal static CardDetails LibraryDetails(GameRecord game)
     {
         try
@@ -153,7 +149,6 @@ internal sealed class ProfileIndex
         GameLibrary library,
         GameRecord game,
         CardDetails? stored = null,
-        bool hasLegacyProfiles = true,
         bool checkFolder = true
     )
     {
@@ -163,14 +158,12 @@ internal sealed class ProfileIndex
         if (standalone)
             return missingFolder
                 ? new(null, null, "Game folder unavailable")
-                : ReadIni(Path.Combine(game.Folder, "SteamShim.ini"), true, default);
+                : ReadIni(Path.Combine(game.Folder, "SteamShim.ini"));
         var managed = stored ?? LibraryDetails(game);
-        if (game.GuiSettings == null && hasLegacyProfiles)
-            managed = ReadIni(GameProfiles.LegacyProfilePath(library, game), false, managed);
         return missingFolder ? managed with { Warning = "Game folder unavailable" } : managed;
     }
 
-    private CardDetails ReadIni(string path, bool standalone, CardDetails fallback)
+    private CardDetails ReadIni(string path)
     {
         try
         {
@@ -183,7 +176,7 @@ internal sealed class ProfileIndex
             {
                 lock (cache)
                     cache.Remove(path);
-                return standalone ? new(null, null, "SteamShim.ini is missing") : fallback;
+                return new(null, null, "SteamShim.ini is missing");
             }
             if (bytes == null)
                 return prior.Details;
@@ -200,14 +193,14 @@ internal sealed class ProfileIndex
             try
             {
                 var profile = Profile.ReadIniSnapshot(path, bytes);
-                if (standalone && !profile.HasProfileValues)
+                if (!profile.HasProfileValues)
                     throw new InvalidDataException("No supported settings in the INI");
                 details = CardDetails.From(profile.Saved);
             }
             catch (Exception e)
                 when (e is InvalidDataException or FormatException or ArgumentException or OverflowException)
             {
-                details = new(null, null, standalone ? "Invalid SteamShim.ini" : "Invalid managed profile");
+                details = new(null, null, "Invalid SteamShim.ini");
             }
             lock (cache)
             {

@@ -115,7 +115,7 @@ public sealed partial class LauncherTests
         stub.Replies.Enqueue("""{"70":{"data":{"steam_appid":71,"short_description":"Wrong game"}}}""");
         var wrong = await store.LoadAsync(70, default, refresh: true);
         Check(wrong.Info?.Description == "Latest" && wrong.Updated == 0, "reject a mismatched App ID");
-        var file = root.GetFiles("*.json").Single();
+        var file = root.GetFiles("*.json", SearchOption.AllDirectories).Single();
         File.SetLastWriteTimeUtc(file.FullName, DateTime.UtcNow.AddDays(-9));
         stub.Code = HttpStatusCode.ServiceUnavailable;
         stub.Replies.Enqueue("offline");
@@ -182,7 +182,10 @@ public sealed partial class LauncherTests
         stub.Replies.Enqueue("""{"70":{"data":{"steam_appid":70,"short_description":"Saved"}}}""");
         stub.Replies.Enqueue("""<div class="app_tag">Classic</div>""");
         await new GameInfoStore(initial, root.FullName).LoadAsync(70, default);
-        File.SetLastWriteTimeUtc(root.GetFiles("*.json").Single().FullName, DateTime.UtcNow.AddDays(-8));
+        File.SetLastWriteTimeUtc(
+            root.GetFiles("*.json", SearchOption.AllDirectories).Single().FullName,
+            DateTime.UtcNow.AddDays(-8)
+        );
 
         var paused = new PausedInfo();
         using var http = new HttpClient(paused);

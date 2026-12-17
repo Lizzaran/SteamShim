@@ -92,15 +92,12 @@ internal sealed class LibrarySession : IDisposable
             return await ReadAsync(() =>
             {
                 var records = library.LoadGames(digest => loaded = (true, digest));
-                var legacy = ProfileIndex.HasLegacyProfiles(library);
                 var cards = new GameCardViewModel[records.Count];
                 for (int i = 0; i < cards.Length; i++)
                 {
                     Token.ThrowIfCancellationRequested();
                     var game = records[i];
                     var card = new GameCardViewModel(game);
-                    if (legacy && card.IsManaged && game.GuiSettings == null)
-                        card.ApplyDetails(Index.Read(library, game, card.LibraryDetails, checkFolder: false));
                     cards[i] = card;
                 }
                 return cards;
@@ -128,13 +125,12 @@ internal sealed class LibrarySession : IDisposable
         ReadAsync(() =>
         {
             var rows = new CardDetails[cards.Count];
-            var legacy = ProfileIndex.HasLegacyProfiles(library);
             for (int i = 0; i < cards.Count; i++)
             {
                 Token.ThrowIfCancellationRequested();
                 token.ThrowIfCancellationRequested();
                 var card = cards[i];
-                rows[i] = Index.Read(library, card.Record, card.LibraryDetails, legacy);
+                rows[i] = Index.Read(library, card.Record, card.LibraryDetails);
             }
             return rows;
         });

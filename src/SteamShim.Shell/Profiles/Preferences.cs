@@ -1,5 +1,3 @@
-using System.Text.Json.Serialization;
-
 namespace SteamShim.Shell.Profiles;
 
 public sealed record AddOn(string Id, string Name);
@@ -31,7 +29,7 @@ public sealed record Preferences
     public bool UnlockAllDlc { get; init; }
     public bool HideModule { get; init; }
 
-    // Loader options ( [Loader] in the INI, legacy [SteamShim] honored on read ).
+    // Loader options ( [Loader] in the INI ).
     public string Method { get; init; } = "auto";
     public string Dlls { get; init; } = "";
     public string Inject { get; init; } = "";
@@ -51,18 +49,6 @@ public sealed record Preferences
 
     public string[] Interfaces { get; init; } = [.. IniSchema.SupportedInterfaces];
     public AddOn[] Dlc { get; init; } = [];
-
-    // Older profile JSON stored the inverted "Hidden" flag. Accept it so
-    // existing libraries still open; saving writes only ShowConsole.
-    [JsonPropertyName("Hidden")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public bool? LegacyHidden { get; init; }
-
-    // Older profile JSON stored the ticket rewrite switch. The rewrite now
-    // always runs; accept the old property so existing libraries still open.
-    [JsonPropertyName("PhotonIntegration")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public bool? LegacyPhotonIntegration { get; init; }
 
     public void Validate()
     {
@@ -152,8 +138,6 @@ public sealed record Preferences
         {
             PollMs = PollMs is null ? PollMs! : Normalize(PollMs, DefaultPollMs),
             Linger = Linger is null ? Linger! : Normalize(Linger, DefaultLinger),
-            LegacyHidden = null,
-            LegacyPhotonIntegration = null,
         };
 
     private static string Normalize(string value, string fallback) =>

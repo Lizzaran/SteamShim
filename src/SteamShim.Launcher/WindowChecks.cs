@@ -153,16 +153,18 @@ internal static class WindowChecks
 
     private static async Task<bool> CheckGameIconsAsync(string folder)
     {
-        var cache = Directory.CreateDirectory(Path.Combine(folder, "Artwork")).FullName;
+        var games = Directory.CreateDirectory(Path.Combine(folder, "Games")).FullName;
+        var first = Directory.CreateDirectory(Path.Combine(games, "70", "Artwork")).FullName;
+        var second = Directory.CreateDirectory(Path.Combine(games, "71", "Artwork")).FullName;
         using (var icon = new RenderTargetBitmap(new PixelSize(32, 32)))
-            icon.Save(Path.Combine(cache, "70.icon.jpg"), JpegBitmapEncoderOptions.Default);
+            icon.Save(Path.Combine(first, "icon.jpg"), JpegBitmapEncoderOptions.Default);
         using (var cover = new RenderTargetBitmap(new PixelSize(100, 150)))
-            cover.Save(Path.Combine(cache, "71.cover.jpg"), JpegBitmapEncoderOptions.Default);
-        File.WriteAllBytes(Path.Combine(cache, "71.icon.jpg"), []);
+            cover.Save(Path.Combine(second, "cover.jpg"), JpegBitmapEncoderOptions.Default);
+        File.WriteAllBytes(Path.Combine(second, "icon.jpg"), []);
 
         // All artwork is local. The launcher's own icon stands in for a game's executable.
         using var http = new HttpClient(new OfflineHandler());
-        var store = new CoverStore(http, directory: cache);
+        var store = new CoverStore(http, gamesRoot: games);
         var file = Environment.ProcessPath!;
         using var steam = await GameImage.LoadTileAsync(store, "70", folder, file, default);
         using var local = await GameImage.LoadTileAsync(store, "71", folder, file, default);

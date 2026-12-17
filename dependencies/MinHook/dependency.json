@@ -5,7 +5,7 @@
   "release": "https://github.com/TsudaKageyu/minhook/releases/tag/v1.3.4",
   "download": "https://github.com/TsudaKageyu/minhook/releases/download/v1.3.4/MinHook_134_bin.zip",
   "archive_sha256": "c9d723e18e8919a40a45cf35f3ac1f82936c480314225866424b9056c46f02b6",
-  "note": "Linked STATICALLY into SteamShim.dll ( MinHook.x64s.lib / MinHook.x86s.lib, built from the v1.3.4 source tag ). No MinHook DLL is shipped or referenced; the historical binary entries were removed with the DLLs.",
+  "note": "Linked STATICALLY into SteamShim.dll ( MinHook.x64s.lib / MinHook.x86s.lib, built from the v1.3.4 source tag ). No MinHook DLL is shipped or referenced.",
   "static64": {
     "path": "MinHook.x64s.lib",
     "built_from": "v1.3.4 source tag, MSVC 14.52, /O2 /MT",

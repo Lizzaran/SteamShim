@@ -56,7 +56,7 @@ public sealed class LocalStats
         {
             var bytes = File.ReadAllBytes(path);
             var document = IniDocument.Parse(
-                IniFile.DecodeText(bytes, out _, allowLegacy: true),
+                IniFile.DecodeText(bytes, out _, allowWindows1252: true),
                 out malformed
             );
             original = bytes;

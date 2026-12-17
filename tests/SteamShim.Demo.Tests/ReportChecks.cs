@@ -241,4 +241,35 @@ public sealed partial class DemoTests
             "A failed integrity status keeps priority over the shim test exit code"
         );
     }
+
+    [TestMethod]
+    public void OptionalExposureChecksAreSerializedWithoutFailingTheRun()
+    {
+        var shim = new ShimTestResult(
+            @"C:\Game\SteamShim.dll",
+            @"C:\Data",
+            [new ShimCheck("native", "native.vtable", "passed", "All slots")]
+        )
+        {
+            OptionalChecks =
+            [
+                new ShimCheck("exposure", "exposure.hidden-image", "failed", "SteamShim.dll is mapped"),
+            ],
+        };
+        Check(
+            shim.Passed && shim.OptionalFailedCount == 1,
+            "Optional exposure findings do not fail the required shim test"
+        );
+        var report = ExampleReport() with { Shim = shim };
+        Check(report.ExitCode == 0, "A passing required shim test keeps the ready exit code");
+
+        using var document = JsonDocument.Parse(report.Json());
+        var optional = document.RootElement.GetProperty("shim").GetProperty("optionalChecks");
+        Check(
+            optional.GetArrayLength() == 1
+                && optional[0].GetProperty("name").GetString() == "exposure.hidden-image"
+                && optional[0].GetProperty("status").GetString() == "failed",
+            "Optional exposure checks are serialized separately"
+        );
+    }
 }

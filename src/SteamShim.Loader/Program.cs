@@ -657,6 +657,18 @@ internal static unsafe partial class Program
                 return ExitInjectError;
             }
 
+            if (
+                selfBootstrapTarget
+                && readyEvent != IntPtr.Zero
+                && inject.IsVerifiedModule(pid, "SteamShim.dll")
+            )
+            {
+                // The game is still suspended here. The shim has already
+                // signaled readiness, so its named handshake event can vanish
+                // before the first game instruction.
+                CloseReadyEvent(inject, ref readyEvent);
+            }
+
             Native.ResumeThread(pi.hThread);
             Native.CloseHandle(pi.hThread);
             log.Info("Main process resumed.");
@@ -667,6 +679,14 @@ internal static unsafe partial class Program
             if (inject.HasPendingBootstrap)
             {
                 inject.RunPendingBootstrap(pi.hProcess, pid);
+                if (
+                    selfBootstrapTarget
+                    && readyEvent != IntPtr.Zero
+                    && inject.IsVerifiedModule(pid, "SteamShim.dll")
+                )
+                {
+                    CloseReadyEvent(inject, ref readyEvent);
+                }
             }
 
             // Release a startup thread that an apc/hijack injection parked
@@ -720,7 +740,7 @@ internal static unsafe partial class Program
         {
             // All direct verification is complete at this point; the event has
             // no further use for the remaining lifetime of the target.
-            Native.CloseHandle(readyEvent);
+            CloseReadyEvent(inject, ref readyEvent);
         }
 
         HideConsoleIfRequested(o, log);
@@ -760,6 +780,18 @@ internal static unsafe partial class Program
         name.Length == 0
         || name.Equals("SteamShim_Attach", StringComparison.OrdinalIgnoreCase)
         || name.Equals("off", StringComparison.OrdinalIgnoreCase);
+
+    private static void CloseReadyEvent(InjectionService inject, ref IntPtr readyEvent)
+    {
+        if (readyEvent == IntPtr.Zero)
+        {
+            return;
+        }
+
+        Native.CloseHandle(readyEvent);
+        readyEvent = IntPtr.Zero;
+        inject.ReadyEvent = IntPtr.Zero;
+    }
 
     /// <summary>
     /// Reads [Misc] HideModule from the INI the shim itself will read ( next to

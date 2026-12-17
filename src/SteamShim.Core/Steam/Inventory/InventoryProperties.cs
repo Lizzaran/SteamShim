@@ -68,7 +68,7 @@ public sealed partial class LocalInventory
             return;
         }
 
-        // Keep the historical substring check and the two-name format. Existing
+        // Keep the substring check and the two-name format. Existing
         // lists are already encoded, so never re-escape the entire prefix.
         if (
             available.Contains(name, StringComparison.Ordinal)

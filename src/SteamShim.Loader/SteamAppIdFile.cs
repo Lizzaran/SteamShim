@@ -2,15 +2,14 @@ namespace SteamShim.Loader;
 
 /// <summary>
 /// 'steam_appid.txt' next to the target exe: the GoldSrc relaunch-trap guard.
-/// The historical write option ( SteamAppIdFile ) was removed - under loader
-/// injection it was a no-op ( shipped files exist anyway ) and the AppID is
-/// delivered through the emulation. Only the move-aside/restore defense for
-/// EXISTING files remains ( RemoveSteamAppId ). Best effort as always: no
-/// failure here may abort the launch or the injection.
+/// Only the move-aside/restore defense for EXISTING files exists
+/// ( RemoveSteamAppId ); the AppID itself is delivered through the emulation.
+/// Best effort as always: no failure here may abort the launch or the injection.
 /// </summary>
 internal static class SteamAppIdFile
 {
     public const string FileName = "steam_appid.txt";
+    private const string BackupExtension = ".steamshim-bak";
 
     /// <summary>
     /// GoldSrc trap: an ALREADY EXISTING 'steam_appid.txt' triggers
@@ -29,13 +28,13 @@ internal static class SteamAppIdFile
             {
                 return false;
             }
-            // A leftover '.ofbak' ( crash, power loss, a previous run that could
+            // A leftover backup ( crash, power loss, a previous run that could
             // not restore ) must not block the new attempt: it is replaced.
-            if (File.Exists(path + ".ofbak"))
+            if (File.Exists(path + BackupExtension))
             {
-                File.Delete(path + ".ofbak");
+                File.Delete(path + BackupExtension);
             }
-            File.Move(path, path + ".ofbak");
+            File.Move(path, path + BackupExtension);
             log.Info(
                 $"Existing '{file}' moved aside (GoldSrc relaunch trap) - will be moved back after the game exits."
             );
@@ -54,7 +53,7 @@ internal static class SteamAppIdFile
         string file = Path.GetFileName(path);
         try
         {
-            if (!File.Exists(path + ".ofbak"))
+            if (!File.Exists(path + BackupExtension))
             {
                 return;
             }
@@ -63,14 +62,14 @@ internal static class SteamAppIdFile
             {
                 // The game (or Steam) created a new file while running - that one
                 // wins, our backup is discarded.
-                File.Delete(path + ".ofbak");
+                File.Delete(path + BackupExtension);
                 log.Info(
                     $"'{file}' was recreated by the game - backup discarded, the file stays as the game left it."
                 );
                 return;
             }
 
-            File.Move(path + ".ofbak", path);
+            File.Move(path + BackupExtension, path);
             log.Info($"'{file}' restored after the game exited.");
         }
         catch (Exception ex)

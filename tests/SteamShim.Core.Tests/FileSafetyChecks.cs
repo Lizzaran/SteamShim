@@ -63,16 +63,11 @@ partial class Program
         );
         var profile = new FixConfiguration { SourceDirectory = folder, RealAppId = 42 };
         Check(
-            profile.ResolveDataDirectory() == Path.Combine(local, "SteamShim", "42"),
+            profile.ResolveDataDirectory() == Path.Combine(local, "SteamShim", "Games", "42"),
             "per-user default includes the app ID"
         );
-        profile.SourceIni.Set("Reconstruction", "DataDirectory", @"%LOCALAPPDATA%\SteamShim\480");
-        Check(
-            profile.ResolveDataDirectory() == Path.Combine(local, "SteamShim", "480"),
-            "legacy storage section"
-        );
         profile.SourceIni.Set("Storage", "DataDirectory", "%localappdata%");
-        Check(profile.ResolveDataDirectory() == local, "case-insensitive token and storage precedence");
+        Check(profile.ResolveDataDirectory() == local, "case-insensitive storage token");
         foreach (var literal in new[] { "%LOCALAPPDATA%other", "%APPDATA%", "custom" })
         {
             profile.SourceIni.Set("Storage", "DataDirectory", literal);

@@ -56,7 +56,7 @@ public sealed partial class LauncherTests
         var path = library.LibraryPath;
         const string future = """{"Catalog":[{"Version":1}],"Version":2}""";
         File.WriteAllText(path, future);
-        File.WriteAllText(path + ".previous", """{"Games":[],"Dlc":[]}""");
+        File.WriteAllText(path + ".previous", """{"Version":1,"Games":[],"Dlc":[]}""");
         var preview = library.PreviewPrevious();
         Throws<NotSupportedException>(
             () => library.LoadGames(),
@@ -82,29 +82,12 @@ public sealed partial class LauncherTests
         };
         library.Insert(game);
         var ini = Path.Combine(game.Folder, "SteamShim.ini");
-        var legacy = GameProfiles.LegacyProfilePath(library, game);
-        var libraryBefore = File.ReadAllBytes(library.LibraryPath);
         const string first = "[Main]\nLanguage=first";
-        const string later = "[Main]\nLanguage=later";
         Action Prepare(GameRecord record, bool toStandalone) =>
             GameProfiles.PrepareMove(library, record, toStandalone);
         var export = Prepare(game, true);
         File.WriteAllText(ini, first);
         Throws<IOException>(export, "an INI created during confirmation cannot be replaced");
-        Directory.CreateDirectory(Path.GetDirectoryName(legacy)!);
-        File.WriteAllText(legacy, first);
-        export = Prepare(game, true);
-        var stamp = File.GetLastWriteTimeUtc(legacy);
-        File.WriteAllText(legacy, later);
-        File.SetLastWriteTimeUtc(legacy, stamp);
-        Throws<IOException>(export, "the move must refer to the managed source that was confirmed");
-        Check(
-            File.ReadAllBytes(library.LibraryPath).SequenceEqual(libraryBefore)
-                && File.ReadAllText(ini) == first
-                && File.ReadAllText(legacy) == later
-                && !File.Exists(library.LibraryPath + ".profile-move"),
-            "changes during confirmation never start the transfer"
-        );
         Prepare(game, true)();
         var standalone = library.LoadGames().Single();
         var import = Prepare(standalone, false);
@@ -119,57 +102,6 @@ public sealed partial class LauncherTests
             !File.Exists(ini)
                 && GameProfiles.ForGame(library.LoadGames().Single(), library).Saved.Language == "first",
             "a fresh decision on the current document succeeds"
-        );
-    }
-
-    [TestMethod]
-    public void CheckBlockedLegacyProfile()
-    {
-        using var library = GameLibrary.CreateTemporary();
-        var game = new GameRecord
-        {
-            Title = "Legacy",
-            Folder = root.FullName,
-            IniText = "[Main]\nLanguage=earlier",
-        };
-        library.Insert(game);
-        var index = new ProfileIndex();
-        var legacy = GameProfiles.LegacyProfilePath(library, game);
-        Directory.CreateDirectory(legacy);
-        var card = index.Read(library, game);
-        Check(
-            card.Warning != null && card.Quick == null,
-            "an unreadable legacy profile cannot fall back to stale embedded settings"
-        );
-        Throws<IOException>(
-            () => GameProfiles.ForGame(game, library),
-            "a directory cannot be opened as an old profile"
-        );
-        Directory.Delete(legacy);
-        File.WriteAllText(legacy, "[Main]\nLanguage=repaired");
-        Check(
-            index.Read(library, game).Quick?.Language == "repaired"
-                && GameProfiles.ForGame(game, library).Saved.Language == "repaired",
-            "the repaired profile is used consistently"
-        );
-        File.Delete(legacy);
-        Check(
-            index.Read(library, game).Quick?.Language == "earlier",
-            "a missing legacy file still permits the embedded fallback"
-        );
-    }
-
-    [TestMethod]
-    public void CheckOccupiedProfileId()
-    {
-        using var library = GameLibrary.CreateTemporary();
-        var reserved = Path.Combine(Path.GetDirectoryName(library.LibraryPath)!, "Profiles", "1.ini");
-        Directory.CreateDirectory(reserved);
-        var game = new GameRecord { Title = "New", Folder = root.FullName };
-        library.Insert(game);
-        Check(
-            game.Id == 2 && Directory.Exists(reserved) && GameProfiles.ForGame(game, library).IsManaged,
-            "an occupied legacy path cannot be assigned to an unrelated new entry"
         );
     }
 

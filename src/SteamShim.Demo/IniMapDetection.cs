@@ -140,20 +140,24 @@ internal static unsafe class NamedObjectProbe
     [DllImport("ntdll.dll")]
     private static extern int NtClose(nint handle);
 
-    internal static NamedObjectScan FindSections(string exactName)
+    internal static NamedObjectScan FindSections(string exactName) => Find(exactName, "Section");
+
+    internal static NamedObjectScan FindEvents(string exactName) => Find(exactName, "Event");
+
+    private static NamedObjectScan Find(string exactName, string typeName)
     {
         string sessionPath = $"\\Sessions\\{Process.GetCurrentProcess().SessionId}\\BaseNamedObjects";
-        (string[] names, string? error) = Scan(sessionPath, exactName);
+        (string[] names, string? error) = Scan(sessionPath, exactName, typeName);
         if (error is not null)
         {
-            (string[] fallback, string? fallbackError) = Scan("\\BaseNamedObjects", exactName);
+            (string[] fallback, string? fallbackError) = Scan("\\BaseNamedObjects", exactName, typeName);
             if (fallbackError is null)
                 return new(fallback, null);
         }
         return new(names, error);
     }
 
-    private static (string[] Names, string? Error) Scan(string path, string exactName)
+    private static (string[] Names, string? Error) Scan(string path, string exactName, string typeName)
     {
         var found = new List<string>();
         nint pathBuffer = Marshal.StringToHGlobalUni(path);
@@ -213,7 +217,7 @@ internal static unsafe class NamedObjectProbe
                                 ? ""
                                 : Marshal.PtrToStringUni(entry->TypeName.Buffer, entry->TypeName.Length / 2)
                                     ?? "";
-                        if (!type.Equals("Section", StringComparison.OrdinalIgnoreCase))
+                        if (!type.Equals(typeName, StringComparison.OrdinalIgnoreCase))
                             continue;
                         string name = Marshal.PtrToStringUni(entry->Name.Buffer, entry->Name.Length / 2)
                             ?? "";

@@ -84,7 +84,7 @@ public sealed partial class LocalInventory
         {
             SavedBytes = File.ReadAllBytes(path);
             using var document = JsonDocument.Parse(
-                IniFile.DecodeText(SavedBytes, out _, allowLegacy: false)
+                IniFile.DecodeText(SavedBytes, out _, allowWindows1252: false)
             );
             var lossless = true;
             foreach (var item in document.RootElement.EnumerateObject())
@@ -95,7 +95,7 @@ public sealed partial class LocalInventory
                     continue;
                 }
 
-                // Allow read-only access to legacy data, but do not drop unknown fields,
+                // Allow read-only access to ambiguous data, but do not drop unknown fields,
                 // duplicate groups or null values by rewriting a partial representation.
                 if (
                     Properties.ContainsKey(item.Name)

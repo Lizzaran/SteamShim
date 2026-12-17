@@ -1,6 +1,6 @@
 # SteamShim.Configurator
 
-`SteamShim.Configurator.exe` is the Windows x64 profile editor. Use **Ctrl+O** to open an INI or `.json ( legacy .gui.json stays readable )` profile, **Ctrl+S** to save changes and **Ctrl+Shift+S** to save a copy. The editor asks before discarding unsaved changes.
+`SteamShim.Configurator.exe` is the Windows x64 profile editor. Use **Ctrl+O** to open an INI or `.json` profile, **Ctrl+S** to save changes and **Ctrl+Shift+S** to save a copy. The editor asks before discarding unsaved changes.
 
 The [application entry point](Program.cs) opens the [shared editor window](../SteamShim.Shell/Views/ProfileEditorWindow.axaml). The same editor opens from Launcher. See the [desktop guide](../SteamShim.Shell/README.md) for profile storage, keyboard shortcuts and window sizes.
 

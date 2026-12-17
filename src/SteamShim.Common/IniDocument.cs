@@ -17,7 +17,7 @@ public sealed class IniDocument
 
     public static IniDocument Parse(string text) => Parse(text, out _);
 
-    // Keep tolerant reads for legacy documents. Persistence needs to know when
+    // Keep tolerant reads for ambiguous documents. Persistence needs to know when
     // normalizing the parsed values would silently discard or merge entries.
     internal static IniDocument Parse(string text, out bool malformed)
     {
@@ -76,7 +76,7 @@ public sealed class IniDocument
 
     public static IniDocument Load(string path) =>
         File.Exists(path)
-            ? Parse(IniFile.DecodeText(File.ReadAllBytes(path), out _, allowLegacy: true))
+            ? Parse(IniFile.DecodeText(File.ReadAllBytes(path), out _, allowWindows1252: true))
             : new();
 
     public string Get(string section, string key, string fallback = "") =>

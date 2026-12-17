@@ -257,8 +257,7 @@ internal static unsafe partial class Program
 
 Starts a game exe and injects a DLL via LoadLibraryW while doing so - replaces
 proxy solutions such as a modified winmm.dll. Configurable through the
-SteamShim.ini ([Loader] section, [SteamShim] as legacy fallback) or the
-command line.
+SteamShim.ini ([Loader] section) or the command line.
 
 USAGE
   SteamShim.Loader.exe <GameExe> [options]

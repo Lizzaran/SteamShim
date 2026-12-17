@@ -64,8 +64,7 @@ public static class GameAutoConfig
         }
         else
         {
-            var sectionForExe = existingIni is null ? "Loader" : FindLoaderSection(existingIni);
-            var configuredRaw = existingIni is null ? null : GetKey(existingIni, sectionForExe, "Exe");
+            var configuredRaw = existingIni is null ? null : GetKey(existingIni, "Loader", "Exe");
             var configured = ResolveExecutable(folder, configuredRaw);
             if (configured is not null)
             {
@@ -165,9 +164,8 @@ public static class GameAutoConfig
         // for the run ( RemoveSteamAppId ) is the proven cure. The same trap
         // file is honored by every Steam SDK title, so an existing file next
         // to the selected executable enables the defense for other engines
-        // as well. The historical
-        // write option ( SteamAppIdFile ) was removed - it was a no-op here
-        // because GoldSrc games SHIP the file.
+        // as well. The option only moves an already existing file; the AppID is
+        // delivered through the emulation.
         var exeDirectory = Path.GetDirectoryName(best.Path)!;
         var hasSteamAppIdTrap = File.Exists(Path.Combine(exeDirectory, "steam_appid.txt"));
         var removeSteamAppId = engine == "GoldSrc" || hasSteamAppIdTrap;
@@ -192,22 +190,17 @@ public static class GameAutoConfig
         };
 
         // Base text: the imported INI stays authoritative for everything the
-        // editor does not touch; otherwise a neutral default. Section
-        // detection follows the loader's merge priority ( LoaderIni.
-        // GetLoaderSection ): [Loader] wins when both exist, a lone
-        // [SteamShim] keeps its legacy section. Only real header lines
-        // count - a section name inside a comment must not divert the
+        // editor does not touch; otherwise a neutral default. Only real header
+        // lines count - a section name inside a comment must not divert the
         // correction.
         var iniText = existingIni ?? GameRunner.DefaultIni(record);
         var textLines = iniText.Replace("\r\n", "\n").Split('\n');
         bool HasHeader(string name) => textLines.Any(line => IsSectionHeader(line.Trim(), name));
-        var hasLoaderSection = HasHeader("Loader");
-        var hasSteamShimSection = HasHeader("SteamShim");
-        var loaderSection = hasLoaderSection || !hasSteamShimSection ? "Loader" : "SteamShim";
-        if (!hasLoaderSection && !hasSteamShimSection)
+        if (!HasHeader("Loader"))
         {
             iniText += "\r\n[Loader]\r\nMethod=auto\r\nVerify=true\r\n";
         }
+        const string loaderSection = "Loader";
 
         // An imported INI may predate the AppID or use a placeholder. Fill
         // only a missing/invalid RealAppId from stronger filesystem evidence;
@@ -443,9 +436,9 @@ public static class GameAutoConfig
                     output.Write(content);
 
                     // A killed loader leaves the moved-aside copy: the next
-                    // run's File.Move( -> .ofbak ) would collide with the
+                    // run's File.Move( -> .steamshim-bak ) would collide with the
                     // stale backup, leaving the GoldSrc relaunch trap armed.
-                    TryDelete(path + ".ofbak");
+                    TryDelete(path + ".steamshim-bak");
                 }
             }
 
@@ -762,18 +755,6 @@ public static class GameAutoConfig
         {
             return false;
         }
-    }
-
-    /// <summary>
-    /// The section the loader will read: [Loader] wins when present, a lone
-    /// legacy [SteamShim] keeps its section, otherwise [Loader] is added.
-    /// </summary>
-    private static string FindLoaderSection(string iniText)
-    {
-        var lines = iniText.Replace("\r\n", "\n").Split('\n');
-        var hasLoader = lines.Any(line => IsSectionHeader(line.Trim(), "Loader"));
-        var hasSteamShim = lines.Any(line => IsSectionHeader(line.Trim(), "SteamShim"));
-        return hasLoader || !hasSteamShim ? "Loader" : "SteamShim";
     }
 
     /// <summary>Reads one key of a loader section from raw INI text ( null when absent ).</summary>

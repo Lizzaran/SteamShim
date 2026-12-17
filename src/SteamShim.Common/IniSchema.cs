@@ -33,7 +33,7 @@ public static class IniSchema
     /// <summary>Boolean INI representation (canonical: true/false).</summary>
     public static string ToIni(bool value) => value ? "true" : "false";
 
-    // The editor accepts legacy on/off and always writes the canonical true/false.
+    // The editor accepts the on/off spelling and always writes the canonical true/false.
     public static bool FromIni(string? value) =>
         value?.Trim().ToLowerInvariant() is "true" or "1" or "yes" or "on";
 

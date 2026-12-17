@@ -39,7 +39,7 @@ internal static class WindowChecks
         await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
         ok &=
             string.IsNullOrEmpty(data.Text)
-            && data.PlaceholderText == @"%LOCALAPPDATA%\SteamShim\42"
+            && data.PlaceholderText == @"%LOCALAPPDATA%\SteamShim\Games\42"
             && actions.Length == 2
             && actions.All(x => x.IsEnabled);
         model.AppId = "";

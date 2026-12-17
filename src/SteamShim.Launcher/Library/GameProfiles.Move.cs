@@ -156,7 +156,7 @@ internal static partial class GameProfiles
 
         // The atomic library commit decides whether to complete the operation or undo it.
         var standalone = UsesGameIni(game);
-        if (!standalone && SettingsHash(ReadManaged(game, library)) != move.Settings)
+        if (!standalone && SettingsHash(ReadLibraryValues(game)) != move.Settings)
             throw Conflict();
 
         if (standalone && move.Exported != null)
@@ -194,7 +194,6 @@ internal static partial class GameProfiles
         if (held != null)
         {
             // Comments and unknown fields may exist only in the held original.
-            // A legacy journal may not yet have a backup named after its ticket.
             var original = ReadExisting(heldPath);
             if (original == null || Fingerprint(original) != move.Original)
                 throw Conflict();

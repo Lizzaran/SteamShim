@@ -35,7 +35,7 @@ internal ref struct IniReader(ReadOnlySpan<char> source)
         else if (!text.IsEmpty && text[0] is not (';' or '#'))
         {
             var equals = text.IndexOf('=');
-            // Preserve a legacy empty key on read. Editing such a file requires repair.
+            // Preserve an empty key on read. Editing such a file requires repair.
             if (equals >= 0)
                 Key = text[..equals].Trim().ToString();
             else

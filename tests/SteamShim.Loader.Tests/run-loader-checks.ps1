@@ -15,7 +15,6 @@ $dist = Join-Path $repo "artifacts\loader-dist"
 $distTests64 = Join-Path $dist "tests\x64"
 $distTests86 = Join-Path $dist "tests\x86"
 $distTestsIni = Join-Path $dist "tests\ini"
-$distTestsLegacy = Join-Path $dist "tests\legacy"
 $distTestsSleep = Join-Path $dist "tests\siblingtimeout"
 $distTestsW = Join-Path $dist "tests\workdir"
 $distTestsW2 = Join-Path $dist "tests\workdir2"
@@ -77,7 +76,7 @@ function Get-PubDir([string]$ProjectName, [string]$Rid) {
     Join-Path $binMan "$ProjectName\$Configuration\$Tfm\$Rid\publish"
 }
 
-New-Item -ItemType Directory -Force -Path $dist, $distTests64, $distTests86, $distTestsIni, $distTestsLegacy, (Join-Path $distTestsSleep 'x86'), $distTestsW, $distTestsW2, $distTestsIni86, $distTestsAttach, $distTestsAppId | Out-Null
+New-Item -ItemType Directory -Force -Path $dist, $distTests64, $distTests86, $distTestsIni, (Join-Path $distTestsSleep 'x86'), $distTestsW, $distTestsW2, $distTestsIni86, $distTestsAttach, $distTestsAppId | Out-Null
 
 Copy-Item (Join-Path (Get-PubDir 'SteamShim.Loader' 'win-x86') 'SteamShim.Loader.exe') (Join-Path $dist 'SteamShim.Loader.x86.exe') -Force
 Copy-Item (Join-Path (Get-PubDir 'SteamShim.Loader' 'win-x64') 'SteamShim.Loader.exe') (Join-Path $dist 'SteamShim.Loader.exe') -Force
@@ -103,25 +102,6 @@ Dll=LoaderTestDll.dll
 Verify=true
 Linger=1
 "@ | Set-Content (Join-Path $distTestsIni 'SteamShim.ini') -Encoding UTF8
-
-# Legacy-INI scenario ( L5 ): values in [SteamShim] must stay effective when a
-# generated file adds a [Loader] section with only Exe= ( key-wise merge ).
-Copy-Item (Join-Path $dist 'SteamShim.Loader.exe') $distTestsLegacy -Force
-Copy-Item (Join-Path $distTests64 'LoaderTestTarget.exe') $distTestsLegacy -Force
-Copy-Item (Join-Path $distTests64 'LoaderTestDll.dll') $distTestsLegacy -Force
-@"
-[Main]
-RealAppId=480
-
-[SteamShim]
-Exe=LoaderTestTarget.exe
-Dll=LoaderTestDll.dll
-Verify=true
-Linger=1
-
-[Loader]
-Exe=LoaderTestTarget.exe
-"@ | Set-Content (Join-Path $distTestsLegacy 'SteamShim.ini') -Encoding UTF8
 
 # Sibling-timeout scenario: a fake x86 sibling ( sleeps, injects nothing ) in
 # the x86\ subfolder - the watch path delegates the x86 child to it and must
@@ -461,7 +441,7 @@ Invoke-Scenario 'P2: --attach with a broken DLL reports exit code 4' {
 
 # P3: --attach + --remove-steam-appid: the steam_appid.txt next to the TARGET
 # exe is moved aside for the run and restored when the loader exits - the file
-# checks prove the round trip ( no leftover .ofbak ).
+# checks prove the round trip ( no leftover backup ).
 Invoke-Scenario 'P3: --attach guards steam_appid.txt next to the target exe' {
     Set-Content (Join-Path $distTestsAppId 'steam_appid.txt') '480'
     $p = Start-Process -FilePath (Join-Path $distTestsAppId 'LoaderTestTarget.exe') -ArgumentList '-waitlong' -PassThru -WindowStyle Hidden
@@ -470,17 +450,9 @@ Invoke-Scenario 'P3: --attach guards steam_appid.txt next to the target exe' {
     $attachExit = $LASTEXITCODE
     try { if (-not $p.WaitForExit(20000)) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } } catch {}
     Write-Output "appid-restored=$(Test-Path (Join-Path $distTestsAppId 'steam_appid.txt'))"
-    Write-Output "ofbak-gone=$(-not (Test-Path (Join-Path $distTestsAppId 'steam_appid.txt.ofbak')))"
+    Write-Output "backup-gone=$(-not (Test-Path (Join-Path $distTestsAppId 'steam_appid.txt.steamshim-bak')))"
     $attachExit
-} -ExpectInOutput @('moved aside', 'restored after the game exited', 'Injected:', 'appid-restored=True', 'ofbak-gone=True') -ExpectMarkers @('target_*.txt', 'appid_*.txt') -MaxInjects 1
-
-# Q: legacy INI - [SteamShim] values survive a generated [Loader] section
-# ( key-wise merge, [Loader] wins only on conflicts ).
-Invoke-Scenario 'Q: zero-args start with legacy [SteamShim] + generated [Loader]' {
-    Push-Location $distTestsLegacy
-    try { & (Join-Path $distTestsLegacy 'SteamShim.Loader.exe') }
-    finally { Pop-Location }
-} -ExpectInOutput @('Injected:', 'Verified:') -ExpectMarkers @('target_*.txt') -MaxInjects 1
+} -ExpectInOutput @('moved aside', 'restored after the game exited', 'Injected:', 'appid-restored=True', 'backup-gone=True') -ExpectMarkers @('target_*.txt', 'appid_*.txt') -MaxInjects 1
 
 # R: sibling timeout kill - the fake x86 sibling never finishes; after 30 s it
 # is terminated and the failed attempt is reflected in the exit code ( 4 ).

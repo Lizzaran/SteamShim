@@ -15,7 +15,7 @@ The offline tests provide no x86 compatibility guarantee.
 |---|---|
 | `src/SteamShim.Core` | managed emulation core (configuration, persistence, Steam interface model, security) |
 | `src/SteamShim.Native` | NativeAOT DLL — the actual `SteamShim.dll`: bootstrap, registry/file hooks, dynamic vtable wrapping |
-| `src/SteamShim.Loader` | `SteamShimLoader.exe` — startup loader that launches the game and injects the DLL (see its [README](src/SteamShim.Loader/README.md)) |
+| `src/SteamShim.Loader` | `SteamShim.Loader.exe` — startup loader that launches the game and injects the DLL (see its [README](src/SteamShim.Loader/README.md)) |
 | `src/SteamShim.Overlay` | `SteamShim.Overlay.dll` — in-process Steam overlay host, host-driven via its exports (pure managed, no C++) |
 | `src/SteamShim.Configurator` | Standalone [profile editor](src/SteamShim.Configurator/README.md) for Windows x64, built as `SteamShim.Configurator.exe` |
 | `src/SteamShim.Launcher` | `SteamShim.Launcher.exe` owns the library window, game records, artwork cache and profile integration. |
@@ -44,8 +44,8 @@ Configurator and Launcher each own their entry point. They share the Avalonia co
    Dll=SteamShim.dll
    ```
 
-3. Double-click `SteamShimLoader.exe` (or run
-   `SteamShimLoader.exe MyGame.exe` from the command line). The loader starts
+3. Double-click `SteamShim.Loader.exe` (or run
+   `SteamShim.Loader.exe MyGame.exe` from the command line). The loader starts
    the game, injects the DLL and stays out of the way.
 
 ## Architecture highlights
@@ -82,7 +82,7 @@ Run [build-release.ps1](build-release.ps1) from PowerShell 7 or later. Run
 | Task | Result |
 |---|---|
 | `./build-release.ps1` | Replace `release/` with the finished package. Add `-Zip` for an archive in the same folder or `-SkipGui` to omit both desktop apps. |
-| `./build-release.ps1 Build` | Update the development distributions and test fixtures in `artifacts/` without changing `release/`. Replaces the old `build-all.ps1` command. |
+| `./build-release.ps1 Build` | Update the development distributions and test fixtures in `artifacts/` without changing `release/`. |
 | `./build-release.ps1 Desktop` | Publish and verify both desktop apps, or select one with `-Application Launcher` or `-Application Configurator`. |
 | `./build-release.ps1 Test -Quick` | Run the isolated Launcher and Shell tests and check desktop staging. No desktop publish is required. |
 | `./build-release.ps1 Test` | Run the full verification pipeline. This includes generation and formatting and can change source files. |
@@ -119,10 +119,24 @@ with the compiler and linker on the path.
 
 ## Library and file safety
 
-Local game data defaults to `%LOCALAPPDATA%\SteamShim\<RealAppId>` for each Windows user.
-Existing shared saves stay in their previous location. To keep using them, set
-`DataDirectory` under `[Storage]` to the existing absolute directory.
+Local game data defaults to `%LOCALAPPDATA%\SteamShim\Games\<RealAppId>` for each Windows user.
 Only a leading `%LOCALAPPDATA%` path component expands. Relative paths start at the INI directory.
+
+The local data layout is:
+
+```
+%LOCALAPPDATA%\SteamShim\
+├─ library.json, library.json.previous, library.json.lock, library.json.profile-move
+├─ desktop-launcher.json, desktop-configurator.json, desktop.log
+├─ ProfileBackups\
+└─ Games\<RealAppId>\
+   ├─ Artwork\  ( cover.jpg, hero.jpg, icon.jpg and .steamshim-artwork-v1\ )
+   ├─ Metadata\  ( <country>.json )
+   ├─ Saves\
+   ├─ Stats\
+   ├─ inventory.json
+   └─ welcome.mark
+```
 
 The local save folder has a 100 MiB quota. Instances in the same Windows session coordinate writes to the same folder. The first accepted nonempty stream block replaces the previous contents. An empty stream or a rejected first block leaves the old save intact. Other programs that edit files directly can still change the amount of free space.
 
@@ -136,10 +150,9 @@ The editor asks whether to save, discard or cancel before switching files or clo
 
 ### Library recovery
 
-1. Close all launcher windows. Copy the entire `%LOCALAPPDATA%\SteamShim` directory to a separate backup folder, including any database sidecar files.
+1. Close all launcher windows. Copy the entire `%LOCALAPPDATA%\SteamShim` directory to a separate backup folder, including any lock files.
 2. If `library.json` is missing or damaged and `library.json.previous` exists, reopen the launcher. Choose **Restore backup**, check the game count and confirm with **Restore**. The launcher validates the backup and retains a damaged primary file under `library.json.damaged-…`. It refuses to overwrite a readable library or one from a newer format. If the backup changes during confirmation, review it again.
 3. If the previous snapshot is unusable, keep the backup and recover from a known good copy of `library.json` with the launcher closed. Keep the existing files under separate names before restoring. Reopen the library and verify the titles and folders.
-4. For legacy `launcher.db` or `launcher.db.bak` files, keep both originals. The repository has no verified legacy schema. There is no automatic database conversion. Inspect a copy in a read-only SQLite viewer, export the game titles and folder paths, then recreate the missing library entries manually. Compare the entries with the export before retiring the old database. Renaming a database to `library.json` will not convert it.
 
 ## Verification chain
 

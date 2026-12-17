@@ -20,12 +20,7 @@ public sealed class GameLibrary : IDisposable
     private bool disposed;
 
     public GameLibrary()
-        : this(
-            Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "SteamShim"
-            )
-        ) { }
+        : this(SteamShimPaths.LocalRoot) { }
 
     public GameLibrary(string directory)
     {
@@ -62,10 +57,6 @@ public sealed class GameLibrary : IDisposable
         if (HasPendingMove)
             throw new IOException("A settings change is pending. Refresh the library before editing.");
     }
-
-    public bool HasLegacyDatabase =>
-        File.Exists(Path.Combine(directory, "launcher.db"))
-        || File.Exists(Path.Combine(directory, "launcher.db.bak"));
 
     private string Previous => path + ".previous";
 
@@ -143,7 +134,7 @@ public sealed class GameLibrary : IDisposable
             }
             reader.Skip();
         }
-        // Legacy libraries without a Version use the default from LibraryDocument.
+        throw new JsonException("The library file has no version.");
     }
 
     private static void Validate(LibraryDocument doc)
@@ -260,8 +251,8 @@ public sealed class GameLibrary : IDisposable
                 Dlc = [.. source.Dlc],
             };
 
-            // Legacy JSON files do not yet have a high-water mark. Preserve it even
-            // when the first change deletes the highest existing ID.
+            // Preserve the high-water mark even when a change deletes the
+            // highest existing ID.
             if (doc.Games.Count > 0)
             {
                 doc.NextId = Math.Max(doc.NextId, checked(doc.Games.Max(g => g.Id) + 1));
@@ -363,7 +354,7 @@ public sealed class GameLibrary : IDisposable
     private static string FolderKey(string folder) =>
         Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
 
-    // Keep a malformed legacy path editable. It cannot match a new, valid selection.
+    // Keep a malformed path editable. It cannot match a new, valid selection.
     internal static string? ExistingFolderKey(string folder)
     {
         try
@@ -416,7 +407,7 @@ public sealed class GameLibrary : IDisposable
                     if (!Path.IsPathFullyQualified(record.Folder))
                         folderBase ??= Environment.CurrentDirectory;
                     if (ExistingFolderKey(record.Folder) is { } existing)
-                        index.TryAdd(existing, record); // Preserve first-match behavior for legacy duplicates.
+                        index.TryAdd(existing, record); // Preserve first-match behavior for duplicates.
                 }
                 folders = index;
             }
@@ -432,11 +423,7 @@ public sealed class GameLibrary : IDisposable
             doc =>
             {
                 CheckFolder(doc, copy.Folder);
-                // A restored snapshot can predate profiles that still exist on disk.
-                // Their IDs remain reserved even if the corresponding game is absent.
                 copy.Id = doc.NextId;
-                while (HasEntry(Path.Combine(directory, "Profiles", $"{copy.Id}.ini")))
-                    copy.Id = checked(copy.Id + 1);
                 doc.NextId = checked(copy.Id + 1);
                 doc.Games.Add(copy);
                 UpdateDlcIndex(doc, copy, fallback: entries);
@@ -493,7 +480,7 @@ public sealed class GameLibrary : IDisposable
                     throw new IOException("This game has changed since editing began. Reopen its settings.");
                 }
                 var copy = game.Copy();
-                // Preserve unknown legacy values on unrelated edits. Check all new values.
+                // Preserve unknown values on unrelated edits. Check all new values.
                 if (old.AppId != copy.AppId)
                     LibraryImport.ValidateGameId(copy.AppId);
                 CheckFolder(doc, copy.Folder, old);

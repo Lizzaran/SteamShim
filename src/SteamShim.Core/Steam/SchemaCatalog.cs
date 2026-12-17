@@ -17,12 +17,7 @@ public sealed partial class SchemaCatalog
     // that require a final result can await Completion.
     public SchemaCatalog(FixConfiguration configuration)
     {
-        // [Storage] is the section name since the debrand; profiles written by
-        // earlier builds keep the legacy [Reconstruction] name - both are read.
-        var cache =
-            configuration.SourceIni.Get("Storage", "SchemaCache").Length != 0
-                ? configuration.SourceIni.Get("Storage", "SchemaCache")
-                : configuration.SourceIni.Get("Reconstruction", "SchemaCache");
+        var cache = configuration.SourceIni.Get("Storage", "SchemaCache");
         if (cache.Length != 0)
         {
             try

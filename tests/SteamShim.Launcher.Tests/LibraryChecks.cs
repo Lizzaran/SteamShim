@@ -11,21 +11,14 @@ public sealed partial class LauncherTests
     public void CheckLibrary()
     {
         var location = root.CreateSubdirectory("library").FullName;
-        var legacy = Path.Combine(location, "launcher.db");
-        File.WriteAllText(legacy, "older");
-        File.WriteAllText(legacy + ".bak", "backup");
         var file = Path.Combine(location, "library.json");
 
         using var first = new GameLibrary(location);
         using var second = new GameLibrary(location);
-        Check(first.HasLegacyDatabase && second.LoadGames().Count == 0, "legacy library is detected");
+        Check(second.LoadGames().Count == 0 && !File.Exists(file), "fresh library starts empty");
         var game = new GameRecord { Title = "Original", Folder = "one" };
         var id = first.Insert(game, [new DlcRecord { AppId = 42, Name = "Example" }]);
         Check(first.LoadDlc(id).Single().GameId == id, "single commit includes children");
-        Check(
-            File.ReadAllText(legacy) == "older" && File.ReadAllText(legacy + ".bak") == "backup",
-            "legacy files preserved"
-        );
         Throws<IOException>(
             () => second.Insert(new GameRecord { Folder = "stale" }),
             "reject concurrent creation"
@@ -176,7 +169,7 @@ public sealed partial class LauncherTests
         );
         Throws<JsonException>(() => library.RestorePrevious(), "invalid backup cannot create library");
         Check(!File.Exists(file), "invalid recovery leaves library missing");
-        File.WriteAllText(backup, """{"Games":[{"Id":5,"Folder":"restored"}],"Dlc":[]}""");
+        File.WriteAllText(backup, """{"Version":1,"Games":[{"Id":5,"Folder":"restored"}],"Dlc":[]}""");
         var original = File.ReadAllBytes(backup);
         using var restarted = new GameLibrary(location);
         Throws<InvalidDataException>(() => restarted.LoadGames(), "missing primary triggers recovery prompt");
@@ -303,9 +296,9 @@ public sealed partial class LauncherTests
     }
 
     [TestMethod]
-    public void CheckLegacyAndFailures()
+    public void CheckVersionedLibraryAndFailures()
     {
-        var location = root.CreateSubdirectory("legacy").FullName;
+        var location = root.CreateSubdirectory("versioned").FullName;
         var file = Path.Combine(location, "library.json");
         File.WriteAllText(
             file,
@@ -316,14 +309,14 @@ public sealed partial class LauncherTests
         Check(library.LoadGames().Single().Id == 8, "pre-existing v1 document and BOM accepted");
         library.Delete(8);
         var id = library.Insert(new GameRecord { Folder = "new" });
-        Check(id > 8, "legacy IDs are not reused after deletion");
+        Check(id > 8, "existing IDs are not reused after deletion");
         var original = File.ReadAllBytes(file);
         using (File.Open(file, FileMode.Open, FileAccess.Read, FileShare.None))
         {
             Throws<IOException>(() => library.Delete(id), "I/O errors never create empty library");
         }
         Check(File.ReadAllBytes(file).SequenceEqual(original), "locked library left intact");
-        var duplicate = """{"Games":[],"Dlc":[],"Notes":1,"Notes":2}""";
+        var duplicate = """{"Version":1,"Games":[],"Dlc":[],"Notes":1,"Notes":2}""";
         File.WriteAllText(file, duplicate);
         Throws<InvalidDataException>(
             () => library.LoadGames(),
@@ -410,7 +403,7 @@ public sealed partial class LauncherTests
         File.WriteAllText(ini, text, CodePagesEncodingProvider.Instance.GetEncoding(1252)!);
         Check(
             GameScanner.ImportExistingIni(location) == text && GameScanner.DetectAppId(location) == 41,
-            "legacy encoding, exact INI section and complete key"
+            "Windows-1252 encoding, exact INI section and complete key"
         );
         var bad = Path.Combine(location, "bad.exe");
         File.WriteAllBytes(bad, [1, 2, 3]);
@@ -488,7 +481,7 @@ public sealed partial class LauncherTests
     {
         var folder = root.CreateSubdirectory("receipt").FullName;
         var path = Path.Combine(folder, "SteamShim.ini");
-        const string input = "; Café\n[Other]\nExe=keep\n[SteamShim]\nExe=\n";
+        const string input = "; Café\n[Other]\nExe=keep\n[Loader]\nExe=\n";
         var encoding = CodePagesEncodingProvider.Instance.GetEncoding(1252)!;
         File.WriteAllText(path, input, encoding);
         var game = new GameRecord
@@ -501,7 +494,7 @@ public sealed partial class LauncherTests
         Check(
             FileOwnership.IsUnchanged(game, path)
                 && File.ReadAllText(path, encoding) == input.Replace("Exe=\n", "Exe=test.exe\n"),
-            "tracked edits preserve legacy encoding, section and line endings and update their receipt"
+            "tracked edits preserve Windows-1252 encoding, section and line endings and update their receipt"
         );
         File.WriteAllText(path, input, encoding);
         Throws<IOException>(
@@ -520,7 +513,10 @@ public sealed partial class LauncherTests
         File.WriteAllText(file, "existing");
         Throws<IOException>(() => FileOwnership.RequireAbsent(file), "existing file is protected");
         Throws<IOException>(() => FileOwnership.RequireAbsent(location), "existing directory is protected");
-        Check(!FileOwnership.IsUnchanged(game, file), "legacy installations do not authorize deletion");
+        Check(
+            !FileOwnership.IsUnchanged(game, file),
+            "installations without a receipt do not authorize deletion"
+        );
         game.FileHashes = new() { [file] = FileOwnership.Fingerprint(file) };
         using var library = GameLibrary.CreateTemporary();
         library.Insert(game);

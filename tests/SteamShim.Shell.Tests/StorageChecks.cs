@@ -9,7 +9,7 @@ public sealed partial class ShellTests
     [TestMethod]
     public void CheckProfileEncoding()
     {
-        var file = Path.Combine(root.FullName, "encoding.gui.json");
+        var file = Path.Combine(root.FullName, "encoding.json");
         const string text = """{"Language":"Café ★"}""";
         foreach (var encoding in UnicodeEncodings)
         {
@@ -98,7 +98,7 @@ public sealed partial class ShellTests
     [TestMethod]
     public async Task CheckParallelProfileSaves()
     {
-        var file = Path.Combine(root.FullName, "concurrent.gui.json");
+        var file = Path.Combine(root.FullName, "concurrent.json");
         new Profile().Save(file, new Preferences { Arguments = new string('x', 64000) });
         var first = Profile.Open(file);
         var second = Profile.Open(file);

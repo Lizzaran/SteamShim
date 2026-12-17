@@ -63,11 +63,7 @@ internal sealed class DesktopWindow
         // The isolated UI check must run the same sizing logic without touching user settings.
         if (name != null && DesktopInfo.LogToDisk)
         {
-            path = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "SteamShim",
-                "desktop-" + name + ".json"
-            );
+            path = Path.Combine(SteamShimPaths.LocalRoot, "desktop-" + name + ".json");
             try
             {
                 if (File.Exists(path))

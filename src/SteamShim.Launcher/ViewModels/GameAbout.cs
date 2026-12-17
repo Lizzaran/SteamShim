@@ -9,14 +9,7 @@ namespace SteamShim.Launcher.ViewModels;
 public sealed class GameAbout : ObservableObject
 {
     internal static GameInfoStore Store { get; } =
-        new(
-            PublicStoreClient.CreateClient(),
-            Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "SteamShim",
-                "Metadata"
-            )
-        );
+        new(PublicStoreClient.CreateClient(), SteamShimPaths.GamesRoot);
     private readonly CancellationToken stopping;
     private readonly GameInfoStore? store;
     private GameCardViewModel? card;

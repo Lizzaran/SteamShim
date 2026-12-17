@@ -302,7 +302,7 @@ $expectedChecks = @(
     'native.data-directory', 'native.module-range', 'native.memory-write',
     'native.hook', 'native.hide-module-guard', 'native.resolve-export',
     'native.steam-id', 'native.persona', 'native.generic-interface',
-    'detection.ini-map',
+    'detection.environment', 'detection.ini-map',
     'apps.app-id', 'apps.build-id', 'apps.language', 'apps.subscribed',
     'apps.real-app', 'apps.unowned', 'apps.dlc-count', 'apps.dlc-entry', 'apps.ticket',
     'appticket.ownership',
@@ -398,6 +398,12 @@ function Assert-SuccessReport {
                 $errors.Add("missing check $name")
             } elseif (@($check | Where-Object { $_.status -cne 'passed' }).Count -gt 0) {
                 $errors.Add("check $name=$($check[0].status): $($check[0].detail)")
+            }
+        }
+        $optional = @($Report.shim.optionalChecks)
+        foreach ($name in @('exposure.hidden-image', 'exposure.loader', 'exposure.hooks')) {
+            if (@($optional | Where-Object { $_.name -ceq $name }).Count -ne 1) {
+                $errors.Add("missing optional exposure check $name")
             }
         }
         $expectedModule = [IO.Path]::GetFullPath((Join-Path $GameDir 'SteamShim.dll'))
@@ -682,6 +688,19 @@ try {
                 Write-Output "  detection.ini-map: $($detectionCheck[0].detail)"
             }
             $checkCount = if ($null -ne $report.shim) { @($report.shim.checks).Count } else { 0 }
+            if ($null -ne $report.shim) {
+                $optional = @($report.shim.optionalChecks)
+                if ($optional.Count -gt 0) {
+                    $optionalSummary = (
+                        $optional | ForEach-Object {
+                            $shortName = $_.name -replace '^exposure\.', ''
+                            $detail = if ($_.status -eq 'passed') { '' } else { " [$($_.detail)]" }
+                            "$shortName=$($_.status)$detail"
+                        }
+                    ) -join ', '
+                    Write-Output "  exposure: $optionalSummary"
+                }
+            }
             Write-Output "PASS: $($scenario.Name) (architecture=$($scenario.Architecture), loader exit=$($loaderCapture.ExitCode), shim checks=$checkCount)"
         } catch {
             Stop-ShimTestGames $work

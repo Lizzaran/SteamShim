@@ -349,6 +349,76 @@ internal sealed class RuntimeProtection
         return (status, status == "clear" ? null : Compact(findings));
     }
 
+    /// <summary>
+    /// Optional exposure audit for the loader-redirection hooks that the normal
+    /// protection check intentionally does not include. The shim needs these
+    /// hooks, so finding them must not fail a normal run; the demo reports them
+    /// separately in its optional exposure list.
+    /// </summary>
+    internal (string Status, string? Finding) AuditHooks()
+    {
+        LoadedModule[]? modules;
+        try
+        {
+            modules = NativeWindows.EnumerateModules(out _);
+        }
+        catch (Exception error)
+        {
+            return ("unavailable", error.GetType().Name);
+        }
+        if (modules is null)
+            return ("unavailable", "moduleEnumeration");
+
+        (string Dll, string Name)[] targets =
+        [
+            ("kernel32.dll", "LoadLibraryW"),
+            ("kernel32.dll", "LoadLibraryA"),
+            ("kernel32.dll", "LoadLibraryExW"),
+            ("kernel32.dll", "LoadLibraryExA"),
+            ("advapi32.dll", "RegQueryValueExW"),
+            ("advapi32.dll", "RegQueryValueExA"),
+            ("advapi32.dll", "RegGetValueW"),
+            ("advapi32.dll", "RegGetValueA"),
+        ];
+        var findings = new List<string>();
+        bool detected = false;
+        bool incomplete = false;
+        foreach (var (dll, name) in targets)
+        {
+            LoadedModule? root = FindModuleByName(modules, dll);
+            if (root is not { } rootModule)
+            {
+                incomplete = true;
+                findings.Add($"missingModule:{dll}");
+                continue;
+            }
+            if (
+                !TryResolveCleanTarget(
+                    rootModule.Base,
+                    name,
+                    0,
+                    modules,
+                    allowApiSetLookup: true,
+                    out CleanExportTarget target,
+                    out string error
+                )
+            )
+            {
+                incomplete = true;
+                findings.Add($"exportSetup:{dll}!{name}:{error}");
+                continue;
+            }
+            if (CheckCriticalExports([new CriticalExport(dll, name, target)], findings))
+                detected = true;
+        }
+
+        string status =
+            detected ? "detected"
+            : incomplete ? "unavailable"
+            : "clear";
+        return (status, status == "clear" ? null : Compact(findings));
+    }
+
     private bool EnsureCriticalExports(LoadedModule[] modules, List<string> findings, ref bool incomplete)
     {
         if (criticalExports != null)

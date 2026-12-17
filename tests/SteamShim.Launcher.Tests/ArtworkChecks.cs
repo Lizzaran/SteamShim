@@ -9,11 +9,12 @@ public sealed partial class LauncherTests
     public async Task CheckArtworkArrivalDuringFetch()
     {
         var dir = root.CreateSubdirectory("arriving-artwork").FullName;
-        var path = Path.Combine(dir, "23.hero.jpg");
+        var previews = Directory.CreateDirectory(Path.Combine(dir, "23", "Artwork")).FullName;
+        var path = Path.Combine(previews, "hero.jpg");
         byte[] manual = [255, 216, 255, 79, 255, 217];
         var handler = new CoverHandler { OnRequest = () => File.WriteAllBytes(path, manual) };
         using var http = new HttpClient(handler);
-        var store = new CoverStore(http, directory: dir);
+        var store = new CoverStore(http, gamesRoot: dir);
         var shown = await store.LoadAsync("23", true, default);
         Check(
             File.ReadAllBytes(path).SequenceEqual(manual) && shown?.SequenceEqual(manual) == true,
@@ -37,11 +38,13 @@ public sealed partial class LauncherTests
         var dir = root.CreateSubdirectory("artwork-receipts-busy").FullName;
         var handler = new CoverHandler();
         using var http = new HttpClient(handler);
-        var store = new CoverStore(http, directory: dir);
-        var file = Path.Combine(dir, "42.hero.jpg");
+        var store = new CoverStore(http, gamesRoot: dir);
+        var previews = Directory.CreateDirectory(Path.Combine(dir, "42", "Artwork")).FullName;
+        var file = Path.Combine(previews, "hero.jpg");
         File.WriteAllBytes(file, [255, 216, 255, 73, 255, 217]);
         await store.LoadAsync("42", true, default);
-        File.WriteAllText(Path.Combine(dir, ".steamshim-artwork-v1"), "unrelated file");
+        var receiptFolder = Path.Combine(previews, ".steamshim-artwork-v1");
+        File.WriteAllText(receiptFolder, "unrelated file");
         var updated = await store.LoadAsync("42", true, default, refresh: true);
         Check(
             updated?[3] == 1
@@ -49,10 +52,7 @@ public sealed partial class LauncherTests
                 && (await store.LoadAsync("42", true, default))?[3] == 1,
             "a receipt failure after a successful refresh cannot leave stale data in memory"
         );
-        Check(
-            File.ReadAllText(Path.Combine(dir, ".steamshim-artwork-v1")) == "unrelated file",
-            "conflicting metadata path is preserved"
-        );
+        Check(File.ReadAllText(receiptFolder) == "unrelated file", "conflicting metadata path is preserved");
     }
 
     [TestMethod]
@@ -60,24 +60,31 @@ public sealed partial class LauncherTests
     {
         var dir = root.CreateSubdirectory("mixed-artwork").FullName;
         using var http = new HttpClient(new CoverHandler());
-        var store = new CoverStore(http, directory: dir, diskBudget: 12);
+        var store = new CoverStore(http, gamesRoot: dir, diskBudget: 12);
+        var previews = Directory.CreateDirectory(Path.Combine(dir, "1", "Artwork")).FullName;
         foreach (
             var name in new[] { "0.cover.jpg", "00042.hero.jpg", "+7.cover.jpg", "91.cover.jpg", "notes.jpg" }
         )
-            File.WriteAllText(Path.Combine(dir, name), "keep");
+            File.WriteAllText(Path.Combine(previews, name), "keep");
         await store.LoadAsync("1", false, default);
-        var edited = Path.Combine(dir, "1.cover.jpg");
+        var edited = Path.Combine(previews, "cover.jpg");
         File.WriteAllBytes(edited, [255, 216, 255, 42, 255, 217]);
         File.SetLastWriteTimeUtc(edited, DateTime.UtcNow.AddDays(-3));
         await store.LoadAsync("2", false, default);
-        var restart = new CoverStore(http, directory: dir, diskBudget: 12);
+        var restart = new CoverStore(http, gamesRoot: dir, diskBudget: 12);
         await restart.LoadAsync("3", false, default);
         Check(File.ReadAllBytes(edited)[3] == 42, "externally replaced image is preserved");
-        Check(!File.Exists(Path.Combine(dir, "2.cover.jpg")), "old owned image can be evicted after restart");
+        Check(
+            !File.Exists(Path.Combine(dir, "2", "Artwork", "cover.jpg")),
+            "old owned image can be evicted after restart"
+        );
         foreach (
             var name in new[] { "0.cover.jpg", "00042.hero.jpg", "+7.cover.jpg", "91.cover.jpg", "notes.jpg" }
         )
-            Check(File.ReadAllText(Path.Combine(dir, name)) == "keep", "preserve foreign artwork " + name);
+            Check(
+                File.ReadAllText(Path.Combine(previews, name)) == "keep",
+                "preserve foreign artwork " + name
+            );
     }
 
     [TestMethod]
@@ -87,16 +94,16 @@ public sealed partial class LauncherTests
             return;
         var dir = root.CreateSubdirectory("busy-art").FullName;
         using var http = new HttpClient(new CoverHandler());
-        var store = new CoverStore(http, directory: dir, diskBudget: 12);
-        var oldest = Path.Combine(dir, "1.cover.jpg");
-        var other = Path.Combine(dir, "2.cover.jpg");
+        var store = new CoverStore(http, gamesRoot: dir, diskBudget: 12);
+        var oldest = Path.Combine(dir, "1", "Artwork", "cover.jpg");
+        var other = Path.Combine(dir, "2", "Artwork", "cover.jpg");
         await store.LoadAsync("1", false, default);
         await store.LoadAsync("2", false, default);
         File.SetLastWriteTimeUtc(oldest, DateTime.UtcNow.AddDays(-1));
         using var reading = File.OpenRead(oldest);
         var added = await store.LoadAsync("3", false, default, refresh: true);
         Check(
-            added != null && File.Exists(Path.Combine(dir, "3.cover.jpg")),
+            added != null && File.Exists(Path.Combine(dir, "3", "Artwork", "cover.jpg")),
             "locked neighbor does not break manual refresh"
         );
         Check(!File.Exists(other) && File.Exists(oldest), "locked oldest skipped to enforce budget");
@@ -143,7 +150,7 @@ public sealed partial class LauncherTests
         const string first = "95be6d131fc61f145797317ca437c9765f24b41c";
         var handler = new CoverHandler { ItemResponse = IconResponse(70, first) };
         using var http = new HttpClient(handler);
-        CoverStore NewStore() => new(http, directory: dir, decodable: b => b[3] != 99);
+        CoverStore NewStore() => new(http, gamesRoot: dir, decodable: b => b[3] != 99);
         var store = NewStore();
         const ArtworkKind icon = ArtworkKind.Icon;
         var results = await Task.WhenAll(
@@ -167,7 +174,7 @@ public sealed partial class LauncherTests
                 == $"https://shared.fastly.steamstatic.com/community_assets/images/apps/70/{first}.jpg",
             "community image uses the app-specific hash"
         );
-        var path = Path.Combine(dir, "70.icon.jpg");
+        var path = Path.Combine(dir, "70", "Artwork", "icon.jpg");
         Check(
             File.Exists(path)
                 && (await NewStore().LoadAsync("70", icon, default))?[3] == 1
@@ -188,7 +195,7 @@ public sealed partial class LauncherTests
             (await store.LoadAsync("70", icon, default, refresh: true))?[3] == 3
                 && handler.Requests[^1].AbsolutePath.EndsWith(updated + ".jpg", StringComparison.Ordinal)
                 && File.ReadAllBytes(path)[3] == 3
-                && File.ReadAllBytes(Path.Combine(dir, "70.cover.jpg"))[3] == 2,
+                && File.ReadAllBytes(Path.Combine(dir, "70", "Artwork", "cover.jpg"))[3] == 2,
             "explicit refresh fetches the new hash and replaces only the icon"
         );
         handler.Marker = 99;
@@ -246,7 +253,7 @@ public sealed partial class LauncherTests
         var dir = root.CreateSubdirectory("artwork").FullName;
         var handler = new CoverHandler();
         using var http = new HttpClient(handler);
-        CoverStore NewStore() => new(http, directory: dir, decodable: b => b[3] != 99, diskBudget: 20);
+        CoverStore NewStore() => new(http, gamesRoot: dir, decodable: b => b[3] != 99, diskBudget: 20);
         var store = NewStore();
         foreach (var invalid in new[] { "bad", "42\0", "+42", "4294967296", "0" })
             Check(
@@ -257,7 +264,7 @@ public sealed partial class LauncherTests
             Enumerable.Range(0, 20).Select(_ => store.LoadAsync("42", true, default))
         );
         Check(batch.All(v => v?[3] == 1) && handler.Calls == 1, "one cover request for overlapping readers");
-        var file = Path.Combine(dir, "42.hero.jpg");
+        var file = Path.Combine(dir, "42", "Artwork", "hero.jpg");
         File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddYears(-1));
         handler.Marker = 2;
         store = NewStore();
@@ -282,13 +289,14 @@ public sealed partial class LauncherTests
             "undecodable replacement preserves earlier image"
         );
         handler.Marker = 3;
-        var keep = Path.Combine(dir, "unrelated.jpg");
+        var keep = Path.Combine(dir, "42", "Artwork", "unrelated.jpg");
         File.WriteAllText(keep, "untouched");
         for (int i = 1; i <= 110; i++)
             await store.LoadAsync(i.ToString(), false, default);
         Check(store.Count <= 96 && store.Size <= CoverStore.Budget, "bounded memory cache");
         Check(
-            Directory.GetFiles(dir, "*.jpg").Length <= 4 && File.ReadAllText(keep) == "untouched",
+            Directory.GetFiles(dir, "*.jpg", SearchOption.AllDirectories).Length <= 4
+                && File.ReadAllText(keep) == "untouched",
             "eviction respects disk budget and unrelated files"
         );
     }

@@ -16,7 +16,7 @@ public sealed partial class LauncherTests
         using var http = new HttpClient(stub);
         QueueGameInfo(stub);
         await new GameInfoStore(http, root.FullName).LoadAsync(70, default);
-        var path = root.GetFiles("*.json").Single().FullName;
+        var path = root.GetFiles("*.json", SearchOption.AllDirectories).Single().FullName;
         var valid = File.ReadAllText(path);
 
         foreach (
@@ -55,7 +55,7 @@ public sealed partial class LauncherTests
         using var seed = new HttpClient(stub);
         QueueGameInfo(stub);
         await new GameInfoStore(seed, root.FullName).LoadAsync(70, default);
-        var path = root.GetFiles("*.json").Single().FullName;
+        var path = root.GetFiles("*.json", SearchOption.AllDirectories).Single().FullName;
         var before = File.ReadAllBytes(path);
 
         var paused = new PausedInfo();

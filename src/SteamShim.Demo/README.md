@@ -237,6 +237,10 @@ isolated data directory.
 The `x64-loadlib-map`, `x64-loadlib-map-hidden`, `x86-delegate-map` and
 `x86-delegate-map-hidden` cases exercise the managed-launch transport: the complete runtime
 INI arrives through `--ini-map` and no `SteamShim.ini` is written into the game folder.
+`--shim-test` also adds `detection.environment`, which checks that the loader's
+`STEAMSHIM_READY_EVENT`/`STEAMSHIM_EARLY_CLOAK` handshake and any `SteamShim`-named events
+are no longer visible in the game process (and, with `HideModule`, that
+`STEAMSHIM_INI_MAP` is absent).
 With `[Misc] HideModule=false`, `--shim-test` adds `detection.ini-map`, which verifies that
 the game can see `STEAMSHIM_INI_MAP` and the named section in the session's
 `BaseNamedObjects`. With `HideModule=true`, the loader removes the environment entry and
@@ -245,6 +249,14 @@ releases it after initialization. The check then requires that neither an enviro
 nor a product-named section nor a mapping under the PID-derived name is visible. This is an
 exposure test of the implemented transport, not a guarantee against anti-cheat software
 that enumerates every named object or reverse-engineers the PID-derived name.
+
+The demo also records three **optional exposure audits** separately from the required
+`shim.checks`: `exposure.hidden-image` (mapped image scan), `exposure.loader` (SteamShim loader
+process) and `exposure.hooks` (LoadLibrary/registry inline hooks). They are deliberately
+non-blocking: findings appear in `shim.optionalChecks` but do not change `shim.passed`, the
+exit code or `integrity`. The CLI, the JSON report and the interactive Shim-test page expose
+them; `Check-Shim.ps1` checks that the optional audits ran, but does not require them to be
+clear.
 
 The suite covers all nine `[Interfaces]` groups — Apps, User, Utils, Storage, UserStats,
 Friends, UGC, Inventory and AppTicket. The ticket check uses

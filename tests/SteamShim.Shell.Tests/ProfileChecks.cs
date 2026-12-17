@@ -1,5 +1,4 @@
 using System.Text;
-using System.Text.Json;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SteamShim;
 using SteamShim.Shell.Profiles;
@@ -20,24 +19,6 @@ public sealed partial class ShellTests
             "ShowConsole=false is the default and removes the key"
         );
 
-        File.WriteAllText(path, "[Loader]\nHidden=true\n");
-        var legacy = Profile.Open(path);
-        Check(!legacy.Saved.ShowConsole, "legacy Hidden=true means the console is hidden");
-        legacy.Save(path, legacy.Saved with { ShowConsole = true });
-        var saved = IniFile.Load(path);
-        Check(
-            saved.Get("Loader", "Hidden") is null && saved.Get("Loader", "ShowConsole") == "true",
-            "saving replaces the legacy Hidden key with ShowConsole"
-        );
-
-        var old = JsonSerializer.Deserialize("""{"Hidden":false}""", ProfileJsonContext.Default.Preferences)!;
-        Check(!old.ShowConsole && old.Normalized().LegacyHidden is null, "legacy JSON Hidden is accepted");
-        var json = JsonSerializer.Serialize(old.Normalized(), ProfileJsonContext.Default.Preferences);
-        Check(
-            !json.Contains("\"Hidden\"", StringComparison.Ordinal)
-                && json.Contains("\"ShowConsole\": false", StringComparison.Ordinal),
-            "saving writes ShowConsole instead of the legacy Hidden property"
-        );
         Check(!new Preferences().ShowConsole, "the loader console is hidden by default");
     }
 
@@ -45,21 +26,14 @@ public sealed partial class ShellTests
     public void CheckClearedTextStaysEmptyAfterReopening()
     {
         var path = Path.Combine(root.FullName, "profile.ini");
-        foreach (var modern in new[] { "", "[Loader]\n", "[Loader]\nArgs=current\n" })
+        foreach (var loader in new[] { "", "[Loader]\n", "[Loader]\nArgs=current\n" })
         {
-            File.WriteAllText(
-                path,
-                "[SteamShim]\nArgs=old\nWorkDir=old-dir\nExe=old.exe\nOther=keep\n" + modern
-            );
+            File.WriteAllText(path, "[Other]\nOther=keep\n" + loader);
             var profile = Profile.Open(path);
-            Check(
-                profile.Saved.Arguments == (modern.Contains("Args=") ? "current" : "old"),
-                "section precedence"
-            );
             profile.Save(path, profile.Saved with { Arguments = "", WorkingFolder = "", Executable = "" });
             Check(
                 Profile.Open(path).Saved is { Arguments: "", WorkingFolder: "", Executable: "" }
-                    && IniFile.Load(path).Get("SteamShim", "Other") == "keep",
+                    && IniFile.Load(path).Get("Other", "Other") == "keep",
                 "clearing text never restores an old value or removes unrelated fields"
             );
         }
@@ -71,7 +45,7 @@ public sealed partial class ShellTests
         var path = Path.Combine(root.FullName, "template.ini");
         File.Copy(Path.Combine(AppContext.BaseDirectory, "fixtures", "SteamShim.ini"), path);
         var original = File.ReadAllText(path);
-        const string example = @";DataDirectory=%LOCALAPPDATA%\SteamShim\480";
+        const string example = @";DataDirectory=%LOCALAPPDATA%\SteamShim\Games\480";
         Check(
             original.Split('\n').Count(line => line.Trim() == example) == 1,
             "one portable storage example"
@@ -86,7 +60,8 @@ public sealed partial class ShellTests
         profile.Save(path, profile.Saved with { AppId = "42" });
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         Check(
-            FixConfiguration.Load(path).ResolveDataDirectory() == Path.Combine(local, "SteamShim", "42"),
+            FixConfiguration.Load(path).ResolveDataDirectory()
+                == Path.Combine(local, "SteamShim", "Games", "42"),
             "the template default follows a changed app ID"
         );
         var edited = File.ReadAllText(path);
@@ -95,7 +70,7 @@ public sealed partial class ShellTests
         var active = FixConfiguration.Load(path);
         Check(
             active.SourceIni.Get("Storage", "DataDirectory") == example.Split('=')[1]
-                && active.ResolveDataDirectory() == Path.Combine(local, "SteamShim", "480")
+                && active.ResolveDataDirectory() == Path.Combine(local, "SteamShim", "Games", "480")
                 && new ProfileEditorViewModel(Profile.Open(path)).DataPath == active.ResolveDataDirectory(),
             "the example is in the correct section and works when enabled"
         );
@@ -105,7 +80,7 @@ public sealed partial class ShellTests
     public void CheckRuntimeProfileRoundTrip()
     {
         var path = Path.Combine(root.FullName, "interop.ini");
-        const string data = @"%LOCALAPPDATA%\SteamShim\42";
+        const string data = @"%LOCALAPPDATA%\SteamShim\Games\42";
         File.WriteAllText(
             path,
             "[Main]\nRealAppId=42\n[Storage]\nDataDirectory="
@@ -118,7 +93,7 @@ public sealed partial class ShellTests
                 && profile.Saved.AppId == "42"
                 && !profile.Saved.Overlay
                 && profile.Saved.Interfaces.Contains("Storage"),
-            "read legacy flags and storage token"
+            "read alternative boolean spellings and the storage token"
         );
         profile.Save(path, profile.Saved with { Language = "german", BuildId = "2147483647" });
         var runtime = FixConfiguration.Load(path);
@@ -133,7 +108,10 @@ public sealed partial class ShellTests
         model.DataDirectory = "";
         Check(model.DataPath == runtime.ResolveDataDirectory(), "Explorer uses the implicit default");
         model.AppId = "007";
-        Check(model.DefaultDataDirectory == @"%LOCALAPPDATA%\SteamShim\7", "default follows app ID changes");
+        Check(
+            model.DefaultDataDirectory == @"%LOCALAPPDATA%\SteamShim\Games\7",
+            "default follows app ID changes"
+        );
         model.AppId = "";
         Check(model.DataPath == "", "no guessed storage target for missing ID");
         profile.AttachGame("Managed", Path.Combine(root.FullName, "game"), _ => { });
@@ -146,7 +124,7 @@ public sealed partial class ShellTests
             runtime.RealAppId == 42
                 && runtime.BuildId == int.MaxValue
                 && runtime.Language == "german"
-                && runtime.ResolveDataDirectory() == Path.Combine(directory, "SteamShim", "42")
+                && runtime.ResolveDataDirectory() == Path.Combine(directory, "SteamShim", "Games", "42")
                 && runtime.SourceIni.Get("Other", "Retain") == "yes"
                 && !runtime.Overlay
                 && runtime.Enabled("Storage"),
@@ -155,7 +133,7 @@ public sealed partial class ShellTests
     }
 
     [TestMethod]
-    public void CheckRemovedTicketSwitchAndNewDefaults()
+    public void CheckNewDefaultsKeepUnsetOptionsImplicit()
     {
         var defaults = new Preferences();
         Check(
@@ -165,11 +143,8 @@ public sealed partial class ShellTests
             "new profiles default to overlay, all interfaces and no cloaking"
         );
 
-        var path = Path.Combine(root.FullName, "legacy-defaults.ini");
-        File.WriteAllText(
-            path,
-            "[Main]\nRealAppId=42\n[Misc]\nPhotonIntegration=false\n[Other]\nRetain=yes\n"
-        );
+        var path = Path.Combine(root.FullName, "defaults.ini");
+        File.WriteAllText(path, "[Main]\nRealAppId=42\n[Other]\nRetain=yes\n");
         var profile = Profile.Open(path);
         var runtime = FixConfiguration.Load(path);
         Check(
@@ -184,11 +159,10 @@ public sealed partial class ShellTests
         profile.Save(path, profile.Saved);
         var saved = IniFile.Load(path);
         Check(
-            saved.Get("Misc", "PhotonIntegration") is null
-                && saved.Get("Misc", "Overlay") is null
+            saved.Get("Misc", "Overlay") is null
                 && saved.Get("Misc", "HideModule") is null
                 && saved.Get("Other", "Retain") == "yes",
-            "saving removes the retired ticket switch and leaves defaults implicit"
+            "saving leaves defaults implicit"
         );
         profile.Save(path, profile.Saved with { Overlay = false, HideModule = true });
         var flagged = IniFile.Load(path);
@@ -203,46 +177,31 @@ public sealed partial class ShellTests
                 && flaggedRuntime.HideModule,
             "explicit non-default switches round-trip in editor and runtime"
         );
-
-        var jsonPath = Path.Combine(root.FullName, "legacy-photon.json");
-        File.WriteAllText(
-            jsonPath,
-            """{"Language":"german","PhotonIntegration":true,"Interfaces":["Apps"]}"""
-        );
-        var legacy = Profile.Open(jsonPath);
-        Check(
-            legacy.Saved.Language == "german" && legacy.Saved.Interfaces.SequenceEqual(["Apps"]),
-            "legacy JSON profile with the retired ticket switch stays readable"
-        );
-        legacy.Save(jsonPath, legacy.Saved);
-        Check(
-            !File.ReadAllText(jsonPath).Contains("PhotonIntegration", StringComparison.Ordinal),
-            "saving JSON drops the retired ticket switch"
-        );
     }
 
     [TestMethod]
-    public void CheckStorageFallbackAndReset()
+    public void CheckStorageReset()
     {
         var path = Path.Combine(root.FullName, "storage.ini");
-        const string legacy = "[Main]\nRealAppId=42\n[Reconstruction]\nDataDirectory=old\nOther=keep\n";
+        const string settings = "[Main]\nRealAppId=42\n[Other]\nOther=keep\n";
         foreach (var value in new[] { "", "new" })
         {
-            File.WriteAllText(path, legacy + "[Storage]\nDataDirectory=" + value);
+            File.WriteAllText(path, settings + "[Storage]\nDataDirectory=" + value);
             var profile = Profile.Open(path);
-            Check(profile.Saved.DataDirectory == (value.Length == 0 ? "old" : value), "storage fallback");
+            Check(profile.Saved.DataDirectory == value, "storage override is read");
             profile.Save(path, profile.Saved with { DataDirectory = "" });
             var after = FixConfiguration.Load(path);
             Check(
                 Profile.Open(path).Saved.DataDirectory == ""
-                    && after.SourceIni.Get("Reconstruction", "Other") == "keep"
+                    && after.SourceIni.Get("Other", "Other") == "keep"
                     && after.ResolveDataDirectory()
                         == Path.Combine(
                             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                             "SteamShim",
+                            "Games",
                             "42"
                         ),
-                "clearing an override never reactivates an older directory"
+                "clearing an override returns to the default directory"
             );
         }
     }
@@ -297,26 +256,26 @@ public sealed partial class ShellTests
             "clearing the fields removes the overrides"
         );
 
-        File.WriteAllText(path, "[SteamShim]\nExe=Game.exe\nPollMs=25\nLinger=6\nOther=keep\n");
-        var legacy = Profile.Open(path);
+        File.WriteAllText(path, "[Loader]\nExe=Game.exe\nPollMs=25\nLinger=6\nOther=keep\n");
+        var loader = Profile.Open(path);
         Check(
-            legacy.Saved.PollMs == "" && legacy.Saved.Linger == "6",
-            "legacy defaults become implicit while a custom linger stays"
+            loader.Saved.PollMs == "" && loader.Saved.Linger == "6",
+            "defaults become implicit while a custom linger stays"
         );
-        legacy.Save(path, legacy.Saved with { Linger = "" });
-        var legacyText = File.ReadAllText(path);
+        loader.Save(path, loader.Saved with { Linger = "" });
+        var loaderText = File.ReadAllText(path);
         Check(
-            !legacyText.Contains("PollMs")
-                && !legacyText.Contains("Linger")
-                && legacyText.Contains("Other=keep"),
-            "clearing removes timing overrides from the legacy loader section"
+            !loaderText.Contains("PollMs")
+                && !loaderText.Contains("Linger")
+                && loaderText.Contains("Other=keep"),
+            "clearing removes timing overrides from the loader section"
         );
 
         var jsonPath = Path.Combine(root.FullName, "timings.json");
         File.WriteAllText(jsonPath, """{"PollMs":"25","Linger":"5"}""");
         Check(
             Profile.Open(jsonPath).Saved is { PollMs: "", Linger: "" },
-            "stored default timings from an older profile stay implicit"
+            "stored default timings stay implicit"
         );
     }
 
@@ -361,12 +320,12 @@ public sealed partial class ShellTests
         );
         var folder = root.CreateSubdirectory("profiles").FullName;
         var path = Path.Combine(folder, "profile.ini");
-        var legacy = Path.Combine(folder, "old.gui.json");
+        var jsonPath = Path.Combine(folder, "profile.json");
         File.WriteAllText(
-            legacy,
+            jsonPath,
             """{"Language":"german","BuildId":"7","InstallDir":"","DataDirectory":""}"""
         );
-        var profile = Profile.Open(legacy);
+        var profile = Profile.Open(jsonPath);
         Check(
             profile.Saved.Language == "german" && profile.Saved.Dlc.Length == 0,
             "load existing GUI profile"

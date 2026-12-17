@@ -362,7 +362,7 @@ UGC=true
 Inventory=true
 AppTicket=true
 
-[SteamShim]
+[Loader]
 Method=auto
 Verify=true
 "@ | Set-Content $bundleIni -Encoding UTF8

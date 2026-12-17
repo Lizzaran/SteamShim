@@ -226,7 +226,7 @@ public static unsafe partial class Native
 
         try
         {
-            string? name = Environment.GetEnvironmentVariable("STEAMSHIM_READY_EVENT");
+            string? name = capturedReadyEventName;
             if (string.IsNullOrEmpty(name))
             {
                 return;
@@ -248,6 +248,10 @@ public static unsafe partial class Native
 
             readySignaled = SetEvent(readyEventHandle);
             DebugLog($"Ready event signaled: {readySignaled}.");
+            // The loader has its own handle while it waits for the signal.
+            // Do not leave a SteamShim-named event behind in the game process.
+            CloseHandle(readyEventHandle);
+            readyEventHandle = 0;
         }
         catch (Exception error)
         {

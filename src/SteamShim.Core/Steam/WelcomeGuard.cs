@@ -10,12 +10,9 @@ public interface IWelcomePlatform
 /// The one-time welcome: a short auto-closing "SteamShim is active" dialog
 /// shown whenever a NEW game build initializes for the first time on this
 /// machine. The marker file lives in the per-game data directory
-/// ( %LOCALAPPDATA%\SteamShim\&lt;RealAppId&gt; ) and stores the target
+/// ( %LOCALAPPDATA%\SteamShim\Games\&lt;RealAppId&gt; ) and stores the target
 /// executable's fingerprint ( size + last-write UTC ) - a game update or any
 /// other exe change makes the welcome reappear once for that build.
-/// The historical guard machinery ( icon hashes, hardware hashes, strict
-/// integrity ) was removed together with the original-fix compatibility -
-/// only this welcome remains.
 /// </summary>
 public static class WelcomeGuard
 {

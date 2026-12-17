@@ -558,7 +558,7 @@ public sealed partial class ShellTests
             untitled.SaveCommand.CanExecute(null) && !await untitled.CanLeaveAsync() && untitled.IsDirty,
             "cancelled save as blocks close"
         );
-        dialogs.SavePath = Path.Combine(root.FullName, "saved.gui.json");
+        dialogs.SavePath = Path.Combine(root.FullName, "saved.json");
         Check(
             await untitled.CanLeaveAsync()
                 && !untitled.IsDirty

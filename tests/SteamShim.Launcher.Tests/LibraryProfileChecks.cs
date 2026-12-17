@@ -14,21 +14,19 @@ public sealed partial class LauncherTests
             Title = "Storage",
             Folder = root.CreateSubdirectory("storage-transfer").FullName,
             ProfileMode = "Managed",
-            IniText = "[Main]\nRealAppId=42\n[Storage]\nDataDirectory=\n[Reconstruction]\nDataDirectory=old",
+            IniText = "[Main]\nRealAppId=42\n[Storage]\nDataDirectory=",
         };
         library.Insert(game);
         var managed = GameProfiles.ForGame(game, library);
-        Check(managed.Saved.DataDirectory == "old", "legacy data path imported into managed profile");
-        const string token = @"%LOCALAPPDATA%\SteamShim\42";
+        Check(managed.Saved.DataDirectory == "", "an empty data path is imported into the managed profile");
+        const string token = @"%LOCALAPPDATA%\SteamShim\Games\42";
         managed.Save(managed.Path!, managed.Saved with { DataDirectory = token });
         var current = library.LoadGames().Single();
         GameProfiles.MoveSettings(library, current, true);
         var file = Path.Combine(game.Folder, "SteamShim.ini");
         var runtime = IniDocument.Load(file);
         Check(
-            runtime.Get("Main", "RealAppId") == "42"
-                && runtime.Get("Storage", "DataDirectory") == token
-                && runtime.Get("Reconstruction", "DataDirectory") == "",
+            runtime.Get("Main", "RealAppId") == "42" && runtime.Get("Storage", "DataDirectory") == token,
             "standalone export uses the active managed data path in the runtime sections"
         );
         GameProfiles.MoveSettings(library, library.LoadGames().Single(), false);
@@ -41,10 +39,8 @@ public sealed partial class LauncherTests
         GameProfiles.MoveSettings(library, library.LoadGames().Single(), true);
         var cleared = IniDocument.Load(file);
         Check(
-            cleared.Get("Storage", "DataDirectory") == ""
-                && cleared.Get("Reconstruction", "DataDirectory") == ""
-                && Profile.Open(file).Saved.DataDirectory == "",
-            "clearing a managed override cannot resurrect the embedded legacy path"
+            cleared.Get("Storage", "DataDirectory") == "" && Profile.Open(file).Saved.DataDirectory == "",
+            "clearing a managed override cannot resurrect an embedded path"
         );
     }
 
@@ -94,6 +90,7 @@ public sealed partial class LauncherTests
             System.Text.Json.JsonSerializer.Serialize(
                 new
                 {
+                    Version = 1,
                     Games = new[]
                     {
                         new
@@ -129,52 +126,6 @@ public sealed partial class LauncherTests
     }
 
     [TestMethod]
-    public void CheckLegacyMoveDuringSave()
-    {
-        using var library = GameLibrary.CreateTemporary();
-        var old = root.CreateSubdirectory("busy-legacy-old").FullName;
-        var next = root.CreateSubdirectory("busy-legacy-new").FullName;
-        var game = new GameRecord { Title = "Legacy", Folder = old };
-        library.Insert(game);
-        var legacy = GameProfiles.LegacyProfilePath(library, game);
-        Directory.CreateDirectory(Path.GetDirectoryName(legacy)!);
-        var ini = Path.Combine(old, "SteamShim.ini");
-        var before = File.ReadAllBytes(library.LibraryPath);
-        File.WriteAllText(legacy, $"[Main]\nInstallDir={old}\nLanguage=german\n");
-        // A named mutex is recursive on the same thread. Simulate a separate editor.
-        using (AtomicFile.AcquireDocumentWriter(legacy))
-        {
-            Task.Factory.StartNew(
-                    () =>
-                    {
-                        Throws<IOException>(
-                            () => GameProfiles.EditEntry(library, game, game.Title, next),
-                            "busy legacy profile blocks relocation"
-                        );
-                        Throws<IOException>(
-                            () => GameProfiles.MoveSettings(library, game, true),
-                            "busy legacy profile blocks export"
-                        );
-                    },
-                    CancellationToken.None,
-                    TaskCreationOptions.LongRunning,
-                    TaskScheduler.Default
-                )
-                .GetAwaiter()
-                .GetResult();
-            Check(
-                before.SequenceEqual(File.ReadAllBytes(library.LibraryPath))
-                    && !File.Exists(ini)
-                    && !File.Exists(library.LibraryPath + ".profile-move"),
-                "blocked operations leave no partial changes"
-            );
-            File.WriteAllText(legacy, $"[Main]\nInstallDir={old}\nLanguage=french\n");
-        }
-        GameProfiles.MoveSettings(library, game, true);
-        Check(Profile.Open(ini).Saved.Language == "french", "retry exports the completed save");
-    }
-
-    [TestMethod]
     public void CheckAmbiguousIniHeaders()
     {
         using var library = GameLibrary.CreateTemporary();
@@ -203,46 +154,6 @@ public sealed partial class LauncherTests
         }
         File.WriteAllText(ini, "[Main]\nLanguage=italian\n[Other]\n[tag]=[one]\n");
         Check(Profile.Open(ini).Saved.Language == "italian", "bracketed extension keys remain valid");
-    }
-
-    [TestMethod]
-    public void CheckLegacyEditConflict()
-    {
-        using var library = GameLibrary.CreateTemporary();
-        var entry = new GameRecord { Title = "Old", Folder = root.CreateSubdirectory("old").FullName };
-        library.Insert(entry);
-        var path = GameProfiles.LegacyProfilePath(library, entry);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var before = File.ReadAllBytes(library.LibraryPath);
-        var draft = GameProfiles.ForGame(entry, library);
-        void RejectChange()
-        {
-            Throws<IOException>(
-                () => draft.Save(draft.Path!, draft.Saved with { BuildId = "55" }),
-                "legacy conflict"
-            );
-            Check(
-                File.ReadAllBytes(library.LibraryPath).SequenceEqual(before),
-                "legacy conflict leaves JSON intact"
-            );
-        }
-        File.WriteAllText(path, "[Main]\nLanguage=german\n");
-        RejectChange();
-        draft = GameProfiles.ForGame(entry, library);
-        File.WriteAllText(path, "[Main]\nLanguage=french\n");
-        RejectChange();
-        File.Delete(path);
-        RejectChange();
-        File.WriteAllText(path, "[Main]\nLanguage=french\n");
-        draft = GameProfiles.ForGame(entry, library);
-        draft.Save(draft.Path!, draft.Saved with { BuildId = "55" });
-        File.WriteAllText(path, "[Main]\nLanguage=italian\n");
-        draft.Save(draft.Path!, draft.Saved with { BuildId = "56" });
-        Check(
-            GameProfiles.ForGame(library.LoadGames().Single(), library).Saved
-                is { Language: "french", BuildId: "56" },
-            "JSON remains authoritative after first save"
-        );
     }
 
     [TestMethod]
@@ -296,36 +207,15 @@ public sealed partial class LauncherTests
     }
 
     [TestMethod]
-    public void CheckRestoredProfileIds()
-    {
-        using var library = GameLibrary.CreateTemporary();
-        var dir = Path.GetDirectoryName(library.LibraryPath)!;
-        var profiles = Directory.CreateDirectory(Path.Combine(dir, "Profiles"));
-        library.Insert(new() { Title = "First", Folder = Path.Combine(dir, "first") });
-        library.Insert(new() { Title = "Old", Folder = Path.Combine(dir, "old") });
-        foreach (var id in new[] { 2, 3 })
-            File.WriteAllText(Path.Combine(profiles.FullName, $"{id}.ini"), "[Loader]\nExe=Old.exe\n");
-        File.WriteAllText(library.LibraryPath, "{");
-        library.RestorePrevious();
-        var game = new GameRecord { Title = "New", Folder = Path.Combine(dir, "new") };
-        library.Insert(game);
-        Check(
-            game.Id == 4 && GameProfiles.ForGame(game, library).Saved.Executable == "",
-            "restored IDs avoid existing old profiles"
-        );
-        Check(profiles.GetFiles().Length == 2, "unassigned profiles preserved");
-    }
-
-    [TestMethod]
     public void CheckUnsupportedLibraryMode()
     {
         using var library = GameLibrary.CreateTemporary();
         var path = library.LibraryPath;
         var backup = path + ".previous";
         const string unsupported =
-            """{"Games":[{"Id":1,"Title":"A","Folder":"Test","ProfileMode":"Future"}],"Dlc":[]}""";
+            """{"Version":1,"Games":[{"Id":1,"Title":"A","Folder":"Test","ProfileMode":"Future"}],"Dlc":[]}""";
         File.WriteAllText(path, unsupported);
-        File.WriteAllText(backup, """{"Games":[],"Dlc":[]}""");
+        File.WriteAllText(backup, """{"Version":1,"Games":[],"Dlc":[]}""");
         Throws<NotSupportedException>(
             () => library.LoadGames(),
             "unsupported mode identified before binding"
@@ -386,25 +276,6 @@ public sealed partial class LauncherTests
             "same-length library rewrite is detected once"
         );
         Check(library.LoadGames().Single().Title == "Bravo", "new library value visible");
-        game.ProfileMode = "Managed";
-        var legacy = Path.Combine(Path.GetDirectoryName(library.LibraryPath)!, "Profiles", $"{game.Id}.ini");
-        Directory.CreateDirectory(Path.GetDirectoryName(legacy)!);
-        Write(legacy, "[Main]\nRealAppId=622\n");
-        Check(index.Read(library, game).Id == "622", "legacy indexed");
-        Write(legacy, "[Main]\nRealAppId=623\n");
-        Check(index.Read(library, game).Id == "623", "legacy rewrite with preserved timestamp");
-        for (int i = 0; i < 32; i++)
-        {
-            var id = (700 + i).ToString();
-            Write(legacy, $"[Main]\nRealAppId={id}\n");
-            Check(index.Read(library, game).Id == id, "rapid edits cannot reuse stale profile data");
-        }
-        var updates = index.Reads;
-        File.SetLastWriteTimeUtc(legacy, fixedTime.AddHours(1));
-        Check(
-            index.Read(library, game).Id == "731" && index.Reads == updates,
-            "timestamp-only change reuses parsed values"
-        );
     }
 
     [TestMethod]
@@ -437,15 +308,6 @@ public sealed partial class LauncherTests
             );
         }
         Match();
-        var legacy = Path.Combine(Path.GetDirectoryName(library.LibraryPath)!, "Profiles", $"{game.Id}.ini");
-        Directory.CreateDirectory(Path.GetDirectoryName(legacy)!);
-        File.WriteAllText(legacy, "[Main]\nRealAppId=333\n[Loader]\nExe=separate.exe\n");
-        Match();
-        Match();
-        Check(index.Reads == 1, "unchanged legacy profile read once");
-        File.WriteAllText(legacy, "[Main]\nRealAppId=334\n[Loader]\nExe=renamed.exe\n");
-        Match();
-        Check(index.Reads == 2, "edited legacy profile refreshed");
         game.GuiSettings = System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>("{}");
         Match();
         game.GuiSettings = System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(
@@ -456,11 +318,10 @@ public sealed partial class LauncherTests
             "broken managed profile does not show old ID"
         );
         game.GuiSettings = null;
-        File.Delete(legacy);
         Match();
         Check(
             File.ReadAllBytes(library.LibraryPath).SequenceEqual(baseline),
-            "metadata lookup never rewrites an old library"
+            "metadata lookup never rewrites the library"
         );
     }
 
@@ -498,52 +359,35 @@ public sealed partial class LauncherTests
     }
 
     [TestMethod]
-    public void CheckLegacyRelocation()
+    public void CheckEmbeddedPathRelocation()
     {
-        foreach (bool separate in new[] { false, true })
+        using var library = GameLibrary.CreateTemporary();
+        var old = root.CreateSubdirectory("relocate-old").FullName;
+        var target = root.CreateSubdirectory("relocate-new").FullName;
+        var exe = Path.Combine(old, "bin", "sample.exe");
+        var text =
+            $"[Main]\nInstallDir={old}\nLanguage=italian\nRealAppId=620\n[Loader]\nExe={exe}\nWorkDir=bin\n";
+        var game = new GameRecord
         {
-            using var library = GameLibrary.CreateTemporary();
-            var old = root.CreateSubdirectory("old-" + separate).FullName;
-            var target = root.CreateSubdirectory("new-" + separate).FullName;
-            var exe = Path.Combine(old, "bin", "sample.exe");
-            var text =
-                $"[Main]\nInstallDir={old}\nLanguage=italian\nRealAppId=620\n[Loader]\nExe={exe}\nWorkDir=bin\n";
-            var game = new GameRecord
-            {
-                Title = "Legacy",
-                Folder = old,
-                IniText = separate ? "" : text,
-            };
-            library.Insert(game);
-            var local = Path.Combine(
-                Path.GetDirectoryName(library.LibraryPath)!,
-                "Profiles",
-                $"{game.Id}.ini"
-            );
-            if (separate)
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(local)!);
-                File.WriteAllText(local, text);
-            }
-            Directory.Delete(old);
-            GameProfiles.EditEntry(library, game, game.Title, target);
-            var updated = library.LoadGames().Single();
-            var settings = GameProfiles.ForGame(updated, library).Saved;
-            Check(
-                settings.InstallDir == target
-                    && settings.Executable == Path.Combine(target, "bin", "sample.exe"),
-                "legacy absolute paths follow relocation"
-            );
-            Check(
-                settings.WorkingFolder == "bin" && settings.Language == "italian" && settings.AppId == "620",
-                "unrelated legacy values intact"
-            );
-            Check(
-                updated.IniText == game.IniText && (!separate || File.ReadAllText(local) == text),
-                "legacy sources untouched"
-            );
-            Check(!Directory.EnumerateFiles(target).Any(), "no files created at relocated folder");
-        }
+            Title = "Relocated",
+            Folder = old,
+            IniText = text,
+        };
+        library.Insert(game);
+        Directory.Delete(old);
+        GameProfiles.EditEntry(library, game, game.Title, target);
+        var updated = library.LoadGames().Single();
+        var settings = GameProfiles.ForGame(updated, library).Saved;
+        Check(
+            settings.InstallDir == target && settings.Executable == Path.Combine(target, "bin", "sample.exe"),
+            "embedded absolute paths follow relocation"
+        );
+        Check(
+            settings.WorkingFolder == "bin" && settings.Language == "italian" && settings.AppId == "620",
+            "unrelated embedded values stay intact"
+        );
+        Check(updated.IniText == game.IniText, "the embedded INI source stays untouched");
+        Check(!Directory.EnumerateFiles(target).Any(), "no files created at relocated folder");
     }
 
     [TestMethod]

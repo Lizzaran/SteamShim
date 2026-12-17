@@ -167,7 +167,7 @@ partial class Program
             Encoding.Unicode
         );
         var ini = new IniDocument();
-        ini.Set("Reconstruction", "SchemaCache", file);
+        ini.Set("Storage", "SchemaCache", file);
         var unicode = new SchemaCatalog(new FixConfiguration { SourceDirectory = root, SourceIni = ini });
         Check(
             unicode.Stats.SequenceEqual(new[] { "BOM" }),

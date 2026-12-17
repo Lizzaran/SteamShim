@@ -42,7 +42,7 @@ unsafe partial class Program
         var iniPath = Path.Combine(root, "SteamShim.ini");
         File.WriteAllText(
             iniPath,
-            "[Main]\nRealAppId=5472080\nFakeAppId=480\nBuildId=42\n[DLC]\n5473560=Supporter Pack\n[Interfaces]\nUtils=true\n[Reconstruction]\nSchemaCache=schema.json"
+            "[Main]\nRealAppId=5472080\nFakeAppId=480\nBuildId=42\n[DLC]\n5473560=Supporter Pack\n[Interfaces]\nUtils=true\n[Storage]\nSchemaCache=schema.json"
         );
         var config = FixConfiguration.Load(iniPath);
         TestConfigurationAndGuard(config, iniPath);

@@ -18,7 +18,7 @@ internal enum ArtworkKind
 internal sealed class CoverStore(
     HttpClient http,
     TimeProvider? clock = null,
-    string? directory = null,
+    string? gamesRoot = null,
     Func<byte[], bool>? decodable = null,
     long diskBudget = 192L * 1024 * 1024,
     Action<string, Exception>? diagnose = null
@@ -70,26 +70,49 @@ internal sealed class CoverStore(
         }
     }
     private readonly object diskGate = new();
+    private const string ReceiptDirectory = ".steamshim-artwork-v1";
+
+    private static string FileName(ArtworkKind kind) =>
+        kind switch
+        {
+            ArtworkKind.Hero => "hero.jpg",
+            ArtworkKind.Icon => "icon.jpg",
+            _ => "cover.jpg",
+        };
+
+    private string? ArtworkFolder(uint id) =>
+        gamesRoot == null
+            ? null
+            : Path.Combine(
+                gamesRoot,
+                id.ToString(CultureInfo.InvariantCulture),
+                SteamShimPaths.ArtworkDirectoryName
+            );
+
+    private string? ArtworkPath(uint id, ArtworkKind kind) =>
+        ArtworkFolder(id) is { } folder ? Path.Combine(folder, FileName(kind)) : null;
 
     private static bool CacheName(FileInfo file) =>
         (file.Attributes & FileAttributes.ReparsePoint) == 0
-        && file.Name.Split('.') is [var first, "cover" or "hero" or "icon", "jpg"]
-        && ProfileNumbers.TryId(first, out var id)
-        && first == id.ToString(CultureInfo.InvariantCulture);
+        && file.Name is "cover.jpg" or "hero.jpg" or "icon.jpg";
+
+    private static string ReceiptPath(string artworkFolder, string name) =>
+        Path.Combine(artworkFolder, ReceiptDirectory, name + ".sha256");
 
     private void KeepOnDisk(string path, byte[] bytes, bool refresh)
     {
-        if (directory == null)
+        if (gamesRoot == null)
             return;
         lock (diskGate)
         {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             if (refresh)
                 AtomicFile.Write(path, bytes);
             else
                 AtomicFile.Create(path, bytes);
             try
             {
-                RecordAndTrim(directory, path, bytes);
+                RecordAndTrim(path, bytes);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
@@ -99,23 +122,38 @@ internal sealed class CoverStore(
         }
     }
 
-    private void RecordAndTrim(string folder, string path, byte[] bytes)
+    private void RecordAndTrim(string path, byte[] bytes)
     {
         // Existing and user-supplied artwork remains readable. Only evict a file
         // whose name and content still match a download we actually wrote.
-        var owners = Path.Combine(folder, ".steamshim-artwork-v1");
-        string Receipt(string name) => Path.Combine(owners, name + ".sha256");
+        var folder = Path.GetDirectoryName(path)!;
+        var owners = Path.Combine(folder, ReceiptDirectory);
+        string Receipt(string name) => ReceiptPath(folder, name);
         if ((Directory.CreateDirectory(owners).Attributes & FileAttributes.ReparsePoint) != 0)
             return;
         AtomicFile.Write(Receipt(Path.GetFileName(path)), SHA256.HashData(bytes));
+        var files = new List<FileInfo>();
+        if (gamesRoot != null)
+        {
+            foreach (var game in Directory.EnumerateDirectories(gamesRoot))
+            {
+                var artwork = Path.Combine(game, SteamShimPaths.ArtworkDirectoryName);
+                if (!Directory.Exists(artwork))
+                    continue;
+                var info = new DirectoryInfo(artwork);
+                if ((info.Attributes & FileAttributes.ReparsePoint) != 0)
+                    continue;
+                foreach (var file in info.EnumerateFiles("*.jpg"))
+                {
+                    if (CacheName(file) && File.Exists(ReceiptPath(artwork, file.Name)))
+                        files.Add(file);
+                }
+            }
+        }
+        var ordered = files.OrderBy(file => file.LastWriteTimeUtc).ToArray();
         var newest = Path.GetFullPath(path);
-        var files = new DirectoryInfo(folder)
-            .EnumerateFiles("*.jpg")
-            .Where(file => CacheName(file) && File.Exists(Receipt(file.Name)))
-            .OrderBy(file => file.LastWriteTimeUtc)
-            .ToArray();
-        long total = files.Sum(file => file.Length);
-        foreach (var file in files)
+        long total = ordered.Sum(file => file.Length);
+        foreach (var file in ordered)
         {
             if (total <= diskBudget)
                 break;
@@ -124,7 +162,7 @@ internal sealed class CoverStore(
             try
             {
                 var length = file.Length;
-                var receipt = Receipt(file.Name);
+                var receipt = ReceiptPath(file.DirectoryName!, file.Name);
                 var marker = new FileInfo(receipt);
                 if (
                     length > 5 * 1024 * 1024
@@ -201,16 +239,7 @@ internal sealed class CoverStore(
                 }
             }
             byte[]? bytes = null;
-            var suffix = kind switch
-            {
-                ArtworkKind.Hero => ".hero.jpg",
-                ArtworkKind.Icon => ".icon.jpg",
-                _ => ".cover.jpg",
-            };
-            var path =
-                directory == null
-                    ? null
-                    : Path.Combine(directory, number.ToString(CultureInfo.InvariantCulture) + suffix);
+            var path = ArtworkPath(number, kind);
             if (!refresh && path != null && File.Exists(path))
             {
                 bytes = await ReadArtworkAsync(path, cancel).ConfigureAwait(false);

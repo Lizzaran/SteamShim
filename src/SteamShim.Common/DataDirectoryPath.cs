@@ -1,16 +1,10 @@
-using System.Globalization;
-
 namespace SteamShim;
 
 internal static class DataDirectoryPath
 {
-    private const string Token = "%LOCALAPPDATA%";
+    private const string Token = SteamShimPaths.LocalAppDataToken;
 
-    internal static string Select(string? storage, string? legacy) =>
-        string.IsNullOrEmpty(storage) ? legacy ?? "" : storage;
-
-    internal static string Default(uint appId) =>
-        Path.Combine(Token, "SteamShim", appId.ToString(CultureInfo.InvariantCulture));
+    internal static string Default(uint appId) => SteamShimPaths.DefaultDataDirectory(appId);
 
     internal static string Resolve(string value, string? sourceDirectory)
     {

@@ -53,10 +53,7 @@ public static class DesktopInfo
         {
             lock (LogGate)
             {
-                var folder = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "SteamShim"
-                );
+                var folder = SteamShimPaths.LocalRoot;
                 Directory.CreateDirectory(folder);
                 var file = new FileInfo(Path.Combine(folder, "desktop.log"));
                 if (file.Exists && file.Length > 256 * 1024)

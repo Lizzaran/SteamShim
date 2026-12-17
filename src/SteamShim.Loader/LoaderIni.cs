@@ -33,30 +33,18 @@ internal static class LoaderIni
     }
 
     /// <summary>
-    /// Returns the loader options as a KEY-WISE merge of all three homes, with
-    /// ascending precedence: keys before the first section ( flat-INI
-    /// fallback ) < '[SteamShim]' ( legacy name ) < '[Loader]' ( the
-    /// loader's own options - the name matches the CONSUMER, not the product ).
-    /// Merging instead of returning '[Loader]' wholesale keeps legacy values
-    /// alive when a generated file adds '[Loader] Exe=' to an older INI.
+    /// Returns the options from the '[Loader]' section. This is the only
+    /// section the loader reads; keys before the first section and sections
+    /// named after other consumers are ignored.
     /// </summary>
     public static Dictionary<string, string>? GetLoaderSection(
         Dictionary<string, Dictionary<string, string>> sections
     )
     {
-        Dictionary<string, string>? merged = null;
-        foreach (string sectionName in new[] { "", "SteamShim", "Loader" })
+        if (!sections.TryGetValue("Loader", out var section))
         {
-            if (!sections.TryGetValue(sectionName, out var section))
-            {
-                continue;
-            }
-            merged ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var (key, value) in section)
-            {
-                merged[key] = value;
-            }
+            return null;
         }
-        return merged;
+        return new Dictionary<string, string>(section, StringComparer.OrdinalIgnoreCase);
     }
 }

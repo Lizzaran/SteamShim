@@ -12,6 +12,7 @@ public static unsafe partial class Native
     private const int ModulePathCapacity = 32768;
     private static nint moduleHandle;
     private static string moduleFilePath = "";
+    private static string? capturedReadyEventName;
     private static nint originalQueryValueWide;
     private static nint originalQueryValueAnsi;
 
@@ -119,11 +120,27 @@ public static unsafe partial class Native
             return;
         }
 
+        // The loader passes the readiness handshake through the child
+        // environment. Capture it here, then remove the handshake markers
+        // before any game instruction can inspect the environment. The
+        // worker and SignalReady use the captured name instead.
+        string? readyEvent = Environment.GetEnvironmentVariable("STEAMSHIM_READY_EVENT");
+        capturedReadyEventName = string.IsNullOrEmpty(readyEvent) ? null : readyEvent;
+        if (capturedReadyEventName is not null)
+        {
+            Environment.SetEnvironmentVariable("STEAMSHIM_READY_EVENT", null);
+        }
+        bool earlyCloak = Environment.GetEnvironmentVariable("STEAMSHIM_EARLY_CLOAK") is "1" or "true";
+        if (earlyCloak)
+        {
+            Environment.SetEnvironmentVariable("STEAMSHIM_EARLY_CLOAK", null);
+        }
+
         // x64 direct launches announce [Misc] HideModule through
         // STEAMSHIM_EARLY_CLOAK after reading the INI, so the loader lists
         // lose our entry before the game can enumerate them. x86 relies on
         // the loader's explicit attach before the startup thread resumes.
-        if (Environment.GetEnvironmentVariable("STEAMSHIM_EARLY_CLOAK") is "1" or "true")
+        if (earlyCloak)
         {
             EarlyCloakFromLoader();
         }
@@ -152,7 +169,7 @@ public static unsafe partial class Native
         // launch paths ( APC/hijack in particular ) must not spend two seconds
         // with an attached-but-uninitialized module, because a game may scan
         // its loader lists right at startup.
-        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("STEAMSHIM_READY_EVENT")))
+        if (string.IsNullOrEmpty(capturedReadyEventName))
         {
             System.Threading.Thread.Sleep(SelfBootstrapGraceMilliseconds);
         }

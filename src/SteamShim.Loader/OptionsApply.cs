@@ -3,7 +3,7 @@ namespace SteamShim.Loader;
 internal sealed partial class Options
 {
     /// <summary>
-    /// Applies the '[SteamShim]' section of an (SteamShim-)INI. CLI arguments always
+    /// Applies the '[Loader]' section of SteamShim.ini. CLI arguments always
     /// win over the corresponding INI keys.
     /// </summary>
     public void ApplyIni(Dictionary<string, string> ini)

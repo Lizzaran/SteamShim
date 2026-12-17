@@ -35,12 +35,6 @@ internal sealed partial class Options
                 o.ShowConsole = inline == null || ParseBool(inline);
                 o.Provided.Add("showconsole");
                 return TokenResult.Continue;
-            case "--hidden":
-                // Legacy spelling: hiding is now the default. Keep accepting it
-                // so command lines created by older builds keep working.
-                o.ShowConsole = false;
-                o.Provided.Add("showconsole");
-                return TokenResult.Continue;
             case "--no-wait":
                 o.NoWait = true;
                 o.Provided.Add("nowait");

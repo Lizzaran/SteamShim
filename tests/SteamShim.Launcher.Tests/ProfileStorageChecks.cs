@@ -12,9 +12,7 @@ public sealed partial class LauncherTests
     {
         var location = root.CreateSubdirectory("managed-profiles").FullName;
         using var library = new GameLibrary(location);
-        var profiles = Directory.CreateDirectory(Path.Combine(location, "Profiles")).FullName;
         var folder = root.CreateSubdirectory("game-settings").FullName;
-        var local = Path.Combine(profiles, "7.ini");
         var standalone = Path.Combine(folder, "SteamShim.ini");
         var game = new GameRecord
         {
@@ -35,8 +33,13 @@ public sealed partial class LauncherTests
                 && initial.Saved.Language == "library",
             "managed starts with library metadata"
         );
-        new Profile(local).Save(local, initial.Saved with { Language = "local" });
-        var before = File.ReadAllBytes(local);
+        game.GuiSettings = JsonSerializer.SerializeToElement(
+            initial.Saved with
+            {
+                Language = "local",
+            },
+            ProfileJsonContext.Default.Preferences
+        );
 
         game.Standalone = true;
         game.PreferredMode = "Managed";
@@ -75,8 +78,9 @@ public sealed partial class LauncherTests
             "only edited value changed, preserving BOM, line endings and unknown content"
         );
         Check(
-            before.SequenceEqual(File.ReadAllBytes(local)) && game.IniText.Contains("Language=library"),
-            "standalone leaves local profile and library alone"
+            game.IniText.Contains("Language=library")
+                && GameProfiles.ReadLibraryValues(game).Language == "local",
+            "standalone leaves the managed profile and library text alone"
         );
         Check(
             GameProfiles.ForGame(game, library).Saved.Language == "german",
@@ -88,7 +92,7 @@ public sealed partial class LauncherTests
             "external game INI changes protected"
         );
         Check(File.ReadAllText(standalone).Contains("; external edit"), "external data preserved");
-        var copy = Path.Combine(profiles, "copy.ini");
+        var copy = Path.Combine(folder, "copy.ini");
         loaded.Save(copy, loaded.Saved);
         Check(
             !loaded.IsStandaloneIni && loaded.GameTitle == null && loaded.Path == copy,
@@ -124,7 +128,7 @@ public sealed partial class LauncherTests
         var second = library.Insert(new GameRecord { Folder = "other", Title = "Two" });
         GameRecord Current() => library.LoadGames().Single(g => g.Id == first);
         var current = Current();
-        Check(!GameProfiles.UsesGameIni(current), "old preference alone does not move data");
+        Check(!GameProfiles.UsesGameIni(current), "a display preference alone does not move data");
         var editor = GameProfiles.ForGame(current, library);
         var values = editor.Saved with
         {

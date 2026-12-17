@@ -61,12 +61,7 @@ internal sealed class Profile
         ["Main"] = ["Language", "BuildId", "InstallDir", "FakeAppId", "UnlockAllDLC", "RealAppId"],
         ["Misc"] = ["HideModule", "Overlay"],
         ["Loader"] = LoaderKeys,
-        // Profiles written by earlier builds keep their loader options under
-        // the legacy section name.
-        ["SteamShim"] = LoaderKeys,
         ["Storage"] = ["DataDirectory"],
-        // ... and their data directory under the legacy [Reconstruction] name.
-        ["Reconstruction"] = ["DataDirectory"],
     };
 
     internal static bool IsProfileKey(string section, string key)
@@ -129,7 +124,7 @@ internal sealed class Profile
         var profile = new Profile(path) { json = File.ReadAllBytes(path) };
         try
         {
-            var text = IniFile.DecodeText(profile.json, out _, allowLegacy: false);
+            var text = IniFile.DecodeText(profile.json, out _, allowWindows1252: false);
             profile.Saved = (
                 JsonSerializer.Deserialize(text, ProfileJsonContext.Default.Preferences)
                 ?? throw new InvalidDataException("Invalid preferences file.")
@@ -174,12 +169,7 @@ internal sealed class Profile
             Language = doc.Get("Main", "Language") ?? "english",
             BuildId = doc.Get("Main", "BuildId") ?? "0",
             InstallDir = doc.Get("Main", "InstallDir") ?? "",
-            // [Storage] since the debrand; the legacy [Reconstruction] name
-            // is honored for profiles written by earlier builds.
-            DataDirectory = DataDirectoryPath.Select(
-                doc.Get("Storage", "DataDirectory"),
-                doc.Get("Reconstruction", "DataDirectory")
-            ),
+            DataDirectory = doc.Get("Storage", "DataDirectory") ?? "",
             Executable = Loader(doc, "Exe") ?? "",
             Arguments = Loader(doc, "Args") ?? "",
             WorkingFolder = Loader(doc, "WorkDir") ?? "",
@@ -211,10 +201,7 @@ internal sealed class Profile
     private static bool InterfaceEnabled(IniFile doc, string name) =>
         Flag(doc, "Interfaces", name, fallback: true);
 
-    // Loader keys live in [Loader]; profiles written by earlier builds carry
-    // the legacy section name instead - read whichever exists.
-    private static string? Loader(IniFile doc, string key) =>
-        doc.Get("Loader", key) ?? doc.Get("SteamShim", key);
+    private static string? Loader(IniFile doc, string key) => doc.Get("Loader", key);
 
     private static bool LoaderFlag(IniFile doc, string key, bool fallback) =>
         Loader(doc, key) is { } raw ? Truthy(raw, key) : fallback;
@@ -238,9 +225,7 @@ internal sealed class Profile
     {
         if (path.EndsWith(".ini", StringComparison.OrdinalIgnoreCase))
             return true;
-        // ".json" is the managed profile name; profiles written by earlier
-        // builds keep their ".gui.json" name - both end in .json and stay
-        // readable.
+        // ".json" is the managed profile format.
         if (path.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
             return false;
         throw new InvalidDataException("Choose an .ini or .json file.");
@@ -257,9 +242,7 @@ internal sealed class Profile
             doc.Set(section, key, value);
             if (key is "Exe" or "Args" or "WorkDir")
             {
-                // Check the effective text using the same fallback rules as reopening the profile.
-                if (section == "Loader" && value.Length == 0)
-                    doc.Remove("SteamShim", key);
+                // Check the written text the same way a reopen reads it.
                 if ((Loader(doc, key) ?? "") != value)
                     throw new InvalidDataException(
                         $"The profile cannot preserve {key}. No changes were saved."
@@ -279,21 +262,10 @@ internal sealed class Profile
         PutFlag(doc, "Main", "UnlockAllDLC", values.UnlockAllDlc, Saved.UnlockAllDlc);
         PutFlag(doc, "Misc", "HideModule", values.HideModule, Saved.HideModule);
         PutFlag(doc, "Misc", "Overlay", values.Overlay, Saved.Overlay, fallback: true);
-        // The ticket rewrite is unconditional now; drop the retired switch
-        // from older profiles when they are saved.
-        doc.Remove("Misc", "PhotonIntegration");
-        // Data directory: write into the section the document already uses
-        // ( legacy [Reconstruction] ), or [Storage] for fresh and migrated files.
-        var storage =
-            doc.HasSection("Reconstruction") && !doc.HasSection("Storage") ? "Reconstruction" : "Storage";
-        Put(storage, "DataDirectory", values.DataDirectory, Saved.DataDirectory);
-        if (values.DataDirectory.Length == 0 && Saved.DataDirectory.Length > 0 && storage == "Storage")
-            doc.Remove("Reconstruction", "DataDirectory");
-        // Loader options: write into the section the document already uses
-        // ( legacy [SteamShim] ), or [Loader] for fresh and migrated files.
+        Put("Storage", "DataDirectory", values.DataDirectory, Saved.DataDirectory);
         // The game start data ( Exe/Args/WorkDir ) uses the same keys the
         // loader reads for the zero-argument INI start.
-        var loader = doc.HasSection("SteamShim") && !doc.HasSection("Loader") ? "SteamShim" : "Loader";
+        const string loader = "Loader";
         Put(loader, "Exe", values.Executable, Saved.Executable);
         Put(loader, "Args", values.Arguments, Saved.Arguments);
         Put(loader, "WorkDir", values.WorkingFolder, Saved.WorkingFolder);
@@ -311,9 +283,6 @@ internal sealed class Profile
             doc.Set(loader, "Verify", values.Verify ? "true" : "false");
         PutFlag(doc, loader, "Debug", values.Debug, Saved.Debug);
         PutFlag(doc, loader, "ShowConsole", values.ShowConsole, Saved.ShowConsole);
-        // Migrate the old inverted key away when the profile is saved.
-        doc.Remove("Loader", "Hidden");
-        doc.Remove("SteamShim", "Hidden");
         PutFlag(doc, loader, "Minimize", values.Minimize, Saved.Minimize);
         PutFlag(doc, loader, "NoWait", values.NoWait, Saved.NoWait);
         PutFlag(doc, loader, "Verbose", values.Verbose, Saved.Verbose);
@@ -336,18 +305,13 @@ internal sealed class Profile
             else
                 document.Set(section, key, value ? "true" : "false");
         }
-        // A blank timing means "loader default", so drop the key from both the
-        // current and the legacy loader section instead of leaving an older
-        // explicit value behind.
+        // A blank timing means "loader default", so drop the key instead of
+        // leaving an explicit value behind.
         void PutOptionalLoader(IniFile document, string section, string key, string value, string old)
         {
             if (value.Length == 0)
             {
                 document.Remove(section, key);
-                document.Remove(
-                    section.Equals("Loader", StringComparison.OrdinalIgnoreCase) ? "SteamShim" : "Loader",
-                    key
-                );
                 return;
             }
             Put(section, key, value, old);

@@ -37,7 +37,7 @@ def encoded(text):
 
 
 (folder / "SteamShim.ini").write_text(
-    f"[Main]\nRealAppId={app}\nFakeAppId=480\n[Reconstruction]\nSchemaCache=schema.json\nDataDirectory=data\n[Hashes]\n0={encoded(str(app + size + 0x5600))}\n1={encoded(str(app + 0x2065))}\n"
+    f"[Main]\nRealAppId={app}\nFakeAppId=480\n[Storage]\nSchemaCache=schema.json\nDataDirectory=data\n[Hashes]\n0={encoded(str(app + size + 0x5600))}\n1={encoded(str(app + 0x2065))}\n"
 )
 (folder / "schema.json").write_text('{"game":{"availableGameStats":{"achievements":[]}}}')
 (folder / "inventory.json").write_text(

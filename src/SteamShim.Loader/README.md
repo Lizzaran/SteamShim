@@ -37,6 +37,14 @@ of the environment entry, product-named sections and the PID-derived
 mapping while it is on).
 Standalone launches keep using the file and do not create a mapping.
 
+The readiness handshake is cleaned up as well: the loader closes its ready-event handle
+before resuming a direct self-bootstrap launch once the shim has signaled; deferred
+APC/hijack launches close it as soon as the deferred bootstrap completes. The shim captures
+the handshake names in its module initializer, removes
+`STEAMSHIM_READY_EVENT`/`STEAMSHIM_EARLY_CLOAK` from its own process and closes its event
+handle after signaling. In the standard x64 direct path this happens while the process is
+still suspended.
+
 ```ini
 [Main]
 RealAppId=5472080
@@ -179,9 +187,6 @@ never opens a competing session during startup.
   moves an EXISTING file aside for the duration of the run and restores it
   afterwards - GoldSrc games are thereby guaranteed to start through the
   emulation. If the game creates a new file itself, that one wins.
-  ( The historical write option SteamAppIdFile was removed - a no-op under
-  injection: the AppID arrives through the emulation, and shipped files
-  exist anyway. )
 - **Automatic intercept registry**: `tools/generate_flat_registry.py`
   extracts (interface, method) -> vtable slot fully automatically from a
   REAL steam_api64.dll ( the flat export thunks contain the slots in

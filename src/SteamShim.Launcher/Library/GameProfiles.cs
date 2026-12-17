@@ -49,26 +49,15 @@ internal static partial class GameProfiles
             }
         }
 
-        var legacyPath = LegacyProfilePath(library, game);
-        var values = ReadManaged(game, library, out var original);
+        var values = ReadLibraryValues(game);
         values.Validate();
         var current = game.Copy();
         var managed = new Profile(library.LibraryPath, values);
         managed.AttachGame(game.Title, game.Folder, edited =>
         {
-            // A first JSON save also changes which file is authoritative. Protect
-            // both a legacy file and its absence until the library commit finishes.
-            using var guard = LockLegacySource(library, current);
-            if (guard != null)
-            {
-                var now = ReadExisting(legacyPath);
-                if ((original == null) != (now == null) || !original.AsSpan().SequenceEqual(now))
-                    throw new AtomicFile.DocumentChangedException();
-            }
             var next = WithSettings(current, edited);
             library.UpdateDesktopProfile(next);
             current = next;
-            original = null;
         });
         return managed;
     }
@@ -160,7 +149,7 @@ internal static partial class GameProfiles
         catch (Exception error) when (error is InvalidDataException or FormatException or ArgumentException)
         {
             // The library profile is authoritative for managed games. A
-            // damaged legacy seed must not prevent a launch with valid settings.
+            // damaged stored INI must not prevent a launch with valid settings.
             document = Profile.FromIniText(GameRunner.DefaultIni(game));
         }
         var appId = values.AppId;
@@ -181,27 +170,6 @@ internal static partial class GameProfiles
         if (ProfileNumbers.TryId(appId, out var parsedId))
             launch.AppId = parsedId;
         return launch;
-    }
-
-    internal static string LegacyProfilePath(GameLibrary library, GameRecord game) =>
-        FilePath.Combine(LibraryFolder(library), "Profiles", $"{game.Id}.ini");
-
-    // Keep an older editor from publishing new values while this operation is
-    // transferring the managed profile to another location.
-    private static IDisposable? LockLegacySource(GameLibrary library, GameRecord game) =>
-        game.GuiSettings == null && !UsesGameIni(game)
-            ? AtomicFile.AcquireDocumentWriter(LegacyProfilePath(library, game))
-            : null;
-
-    private static Preferences ReadManaged(GameRecord game, GameLibrary library) =>
-        ReadManaged(game, library, out _);
-
-    private static Preferences ReadManaged(GameRecord game, GameLibrary library, out byte[]? original)
-    {
-        // Before library storage, the GUI saved a separate INI per entry.
-        var path = LegacyProfilePath(library, game);
-        original = game.GuiSettings == null ? ReadExisting(path) : null;
-        return original == null ? ReadLibraryValues(game) : Profile.ReadIniSnapshot(path, original).Saved;
     }
 
     internal static Preferences ReadLibraryValues(GameRecord game)
@@ -282,9 +250,7 @@ internal static partial class GameProfiles
                     is "[Main]"
                         or "[Misc]"
                         or "[Loader]"
-                        or "[SteamShim]"
                         or "[Storage]"
-                        or "[Reconstruction]"
                         or "[Interfaces]"
                         or "[DLC]"
             )
@@ -326,7 +292,7 @@ internal static partial class GameProfiles
             || (
                 settings == null
                     ? entry.GuiSettings != null
-                    : entry.GuiSettings == null || !EqualSettings(settings, ReadManaged(entry, check))
+                    : entry.GuiSettings == null || !EqualSettings(settings, ReadLibraryValues(entry))
             )
         )
             throw new IOException("Could not verify the saved library settings.");
@@ -346,7 +312,6 @@ internal static partial class GameProfiles
         var edited = game.Copy();
         edited.Title = title.Trim();
         var relocating = !string.Equals(folder, game.Folder, StringComparison.OrdinalIgnoreCase);
-        using var legacy = relocating ? LockLegacySource(library, game) : null;
         if (relocating)
         {
             if (!FilePath.IsPathFullyQualified(folder) || !Directory.Exists(folder))
@@ -372,18 +337,11 @@ internal static partial class GameProfiles
                     return value;
                 return FilePath.GetFullPath(relative, next);
             }
-            // Legacy profiles may still store absolute paths in embedded INI text or Profiles/<id>.ini.
-            // Save the relocated settings in the library without modifying either source.
-            if (
-                !UsesGameIni(game)
-                && (
-                    game.GuiSettings != null
-                    || game.IniText.Length > 0
-                    || File.Exists(LegacyProfilePath(library, game))
-                )
-            )
+            // Managed profiles may store absolute paths in the embedded INI text.
+            // Save the relocated settings in the library without modifying that source.
+            if (!UsesGameIni(game) && (game.GuiSettings != null || game.IniText.Length > 0))
             {
-                var values = ReadManaged(game, library);
+                var values = ReadLibraryValues(game);
                 values.Validate();
                 var relocated = values with
                 {
@@ -401,15 +359,10 @@ internal static partial class GameProfiles
         library.Update(edited);
     }
 
-    private sealed record MoveFiles(string? GameIniHash, string? LegacyHash);
+    private sealed record MoveFiles(string? GameIniHash);
 
     private static MoveFiles ObserveMoveFiles(GameLibrary library, GameRecord game, byte[]? gameIni) =>
-        new(
-            Digest(gameIni),
-            game.GuiSettings == null && !UsesGameIni(game)
-                ? Digest(ReadExisting(LegacyProfilePath(library, game)))
-                : null
-        );
+        new(Digest(gameIni));
 
     // A native confirmation dialog must not hold any file locks. Save only
     // fingerprints and verify them under the normal document locks afterwards.
@@ -452,7 +405,6 @@ internal static partial class GameProfiles
         if (!Directory.Exists(game.Folder))
             throw new DirectoryNotFoundException($"The game folder is missing.\n\n{game.Folder}");
 
-        using var legacy = LockLegacySource(library, game);
         using var editor = AtomicFile.AcquireDocumentWriter(path);
         var old = ReadExisting(path);
         if (confirmed != null && confirmed != ObserveMoveFiles(library, game, old))

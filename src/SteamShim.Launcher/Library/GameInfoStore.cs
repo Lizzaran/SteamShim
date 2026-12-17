@@ -13,7 +13,7 @@ internal sealed record GameInfo(string Description, string[] Tags);
 internal sealed partial class GameInfoJson : JsonSerializerContext;
 
 // Only cache the plain text displayed in the launcher, never the full store responses.
-internal sealed partial class GameInfoStore(HttpClient http, string directory)
+internal sealed partial class GameInfoStore(HttpClient http, string gamesRoot)
 {
     // The local cache owns freshness. Explicit refresh bypasses the store's two-minute cache.
     private readonly PublicStoreClient store = new(http, TimeSpan.Zero);
@@ -26,7 +26,12 @@ internal sealed partial class GameInfoStore(HttpClient http, string directory)
     }
 
     private string CachePath(uint id) =>
-        Path.Combine(directory, $"{id.ToString(CultureInfo.InvariantCulture)}-{country}.json");
+        Path.Combine(
+            gamesRoot,
+            id.ToString(CultureInfo.InvariantCulture),
+            SteamShimPaths.MetadataDirectoryName,
+            $"{country}.json"
+        );
 
     private Entry Remember(uint id, Entry entry, bool fromDisk = false)
     {
@@ -141,9 +146,10 @@ internal sealed partial class GameInfoStore(HttpClient http, string directory)
         token.ThrowIfCancellationRequested();
         try
         {
-            Directory.CreateDirectory(directory);
+            var path = CachePath(id);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             AtomicFile.Write(
-                CachePath(id),
+                path,
                 JsonSerializer.SerializeToUtf8Bytes(infoFromStore, GameInfoJson.Default.GameInfo)
             );
         }

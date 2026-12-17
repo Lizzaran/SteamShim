@@ -4,7 +4,7 @@ namespace SteamShim;
 
 /// <summary>
 /// The editor preserves comments, blank lines and unknown keys. It retains
-/// the original encoding unless an edit would cause a legacy file to reopen
+/// the original encoding unless an edit would cause a Windows-1252 file to reopen
 /// with different characters. That case is written as explicit UTF-8.
 /// </summary>
 public sealed class IniFile
@@ -63,7 +63,7 @@ public sealed class IniFile
     // The caller supplies an immutable snapshot, also used to detect conflicting edits.
     internal static IniFile FromBytes(string path, byte[] bytes)
     {
-        var text = DecodeText(bytes, out var encoding, allowLegacy: true);
+        var text = DecodeText(bytes, out var encoding, allowWindows1252: true);
         var ini = Parse(text);
         ini.Path = path;
         ini.encoding = encoding;
@@ -71,14 +71,14 @@ public sealed class IniFile
         return ini;
     }
 
-    // Both editor formats support Unicode BOMs. Only INI accepts legacy Windows text.
-    internal static string DecodeText(byte[] bytes, out Encoding encoding, bool allowLegacy)
+    // Both editor formats support Unicode BOMs. Only INI accepts Windows-1252 text.
+    internal static string DecodeText(byte[] bytes, out Encoding encoding, bool allowWindows1252)
     {
-        encoding = DetectEncoding(bytes, allowLegacy);
+        encoding = DetectEncoding(bytes, allowWindows1252);
         return encoding.GetString(bytes, encoding.Preamble.Length, bytes.Length - encoding.Preamble.Length);
     }
 
-    private static Encoding DetectEncoding(byte[] bytes, bool allowLegacy)
+    private static Encoding DetectEncoding(byte[] bytes, bool allowWindows1252)
     {
         // UTF-32 LE shares its first two bytes with the UTF-16 LE marker.
         foreach (
@@ -99,7 +99,7 @@ public sealed class IniFile
         }
 
         var utf8 = new UTF8Encoding(false, true);
-        if (!allowLegacy)
+        if (!allowWindows1252)
             return utf8;
         try
         {
@@ -108,7 +108,7 @@ public sealed class IniFile
         }
         catch (DecoderFallbackException)
         {
-            // Legacy Western Windows files. Never silently replace characters on write.
+            // Western Windows files. Never silently replace characters on write.
             return CodePagesEncodingProvider.Instance.GetEncoding(
                 1252,
                 EncoderFallback.ExceptionFallback,
@@ -468,13 +468,13 @@ public sealed class IniFile
         var text = ToString();
         output = encoding;
         var payload = output.GetBytes(text);
-        // An edit can remove the last invalid UTF-8 byte in a legacy file. A
+        // An edit can remove the last invalid UTF-8 byte in a Windows-1252 file. A
         // subsequent open would then reinterpret unrelated Windows-1252 text.
         // Mark this ambiguous case explicitly, preserving the decoded characters.
         if (
             output.CodePage == 1252
             && !Ascii.IsValid(payload)
-            && DetectEncoding(payload, allowLegacy: true).CodePage != 1252
+            && DetectEncoding(payload, allowWindows1252: true).CodePage != 1252
         )
         {
             output = new UTF8Encoding(true, true);
