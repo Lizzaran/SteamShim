@@ -74,9 +74,13 @@ internal static class WindowChecks
         model.Dlcs[1].RevertCommand.Execute(null);
         ok &= model.Dlcs[1].Id == "" && model.Dlcs[0].Error == null;
         model.ClearDlc();
-        model.Interfaces[0].Enabled = true;
+        model.Interfaces[0].Enabled = false;
+        ok &= model.IsDirty && model.Interfaces[0].Modified;
         model.Interfaces[0].ResetCommand.Execute(null);
-        ok &= !model.IsDirty && model.Interfaces.All(option => option.Help != option.Name);
+        ok &=
+            !model.IsDirty
+            && model.Interfaces.All(option => option.Enabled)
+            && model.Interfaces.All(option => option.Help != option.Name);
         bool? clearEnabled = null;
         model.AddOns.PropertyChanged += (_, change) =>
         {

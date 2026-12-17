@@ -349,7 +349,7 @@ FakeAppId=480
 
 [Misc]
 Overlay=true
-HideModule=true
+HideModule=false
 
 [Interfaces]
 Apps=true
@@ -358,6 +358,9 @@ Utils=true
 Storage=true
 UserStats=true
 Friends=true
+UGC=true
+Inventory=true
+AppTicket=true
 
 [SteamShim]
 Method=auto

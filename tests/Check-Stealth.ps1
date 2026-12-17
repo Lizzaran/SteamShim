@@ -176,7 +176,6 @@ UnlockAllDLC=false
 [Misc]
 Overlay=$overlay
 HideModule=$hide
-PhotonIntegration=true
 [Interfaces]
 Apps=true
 User=true

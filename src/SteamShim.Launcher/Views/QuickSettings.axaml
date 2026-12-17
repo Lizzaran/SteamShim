@@ -37,7 +37,7 @@
                     SelectionChanged="LanguageChanged"
                 />
                 <Border Grid.Row="1" Grid.ColumnSpan="2" Classes="divider" />
-                <TextBlock Grid.Row="2" Classes="subtle" Text="Overlay" />
+                <TextBlock Grid.Row="2" Classes="subtle" Text="Steam overlay" />
                 <ToggleSwitch
                     Grid.Row="2"
                     Grid.Column="1"
@@ -47,7 +47,7 @@
                     HorizontalAlignment="Right"
                     VerticalAlignment="Center"
                     MinWidth="0"
-                    AutomationProperties.Name="Overlay"
+                    AutomationProperties.Name="Steam overlay"
                     Click="OverlayClicked"
                 />
                 <Border Grid.Row="3" Grid.ColumnSpan="2" Classes="divider" />

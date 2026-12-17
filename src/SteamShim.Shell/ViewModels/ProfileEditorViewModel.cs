@@ -249,11 +249,6 @@ public sealed partial class ProfileEditorViewModel : ObservableObject
         get => draft.HideModule;
         set => Update(draft with { HideModule = value });
     }
-    public bool PhotonIntegration
-    {
-        get => draft.PhotonIntegration;
-        set => Update(draft with { PhotonIntegration = value });
-    }
 
     // ---- Loader options ----
     public string Method

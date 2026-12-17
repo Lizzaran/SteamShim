@@ -1043,7 +1043,7 @@ internal static unsafe class ShimTest
                 $"found={foundDlc}, available={available}, name='{dlcName}', expected='{expectedDlcName}', subscribed={dlcSubscribed}, installed={dlcInstalled}"
             );
 
-            if (realAppId != 0 && ConfigFlag("Misc", "PhotonIntegration"))
+            if (realAppId != 0)
             {
                 byte[] ticket = new byte[256];
                 uint handle;
@@ -1074,7 +1074,7 @@ internal static unsafe class ShimTest
             }
             else
             {
-                Fail("apps", "apps.ticket", "PhotonIntegration is not enabled or RealAppId is invalid");
+                Fail("apps", "apps.ticket", "RealAppId is invalid");
             }
         }
 

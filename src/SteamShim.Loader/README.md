@@ -24,8 +24,8 @@ Launcher-managed starts use `--ini-map <name>` instead: the complete runtime
 INI travels in a named memory mapping and no INI file is written.
 Normally that mapping is a named section visible in the session's
 `BaseNamedObjects`, and its name is passed to the game as `STEAMSHIM_INI_MAP`;
-it is therefore detectable by the game and by anti-cheat software. With
-`[Misc] HideModule=true`, the loader removes `STEAMSHIM_INI_MAP` from the game
+it is therefore detectable by the game and by anti-cheat software. With the
+opt-in `[Misc] HideModule=true` (off by default), the loader removes `STEAMSHIM_INI_MAP` from the game
 environment and switches to an opaque per-process mapping derived from the
 target PID. The shim opens that mapping under its own PID, and the loader
 releases it after initialization. For a normal non-watch direct launch the
@@ -101,7 +101,7 @@ after the hooks are installed the emulation loads
 `SteamShim.Overlay.dll` from its own directory and starts the overlay session as
 soon as the game's steam_api is ready - the same effect the winmm proxy used
 to provide, but without any files in the game folder.
-With `HideModule=true` the overlay library is also removed from the loader
+With `HideModule=true` (off by default) the overlay library is also removed from the loader
 lists ( its PE headers are kept because its NativeAOT runtime still uses
 them ). The host probes the game's Steam pipe first and only calls
 `SteamShimOverlay_Initialize` once the game owns a session, so the overlay
@@ -346,8 +346,8 @@ must report `status=ready`, `integrity.passed=true` and `dllInjection=clear`.
   of the loader (PROC_THREAD_ATTRIBUTE_PARENT_PROCESS). GUI targets only;
   console targets start normally, and any disturbance in this chain
   automatically falls back to a normal launch - never to an error.
-- **Module cloaking of SteamShim.dll** ([Misc] `HideModule=true`, set in
-  `artifacts\steamshim-dist\SteamShim.ini`): PEB unlink from all three loader
+- **Module cloaking of SteamShim.dll** ([Misc] `HideModule=true`, off by
+  default; set it in `artifacts\steamshim-dist\SteamShim.ini` to opt in): PEB unlink from all three loader
   lists and wiping of the name/path buffers -
   GetModuleHandle, EnumProcessModules and module scans no longer see the
   DLL afterwards. The entry is removed at attach; for x64 direct launches the
@@ -362,7 +362,7 @@ must report `status=ready`, `integrity.passed=true` and `dllInjection=clear`.
   copy is mapped. The same x86 layout is supported. The overlay library is
   hidden as well. Failure-tolerant: if cloaking fails, the emulation simply
   continues uncloaked.
-- **Configuration map cloaking** ([Misc] `HideModule=true`): the loader keeps
+- **Configuration map cloaking** (the same opt-in [Misc] `HideModule=true`): the loader keeps
   `STEAMSHIM_INI_MAP` out of the game environment and creates an opaque
   per-process mapping derived from the target PID; the shim opens it under its
   own PID and the loader releases it after initialization. For direct launches

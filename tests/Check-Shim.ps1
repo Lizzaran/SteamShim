@@ -140,7 +140,6 @@ UnlockAllDLC=false
 [Misc]
 Overlay=false
 HideModule=$hideModuleText
-PhotonIntegration=true
 [Interfaces]
 $($interfaceLines -join "`n")
 [DLC]

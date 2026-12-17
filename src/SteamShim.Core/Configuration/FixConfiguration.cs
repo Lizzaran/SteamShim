@@ -14,9 +14,8 @@ public sealed class FixConfiguration
     public string SourceDirectory { get; init; } = AppContext.BaseDirectory;
     public IniDocument SourceIni { get; init; } = new();
     public bool UnlockAllDlc { get; init; }
-    public bool PhotonIntegration { get; init; }
     public bool HideModule { get; init; }
-    public bool Overlay { get; init; }
+    public bool Overlay { get; init; } = true;
     public IReadOnlyList<Dlc> Dlcs { get; init; } = [];
     public Dictionary<string, bool> Interfaces { get; init; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -114,9 +113,8 @@ public sealed class FixConfiguration
                 : Path.GetFullPath(installDirectory, sourceDirectory),
             SourceDirectory = sourceDirectory,
             UnlockAllDlc = ReadBoolean("Main", "UnlockAllDLC"),
-            PhotonIntegration = ReadBoolean("Misc", "PhotonIntegration"),
             HideModule = ReadBoolean("Misc", "HideModule"),
-            Overlay = ReadBoolean("Misc", "Overlay"),
+            Overlay = ReadBoolean("Misc", "Overlay", true),
             Dlcs = dlcs,
             Interfaces = IniSchema.SupportedInterfaces.ToDictionary(
                 key => key,

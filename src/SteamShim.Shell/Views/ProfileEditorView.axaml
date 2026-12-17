@@ -425,7 +425,7 @@
                                 <StackPanel Spacing="6">
                                     <Grid ColumnDefinitions="*,Auto,Auto" Classes="switchRow">
                                         <TextBlock
-                                            Text="Steam overlay preference"
+                                            Text="Steam overlay"
                                             Classes="fieldLabel"
                                             Classes.modified="{Binding OverlayChanged}"
                                         />
@@ -433,15 +433,15 @@
                                             Grid.Column="1"
                                             Name="FieldOverlay"
                                             IsChecked="{Binding Overlay}"
-                                            ToolTip.Tip="Save the overlay preference for this profile."
-                                            AutomationProperties.Name="Steam overlay preference"
+                                            ToolTip.Tip="Load the Steam overlay with the game."
+                                            AutomationProperties.Name="Steam overlay"
                                         />
                                         <Button
                                             Grid.Column="2"
                                             Classes="flat mini reset"
                                             Command="{Binding ResetCommand}"
                                             CommandParameter="Overlay"
-                                            AutomationProperties.Name="Reset overlay preference"
+                                            AutomationProperties.Name="Reset Steam overlay"
                                         />
                                     </Grid>
                                     <Grid ColumnDefinitions="*,Auto,Auto" Classes="switchRow">
@@ -464,28 +464,6 @@
                                             Command="{Binding ResetCommand}"
                                             CommandParameter="UnlockAllDlc"
                                             AutomationProperties.Name="Reset unlock all DLC"
-                                        />
-                                    </Grid>
-                                    <Grid ColumnDefinitions="*,Auto,Auto" Classes="switchRow">
-                                        <TextBlock
-                                            Text="Photon integration"
-                                            Classes="fieldLabel"
-                                            Classes.modified="{Binding PhotonChanged}"
-                                            ToolTip.Tip="Patch the game's App ID into auth session tickets for Photon servers."
-                                        />
-                                        <ToggleSwitch
-                                            Grid.Column="1"
-                                            Name="FieldPhotonIntegration"
-                                            IsChecked="{Binding PhotonIntegration}"
-                                            ToolTip.Tip="Patch the game's App ID into auth session tickets for Photon servers."
-                                            AutomationProperties.Name="Photon integration"
-                                        />
-                                        <Button
-                                            Grid.Column="2"
-                                            Classes="flat mini reset"
-                                            Command="{Binding ResetCommand}"
-                                            CommandParameter="PhotonIntegration"
-                                            AutomationProperties.Name="Reset Photon integration"
                                         />
                                     </Grid>
                                 </StackPanel>
@@ -1208,7 +1186,7 @@
                                                     Grid.Column="2"
                                                     Classes="flat mini reset"
                                                     Command="{Binding ResetCommand}"
-                                                    ToolTip.Tip="Restore default (Off)"
+                                                    ToolTip.Tip="Restore default (On)"
                                                     AutomationProperties.Name="{Binding Name, StringFormat='Reset {0}'}"
                                                 />
                                             </Grid>

@@ -255,7 +255,7 @@ public sealed partial class LauncherTests
         library.Insert(game);
         var index = new ProfileIndex();
         var before = index.Read(library, game).Quick!;
-        Check(before == new QuickValues("custom", false, "one"), "custom languages survive loading");
+        Check(before == new QuickValues("custom", true, "one"), "custom languages survive loading");
         var next = new QuickValues("german", true, "-windowed");
         GameProfiles.SaveQuick(library, game, before, next);
         game = library.LoadGames().Single();

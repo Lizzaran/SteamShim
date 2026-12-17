@@ -22,7 +22,7 @@ public sealed class InterfaceChoice(string name, bool enabled, Action changed) :
             _ => $"Include {name} in the saved list.",
         };
     private RelayCommand? reset;
-    public RelayCommand ResetCommand => reset ??= new(() => Enabled = false, () => Enabled);
+    public RelayCommand ResetCommand => reset ??= new(() => Enabled = true, () => !Enabled);
     private bool original = enabled;
     internal bool Original
     {
@@ -130,7 +130,6 @@ public sealed partial class ProfileEditorViewModel
     public bool FakeAppChanged => FakeAppId != profile.Saved.FakeAppId;
     public bool UnlockAllChanged => UnlockAllDlc != profile.Saved.UnlockAllDlc;
     public bool HideModuleChanged => HideModule != profile.Saved.HideModule;
-    public bool PhotonChanged => PhotonIntegration != profile.Saved.PhotonIntegration;
     public bool MethodChanged =>
         !string.Equals(Method, profile.Saved.Method, StringComparison.OrdinalIgnoreCase);
     public bool DllsChanged => Dlls != profile.Saved.Dlls;
@@ -167,8 +166,7 @@ public sealed partial class ProfileEditorViewModel
         || AppChanged
         || OverlayChanged
         || FakeAppChanged
-        || UnlockAllChanged
-        || PhotonChanged;
+        || UnlockAllChanged;
     public bool StealthDirty => HideModuleChanged || SpoofParentChanged || RemoveSteamAppIdChanged;
     public bool InjectionDirty =>
         MethodChanged
@@ -225,9 +223,6 @@ public sealed partial class ProfileEditorViewModel
                 break;
             case nameof(HideModule):
                 HideModule = defaults.HideModule;
-                break;
-            case nameof(PhotonIntegration):
-                PhotonIntegration = defaults.PhotonIntegration;
                 break;
             case nameof(Method):
                 Method = defaults.Method;
@@ -306,7 +301,6 @@ public sealed partial class ProfileEditorViewModel
         nameof(FakeAppChanged),
         nameof(UnlockAllChanged),
         nameof(HideModuleChanged),
-        nameof(PhotonChanged),
         nameof(MethodChanged),
         nameof(MethodHelp),
         nameof(DllsChanged),

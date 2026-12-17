@@ -19,7 +19,7 @@ internal sealed class Profile
 
     // The profile format uses ONLY the runtime sections of the documented
     // template: the game start data lives in [Loader] ( Exe/Args/WorkDir ),
-    // the identity in [Main] RealAppId, the overlay preference in [Misc],
+    // the identity in [Main] RealAppId, the overlay switch in [Misc],
     // interface switches in [Interfaces] and DLC notes in [DLC]. There are no
     // GUI-private sections.
 
@@ -59,7 +59,7 @@ internal sealed class Profile
     private static readonly Dictionary<string, string[]> ProfileFields = new(StringComparer.OrdinalIgnoreCase)
     {
         ["Main"] = ["Language", "BuildId", "InstallDir", "FakeAppId", "UnlockAllDLC", "RealAppId"],
-        ["Misc"] = ["HideModule", "PhotonIntegration", "Overlay"],
+        ["Misc"] = ["HideModule", "Overlay"],
         ["Loader"] = LoaderKeys,
         // Profiles written by earlier builds keep their loader options under
         // the legacy section name.
@@ -184,11 +184,10 @@ internal sealed class Profile
             Arguments = Loader(doc, "Args") ?? "",
             WorkingFolder = Loader(doc, "WorkDir") ?? "",
             AppId = doc.Get("Main", "RealAppId") ?? "",
-            Overlay = Flag(doc, "Misc", "Overlay"),
+            Overlay = Flag(doc, "Misc", "Overlay", fallback: true),
             FakeAppId = doc.Get("Main", "FakeAppId") ?? "480",
             UnlockAllDlc = Flag(doc, "Main", "UnlockAllDLC"),
             HideModule = Flag(doc, "Misc", "HideModule"),
-            PhotonIntegration = Flag(doc, "Misc", "PhotonIntegration"),
             Method = Loader(doc, "Method") ?? "auto",
             Dlls = Loader(doc, "Dll") ?? "",
             Inject = Loader(doc, "Inject") ?? "",
@@ -279,8 +278,10 @@ internal sealed class Profile
         Put("Main", "RealAppId", values.AppId, Saved.AppId);
         PutFlag(doc, "Main", "UnlockAllDLC", values.UnlockAllDlc, Saved.UnlockAllDlc);
         PutFlag(doc, "Misc", "HideModule", values.HideModule, Saved.HideModule);
-        PutFlag(doc, "Misc", "PhotonIntegration", values.PhotonIntegration, Saved.PhotonIntegration);
-        PutFlag(doc, "Misc", "Overlay", values.Overlay, Saved.Overlay);
+        PutFlag(doc, "Misc", "Overlay", values.Overlay, Saved.Overlay, fallback: true);
+        // The ticket rewrite is unconditional now; drop the retired switch
+        // from older profiles when they are saved.
+        doc.Remove("Misc", "PhotonIntegration");
         // Data directory: write into the section the document already uses
         // ( legacy [Reconstruction] ), or [Storage] for fresh and migrated files.
         var storage =
@@ -319,10 +320,21 @@ internal sealed class Profile
         PutFlag(doc, loader, "Quiet", values.Quiet, Saved.Quiet);
         PutFlag(doc, loader, "RemoveSteamAppId", values.RemoveSteamAppId, Saved.RemoveSteamAppId);
 
-        void PutFlag(IniFile document, string section, string key, bool value, bool old)
+        void PutFlag(
+            IniFile document,
+            string section,
+            string key,
+            bool value,
+            bool old,
+            bool fallback = false
+        )
         {
-            if (ini == null || old != value)
-                document.Set(section, key, value ? "true" : null);
+            if (ini != null && old == value)
+                return;
+            if (value == fallback)
+                document.Remove(section, key);
+            else
+                document.Set(section, key, value ? "true" : "false");
         }
         // A blank timing means "loader default", so drop the key from both the
         // current and the legacy loader section instead of leaving an older

@@ -155,6 +155,73 @@ public sealed partial class ShellTests
     }
 
     [TestMethod]
+    public void CheckRemovedTicketSwitchAndNewDefaults()
+    {
+        var defaults = new Preferences();
+        Check(
+            defaults.Overlay
+                && !defaults.HideModule
+                && defaults.Interfaces.SequenceEqual(Profile.InterfaceNames),
+            "new profiles default to overlay, all interfaces and no cloaking"
+        );
+
+        var path = Path.Combine(root.FullName, "legacy-defaults.ini");
+        File.WriteAllText(
+            path,
+            "[Main]\nRealAppId=42\n[Misc]\nPhotonIntegration=false\n[Other]\nRetain=yes\n"
+        );
+        var profile = Profile.Open(path);
+        var runtime = FixConfiguration.Load(path);
+        Check(
+            profile.Saved.Overlay
+                && !profile.Saved.HideModule
+                && profile.Saved.Interfaces.SequenceEqual(Profile.InterfaceNames)
+                && runtime.Overlay
+                && !runtime.HideModule
+                && Profile.InterfaceNames.All(runtime.Enabled),
+            "missing keys match the new defaults in editor and runtime"
+        );
+        profile.Save(path, profile.Saved);
+        var saved = IniFile.Load(path);
+        Check(
+            saved.Get("Misc", "PhotonIntegration") is null
+                && saved.Get("Misc", "Overlay") is null
+                && saved.Get("Misc", "HideModule") is null
+                && saved.Get("Other", "Retain") == "yes",
+            "saving removes the retired ticket switch and leaves defaults implicit"
+        );
+        profile.Save(path, profile.Saved with { Overlay = false, HideModule = true });
+        var flagged = IniFile.Load(path);
+        var flaggedProfile = Profile.Open(path);
+        var flaggedRuntime = FixConfiguration.Load(path);
+        Check(
+            flagged.Get("Misc", "Overlay") == "false"
+                && flagged.Get("Misc", "HideModule") == "true"
+                && !flaggedProfile.Saved.Overlay
+                && flaggedProfile.Saved.HideModule
+                && !flaggedRuntime.Overlay
+                && flaggedRuntime.HideModule,
+            "explicit non-default switches round-trip in editor and runtime"
+        );
+
+        var jsonPath = Path.Combine(root.FullName, "legacy-photon.json");
+        File.WriteAllText(
+            jsonPath,
+            """{"Language":"german","PhotonIntegration":true,"Interfaces":["Apps"]}"""
+        );
+        var legacy = Profile.Open(jsonPath);
+        Check(
+            legacy.Saved.Language == "german" && legacy.Saved.Interfaces.SequenceEqual(["Apps"]),
+            "legacy JSON profile with the retired ticket switch stays readable"
+        );
+        legacy.Save(jsonPath, legacy.Saved);
+        Check(
+            !File.ReadAllText(jsonPath).Contains("PhotonIntegration", StringComparison.Ordinal),
+            "saving JSON drops the retired ticket switch"
+        );
+    }
+
+    [TestMethod]
     public void CheckStorageFallbackAndReset()
     {
         var path = Path.Combine(root.FullName, "storage.ini");

@@ -554,7 +554,7 @@ public static class GameRunner
 
         [Misc]
         Overlay=true
-        HideModule=true
+        HideModule=false
 
         [Interfaces]
         Apps=true
@@ -563,6 +563,9 @@ public static class GameRunner
         Storage=true
         UserStats=true
         Friends=true
+        UGC=true
+        Inventory=true
+        AppTicket=true
 
         [Loader]
         Exe={LoaderExeValue(game)}

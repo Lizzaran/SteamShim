@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SteamShim;
 using SteamShim.Launcher.Library;
+using SteamShim.Shell.Profiles;
 
 public sealed partial class LauncherTests
 {
@@ -434,6 +435,12 @@ public sealed partial class LauncherTests
             ini.Contains("Exe=Binaries\\Win64\\Game.exe", StringComparison.Ordinal)
                 && !ini.Contains("Exe=Game.exe", StringComparison.Ordinal),
             "the default INI keeps the loader-resolvable relative path for a nested exe"
+        );
+        Check(
+            ini.Contains("HideModule=false", StringComparison.Ordinal)
+                && ini.Contains("Overlay=true", StringComparison.Ordinal)
+                && Profile.InterfaceNames.All(name => ini.Contains($"{name}=true", StringComparison.Ordinal)),
+            "the default INI uses the open cloaking, overlay and interface defaults"
         );
         Check(
             GameRunner.LoaderExeValue(new GameRecord { Folder = folder, Exe = "" }) == "",
