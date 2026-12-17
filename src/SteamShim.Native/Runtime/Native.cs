@@ -9,8 +9,17 @@ public static unsafe partial class Native
     internal static FixRuntime Runtime = null!;
     private static readonly object SynchronizationRoot = new();
     private static readonly Dictionary<string, nint> InternedStrings = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Test seam for the R3-N-02 lock discipline: invoked immediately before
+    /// an operation that may take the Windows loader lock ( LoadLibrary,
+    /// GetModuleHandle, cloak wait ... ). The native tests assert with it that
+    /// SynchronizationRoot is NOT held at that moment. Production never sets
+    /// it. It must never be used to change behavior, only to observe.
+    /// </summary>
+    internal static Action<string>? LoaderLockProbe { get; set; }
     internal const int MaximumInternedStrings = 4096;
-    private const int ScratchChannelCount = 7;
+    private const int ScratchChannelCount = 9;
     private static int scratchAllocationCount;
     private static nint steamClientHandle;
     private static readonly object ErrorSync = new();
@@ -20,7 +29,10 @@ public static unsafe partial class Native
     // purpose has its own per-thread buffer ( file name, leaderboard name,
     // persona, stats/schema, error text, fallback ); a call to one API can
     // therefore never overwrite the string another API returned earlier on
-    // the same thread.
+    // the same thread. GetAchievementName and GetAchievementDisplayAttribute
+    // are two distinct APIs whose returned "const char *" callers commonly
+    // hold across a call to the other one, so they have separate channels
+    // ( StatsSchema is kept for schema strings that are not one of those two ).
     internal enum ScratchChannel
     {
         Generic = 0,
@@ -30,6 +42,8 @@ public static unsafe partial class Native
         StatsSchema = 4,
         LastError = 5,
         StaticOverflow = 6,
+        AchievementName = 7,
+        AchievementDisplayAttribute = 8,
     }
 
     [ThreadStatic]

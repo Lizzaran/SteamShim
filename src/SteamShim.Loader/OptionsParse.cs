@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace SteamShim.Loader;
 
 internal sealed partial class Options
@@ -127,6 +129,28 @@ internal sealed partial class Options
                 o.AttachPid = attachPid;
                 o.Provided.Add("attach");
                 return TokenResult.Continue;
+            case "--expect-creation":
+            {
+                string rawCreation = TakeValue(argv, ref i, inline, name);
+                if (
+                    !long.TryParse(
+                        rawCreation,
+                        NumberStyles.None,
+                        CultureInfo.InvariantCulture,
+                        out long expectedCreation
+                    )
+                    || expectedCreation < 0
+                )
+                {
+                    throw new FormatException(
+                        $"Option '--expect-creation' expects a process creation time (FILETIME), got: "
+                            + $"'{rawCreation}'."
+                    );
+                }
+                o.AttachCreationTime = expectedCreation;
+                o.Provided.Add("expectcreation");
+                return TokenResult.Continue;
+            }
             case "--inject":
                 AddPatterns(o.InjectNames, TakeValue(argv, ref i, inline, name));
                 o.Provided.Add("inject");

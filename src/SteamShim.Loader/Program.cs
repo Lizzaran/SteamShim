@@ -81,11 +81,22 @@ internal static unsafe partial class Program
             log.Detail(ex.ToString());
             return ExitUnexpected;
         }
+        finally
+        {
+            TrustPolicy.ReleaseProtectedFiles();
+        }
     }
 
     private static int Run(Options o, Logger log)
     {
         Native.TryEnableDebugPrivilege(log);
+        if (TrustPolicy.Elevated)
+        {
+            log.Detail(
+                "Elevated token detected - the elevation trust policy is active ( no CWD search paths, "
+                    + "trusted-only DLL/INI/sibling/target paths, locked file handles )."
+            );
+        }
 
         // Problems the INI parser found ( invalid booleans/numbers ) - reported
         // late, but reported instead of being silently swallowed.
@@ -112,9 +123,16 @@ internal static unsafe partial class Program
                 return ExitUsage;
             }
             // Search order for the DLLs of an attached process: directory of the
-            // TARGET exe first, then CWD and the loader directory.
-            var attachDirs = new List<string> { Environment.CurrentDirectory, AppContext.BaseDirectory };
-            string? attachImg = ProcessList.GetImagePath(o.AttachPid);
+            // TARGET exe first, then CWD ( non-elevated only ) and the loader
+            // directory.
+            var attachDirs = new List<string> { AppContext.BaseDirectory };
+            if (!TrustPolicy.Elevated)
+            {
+                // R3-L-07: the current directory is never a search path for an
+                // elevated loader.
+                attachDirs.Insert(0, Environment.CurrentDirectory);
+            }
+            string? attachImg = ProcessList.GetImagePath(o.AttachPid, o.AttachCreationTime);
             if (attachImg is not null && Path.GetDirectoryName(attachImg) is string attachDir)
             {
                 attachDirs.Insert(0, attachDir);
@@ -156,7 +174,14 @@ internal static unsafe partial class Program
             {
                 // --attach honors --verify ( the previous hard-coded 'false'
                 // ignored the option ).
-                return svc.TryInjectPid(o.AttachPid, "PID " + o.AttachPid, IntPtr.Zero, 0, verify: o.Verify)
+                return svc.TryInjectPid(
+                    o.AttachPid,
+                    "PID " + o.AttachPid,
+                    IntPtr.Zero,
+                    0,
+                    verify: o.Verify,
+                    expectedCreationTime: o.AttachCreationTime
+                )
                     ? ExitOk
                     : ExitInjectError;
             }
@@ -224,6 +249,10 @@ internal static unsafe partial class Program
                     $"This is the {(self32 ? "x86" : "x64")} loader, but the target is {PeInfo.Describe(exeArch)}. "
                         + $"Please also provide the matching sibling at '{expected}' (see README)."
                 );
+                return ExitUsage;
+            }
+            if (!RequireTrustedLaunchInput(sib, "sibling loader", log))
+            {
                 return ExitUsage;
             }
             log.Info(
@@ -735,12 +764,28 @@ internal static unsafe partial class Program
 
         if (o.DebugFollow)
         {
+            // R3-L-03: the debuggee was started with DEBUG_PROCESS. Detach the
+            // default kill-on-exit BEFORE the hidden-map setup so an error
+            // below cannot end in the global "Unexpected error"/exit 99 path
+            // with the debuggee left to the debugger teardown. On failure the
+            // debuggee is terminated explicitly and the loader reports exit 4.
+            Native.DebugSetProcessKillOnExit(0);
             if (hiddenProcessConfig)
             {
-                inject.EnsureHiddenMapFor(pid);
+                if (!inject.TryEnsureHiddenMapFor(pid, out _))
+                {
+                    log.Error(
+                        $"HideModule: the debuggee (PID {pid}) cannot be initialized - terminating it and "
+                            + "reporting exit code 4."
+                    );
+                    Native.TerminateProcess(pi.hProcess, 1);
+                    Native.WaitForSingleObject(pi.hProcess, 5000);
+                    Native.CloseHandle(pi.hThread);
+                    Native.CloseHandle(pi.hProcess);
+                    return ExitInjectError;
+                }
             }
             Native.CloseHandle(pi.hThread);
-            Native.DebugSetProcessKillOnExit(0);
             HideConsoleIfRequested(o, log);
             if (!o.Minimize)
             {

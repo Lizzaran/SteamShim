@@ -51,7 +51,13 @@ internal static class Program
             return;
         try
         {
-            Thread.Sleep(3000);
+            // Debug/HiddenMap child scenarios need the marker before the
+            // target's normal 2.5 s lifetime ends; the fast mode is opt-in via
+            // a test environment variable and leaves the existing scenarios
+            // ( 3 s delayed consumption ) unchanged.
+            Thread.Sleep(
+                Environment.GetEnvironmentVariable("LOADERTEST_CONSUME_MAP_FAST") == "1" ? 300 : 3000
+            );
             int pid = Environment.ProcessId;
             byte[] hash = SHA256.HashData(
                 Encoding.UTF8.GetBytes("SteamShim.IniMap.v1:" + pid.ToString(CultureInfo.InvariantCulture))

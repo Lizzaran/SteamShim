@@ -18,6 +18,37 @@ public static unsafe partial class Native
     private static bool liveScanMissingLogged;
     private static long liveRegistryEpoch;
 
+    // Serializes scans ( and the attempted/published flags ) independently of
+    // SynchronizationRoot: EnsureLiveRegistry must run BEFORE that lock is
+    // taken, because the scan calls GetModuleHandleW ( Windows loader lock )
+    // and SynchronizationRoot must never be held across a loader-lock call
+    // ( R3-N-02 ). Publication of the scanned tables still goes through
+    // SynchronizationRoot so readers that hold it see the epoch and the
+    // tables consistently.
+    private static readonly object LiveRegistrySync = new();
+
+    // Test seam: NativeR3FindingChecks exercises the real PE scan of slots
+    // and pins on a synthetic steam_api image when no steam_api module is
+    // loaded into the test host. Product code never sets these.
+    internal static bool LiveRegistryModuleOverrideEnabled { get; set; }
+    internal static nint LiveRegistryModuleOverride { get; set; }
+
+    private static nint FindSteamApiModuleForScan()
+    {
+        if (LiveRegistryModuleOverrideEnabled)
+        {
+            return LiveRegistryModuleOverride;
+        }
+
+        var module = GetModuleHandleW("steam_api64.dll");
+        if (module == 0)
+        {
+            module = GetModuleHandleW("steam_api.dll");
+        }
+
+        return module;
+    }
+
     /// <summary>
     /// Monotonic state marker for the live registry. Dynamic tables cache
     /// intercept decisions that depend on it and must rebuild when a later
@@ -47,45 +78,51 @@ public static unsafe partial class Native
     }
 
     /// <summary>
-    /// Runs the live scan once per dynamic table build. A missing steam_api is
-    /// not latched forever: once the game's steam_api appears later, the next
-    /// resolution scans it. A module that was present but unextractable ( e.g.
-    /// x86 thunks ) is not rescanned.
+    /// Runs the live scan once at most until it succeeds. Called by Wrap()
+    /// BEFORE any dynamic-table cache lookup ( and before SynchronizationRoot
+    /// is taken ), so a table cached while no steam_api was visible is rebuilt
+    /// as soon as the game's steam_api appears later ( the scan bumps the
+    /// registry epoch, which invalidates the dynamic-table cache ). A missing
+    /// steam_api is not latched forever; a module that was present but
+    /// unextractable ( e.g. x86 thunks ) is not rescanned.
     /// </summary>
     internal static void EnsureLiveRegistry()
     {
-        if (liveSlots != null || liveScanAttempted)
+        if (Volatile.Read(ref liveSlots) != null || Volatile.Read(ref liveScanAttempted))
         {
             return;
         }
 
-        liveScanAttempted = true;
-        try
+        lock (LiveRegistrySync)
         {
-            ScanSteamApiModule();
-        }
-        catch (Exception error)
-        {
-            DebugLog($"Live slot registry: scan failed ({error.Message}) - keeping the checked-in registry.");
-        }
-        if (
-            liveSlots == null
-            && GetModuleHandleW("steam_api64.dll") == 0
-            && GetModuleHandleW("steam_api.dll") == 0
-        )
-        {
-            // Allow a later retry as soon as the game's steam_api is loaded.
-            liveScanAttempted = false;
+            if (liveSlots != null || liveScanAttempted)
+            {
+                return;
+            }
+
+            liveScanAttempted = true;
+            try
+            {
+                LoaderLockProbe?.Invoke("live-registry-scan");
+                ScanSteamApiModule();
+            }
+            catch (Exception error)
+            {
+                DebugLog(
+                    $"Live slot registry: scan failed ({error.Message}) - keeping the checked-in registry."
+                );
+            }
+            if (liveSlots == null && FindSteamApiModuleForScan() == 0)
+            {
+                // Allow a later retry as soon as the game's steam_api is loaded.
+                liveScanAttempted = false;
+            }
         }
     }
 
     private static void ScanSteamApiModule()
     {
-        var module = GetModuleHandleW("steam_api64.dll");
-        if (module == 0)
-        {
-            module = GetModuleHandleW("steam_api.dll");
-        }
+        var module = FindSteamApiModuleForScan();
 
         if (module == 0)
         {
@@ -229,9 +266,16 @@ public static unsafe partial class Native
 
         if (slotsFound > 0 || pins.Count > 0)
         {
-            liveSlots = slots;
-            livePins = pins;
-            Interlocked.Increment(ref liveRegistryEpoch);
+            // Publish under SynchronizationRoot so a concurrent dynamic-table
+            // resolve ( which holds it ) can never observe the new pins/slots
+            // with the old epoch: either it sees the complete old state, or
+            // the new tables plus the bumped epoch that invalidates its cache.
+            lock (SynchronizationRoot)
+            {
+                liveSlots = slots;
+                livePins = pins;
+                Interlocked.Increment(ref liveRegistryEpoch);
+            }
             DebugLog(
                 $"Live-Slot-Registry from steam_api: {slots.Count} families, "
                     + $"{slotsFound} slots, {pins.Count} pins ({pins.GetValueOrDefault("ISteamClient")})."

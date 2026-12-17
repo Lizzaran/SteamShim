@@ -200,9 +200,11 @@ public static unsafe partial class Native
             handle = moduleHandle;
         }
 
-        // AttachCore drops SynchronizationRoot before cloaking ( the loader
-        // lock must never be taken while it is held ).
-        if (AttachCore(handle) == 0)
+        // This path can run on a thread that holds the Windows loader lock
+        // ( DllMain-time call into CreateInterface/SteamShim/... ). It must
+        // not wait for another thread's attach or cloaking: that thread may
+        // itself be blocked on the loader lock this thread holds ( R3-N-02 ).
+        if (AttachCore(handle, waitForLoaderSafeCompletion: false) == 0)
         {
             throw new IOException(ReadLastError());
         }
@@ -212,17 +214,40 @@ public static unsafe partial class Native
     // has been released ( either the module initializer thread above or the
     // loader's explicit SteamShim_Attach call ).
     [UnmanagedCallersOnly(EntryPoint = "SteamShim_BootstrapWorker", CallConvs = [typeof(CallConvStdcall)])]
-    private static uint BootstrapWorker(nint module) => AttachCore(module) != 0 ? 0u : 1u;
+    private static uint BootstrapWorker(nint module) =>
+        AttachCore(module, waitForLoaderSafeCompletion: true) != 0 ? 0u : 1u;
 
     [UnmanagedCallersOnly(EntryPoint = "SteamShim_Attach", CallConvs = [typeof(CallConvCdecl)])]
-    public static byte Attach(nint module) => AttachCore(module);
+    public static byte Attach(nint module) => AttachCore(module, waitForLoaderSafeCompletion: true);
 
-    private static byte AttachCore(nint module)
+    private static readonly object AttachGate = new();
+
+    /// <summary>
+    /// Test seam for the attach lock discipline: when set, AttachCore follows
+    /// its real state flow but calls this delegate INSTEAD of the loader-lock
+    /// operations, receiving the step name ( "initialize", "registry-hooks",
+    /// "overlay", "cloak" ). The native tests assert with it that
+    /// SynchronizationRoot is not held while those operations run ( R3-N-02 ).
+    /// Production never sets it.
+    /// </summary>
+    internal static Action<string>? AttachLoaderStepOverride { get; set; }
+
+    private static void RunAttachStep(string step, Action operation)
     {
-        // Resolve the module path before taking SynchronizationRoot ( this
-        // may acquire the Windows loader lock; a DllMain thread that holds
-        // the loader lock may concurrently call Wrap and wait for
-        // SynchronizationRoot ).
+        if (AttachLoaderStepOverride is { } overrideStep)
+        {
+            overrideStep(step);
+            return;
+        }
+
+        operation();
+    }
+
+    private static byte AttachCore(nint module, bool waitForLoaderSafeCompletion)
+    {
+        // Resolve the module path before taking any lock ( this may acquire
+        // the Windows loader lock; a DllMain thread that holds the loader lock
+        // may concurrently call Wrap and wait for SynchronizationRoot ).
         try
         {
             if (module != 0)
@@ -238,75 +263,139 @@ public static unsafe partial class Native
             ShowAttachError(error.Message, "SteamShim initialization error");
             return 0;
         }
-        byte result;
-        lock (SynchronizationRoot)
+
+        byte result = 0;
+        if (waitForLoaderSafeCompletion)
         {
-            result = AttachLocked(module);
+            // Explicit SteamShim_Attach / bootstrap worker: this is the
+            // loader's synchronization barrier and must wait for a concurrent
+            // attach to finish.
+            Monitor.Enter(AttachGate);
+        }
+        else if (!Monitor.TryEnter(AttachGate))
+        {
+            // Another thread is attaching right now. Never block here: the
+            // attacher may be waiting for the loader lock held by THIS thread.
+            // The attach ( and its readiness signal ) is completed by the
+            // other thread; report success instead of deadlocking.
+            return 1;
+        }
+
+        try
+        {
+            result = AttachPrepared(module, waitForOverlay: waitForLoaderSafeCompletion);
+        }
+        finally
+        {
+            Monitor.Exit(AttachGate);
         }
 
         if (result != 0)
         {
-            // Cloaking acquires the Windows loader lock. A DllMain thread that
-            // holds the loader lock may call Wrap and wait for
-            // SynchronizationRoot, so this must run after releasing it.
-            MaybeCloakModule(waitForCompletion: true);
-            // Signal only after the optional cloak finished, as before: the
-            // loader resumes the game when the module is ready/invisible.
-            SignalReady();
+            // Cloaking acquires the Windows loader lock. This runs after
+            // releasing every gate and SynchronizationRoot. Blocking waiters
+            // are the explicit attach/bootstrap threads; a DllMain-time
+            // caller must never wait for a concurrent cloaker ( R3-N-02 ).
+            RunAttachStep("cloak", () => MaybeCloakModule(waitForCompletion: waitForLoaderSafeCompletion));
+            if (waitForLoaderSafeCompletion || CloakCompleteOrNotRequired())
+            {
+                // Signal only after the optional cloak finished, as before:
+                // the loader resumes the game when the module is ready.
+                SignalReady();
+            }
         }
 
         return result;
     }
 
-    private static byte AttachLocked(nint module)
+    private static bool CloakCompleteOrNotRequired()
+    {
+        lock (SynchronizationRoot)
+        {
+            var config = Runtime?.Configuration;
+            return config is null || !config.HideModule || Volatile.Read(ref cloakState) == CloakComplete;
+        }
+    }
+
+    /// <summary>
+    /// Performs the attach body WITHOUT holding SynchronizationRoot across
+    /// any loader-lock operation. Configuration/Initialize, the registry
+    /// hooks ( LoadLibrary advapi32 ) and the overlay host ( its worker loads
+    /// the overlay DLL; the optional wait ) all run outside the lock, and the
+    /// commit revalidates the state under the lock ( R3-N-02 ).
+    /// </summary>
+    private static byte AttachPrepared(nint module, bool waitForOverlay)
     {
         try
         {
-            if (attached)
+            lock (SynchronizationRoot)
             {
-                return 1;
+                if (attached)
+                {
+                    return 1;
+                }
             }
 
             if (module != 0)
             {
                 moduleHandle = module;
             }
-            EnsureModule();
+            // EnsureModule already ran in AttachCore; calling it here would
+            // take the loader lock while the attach state is being prepared.
             DebugLog($"AttachCore: module='{moduleFilePath}'");
             if (Runtime != null)
             {
-                InstallRegistryHooks();
-                attached = true;
+                RunAttachStep("registry-hooks", InstallRegistryHooks);
+                lock (SynchronizationRoot)
+                {
+                    attached = true;
+                }
                 return 1;
             }
 
-            var ini = Path.Combine(Path.GetDirectoryName(moduleFilePath)!, "SteamShim.ini");
-            var config = FixConfiguration.LoadConfigured(ini);
-            var data = config.ResolveDataDirectory();
-
-            var initialize = (delegate* unmanaged[Cdecl]<nint, nint, nint, byte>)&Initialize;
-            // Fetch both strings into distinct locals first: the intern table
-            // can be saturated, and the two pointers must never alias.
-            var iniPointer = GetUtf8Pointer(ini);
-            var dataPointer = GetUtf8Pointer(data);
-            if (initialize(iniPointer, dataPointer, 0) == 0)
+            RunAttachStep("initialize", () =>
             {
-                throw new InvalidOperationException(ReadLastError());
-            }
+                var ini = Path.Combine(Path.GetDirectoryName(moduleFilePath)!, "SteamShim.ini");
+                var config = FixConfiguration.LoadConfigured(ini);
+                var data = config.ResolveDataDirectory();
 
-            DebugLog($"AttachCore: initialization ok (ini='{ini}', data='{data}').");
+                var initialize = (delegate* unmanaged[Cdecl]<nint, nint, nint, byte>)&Initialize;
+                // Fetch both strings into distinct locals first: the intern
+                // table can be saturated, and the two pointers must never
+                // alias.
+                var iniPointer = GetUtf8Pointer(ini);
+                var dataPointer = GetUtf8Pointer(data);
+                if (initialize(iniPointer, dataPointer, 0) == 0)
+                {
+                    if (Runtime != null)
+                    {
+                        // Another initializer won the race while this one
+                        // ran; its published runtime is already in effect.
+                        return;
+                    }
+
+                    throw new InvalidOperationException(ReadLastError());
+                }
+
+                DebugLog($"AttachCore: initialization ok (ini='{ini}', data='{data}').");
+            });
             // Cloak at attach, not after the first interface wrap: a game can
             // enumerate its modules before it ever calls Steam. The redirect
             // for the game's later LoadLibrary(steamclient...) returns the
             // already loaded handle ( pinned in MaybeCloakModule ), so it no
             // longer depends on the loader lists.
-            InstallRegistryHooks();
+            RunAttachStep("registry-hooks", InstallRegistryHooks);
             // Start the overlay host IMMEDIATELY ( the renderer must be loaded
             // BEFORE the game creates its D3D/Vulkan device - only then does
             // the Present hook reliably attach ). EnsureOverlayStarted is
-            // idempotent and failure-tolerant.
-            EnsureOverlayStarted();
-            attached = true;
+            // idempotent and failure-tolerant. The bounded wait for the
+            // overlay worker is only safe on a thread that does not hold the
+            // loader lock; a DllMain-time attach skips it.
+            RunAttachStep("overlay", () => EnsureOverlayStarted(waitForPrepared: waitForOverlay));
+            lock (SynchronizationRoot)
+            {
+                attached = true;
+            }
             DebugLog("AttachCore complete (returning 1).");
             return 1;
         }

@@ -38,6 +38,11 @@ internal sealed partial class Options
     public int LingerSec = 5;
     public int AttachPid;
 
+    // Optional process identity for --attach (FILETIME creation time). Set by
+    // sibling delegation so the helper cannot inject into a PID that was
+    // reused after the caller identified the original process.
+    public long AttachCreationTime;
+
     public List<string> InjectNames { get; } = new();
     public List<string> SkipNames { get; } = new();
 

@@ -206,13 +206,55 @@ internal sealed class InjectWatch
             _log.Warn($"Injection into '{p.Name}' (PID {p.Pid}) failed: the process could not be opened.");
             return;
         }
+        // The snapshot entry and the opened handle must describe the SAME
+        // process: if the detected process exited in between and the PID was
+        // reused, the image name no longer matches the matched snapshot entry.
+        string? detectedImage = ProcessList.GetImagePath(detectedHandle);
+        if (
+            detectedImage is null
+            || !string.Equals(Path.GetFileName(detectedImage), p.Name, StringComparison.OrdinalIgnoreCase)
+        )
+        {
+            Native.CloseHandle(detectedHandle);
+            Interlocked.Increment(ref _failures);
+            Interlocked.Increment(ref _completed);
+            Interlocked.Decrement(ref _outstanding);
+            _log.Warn(
+                $"Injection into '{p.Name}' (PID {p.Pid}) failed: the PID now belongs to a different "
+                    + "process (image name changed) - refusing."
+            );
+            return;
+        }
+        // Bind the whole injection to this process instance: the handle proves
+        // the identity, the creation time travels with the deferred work and
+        // the sibling delegation (R3-L-06).
+        if (!ProcessList.TryGetCreationTime(detectedHandle, out long creationTime))
+        {
+            Native.CloseHandle(detectedHandle);
+            Interlocked.Increment(ref _failures);
+            Interlocked.Increment(ref _completed);
+            Interlocked.Decrement(ref _outstanding);
+            _log.Warn(
+                $"Injection into '{p.Name}' (PID {p.Pid}) failed: the process creation time could not be read."
+            );
+            return;
+        }
         _ = Task.Run(() =>
         {
             try
             {
                 // The watch path honors the configured Verify ( the previous
                 // default 'true' ignored Verify=false from INI/CLI ).
-                if (!_inject.TryInjectPid(p.Pid, p.Name, detectedHandle, 0, _o.Verify))
+                if (
+                    !_inject.TryInjectPid(
+                        p.Pid,
+                        p.Name,
+                        detectedHandle,
+                        0,
+                        _o.Verify,
+                        expectedCreationTime: creationTime
+                    )
+                )
                 {
                     Interlocked.Increment(ref _failures);
                     _log.Warn($"Injection into '{p.Name}' (PID {p.Pid}) failed (see messages above).");

@@ -13,6 +13,9 @@ internal sealed unsafe partial class DebugLoop
         public uint Pid;
         public string Name = "";
         public IntPtr Process = IntPtr.Zero;
+        public long CreationTime;
+        public string MainModuleName = "";
+        public IntPtr MainModuleBase;
         public DateTime StartedUtc;
         public List<PendingThread> Threads = new();
     }
@@ -66,6 +69,16 @@ internal sealed unsafe partial class DebugLoop
         public InjectionAttempt? Attempt;
         public string MethodLabel = "";
         public IntPtr ModuleBase;
+
+        // Process identity (creation time from the debug event's process
+        // handle). Every PID-based reopen in this deferred step verifies it
+        // before touching the target.
+        public long CreationTime;
+
+        // Module identity before the load (same baseline rule as loadlib/nt):
+        // a pre-existing same-named module must not count as load success.
+        public IntPtr BaselineBase;
+        public bool BaselineKnown;
     }
 
     private void BeginAttempt(out InjectionAttempt attempt)
@@ -101,16 +114,65 @@ internal sealed unsafe partial class DebugLoop
         CompleteAttempt(attempt);
     }
 
-    private static string GetProcessName(uint pid)
+    private static PeMachine? GetArchByHandle(IntPtr hProcess)
     {
-        string? img = ProcessList.GetImagePath((int)pid);
-        return img is null ? "?" : Path.GetFileName(img);
+        string? img = ProcessList.GetImagePath(hProcess);
+        return img is null ? null : PeInfo.TryReadMachine(img);
     }
 
-    private static PeMachine? GetArchByPid(uint pid)
+    // For methods without a usable LoadLibraryW return value ( APC and the
+    // hijack stub ) the module list is the only source of an HMODULE. A
+    // same-named module that was ALREADY there before the injection ( e.g. the
+    // main EXE whose base name equals the injected file ) must prove nothing:
+    // require a successful snapshot, a known baseline and a module that is
+    // newly listed or has a different base than the baseline.
+    private static bool HasNewModuleInstance(
+        uint pid,
+        string dllFile,
+        IntPtr baselineBase,
+        bool baselineKnown,
+        out IntPtr listedBase
+    )
     {
-        string? img = ProcessList.GetImagePath((int)pid);
-        return img is null ? null : PeInfo.TryReadMachine(img);
+        listedBase = IntPtr.Zero;
+        if (!baselineKnown)
+        {
+            return false;
+        }
+        ProcessList.TryGetModuleBaseDetailed((int)pid, dllFile, out listedBase, out bool snapshotSucceeded);
+        return snapshotSucceeded
+            && listedBase != IntPtr.Zero
+            && (baselineBase == IntPtr.Zero || baselineBase != listedBase);
+    }
+
+    // Deferred debug work no longer holds the debug-event process handle. Open
+    // the process by PID, then verify the creation time captured at the debug
+    // event BEFORE using the handle ( or let the held handle keep the PID
+    // reserved for the duration of the step ). A PID that now belongs to a
+    // different process instance is refused.
+    private IntPtr OpenDeferredTarget(DeferredWork w, string step)
+    {
+        IntPtr hProcess = Native.OpenProcess(ProcessList.InjectRights, false, w.Pid);
+        if (hProcess == IntPtr.Zero)
+        {
+            _log.Warn(
+                $"Injection of '{w.DllFile}' into '{w.Name}' (PID {w.Pid}) via {step} could not be "
+                    + "completed - the process is gone."
+            );
+            return IntPtr.Zero;
+        }
+        bool known = ProcessList.TryGetCreationTime(hProcess, out long actualCreation);
+        if (!known || (w.CreationTime != 0 && actualCreation != w.CreationTime))
+        {
+            _log.Warn(
+                $"Injection of '{w.DllFile}' into '{w.Name}' (PID {w.Pid}) via {step} was refused: the PID "
+                    + $"now belongs to a different process instance (expected creation time {w.CreationTime}, "
+                    + $"actual {(known ? actualCreation : 0)})."
+            );
+            Native.CloseHandle(hProcess);
+            return IntPtr.Zero;
+        }
+        return hProcess;
     }
 
     private void StartRemoteInjectNow(
@@ -119,14 +181,20 @@ internal sealed unsafe partial class DebugLoop
         uint tid,
         uint pid,
         string name,
-        IReadOnlyList<string> dlls
+        IReadOnlyList<string> dlls,
+        long creationTime,
+        IntPtr mainModuleBase
     )
     {
+        string mainModuleName = Path.GetFileName(ProcessList.GetImagePath(hProcess) ?? name);
         var group = new PendingInject
         {
             Pid = pid,
             Name = name,
             Process = hProcess,
+            CreationTime = creationTime,
+            MainModuleName = mainModuleName,
+            MainModuleBase = mainModuleBase,
             StartedUtc = DateTime.UtcNow,
         };
         foreach (string dll in dlls)
@@ -168,6 +236,22 @@ internal sealed unsafe partial class DebugLoop
             out IntPtr baselineBase,
             out bool baselineKnown
         );
+        if (!baselineKnown)
+        {
+            // At CREATE_PROCESS the debuggee's Toolhelp module snapshot can
+            // still be unavailable. At that point the only module with a
+            // known base is the main image from the debug event: use it as
+            // the baseline ( a same-named main EXE decoy must still lose ), and
+            // treat all other names as absent before the first instruction.
+            baselineKnown = true;
+            baselineBase = string.Equals(dllFile, group.MainModuleName, StringComparison.OrdinalIgnoreCase)
+                ? group.MainModuleBase
+                : IntPtr.Zero;
+            _log.Detail(
+                $"Debug module baseline for '{dllFile}' (PID {pid}) taken from the process image "
+                    + $"(snapshot unavailable): base=0x{baselineBase.ToInt64():X}."
+            );
+        }
         byte[] payload = Encoding.Unicode.GetBytes(dllAbs + "\0");
         IntPtr remote = Native.VirtualAllocEx(
             hProcess,
@@ -347,6 +431,9 @@ internal sealed unsafe partial class DebugLoop
                             DllFile = dllFile,
                             RemoteMem = remote,
                             Attempt = attempt,
+                            CreationTime = group.CreationTime,
+                            BaselineBase = baselineBase,
+                            BaselineKnown = baselineKnown,
                         }
                     );
                     started = true;
@@ -389,6 +476,9 @@ internal sealed unsafe partial class DebugLoop
                                 checked((int)(flagAddr - stubMem))
                             ),
                             Attempt = attempt,
+                            CreationTime = group.CreationTime,
+                            BaselineBase = baselineBase,
+                            BaselineKnown = baselineKnown,
                         }
                     );
                     started = true;
@@ -518,6 +608,7 @@ internal sealed unsafe partial class DebugLoop
                                 Attempt = thread.Attempt,
                                 MethodLabel = thread.MethodLabel,
                                 ModuleBase = reportedBase,
+                                CreationTime = p.CreationTime,
                             }
                         );
                     }
@@ -608,7 +699,14 @@ internal sealed unsafe partial class DebugLoop
             case DeferredKind.Sibling:
             {
                 _log.Detail($"Injection of '{w.Name}' (PID {w.Pid}) now runs through the sibling loader ...");
-                bool ok = _inject.TryInjectPid((int)w.Pid, w.Name, IntPtr.Zero, 0, _o.Verify);
+                bool ok = _inject.TryInjectPid(
+                    (int)w.Pid,
+                    w.Name,
+                    IntPtr.Zero,
+                    0,
+                    _o.Verify,
+                    expectedCreationTime: w.CreationTime
+                );
                 FinishAttempt(w.Attempt, failed: !ok);
                 break;
             }
@@ -637,23 +735,29 @@ internal sealed unsafe partial class DebugLoop
             {
                 // The APC was queued before ContinueDebugEvent; the module load
                 // completes asynchronously once the thread continues.
-                IntPtr hProcess = Native.OpenProcess(ProcessList.InjectRights, false, w.Pid);
+                IntPtr hProcess = OpenDeferredTarget(w, "APC");
                 if (hProcess == IntPtr.Zero)
                 {
-                    _log.Warn(
-                        $"Injection of '{w.DllFile}' into '{w.Name}' (PID {w.Pid}) via APC could not be "
-                            + "completed - the process is gone."
-                    );
                     FailAttempt(w.Attempt);
                     CompleteAttempt(w.Attempt);
                     break;
                 }
                 bool loaded = false;
+                IntPtr listedBase = IntPtr.Zero;
                 try
                 {
                     for (
                         int k = 0;
-                        k < 150 && !(loaded = ProcessList.IsModuleLoaded((int)w.Pid, w.DllFile!));
+                        k < 150
+                            && !(
+                                loaded = HasNewModuleInstance(
+                                    w.Pid,
+                                    w.DllFile!,
+                                    w.BaselineBase,
+                                    w.BaselineKnown,
+                                    out listedBase
+                                )
+                            );
                         k++
                     )
                     {
@@ -688,7 +792,8 @@ internal sealed unsafe partial class DebugLoop
                     {
                         _log.Warn(
                             $"Injection of '{w.DllFile}' into '{w.Name}' (PID {w.Pid}) via APC: the module did not "
-                                + "appear within 15 s - counted as a failed injection."
+                                + "appear within 15 s as a NEW module instance (a pre-existing same-named module "
+                                + "does not count) - counted as a failed injection."
                         );
                         FailAttempt(w.Attempt);
                     }
@@ -706,13 +811,9 @@ internal sealed unsafe partial class DebugLoop
                 // The hijack stub runs after ContinueDebugEvent; its completion
                 // flag tells us when the LoadLibraryW call is done - then stub
                 // and path block are released in the target ( fixed leak ).
-                IntPtr hProcess = Native.OpenProcess(ProcessList.InjectRights, false, w.Pid);
+                IntPtr hProcess = OpenDeferredTarget(w, "hijack");
                 if (hProcess == IntPtr.Zero)
                 {
-                    _log.Warn(
-                        $"Injection of '{w.DllFile}' into '{w.Name}' (PID {w.Pid}) via hijack could not be "
-                            + "completed - the process is gone."
-                    );
                     FinishAttempt(w.Attempt, failed: true);
                     break;
                 }
@@ -729,12 +830,24 @@ internal sealed unsafe partial class DebugLoop
                         break;
                     }
                     // The completion flag only proves that the stub executed,
-                    // not that LoadLibraryW succeeded: require the module to be
-                    // present before reporting success.
+                    // not that LoadLibraryW succeeded: require a NEW module
+                    // instance (baseline identity, as for loadlib/nt) before
+                    // reporting success - a pre-existing same-named decoy must
+                    // not be accepted.
                     bool loaded = false;
+                    IntPtr listedBase = IntPtr.Zero;
                     for (
                         int k = 0;
-                        k < 50 && !(loaded = ProcessList.IsModuleLoaded((int)w.Pid, w.DllFile!));
+                        k < 50
+                            && !(
+                                loaded = HasNewModuleInstance(
+                                    w.Pid,
+                                    w.DllFile!,
+                                    w.BaselineBase,
+                                    w.BaselineKnown,
+                                    out listedBase
+                                )
+                            );
                         k++
                     )
                     {
@@ -767,7 +880,8 @@ internal sealed unsafe partial class DebugLoop
                     {
                         _log.Warn(
                             $"Injection of '{w.DllFile}' into '{w.Name}' (PID {w.Pid}) via hijack: the module was not "
-                                + "loaded - counted as a failed injection."
+                                + "loaded as a NEW module instance (a pre-existing same-named module does not count) "
+                                + "- counted as a failed injection."
                         );
                         FailAttempt(w.Attempt);
                     }
@@ -784,10 +898,10 @@ internal sealed unsafe partial class DebugLoop
 
     private BootstrapResult? RunBootstrapInTarget(DeferredWork w)
     {
-        IntPtr hProcess = Native.OpenProcess(ProcessList.InjectRights, false, w.Pid);
+        IntPtr hProcess = OpenDeferredTarget(w, "bootstrap");
         if (hProcess == IntPtr.Zero)
         {
-            _log.Detail($"Bootstrap for PID {w.Pid} skipped - the process is already gone.");
+            _log.Detail($"Bootstrap for PID {w.Pid} skipped - the process is gone or its identity changed.");
             return null;
         }
         try
@@ -812,8 +926,8 @@ internal sealed unsafe partial class DebugLoop
         if (result is null)
         {
             _log.Warn(
-                $"Bootstrap for '{w.DllFile}' (PID {w.Pid}) could not run - the process is gone; "
-                    + "the injection is counted as failed."
+                $"Bootstrap for '{w.DllFile}' (PID {w.Pid}) could not run - the process is gone or its "
+                    + "identity changed; the injection is counted as failed."
             );
             return false;
         }

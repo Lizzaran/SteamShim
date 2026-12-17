@@ -23,6 +23,16 @@ public static unsafe partial class Native
             return original;
         }
 
+        // Refresh the live slot registry BEFORE any dynamic-table cache lookup
+        // ( R3-N-01: a table cached while no steam_api was visible used to be
+        // returned forever because EnsureLiveRegistry only ran on a cache
+        // miss ). A missing module leaves the registry unlatched, so the next
+        // Wrap retries; a successful scan bumps the epoch and invalidates the
+        // cache. This must stay outside SynchronizationRoot: the scan probes
+        // loaded modules and must never wait for the Windows loader lock while
+        // holding a lock a DllMain-time caller may need ( R3-N-02 ).
+        EnsureLiveRegistry();
+
         var category = GetInterfaceCategory(version);
         if (category == null)
         {
@@ -161,12 +171,38 @@ public static unsafe partial class Native
 
         for (int candidate = requested + 1; candidate <= 999; candidate++)
         {
-            var table = GetInterfaceVtable(family + candidate.ToString("D3"));
+            var candidateVersion = family + candidate.ToString("D3");
+            var table = GetInterfaceVtable(candidateVersion);
             if (table != 0)
             {
+                // A catalog table contains adapters whose argument list may
+                // only exist from a newer interface version on ( R3-N-03 ).
+                // The append-only fallback must not serve such a table to an
+                // older requested version: e.g. SteamUser023's 4-argument
+                // GetAuthSessionTicket adapter must never reach an older
+                // 3-argument caller.
+                var candidateInterface = GetInterfaceName(candidateVersion);
+                var abiCompatible = true;
+                if (candidateInterface != null)
+                {
+                    for (int slot = 0; slot < DynamicTableSlots; slot++)
+                    {
+                        if (!IsEmulatedSlotAbiCompatible(candidateInterface, slot, requested))
+                        {
+                            abiCompatible = false;
+                            break;
+                        }
+                    }
+                }
+
+                if (!abiCompatible)
+                {
+                    continue;
+                }
+
                 DebugLog(
                     $"Interface fallback: '{version}' not implemented - "
-                        + $"serving table '{family}{candidate:D3}' ( append-only ABI )."
+                        + $"serving table '{candidateVersion}' ( append-only ABI )."
                 );
                 return table;
             }

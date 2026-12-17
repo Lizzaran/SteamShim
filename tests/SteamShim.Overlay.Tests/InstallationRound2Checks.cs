@@ -167,8 +167,8 @@ internal static partial class Program
         );
     }
 
-    // R2-O-04: the loaded client is the witness for the active installation;
-    // stale ActiveProcess values must not select an older renderer.
+    // R2-O-04 / R3-O-01: the loaded client is the witness for the active
+    // installation, but only when its directory matches a registry resolution.
     private static void CheckRegisteredRunningClient()
     {
         const string old = @"C:\OldSteam";
@@ -187,18 +187,45 @@ internal static partial class Program
         bool Both(string path) =>
             path == runningClient || path == runningRenderer || path == oldClient || path == oldRenderer;
 
+        // The witness matches the installation in the second registry view and
+        // wins over the stale registry order.
         Expect(
-            OverlayInstallation.InspectRegistered(oldClient, null, _ => old, Both, Load, runningClient),
+            OverlayInstallation.InspectRegistered(oldClient, null, _ => current, Both, Load, runningClient),
             OverlayResult.Ok
         );
         Expect(loads.Single(), runningRenderer);
 
-        // The running client with a missing renderer is still authoritative.
+        // The witness also matches the ActiveProcess resolution while the
+        // installed view is stale.
+        loads.Clear();
+        Expect(
+            OverlayInstallation.InspectRegistered(runningClient, null, _ => old, Both, Load, runningClient),
+            OverlayResult.Ok
+        );
+        Expect(loads.Single(), runningRenderer);
+
+        // An unverifiable module does not suppress the registry fallback, even
+        // when its own renderer is missing.
+        loads.Clear();
         Expect(
             OverlayInstallation.InspectRegistered(
                 oldClient,
                 null,
                 _ => old,
+                path => path == runningClient || path == oldClient || path == oldRenderer,
+                Load,
+                runningClient
+            ),
+            OverlayResult.Ok
+        );
+        Expect(loads.Single(), oldRenderer);
+
+        // A verified running client with a missing renderer stays authoritative.
+        Expect(
+            OverlayInstallation.InspectRegistered(
+                oldClient,
+                null,
+                _ => current,
                 path => path == runningClient || path == oldClient || path == oldRenderer,
                 null,
                 runningClient

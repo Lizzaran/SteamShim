@@ -135,6 +135,10 @@ internal sealed unsafe partial class DebugLoop
                 uint code = ev.ReadU32(0);
                 _log.Detail($"EXIT_PROCESS: PID {ev.dwProcessId} (exit code {code}).");
                 _members.Remove(ev.dwProcessId);
+                // R3-L-02: release this target's per-process HideModule
+                // configuration mapping once the process is gone. A no-op if
+                // the process never owned one ( sibling-delegated children ).
+                _inject.ReleaseHiddenMapFor((int)ev.dwProcessId);
                 if (ev.dwProcessId == _rootPid)
                 {
                     _rootExited = true;
@@ -178,20 +182,23 @@ internal sealed unsafe partial class DebugLoop
     private void DispatchCreateProcess(DebugEvent ev)
     {
         uint pid = ev.dwProcessId;
-        string name = GetProcessName(pid);
-        _members[pid] = name;
         Native.CloseHandle(ev.ReadPtr(0)); // hFile belongs to the debugger and is not needed.
         IntPtr hProcess = ev.ReadPtr(IntPtr.Size);
         // hThread from the event belongs to the debugger as well - it is needed
         // for apc/hijack below, and is closed on EVERY path ( previously it
         // leaked per debugged process ).
         IntPtr hThread = ev.ReadPtr(2 * IntPtr.Size);
+        // Image name/architecture come from the handle the debug event handed
+        // us - never from a fresh OpenProcess by PID.
+        string? image = ProcessList.GetImagePath(hProcess);
+        string name = image is null ? "?" : Path.GetFileName(image);
+        _members[pid] = name;
 
         _log.Detail($"CREATE_PROCESS: '{name}' (PID {pid}).");
         HideDebuggerTraces(hProcess);
 
         bool isRoot = pid == _rootPid;
-        if (!FilterOk(pid, name, isRoot))
+        if (!FilterOk(pid, name, isRoot, image))
         {
             _log.Detail($"- '{name}' (PID {pid}) is not an injection target.");
             Native.CloseHandle(hProcess);
@@ -206,11 +213,25 @@ internal sealed unsafe partial class DebugLoop
             );
         }
 
+        // Bind every later PID-based reopen ( deferred sibling run, deferred
+        // APC/hijack/bootstrap step ) to this process INSTANCE, not to the
+        // recyclable PID.
+        if (!ProcessList.TryGetCreationTime(hProcess, out long creationTime))
+        {
+            _log.Warn(
+                $"The creation time of '{name}' (PID {pid}) could not be determined - refusing to inject "
+                    + "without a process identity."
+            );
+            Native.CloseHandle(hProcess);
+            Native.CloseHandle(hThread);
+            return;
+        }
+
         // Bitness filter per DLL: mismatched entries are filtered out with a
         // warning ( mixed lists are legitimate ), the rest is injected either
         // directly or - if the target bitness does not match our own -
         // delegated to the sibling loader ( after ContinueDebugEvent ).
-        PeMachine? targetArch = GetArchByPid(pid);
+        PeMachine? targetArch = GetArchByHandle(hProcess);
         var injectable = new List<string>(_dllPaths.Count);
         foreach (string dll in _dllPaths)
         {
@@ -255,18 +276,57 @@ internal sealed unsafe partial class DebugLoop
                     Pid = pid,
                     Name = name,
                     Attempt = attempt,
+                    CreationTime = creationTime,
                 }
             );
             return;
         }
 
-        StartRemoteInjectNow(hProcess, hThread, ev.dwThreadId, pid, name, injectable); // takes over both handles
+        // R3-L-02: every debug target that receives SteamShim.dll needs its own
+        // per-process HideModule configuration mapping BEFORE the module
+        // initializer reads it - children included. Cross-bitness targets are
+        // delegated to the sibling loader, which creates the mapping itself.
+        if (
+            _inject.HiddenMapEnabled
+            && injectable.Any(d =>
+                string.Equals(Path.GetFileName(d), "SteamShim.dll", StringComparison.OrdinalIgnoreCase)
+            )
+            && !_inject.TryEnsureHiddenMapFor((int)pid, out _)
+        )
+        {
+            _log.Error(
+                $"HideModule: the injection into '{name}' (PID {pid}) is skipped because the per-process "
+                    + "configuration mapping could not be created."
+            );
+            // Count the skipped target as failed attempts so a debug run whose
+            // injections ALL failed still reports exit code 4 ( and never a
+            // misleading success ).
+            foreach (string _ in injectable)
+            {
+                BeginAttempt(out InjectionAttempt failedAttempt);
+                FinishAttempt(failedAttempt, failed: true);
+            }
+            Native.CloseHandle(hProcess);
+            Native.CloseHandle(hThread);
+            return;
+        }
+
+        StartRemoteInjectNow(
+            hProcess,
+            hThread,
+            ev.dwThreadId,
+            pid,
+            name,
+            injectable,
+            creationTime,
+            ev.ReadPtr(3 * IntPtr.Size)
+        ); // takes over both handles
     }
 
     // Injected: the started exe (if no inject pattern is set, or if it matches the
     // pattern itself - path patterns included) plus child processes matching the
     // inject pattern.
-    private bool FilterOk(uint pid, string name, bool isRoot)
+    private bool FilterOk(uint pid, string name, bool isRoot, string? image)
     {
         if (isRoot && !string.IsNullOrEmpty(_exePath))
         {
@@ -280,7 +340,7 @@ internal sealed unsafe partial class DebugLoop
         {
             return false;
         }
-        string? image = isRoot ? _exePath : ProcessList.GetImagePath((int)pid);
+        image = isRoot ? _exePath : image;
         if (isRoot)
         {
             // Root injection happens only if an inject pattern matches AND the

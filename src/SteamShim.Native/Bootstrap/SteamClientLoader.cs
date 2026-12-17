@@ -126,60 +126,82 @@ public static unsafe partial class Native
 
     private static void LoadSteamClient(string steamClientPath)
     {
-        lock (SynchronizationRoot)
+        if (steamClientHandle != 0)
         {
-            if (steamClientHandle != 0)
+            return;
+        }
+
+        // LoadLibraryExW ( and the renderer preload below ) take the Windows
+        // loader lock. SynchronizationRoot must never be held across them: a
+        // DllMain thread that holds the loader lock may call Wrap/CreateInterface
+        // and wait for this lock ( R3-N-02 ABBA deadlock ). There is therefore
+        // no lock around the load itself. Concurrent callers may both load the
+        // same module ( the loader reference-counts it ); only the first
+        // publisher keeps its handle, the others drop their extra reference.
+        LoaderLockProbe?.Invoke("load-steamclient");
+        DebugLog($"LoadSteamClient: '{steamClientPath}'");
+        var previousRegistryBypass = bypassRegistryHooks;
+        bypassRegistryHooks = true;
+        try
+        {
+            var clientModule = LoadLibraryExW(steamClientPath, 0, LoadWithAlteredSearchPath);
+            if (clientModule == 0)
             {
+                throw new IOException(
+                    "Failed to load original steamclient",
+                    Marshal.GetExceptionForHR(Marshal.GetHRForLastWin32Error())
+                );
+            }
+
+            try
+            {
+                if (NativeLibrary.TryGetExport(clientModule, "SteamShim_Initialize", out _))
+                {
+                    throw new IOException("Original steamclient required");
+                }
+            }
+            catch
+            {
+                NativeLibrary.Free(clientModule);
+                throw;
+            }
+
+            var published = false;
+            lock (SynchronizationRoot)
+            {
+                if (steamClientHandle == 0)
+                {
+                    steamClientHandle = clientModule;
+                    published = true;
+                }
+            }
+
+            if (!published)
+            {
+                // Another thread won the race: release our extra reference.
+                NativeLibrary.Free(clientModule);
                 return;
             }
 
-            DebugLog($"LoadSteamClient: '{steamClientPath}'");
-            var previousRegistryBypass = bypassRegistryHooks;
-            bypassRegistryHooks = true;
-            try
+            DebugLog("LoadSteamClient: original steamclient loaded.");
+            // Steam ships the overlay renderer per architecture side by
+            // side; a 32-bit process must preload the 32-bit renderer.
+            var rendererName = Environment.Is64BitProcess
+                ? "GameOverlayRenderer64.dll"
+                : "GameOverlayRenderer.dll";
+            if (GetModuleHandleW(rendererName) == 0)
             {
-                var clientModule = LoadLibraryExW(steamClientPath, 0, LoadWithAlteredSearchPath);
-                if (clientModule == 0)
-                {
-                    throw new IOException(
-                        "Failed to load original steamclient",
-                        Marshal.GetExceptionForHR(Marshal.GetHRForLastWin32Error())
-                    );
-                }
-
-                try
-                {
-                    if (NativeLibrary.TryGetExport(clientModule, "SteamShim_Initialize", out _))
-                    {
-                        throw new IOException("Original steamclient required");
-                    }
-                    steamClientHandle = clientModule;
-                }
-                catch
-                {
-                    NativeLibrary.Free(clientModule);
-                    throw;
-                }
-
-                DebugLog("LoadSteamClient: original steamclient loaded.");
-                // Steam ships the overlay renderer per architecture side by
-                // side; a 32-bit process must preload the 32-bit renderer.
-                var rendererName = Environment.Is64BitProcess
-                    ? "GameOverlayRenderer64.dll"
-                    : "GameOverlayRenderer.dll";
-                if (GetModuleHandleW(rendererName) == 0)
-                {
-                    LoadLibraryExW(
-                        Path.Combine(Path.GetDirectoryName(steamClientPath)!, rendererName),
-                        0,
-                        LoadWithAlteredSearchPath
-                    );
-                }
+                LoaderLockProbe?.Invoke("load-overlay-renderer");
+                LoadLibraryExW(
+                    Path.Combine(Path.GetDirectoryName(steamClientPath)!, rendererName),
+                    0,
+                    LoadWithAlteredSearchPath
+                );
             }
-            finally
-            {
-                bypassRegistryHooks = previousRegistryBypass;
-            }
+        }
+        finally
+        {
+            bypassRegistryHooks = previousRegistryBypass;
         }
     }
 
@@ -220,7 +242,15 @@ public static unsafe partial class Native
                     as string;
             }
 
-            FixConfiguration.ApplyEnvironment(Runtime!.Configuration.ConnectedEnvironment());
+            // EnsureAttached may have skipped waiting for another thread's
+            // in-progress attach ( a DllMain-time caller must not block on the
+            // loader lock ). The runtime can therefore still be null for a
+            // moment; load the client regardless and skip the environment
+            // rewrite, which only the published runtime can describe.
+            if (Runtime is { } runtime)
+            {
+                FixConfiguration.ApplyEnvironment(runtime.Configuration.ConnectedEnvironment());
+            }
             LoadSteamClient(ResolveSteamClientPath(queried));
         }
         finally

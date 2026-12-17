@@ -81,6 +81,9 @@ internal static partial class Program
                 modules.Add(renamed);
                 SetFixturePipe(standard, 0);
                 SetFixturePipe(renamed, 17);
+                // The locator caches Toolhelp results; a freshly loaded renamed
+                // fixture must be discovered immediately after invalidation.
+                SteamApiLocator.ResetDiscoveryCache();
                 using (var client = SteamClient.FromActiveApi())
                 {
                     Expect(client != null, true);
@@ -118,6 +121,7 @@ internal static partial class Program
                 modules.Add(renamed);
                 SetFixturePipe(active, 17);
                 SetFixturePipe(renamed, 17);
+                SteamApiLocator.ResetDiscoveryCache();
                 using (var client = SteamClient.FromActiveApi())
                 {
                     Expect(client != null, true);
@@ -146,6 +150,7 @@ internal static partial class Program
                 var inactive = NativeLibrary.Load(CopyModule(directory, "steam_api64_realm.dll", fixture));
                 modules.Add(inactive);
                 SetFixturePipe(inactive, 0);
+                SteamApiLocator.ResetDiscoveryCache();
                 Expect(SteamClient.FromActiveApi(), null);
                 var mapped = OverlayExports.Invoke(
                     static () =>
@@ -175,6 +180,7 @@ internal static partial class Program
             {
                 modules.Add(NativeLibrary.Load(CopyModule(directory, "steam_api64.dll", incomplete)));
                 modules.Add(NativeLibrary.Load(CopyModule(directory, "steam_api64_realm.dll", incomplete)));
+                SteamApiLocator.ResetDiscoveryCache();
                 try
                 {
                     _ = SteamClient.FromActiveApi();
@@ -222,6 +228,9 @@ internal static partial class Program
                 }
             }
             Expect(GC.GetAllocatedBytesForCurrentThread() - before, 0L);
+            // The idle classification of a normal SDK must not build the
+            // 990-name table; its versioned getter is found directly ( R3-O-03 ).
+            Expect(SteamClient.UtilitiesTableBuilds, 0);
         }
         finally
         {

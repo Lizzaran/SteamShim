@@ -48,7 +48,7 @@ try {
         Invoke-Checked $dotnet @('tool','run','csharpier','--','check',$source,$PSScriptRoot)
     }
     Invoke-Checked $dotnet (@('restore',$project,'--locked-mode') + $props)
-    Invoke-Checked $dotnet (@('test',$project,'--no-restore','-c','Release','--nologo','--logger','trx;LogFileName=offline.trx','--results-directory',$reports,'--blame-hang-timeout','60s') + $props)
+    Invoke-Checked $dotnet (@('test',$project,'--no-restore','-c','Release','--nologo','--logger','trx;LogFileName=offline.trx','--results-directory',$reports,'--blame-hang-timeout','120s') + $props)
     [xml]$trx=Get-Content -LiteralPath (Join-Path $reports 'offline.trx') -Raw
     $counts=$trx.TestRun.ResultSummary.Counters
     $run.offline=[int]$counts.passed

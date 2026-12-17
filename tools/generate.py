@@ -124,6 +124,33 @@ LOCAL_OPERATION_CONSTANTS = {
     "WorkshopGetItemUpdateProgress": "return 0;",
 }
 
+# Catalog adapters whose ABI is tied to the interface version they were
+# recovered from. The generated stub carries the CATALOG version's argument
+# list and calling convention; mounting it for an older requested version with
+# a different signature is an ABI bug. R3-N-03: GetAuthSessionTicket gained the
+# SteamNetworkingIdentity argument in SteamUser023, so the 4-argument catalog
+# adapter must never be mounted for an older SteamUser ( a 3-argument x86
+# thiscall original would leave the stack unbalanced and x64 would forward a
+# stray argument ). Map ( interface, SDK method ) -> the first family interface
+# version whose ABI the generated adapter implements. DynamicTables only mounts
+# a gated adapter when the requested version is at least that version.
+ABI_MINIMUM_VERSIONS = {
+    ("ISteamUser023", "GetAuthSessionTicket"): 23,
+}
+
+for _abi_key, _abi_minimum in ABI_MINIMUM_VERSIONS.items():
+    _abi_matches = [
+        m for m in METHODS if (m["interface"], m["method"]) == _abi_key
+    ]
+    if len(_abi_matches) != 1:
+        raise ValueError(
+            f"ABI-gated adapter {_abi_key} must match exactly one catalog method "
+            f"(matched {len(_abi_matches)}); use the interface/method pair of the "
+            "catalog stub."
+        )
+    if not isinstance(_abi_minimum, int) or _abi_minimum <= 0:
+        raise ValueError(f"ABI-gated adapter {_abi_key} needs a positive minimum version.")
+
 
 def annotations(text):
     while m := re.search("STEAM_[A-Z_]+\\s*\\(", text):
@@ -507,13 +534,16 @@ def rule(m, cs_call):
                 "recovered_local",
             )
         if name == "GetAchievementName":
+            # Achievement name and display attribute are distinct APIs whose
+            # returned pointers are commonly held across a call to the other
+            # one; they must never share a scratch channel ( R3-N-04 ).
             return (
-                'return GetScratchUtf8Pointer(p0 < Runtime.Schema.Achievements.Count ? Runtime.Schema.Achievements[(int)p0].Name : "", ScratchChannel.StatsSchema);',
+                'return GetScratchUtf8Pointer(p0 < Runtime.Schema.Achievements.Count ? Runtime.Schema.Achievements[(int)p0].Name : "", ScratchChannel.AchievementName);',
                 "recovered_local",
             )
         if name == "GetAchievementDisplayAttribute":
             return (
-                "return GetScratchUtf8Pointer(Runtime.Schema.Attribute(ReadUtf8String(p0),ReadUtf8String(p1)), ScratchChannel.StatsSchema);",
+                "return GetScratchUtf8Pointer(Runtime.Schema.Attribute(ReadUtf8String(p0),ReadUtf8String(p1)), ScratchChannel.AchievementDisplayAttribute);",
                 "recovered_local",
             )
         if name == "FindOrCreateLeaderboard":
@@ -722,7 +752,14 @@ def main():
                 "[UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]",
                 f"private static {returns} {method_name(method)}({parameters}) {{ TraceCall(\"{method_name(method)}\"); try {{ {body} }} catch (Exception error) {{ RecordError(error); return{fallback}; }} }}",
             ]
-            coverage.append({**method, "implementation": status, "msvc_hidden_return": hidden})
+            coverage.append(
+                {
+                    **method,
+                    "implementation": status,
+                    "msvc_hidden_return": hidden,
+                    "abi_minimum_version": ABI_MINIMUM_VERSIONS.get((interface, method["method"])),
+                }
+            )
         lines += [
             f"private static readonly nint Table_{interface} = Create_{interface}();",
             f"private static nint Create_{interface}() {{ var table = (nint*)NativeMemory.Alloc((nuint)({len(methods)} * sizeof(nint)));",
@@ -917,7 +954,24 @@ def main():
         if entry["implementation"] not in {"recovered_constant", "recovered_local", "adapted_forward"}:
             continue
         index.append(f'("{entry["interface"]}", {entry["slot"]}) => "{entry["implementation"]}",')
-    index += ["_ => null };", "}"]
+    index += ["_ => null };"]
+    # ABI gate ( R3-N-03 ): a catalog adapter whose argument list/calling
+    # convention only exists from a certain family interface version on must
+    # never be mounted for an older requested version. 0 = no version gate
+    # ( the adapter's ABI is compatible with every version it is mounted for ).
+    # DynamicTables.cs consults this before mounting any emulated slot.
+    index += [
+        "internal static int GetEmulatedSlotMinimumVersion(string interfaceName, int slot) => (interfaceName, slot) switch {",
+    ]
+    for entry in coverage:
+        if entry["implementation"] not in {"recovered_constant", "recovered_local", "adapted_forward"}:
+            continue
+        if entry.get("abi_minimum_version") is None:
+            continue
+        index.append(
+            f'("{entry["interface"]}", {entry["slot"]}) => {entry["abi_minimum_version"]},'
+        )
+    index += ["_ => 0 };", "}"]
     # The intercept slot index casts the vtable stubs via delegate* - on x86
     # those are thiscall, hence it is emitted convention-duplicated as well.
     write_vtable_source(NATIVE_SOURCE / "Generated" / "InterfaceIndex.g.cs", index)

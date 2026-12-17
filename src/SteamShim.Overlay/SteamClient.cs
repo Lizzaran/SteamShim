@@ -21,7 +21,10 @@ internal sealed unsafe partial class SteamClient : ISteamClient
     private const string PipeExport = "SteamAPI_GetHSteamPipe";
     private const string UtilitiesPrefix = "SteamAPI_SteamUtils_v";
     private const string OverlayEnabledExport = "SteamAPI_ISteamUtils_IsOverlayEnabled";
-    private static readonly string[] UtilitiesExports = CreateUtilitiesExports();
+    private const string UtilitiesExport011 = UtilitiesPrefix + "011";
+    private const string UtilitiesExport010 = UtilitiesPrefix + "010";
+    private const string UtilitiesExport012 = UtilitiesPrefix + "012";
+    private static int utilitiesTableBuilds;
     private readonly delegate* unmanaged[Cdecl]<int> getPipe;
     private readonly delegate* unmanaged[Cdecl]<byte*, InitResult> initializeFlat;
     private readonly delegate* unmanaged[Cdecl]<byte> initializeLegacy;
@@ -69,6 +72,7 @@ internal sealed unsafe partial class SteamClient : ISteamClient
     // per-poll string construction would violate the idle-poll contract.
     private static string[] CreateUtilitiesExports()
     {
+        Interlocked.Increment(ref utilitiesTableBuilds);
         var names = new string[990];
         names[0] = UtilitiesPrefix + "011";
         names[1] = UtilitiesPrefix + "010";
@@ -82,9 +86,19 @@ internal sealed unsafe partial class SteamClient : ISteamClient
         return names;
     }
 
+    // The 990-name table is only needed when the common getters are missing
+    // ( usually a future SDK ). Keeping it in a nested holder makes the first
+    // idle classification of a normal SDK build no table at all ( R3-O-03 ).
+    private static class UtilitiesNames
+    {
+        internal static readonly string[] All = CreateUtilitiesExports();
+    }
+
+    internal static int UtilitiesTableBuilds => Volatile.Read(ref utilitiesTableBuilds);
+
     private static nint FindUtilities(nint module)
     {
-        foreach (var name in UtilitiesExports)
+        foreach (var name in UtilitiesNames.All)
         {
             if (NativeLibrary.TryGetExport(module, name, out var address) && address != 0)
             {
@@ -337,7 +351,12 @@ internal sealed unsafe partial class SteamClient : ISteamClient
         {
             throw new EntryPointNotFoundException(OverlayEnabledExport);
         }
-        if (FindUtilities(module) == 0)
+        if (
+            !NativeLibrary.TryGetExport(module, UtilitiesExport011, out _)
+            && !NativeLibrary.TryGetExport(module, UtilitiesExport010, out _)
+            && !NativeLibrary.TryGetExport(module, UtilitiesExport012, out _)
+            && FindUtilities(module) == 0
+        )
         {
             throw new EntryPointNotFoundException(UtilitiesPrefix);
         }

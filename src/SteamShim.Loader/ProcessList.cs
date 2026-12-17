@@ -84,6 +84,22 @@ internal static unsafe class ProcessList
         }
     }
 
+    /// <summary>
+    /// Creation time of the process behind an ALREADY OPEN handle. Binding
+    /// state to this value ( instead of the recyclable PID ) also works for a
+    /// handle whose process has already exited - GetProcessTimes keeps the
+    /// last values of the process object alive as long as a handle exists.
+    /// </summary>
+    public static bool TryGetCreationTime(IntPtr processHandle, out long creationTime)
+    {
+        creationTime = 0;
+        if (processHandle == IntPtr.Zero)
+        {
+            return false;
+        }
+        return Native.GetProcessTimes(processHandle, out creationTime, out _, out _, out _);
+    }
+
     public static string? GetImagePath(int pid)
     {
         IntPtr h = Native.OpenProcess(Native.PROCESS_QUERY_LIMITED_INFORMATION, false, (uint)pid);
@@ -93,14 +109,59 @@ internal static unsafe class ProcessList
         }
         try
         {
-            var sb = new StringBuilder(1024);
-            uint size = (uint)sb.Capacity;
-            return Native.QueryFullProcessImageNameW(h, 0, sb, ref size) ? sb.ToString(0, (int)size) : null;
+            return GetImagePath(h);
         }
         finally
         {
             Native.CloseHandle(h);
         }
+    }
+
+    /// <summary>
+    /// Image path of a PID only when it still belongs to the expected process
+    /// instance. Used before a PID-based lookup influences any decision ( e.g.
+    /// resolving the DLL search directory for a delegated --attach ).
+    /// </summary>
+    public static string? GetImagePath(int pid, long expectedCreationTime)
+    {
+        IntPtr h = Native.OpenProcess(Native.PROCESS_QUERY_LIMITED_INFORMATION, false, (uint)pid);
+        if (h == IntPtr.Zero)
+        {
+            return null;
+        }
+        try
+        {
+            if (
+                expectedCreationTime != 0
+                && (!TryGetCreationTime(h, out long actualCreation) || actualCreation != expectedCreationTime)
+            )
+            {
+                return null;
+            }
+            return GetImagePath(h);
+        }
+        finally
+        {
+            Native.CloseHandle(h);
+        }
+    }
+
+    /// <summary>
+    /// Image path of the process behind an already open handle. Unlike the
+    /// PID overload this can never resolve a DIFFERENT process that happens to
+    /// reuse the PID.
+    /// </summary>
+    public static string? GetImagePath(IntPtr processHandle)
+    {
+        if (processHandle == IntPtr.Zero)
+        {
+            return null;
+        }
+        var sb = new StringBuilder(1024);
+        uint size = (uint)sb.Capacity;
+        return Native.QueryFullProcessImageNameW(processHandle, 0, sb, ref size)
+            ? sb.ToString(0, (int)size)
+            : null;
     }
 
     public static bool IsModuleLoaded(int pid, string dllFile)

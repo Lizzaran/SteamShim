@@ -20,6 +20,9 @@ Like the `SteamShim.dll` itself, the loader is also configured via the
 File lookup (first hit wins): `--ini <path>`, `SteamShim.ini` next to the
 loader, `SteamShim.ini` in the current directory, `<loadername>.ini` next to
 the loader. CLI arguments take precedence over INI values.
+For an **elevated** loader (administrator/UAC) the current directory is
+removed from every search path (target exe, DLL, INI) and all used files must
+pass the trust policy described under [Elevated runs](#elevated-runs-administrator-trust-policy).
 Launcher-managed starts use `--ini-map <name>` instead: the complete runtime
 INI travels in a named memory mapping and no INI file is written.
 Normally that mapping is a named section visible in the session's
@@ -34,7 +37,12 @@ consumption can be confirmed the mapping is kept until loader exit rather than
 pulled away prematurely ). For a normal non-watch direct launch the
 loader (or its bitness-delegated sibling) releases the launcher handoff
 mapping once the text has been read; watch/debug modes retain it for later
-cross-architecture child injection. The Demo shim test audits
+cross-architecture child injection. In `--debug` mode every target that is
+injected directly — root and children — gets its own per-PID mapping before
+the shim's module initializer runs; cross-bitness children are served by the
+sibling loader, which creates its mapping in its own process. A mapping is
+released when its process exits (or at the latest when the loader exits). The
+Demo shim test audits
 this transport with `detection.ini-map` (exposure while hidden is off, absence
 of the environment entry, product-named sections and the PID-derived
 mapping while it is on).
@@ -232,7 +240,7 @@ downloads and without on-disk shellcode files:
 | `auto`    | `loadlib`, on method failure `nt`, `apc` ( then `hijack` only for a suspended startup / debug-stopped thread; a running target's auto chain stops at `apc` ) | Default; a definitive `LoadLibraryW` NULL in the target ( corrupt / wrong-bitness / dependency-missing DLL ) stops the chain at once and counts as failed injection; the previous real error is kept |
 | `loadlib` | `CreateRemoteThread` + `LoadLibraryW`               | The classic; returns the HMODULE |
 | `nt`      | `NtCreateThreadEx` + `LoadLibraryW`                 | Also works when CreateRemoteThread is blocked |
-| `apc`     | `QueueUserAPC2` (special user APC) / `QueueUserAPC` | With the suspended startup thread the DLL runs before the first instruction |
+| `apc`     | `QueueUserAPC2` (special user APC) / `QueueUserAPC` | With the suspended startup thread the DLL runs before the first instruction. On a running thread the UTF-16 path block is freed only after the module load/verification is confirmed; if execution is not confirmed the block is retained (the APC may still run at a later alertable wait) |
 | `hijack`  | Thread-context hijack with a register-saving stub    | Only for a suspended startup thread or a stopped debug-event thread; a live running thread is refused. No new thread; the stub saves/restores GPRs, flags, XMM0-5 (x64) or XMM0-7 (x86) and the x87 control word, then jumps back. The path block is released once the stub has run; the stub page itself is freed only after the loader has verified the thread left it ( otherwise it is retained, never freed under a live thread ) |
 
 `--method` (INI `Method`) is honored by the `--debug` loop as well: `loadlib`
@@ -254,6 +262,9 @@ stub. Without this gate real games can reach Steam initialization before
 the shim has installed its hooks and then give up permanently; the demo's
 start delay in the live checks only masked that race. The wait is bounded
 (20 s) so a vanished loader cannot keep the game suspended forever.
+The loader-side deferred wait uses the same 20 s limit as an **idle** timeout
+that restarts after every completed entry; several deferred DLLs therefore do
+not share one global timer, and each entry can use its full gate budget.
 
 The `--debug` loop uses `DEBUG_PROCESS` for the whole process tree, so it
 remains attached to every descendant - including helper processes it does not
@@ -311,6 +322,9 @@ SteamShim.Loader.exe <game.exe> [--inject <pattern>] [options]
                     a pattern matching the STARTED exe keeps IT un-injected too
 --attach <pid>      Inject into an ALREADY RUNNING process (needs --dll;
                     honors --verify and --remove-steam-appid)
+--expect-creation <FILETIME>
+                    Advanced/helper: bind --attach to one exact process instance
+                    (set automatically by sibling delegation; mismatch = exit 4)
 --workdir <dir>     Working directory for the game process (INI: WorkDir)
 --pollms <ms>       Watch poll interval, 10..5000 (INI: PollMs)
 --linger <sec>      Follow-up after process exit (INI: Linger; default 5)
@@ -340,6 +354,57 @@ for invalid combinations such as `--no-wait` + `--debug`) · 3 launch failed ·
 4 injection failed (or a failed `--verify`; in watch/debug mode also when
 injection attempts happened and ALL of them failed) · 99 unexpected error.
 
+`--expect-creation <FILETIME>` is an advanced helper option that binds
+`--attach` to one exact process instance. Sibling delegation sets it
+automatically; a creation-time mismatch refuses the injection (exit 4).
+Watch, debug and sibling code capture the creation time from the process
+handle at detection and verify it before every later PID-based reopen; image
+path and architecture are read from the open handle ( `QueryFullProcessImageNameW`
+), never from a fresh PID lookup. A reused PID therefore cannot redirect a
+deferred injection or a cross-bitness sibling attach to another process.
+
+## Elevated runs (administrator): trust policy
+
+An elevated loader is a privilege boundary: code or configuration taken from a
+location an unprivileged user can modify would execute with administrator
+rights. The loader therefore applies a fail-closed trust policy whenever its
+token is elevated (UAC):
+
+- **No current-directory search.** The current directory is removed from the
+  target-exe, DLL, INI and `--attach` search paths; elevated runs resolve
+  relative names only from the remaining documented directories. Explicit
+  paths (absolute, or `--ini` / `--dll`) are still checked below.
+- **Trusted files and directories.** The target exe, every injected DLL, the
+  sibling loader and an explicit/auto-discovered INI file must pass a
+  per-component check: every component of the path (file, immediate parent and
+  all ancestors) must be owned by `SYSTEM`, `Administrators`,
+  `TrustedInstaller` (or a service SID) and its DACL must not grant write-like
+  access (write, append/create, delete, delete-child, write-DAC, write-owner,
+  generic write/all) to any untrusted principal. Reparse points
+  (junctions/symlinks) are rejected, as are network paths and paths whose
+  security descriptor cannot be read. A NULL DACL is rejected.
+- **TOCTOU hardening.** After validation the loader opens each validated file
+  with read access and `FileShare.Read` — **no write or delete sharing** — and
+  keeps that handle for the whole loader lifetime, i.e. across
+  `LoadLibraryW`/injection, `CreateProcessW`, the sibling launch and all
+  watched/debugged child injections. The bytes cannot be replaced between
+  verification and load. The sibling loader repeats the same preflight in its
+  own process.
+- **Clear refusal.** Untrusted inputs are refused with the path and the exact
+  reason (owner, ACE principal, reparse point, ...) plus the remediation
+  guidance; the loader exits with usage code 2 (exit 4 when a later
+  sibling-DLL injection step is refused).
+
+The policy preserves the normal, non-elevated search order and behavior.
+Administrators should install games, the loader and configuration in
+administrator-owned directories (for example `Program Files`) if the loader
+must be elevated. For games or files in a user-writable folder (Steam library
+in the user profile, a Downloads folder, a developer checkout) **run the
+loader without administrator rights**; only use elevation for the protected
+anti-cheat corner case where the OpenProcess rights are genuinely required.
+`--dll` and `--ini` still have to satisfy the policy when elevated — an
+explicit path is not an override.
+
 ## Tests
 
 ```powershell
@@ -349,6 +414,21 @@ pwsh -File tests\SteamShim.Loader.Tests\run-loader-checks.ps1
 The loader suite is separate from the desktop and offline checks.
 It does not verify the full lifecycle of `steam_appid.txt`.
 A successful offline run provides no evidence of x86 runtime compatibility.
+The suite covers, among others, the R3 loader regressions: debug-APC/hijack
+decoy rejection, debug children with their own per-PID `HideModule` mapping,
+the handled hidden-map creation failure in the debug root, multiple deferred
+DLLs whose cumulative/bootstrap time exceeds the old global 15 s budget, the
+running-thread APC path-block cleanup (and retention on failure), a
+creation-time mismatch test plus the cross-bitness sibling flow with
+`--expect-creation`, and elevated-policy preflight negatives (untrusted DLL,
+INI, CWD and sibling) using the test-only `STEAMSHIM_LOADER_TEST_ELEVATED=1`
+simulation — no administrator account is required for these tests.
+The suite must be run **non-elevated**: with a real elevated token the trust
+policy correctly refuses the user-writable `artifacts\loader-dist` fixtures.
+Test-only hooks: `STEAMSHIM_LOADER_TEST_ELEVATED=1` forces the elevated policy
+on (never off), and `STEAMSHIM_LOADER_TEST_HIDDEN_MAP_NAME=<name>` redirects
+the per-process mapping name so the E2E suite can deterministically collide it
+with a pre-created mapping.
 
 For a live integration run against the signed Solar Run demo, use
 `tests\Check-Shim.ps1`. It starts the x64/x86 demo through this loader and covers the four
@@ -410,7 +490,10 @@ must report `status=ready`, `integrity.passed=true` and `dllInjection=clear`.
 
 - **LoadLibraryW returned NULL** → bitness of the DLL (x86/x64) or missing
   dependencies (VC++ runtime) of the injected DLL.
-- **OpenProcess failed** → run the loader as administrator; on
+- **OpenProcess failed** → run the loader as administrator **only if** the
+  target exe, DLL(s), INI and sibling loader live in administrator-owned
+  directories (see [Elevated runs](#elevated-runs-administrator-trust-policy));
+  an elevated loader deliberately refuses user-writable paths. On
   anticheat-protected processes the protection blocks the injection (no
   miracle cure).
 - **`--debug` and anti-debug** → debug mode is the earliest injection, but

@@ -9,7 +9,8 @@ internal sealed partial class InjectionService
         string procName,
         IReadOnlyList<string> dllAbsPaths,
         bool forX86,
-        bool verify
+        bool verify,
+        long expectedCreationTime = 0
     )
     {
         if (DelegationDepth >= MaxDelegationDepth)
@@ -30,6 +31,25 @@ internal sealed partial class InjectionService
             );
             return false;
         }
+        if (TrustPolicy.Elevated)
+        {
+            if (!TrustPolicy.IsTrustedFile(sib, out string trustReason))
+            {
+                _log.Warn(
+                    $"Refusing to start the {(forX86 ? "x86" : "x64")} sibling loader '{sib}' while running "
+                        + $"elevated: {trustReason}. {TrustPolicy.ElevatedGuidance}"
+                );
+                return false;
+            }
+            if (!TrustPolicy.TryProtectFile(sib, out string? protectError))
+            {
+                _log.Warn(
+                    $"Refusing to start the sibling loader '{sib}' while running elevated: the file could "
+                        + $"not be held open without write/delete sharing ({protectError})."
+                );
+                return false;
+            }
+        }
         _log.Detail($"Delegating injection to {Path.GetFileName(sib)} ...");
         _log.Detail(
             "The sibling logs into the same --log file as this loader (FileShare.ReadWrite) - "
@@ -47,6 +67,20 @@ internal sealed partial class InjectionService
         psi.ArgumentList.Add(Injector.MethodToName(Method));
         psi.ArgumentList.Add("--bootstrap");
         psi.ArgumentList.Add(BootstrapEnabled() ? _bootstrapName : "off");
+        if (expectedCreationTime != 0)
+        {
+            // Bind the sibling's --attach reopen to the exact process instance
+            // this loader already identified ( PID reuse after the parent's
+            // handle check must not redirect the injection ).
+            psi.ArgumentList.Add("--expect-creation");
+            psi.ArgumentList.Add(
+                expectedCreationTime.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            );
+            _log.Detail(
+                $"Passing expected process creation time {expectedCreationTime} to the sibling loader for "
+                    + $"PID {pid}."
+            );
+        }
         // The ACTUALLY read configuration travels along ( L8 ): otherwise a
         // sibling started via <loadername>.ini or a SteamShim.ini outside its
         // own search paths would silently lose INI-only options.

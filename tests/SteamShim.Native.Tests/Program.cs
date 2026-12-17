@@ -52,6 +52,7 @@ unsafe partial class Program
         TestTickets();
         TestNativeInterfaces(root, iniPath, config);
         TestNativeR2Findings();
+        TestNativeR3Findings();
         Console.WriteLine($"PASS: {checks} checks (configuration, tickets and native ABI)");
         return 0;
     }

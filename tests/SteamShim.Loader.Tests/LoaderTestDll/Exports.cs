@@ -40,6 +40,54 @@ internal static class Exports
     [UnmanagedCallersOnly(EntryPoint = "LoaderTestBootstrapZero", CallConvs = [typeof(CallConvCdecl)])]
     public static int BootstrapZero(IntPtr module) => 0;
 
+    // R3-L-04 fixture: a bootstrap that delays only the FIRST deferred DLL of
+    // the process ( marker file keyed by PID ) and completes immediately for
+    // the following ones. Two deferred DLLs therefore exceed the old global
+    // 15 s budget while each entry stays inside its own 20 s startup gate.
+    [UnmanagedCallersOnly(EntryPoint = "LoaderTestBootstrapDelayFirst", CallConvs = [typeof(CallConvCdecl)])]
+    public static int BootstrapDelayFirst(IntPtr module)
+    {
+        try
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "SteamShim.Loader.Tests");
+            Directory.CreateDirectory(dir);
+            string marker = Path.Combine(dir, $"bootstrap_delay_{Environment.ProcessId}.done");
+            int delay = 0;
+            if (
+                int.TryParse(
+                    Environment.GetEnvironmentVariable("LOADERTEST_BOOTSTRAP_FIRST_DELAY_MS"),
+                    out int configured
+                )
+                && configured > 0
+            )
+            {
+                delay = Math.Min(configured, 19000);
+            }
+            try
+            {
+                // CreateNew is the "first bootstrap" election. The second DLL
+                // finds the file and returns immediately.
+                using var election = new FileStream(
+                    marker,
+                    FileMode.CreateNew,
+                    FileAccess.Write,
+                    FileShare.None
+                );
+                election.WriteByte(1);
+            }
+            catch (IOException)
+            {
+                return 1;
+            }
+            Thread.Sleep(delay);
+            return 1;
+        }
+        catch
+        {
+            return 0;
+        }
+    }
+
     // Bootstrap export that outlives the loader's 20 s call timeout.
     [UnmanagedCallersOnly(EntryPoint = "LoaderTestBootstrapSlow", CallConvs = [typeof(CallConvCdecl)])]
     public static int BootstrapSlow(IntPtr module)

@@ -19,48 +19,73 @@ public static unsafe partial class Native
                         "Already initialized; wrappers remain in effect until the process ends"
                     );
                 }
+            }
 
-                var config = FixConfiguration.LoadConfigured(ReadUtf8String(iniPath));
-                var runtime = new FixRuntime(config, Path.GetFullPath(ReadUtf8String(dataPath)));
-                // One-time welcome per game BUILD: the marker stores the
-                // running executable's fingerprint ( size + mtime ), so game
-                // updates make the dialog reappear exactly once ( the dialog
-                // closes itself and never blocks ).
-                WelcomeGuard.RunOnce(
-                    runtime.DataDirectory,
-                    Environment.ProcessPath ?? "",
-                    new WelcomePopup()
-                );
-                if (steamClientPath != 0 && ReadUtf8String(steamClientPath).Length > 0)
+            // All fallible work - configuration, runtime construction, the
+            // optional steamclient LoadLibrary and the environment rewrite -
+            // runs OUTSIDE SynchronizationRoot: LoadLibrary takes the Windows
+            // loader lock, and a DllMain thread holding that lock may call
+            // Wrap and wait for SynchronizationRoot ( R3-N-02 ). Nothing is
+            // published until the revalidated commit below.
+            var config = FixConfiguration.LoadConfigured(ReadUtf8String(iniPath));
+            var runtime = new FixRuntime(config, Path.GetFullPath(ReadUtf8String(dataPath)));
+            // One-time welcome per game BUILD: the marker stores the
+            // running executable's fingerprint ( size + mtime ), so game
+            // updates make the dialog reappear exactly once ( the dialog
+            // closes itself and never blocks ).
+            WelcomeGuard.RunOnce(runtime.DataDirectory, Environment.ProcessPath ?? "", new WelcomePopup());
+            if (steamClientPath != 0 && ReadUtf8String(steamClientPath).Length > 0)
+            {
+                var path = ReadUtf8String(steamClientPath);
+                if (!Path.IsPathFullyQualified(path))
                 {
-                    var path = ReadUtf8String(steamClientPath);
-                    if (!Path.IsPathFullyQualified(path))
-                    {
-                        throw new ArgumentException("Steam client path must be absolute");
-                    }
-
-                    var module = NativeLibrary.Load(path);
-                    if (NativeLibrary.TryGetExport(module, "SteamShim_Initialize", out _))
-                    {
-                        NativeLibrary.Free(module);
-                        throw new ArgumentException("Original steamclient required");
-                    }
-
-                    if (!NativeLibrary.TryGetExport(module, "CreateInterface", out _))
-                    {
-                        NativeLibrary.Free(module);
-                        throw new ArgumentException("CreateInterface is missing from the steam client");
-                    }
-
-                    loadedModule = module;
+                    throw new ArgumentException("Steam client path must be absolute");
                 }
 
-                FixConfiguration.ApplyEnvironment(config.InitialEnvironment());
-                Runtime = runtime;
-                steamClientHandle = loadedModule;
-                loadedModule = 0;
-                return 1;
+                LoaderLockProbe?.Invoke("initialize-client-load");
+                var module = NativeLibrary.Load(path);
+                if (NativeLibrary.TryGetExport(module, "SteamShim_Initialize", out _))
+                {
+                    NativeLibrary.Free(module);
+                    throw new ArgumentException("Original steamclient required");
+                }
+
+                if (!NativeLibrary.TryGetExport(module, "CreateInterface", out _))
+                {
+                    NativeLibrary.Free(module);
+                    throw new ArgumentException("CreateInterface is missing from the steam client");
+                }
+
+                loadedModule = module;
             }
+
+            FixConfiguration.ApplyEnvironment(config.InitialEnvironment());
+            nint discardedModule = 0;
+            lock (SynchronizationRoot)
+            {
+                // Revalidate: another initializer may have published while the
+                // fallible work above ran unlocked. Publish nothing then.
+                if (Runtime != null)
+                {
+                    discardedModule = loadedModule;
+                    loadedModule = 0;
+                }
+                else
+                {
+                    Runtime = runtime;
+                    steamClientHandle = loadedModule;
+                    loadedModule = 0;
+                    return 1;
+                }
+            }
+
+            // Free the extra reference OUTSIDE the lock ( Free takes the
+            // Windows loader lock ); the caller still gets "Already initialized".
+            if (discardedModule != 0)
+                NativeLibrary.Free(discardedModule);
+            throw new InvalidOperationException(
+                "Already initialized; wrappers remain in effect until the process ends"
+            );
         }
         catch (Exception error)
         {
@@ -157,7 +182,11 @@ public static unsafe partial class Native
             if (wrapped != 0)
             {
                 MaybeCloakModule();
-                EnsureOverlayStarted();
+                // Never wait for the overlay worker here: CreateInterface can
+                // run on a DllMain thread holding the Windows loader lock,
+                // and the worker's LoadLibraryExW needs that lock. The
+                // explicit attach/bootstrap path owns the readiness wait.
+                EnsureOverlayStarted(waitForPrepared: false);
             }
 
             return wrapped;
@@ -361,6 +390,11 @@ public static unsafe partial class Native
 
             try
             {
+                // Pinning and the PEB unlink take the Windows loader lock: a
+                // caller that holds SynchronizationRoot here would reintroduce
+                // the R3-N-02 inversion ( the probe lets the tests prove the
+                // lock is NOT held at this point ).
+                LoaderLockProbe?.Invoke("cloak");
                 PinModule();
                 HideModuleEntry(handle);
                 CompleteCloak();

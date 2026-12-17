@@ -191,7 +191,11 @@ public static unsafe partial class Native
                 }
 
                 var family = interfaceName[..digitStart];
-                EnsureLiveRegistry();
+                // The live registry is primed by Wrap() BEFORE SynchronizationRoot
+                // is taken ( the scan may call GetModuleHandleW and must never
+                // wait for the loader lock while this lock is held ). Refreshing
+                // it here as well would reintroduce that inversion and is
+                // unnecessary: every resolve starts from a Wrap().
                 var livePin = GetLivePinnedVersion(family);
                 string? usablePin = null;
                 var useLiveSlots = false;
@@ -265,6 +269,17 @@ public static unsafe partial class Native
                         var methodName = GetEmulatedSlotName(interfaceName, slot);
                         if (liveCrossVersion && !IsCrossVersionStableMethod(family, methodName))
                         {
+                            skippedCount++;
+                            continue;
+                        }
+                        if (!IsEmulatedSlotAbiCompatible(interfaceName, slot, requestedVersionNumber))
+                        {
+                            // The catalog stub's argument list is newer than the
+                            // requested version's ABI ( R3-N-03: the 4-argument
+                            // GetAuthSessionTicket adapter must never be mounted
+                            // for an older 3-argument SteamUser, at any slot and
+                            // from any verification source ). Pass-through keeps
+                            // the caller's own ABI intact.
                             skippedCount++;
                             continue;
                         }
@@ -429,6 +444,31 @@ public static unsafe partial class Native
     {
         var liveVersionNumber = TrailingVersionNumber(livePin);
         return family == "ISteamClient" && requestedVersionNumber is >= 17 && liveVersionNumber is >= 17;
+    }
+
+    /// <summary>
+    /// A catalog adapter carries the argument list and calling convention of
+    /// the CATALOG version it was recovered from. Adapters whose ABI only
+    /// exists from a certain family interface version on ( generated
+    /// GetEmulatedSlotMinimumVersion ) must not be mounted for an older
+    /// requested version, no matter which source verified the slot: the
+    /// caller would pass fewer arguments than the stub reads and forwards
+    /// ( x86 stack imbalance, x64 wrong argument semantics ). A version
+    /// string without a numeric suffix is treated conservatively.
+    /// </summary>
+    private static bool IsEmulatedSlotAbiCompatible(
+        string interfaceName,
+        int slot,
+        int? requestedVersionNumber
+    )
+    {
+        var minimumVersion = GetEmulatedSlotMinimumVersion(interfaceName, slot);
+        if (minimumVersion <= 0)
+        {
+            return true;
+        }
+
+        return requestedVersionNumber is int requested && requested >= minimumVersion;
     }
 
     private static bool IsCrossVersionStableMethod(string family, string? methodName) =>

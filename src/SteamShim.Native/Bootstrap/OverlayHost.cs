@@ -13,43 +13,68 @@ public static unsafe partial class Native
     /// The winmm proxy used to do this; the DLL's bootstrap contract expects a
     /// Windows thread outside DllMain, hence a background thread with a retry
     /// loop. Failure-tolerant: every problem is only logged.
+    /// <paramref name="waitForPrepared"/> is true only for the explicit
+    /// attach/bootstrap barrier ( it may wait up to 5 s for the overlay worker
+    /// to load and cloak the library ). A caller that may hold the Windows
+    /// loader lock ( CreateInterface from a DllMain-time thread, or an
+    /// EnsureAttached path ) must pass false: the worker's LoadLibraryExW
+    /// needs that lock, so waiting there would be an ABBA deadlock ( R3-N-02 ).
     /// </summary>
-    internal static void EnsureOverlayStarted()
+    internal static void EnsureOverlayStarted(bool waitForPrepared)
     {
+        var start = false;
         lock (SynchronizationRoot)
         {
-            if (overlayHostStarted || Runtime?.Configuration.Overlay != true)
+            if (!overlayHostStarted && Runtime?.Configuration.Overlay == true)
             {
+                overlayHostStarted = true;
+                start = true;
+            }
+        }
+
+        if (start)
+        {
+            LoaderLockProbe?.Invoke("start-overlay");
+            var thread = new Thread(OverlayWorker) { IsBackground = true, Name = "SteamShim overlay host" };
+            try
+            {
+                thread.Start();
+            }
+            catch (Exception error)
+            {
+                lock (SynchronizationRoot)
+                {
+                    overlayHostStarted = false;
+                }
+                DebugLog($"Overlay: host thread could not be started ({error.Message}).");
+                RecordError(error);
+                overlayPrepared.Set();
                 return;
             }
-
-            overlayHostStarted = true;
-        }
-
-        var thread = new Thread(OverlayWorker) { IsBackground = true, Name = "SteamShim overlay host" };
-        try
-        {
-            thread.Start();
-        }
-        catch (Exception error)
-        {
-            lock (SynchronizationRoot)
-            {
-                overlayHostStarted = false;
-            }
-            DebugLog($"Overlay: host thread could not be started ({error.Message}).");
-            RecordError(error);
-            overlayPrepared.Set();
-            return;
         }
 
         // With HideModule the game must never see the overlay library either.
         // Wait (bounded) until it is loaded and cloaked so a direct launch
-        // resumes the game only after both modules are invisible.
-        if (Runtime?.Configuration.HideModule == true && !overlayPrepared.Wait(5000))
+        // resumes the game only after both modules are invisible. This wait is
+        // deliberately outside SynchronizationRoot and skipped by callers that
+        // may hold the loader lock.
+        if (
+            waitForPrepared
+            && overlayHostStarted
+            && Runtime?.Configuration.HideModule == true
+            && !WaitForOverlayPrepared()
+        )
         {
             DebugLog("Overlay: library did not become ready within 5 s - continuing.");
         }
+    }
+
+    private static bool WaitForOverlayPrepared()
+    {
+        // The wait itself blocks for up to 5 s: only the explicit
+        // attach/bootstrap barrier calls it, never a loader-lock path.
+        LoaderLockProbe?.Invoke("overlay-wait");
+        return overlayPrepared.Wait(5000);
     }
 
     private static void OverlayWorker()
@@ -76,6 +101,7 @@ public static unsafe partial class Native
             nint overlayModule;
             try
             {
+                LoaderLockProbe?.Invoke("overlay-load");
                 overlayModule = LoadLibraryExW(overlayPath, 0, LoadWithAlteredSearchPath);
             }
             finally

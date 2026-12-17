@@ -12,13 +12,20 @@ internal static unsafe partial class Program
             log.Error("No target exe specified ('--exe' or INI key 'Exe').");
             return null;
         }
-        string? path = ResolveExistingFile(
-            o.TargetExe,
-            new[] { Environment.CurrentDirectory, AppContext.BaseDirectory }
-        );
+        // Elevated runs never resolve the target from the current directory
+        // (R3-L-07) - only from the loader directory unless an explicit path
+        // is given.
+        string[] targetSearchDirs = TrustPolicy.Elevated
+            ? new[] { AppContext.BaseDirectory }
+            : new[] { Environment.CurrentDirectory, AppContext.BaseDirectory };
+        string? path = ResolveExistingFile(o.TargetExe, targetSearchDirs);
         if (path is null)
         {
             log.Error($"Target exe not found: '{o.TargetExe}'.");
+            return null;
+        }
+        if (!RequireTrustedLaunchInput(path, "target exe", log))
+        {
             return null;
         }
         return path;
@@ -28,7 +35,11 @@ internal static unsafe partial class Program
     {
         // One search order for the default DLL AND for '--dll' ( L7 ): game
         // folder, folder of the started exe, current directory, loader folder.
-        string[] searchDirs = { workDir, exeDir, Environment.CurrentDirectory, AppContext.BaseDirectory };
+        // An elevated loader drops the current directory (R3-L-07); every
+        // remaining candidate still goes through the trust check.
+        string[] searchDirs = TrustPolicy.Elevated
+            ? new[] { workDir, exeDir, AppContext.BaseDirectory }
+            : new[] { workDir, exeDir, Environment.CurrentDirectory, AppContext.BaseDirectory };
         if (o.DllFiles.Count > 0)
         {
             return ResolveDllList(o.DllFiles, searchDirs, log);
@@ -39,6 +50,10 @@ internal static unsafe partial class Program
             log.Error(
                 "No DLL specified and no 'SteamShim.dll' found in the game folder - please pass --dll."
             );
+            return null;
+        }
+        if (!RequireTrustedLaunchInput(def, "DLL", log))
+        {
             return null;
         }
         log.Detail($"No --dll given - using default: {def}");
@@ -63,6 +78,10 @@ internal static unsafe partial class Program
             }
             else
             {
+                if (!RequireTrustedLaunchInput(p, "DLL", log))
+                {
+                    return null;
+                }
                 resolved.Add(p);
             }
         }
@@ -103,9 +122,41 @@ internal static unsafe partial class Program
     }
 
     /// <summary>
+    /// R3-L-07 preflight for every executable/code/configuration file the
+    /// loader uses. Normal runs are untouched; an elevated run requires the
+    /// file and its path chain to pass the trust policy and keeps a handle
+    /// ( no write/delete sharing ) for the rest of the loader lifetime.
+    /// </summary>
+    private static bool RequireTrustedLaunchInput(string path, string what, Logger log)
+    {
+        if (!TrustPolicy.Elevated)
+        {
+            return true;
+        }
+        if (!TrustPolicy.IsTrustedFile(path, out string reason))
+        {
+            log.Error(
+                $"Refusing to use {what} '{path}' while running elevated: {reason}. "
+                    + TrustPolicy.ElevatedGuidance
+            );
+            return false;
+        }
+        if (!TrustPolicy.TryProtectFile(path, out string? protectError))
+        {
+            log.Error(
+                $"Refusing to use {what} '{path}' while running elevated: the file could not be held "
+                    + $"open without write/delete sharing ({protectError})."
+            );
+            return false;
+        }
+        log.Detail($"Elevated trust policy: verified and locked {what} '{path}'.");
+        return true;
+    }
+
+    /// <summary>
     /// Configuration candidates (in this order): --ini, SteamShim.ini next to the
-    /// loader, SteamShim.ini in the working directory, &lt;loader name&gt;.ini next to
-    /// the loader.
+    /// loader, SteamShim.ini in the working directory ( non-elevated only ),
+    /// &lt;loader name&gt;.ini next to the loader.
     /// </summary>
     private static string? FindConfigPath(Options? o = null)
     {
@@ -119,12 +170,14 @@ internal static unsafe partial class Program
         {
             dir = AppContext.BaseDirectory;
         }
-        string[] candidates =
+        var candidates = new List<string> { Path.Combine(dir, "SteamShim.ini") };
+        // R3-L-07: the current directory is attacker-controlled in the
+        // elevated threat model - it is not a configuration search path then.
+        if (!TrustPolicy.Elevated)
         {
-            Path.Combine(dir, "SteamShim.ini"),
-            Path.Combine(Environment.CurrentDirectory, "SteamShim.ini"),
-            Path.Combine(dir, Path.GetFileNameWithoutExtension(exe) + ".ini"),
-        };
+            candidates.Add(Path.Combine(Environment.CurrentDirectory, "SteamShim.ini"));
+        }
+        candidates.Add(Path.Combine(dir, Path.GetFileNameWithoutExtension(exe) + ".ini"));
         foreach (string c in candidates)
         {
             if (File.Exists(c))
@@ -172,6 +225,23 @@ internal static unsafe partial class Program
         if (iniPath is null)
         {
             return;
+        }
+        if (TrustPolicy.Elevated)
+        {
+            if (!TrustPolicy.IsTrustedFile(iniPath, out string trustReason))
+            {
+                throw new FormatException(
+                    $"Refusing to read configuration '{iniPath}' while running elevated: {trustReason}. "
+                        + TrustPolicy.ElevatedGuidance
+                );
+            }
+            if (!TrustPolicy.TryProtectFile(iniPath, out string? protectError))
+            {
+                throw new FormatException(
+                    $"Refusing to read configuration '{iniPath}' while running elevated: the file could "
+                        + $"not be held open without write/delete sharing ({protectError})."
+                );
+            }
         }
         // Remember which file was ACTUALLY read: delegated sibling launches get
         // it passed as --ini so they see the very same configuration.
@@ -336,6 +406,11 @@ MAIN OPTIONS
                       with --remove-steam-appid a steam_appid.txt next to the
                       target exe is guarded as well; hijack is not available
                       for a running thread)
+  --expect-creation <FILETIME>
+                      Helper/advanced: bind --attach to one exact process
+                      instance (creation time as a Windows FILETIME). Sibling
+                      delegation sets it automatically; a mismatch refuses the
+                      injection (exit 4), defeating PID reuse.
   --workdir <dir>     Working directory for the game process (INI: WorkDir)
   --no-wait           Exit right after the start (+ injection); rejected for
                       --debug and whenever the inject pattern does NOT match
@@ -360,6 +435,18 @@ MAIN OPTIONS
                       loaders)
   --ini-map <name>    Read the configuration from a named in-memory mapping
                       (used by launcher-managed starts; no INI file is written)
+
+ELEVATED LOADER (ADMIN) TRUST POLICY
+  An elevated loader does not search the current directory. The target exe,
+  DLLs, sibling loader and INI files must live in administrator-owned,
+  non-user-writable locations: every path component must be owned by
+  SYSTEM/Administrators/TrustedInstaller (or a service SID) and its ACL must
+  not grant write-like access to other principals; reparse points are
+  rejected. The loader holds read handles without write/delete sharing for the
+  run so validated files cannot be swapped before LoadLibraryW/CreateProcessW.
+  Untrusted inputs are refused with a clear message and exit code 2 (or 4 for
+  a sibling-DLL injection step). Run the loader without administrator rights
+  when the game or configuration lives in a user-writable folder.
 
 EXIT CODES: 0 ok (or the game's exit code), 2 usage (also for an
 unreadable configuration file - access denied or a broken INI - so a clean

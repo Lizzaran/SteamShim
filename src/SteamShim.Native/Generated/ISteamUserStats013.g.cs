@@ -228,7 +228,7 @@ public static unsafe partial class Native
         {
             return GetScratchUtf8Pointer(
                 Runtime.Schema.Attribute(ReadUtf8String(name), ReadUtf8String(key)),
-                ScratchChannel.StatsSchema
+                ScratchChannel.AchievementDisplayAttribute
             );
         }
         catch (Exception error)
@@ -287,7 +287,7 @@ public static unsafe partial class Native
                 iAchievement < Runtime.Schema.Achievements.Count
                     ? Runtime.Schema.Achievements[(int)iAchievement].Name
                     : "",
-                ScratchChannel.StatsSchema
+                ScratchChannel.AchievementName
             );
         }
         catch (Exception error)
@@ -1265,7 +1265,7 @@ public static unsafe partial class Native
         {
             return GetScratchUtf8Pointer(
                 Runtime.Schema.Attribute(ReadUtf8String(name), ReadUtf8String(key)),
-                ScratchChannel.StatsSchema
+                ScratchChannel.AchievementDisplayAttribute
             );
         }
         catch (Exception error)
@@ -1324,7 +1324,7 @@ public static unsafe partial class Native
                 iAchievement < Runtime.Schema.Achievements.Count
                     ? Runtime.Schema.Achievements[(int)iAchievement].Name
                     : "",
-                ScratchChannel.StatsSchema
+                ScratchChannel.AchievementName
             );
         }
         catch (Exception error)
