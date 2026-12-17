@@ -10,15 +10,7 @@ public static class UnsavedChanges
 {
     public static Task<UnsavedChoice> AskAsync(Window owner)
     {
-        var dialog = new Window
-        {
-            Title = "Unsaved changes",
-            Width = 420,
-            SizeToContent = SizeToContent.Height,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            ShowInTaskbar = false,
-            CanResize = false,
-        };
+        var dialog = new Window { Title = "Unsaved changes", Width = 420 };
         Button Option(string label, UnsavedChoice choice)
         {
             var button = new Button
@@ -58,7 +50,7 @@ public static class UnsavedChanges
             },
         };
         // Closing the prompt via the title bar returns the default choice, Cancel.
-        WindowHeader.StyleDialog(dialog);
+        WindowHeader.StyleDialog(dialog, minHeight: 160, maxHeight: 240);
         return dialog.ShowDialog<UnsavedChoice>(owner);
     }
 

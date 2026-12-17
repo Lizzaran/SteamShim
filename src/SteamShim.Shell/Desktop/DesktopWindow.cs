@@ -19,35 +19,49 @@ internal sealed record DesktopPlacement(int Left, int Top, double Width, double 
 [JsonSerializable(typeof(DesktopPlacement))]
 internal sealed partial class PlacementContext : JsonSerializerContext;
 
+internal readonly record struct WindowLimits(Size Minimum, Size Maximum)
+{
+    internal WindowLimits ForWorkArea(PixelSize pixels, double scaling)
+    {
+        var available = pixels.ToSize(scaling);
+        return new(Minimum.Constrain(available), Maximum.Constrain(available));
+    }
+}
+
 internal sealed class DesktopWindow
 {
     private readonly Window window;
+    private readonly Screens screens;
     private readonly string? path;
     private readonly Func<long?>? selection;
-    private readonly double minimumWidth;
-    private readonly double minimumHeight;
+    private readonly WindowLimits limits;
     private DesktopPlacement? last;
     private readonly Size initialSize;
     private readonly PixelPoint? initialPosition;
     internal long? SelectedId => last?.SelectedId;
 
-    internal DesktopWindow(Window window, string name, Func<long?>? selection = null)
+    internal DesktopWindow(Window window, string? name = null, Func<long?>? selection = null)
     {
         this.window = window;
+        screens = window.Screens;
+        window.CanMaximize = false;
         if (DesktopSession.IsCheck)
         {
-            // Include modal editors opened by the launcher in the hidden UI check.
+            // Keep modal dialogs hidden throughout the UI check.
             window.ShowInTaskbar = false;
             window.Opacity = 0;
             window.ShowActivated = false;
         }
         this.selection = selection;
-        minimumWidth = window.MinWidth;
-        minimumHeight = window.MinHeight;
-        window.KeyDown += OnKey;
+        limits = new(
+            new Size(window.MinWidth, window.MinHeight),
+            new Size(window.MaxWidth, window.MaxHeight)
+        );
+        if (name != null)
+            window.KeyDown += OnKey;
         window.Closed += Closed;
         // The isolated UI check must run the same sizing logic without touching user settings.
-        if (DesktopInfo.LogToDisk)
+        if (name != null && DesktopInfo.LogToDisk)
         {
             path = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -68,9 +82,14 @@ internal sealed class DesktopWindow
             }
         }
         var screen = last is { } state
-            ? window.Screens.ScreenFromPoint(new PixelPoint(state.Left, state.Top))
+            ? screens.ScreenFromPoint(new PixelPoint(state.Left, state.Top))
             : null;
-        Fit(screen ?? window.Screens.Primary, true);
+        initialSize = new Size(
+            last?.Width > 0 ? last.Width : window.Width,
+            last?.Height > 0 ? last.Height : window.Height
+        );
+        if (window.WindowStartupLocation != WindowStartupLocation.CenterOwner)
+            Fit(screen ?? screens.Primary, initialSize);
         if (screen != null && last is { } prior)
         {
             var area = screen.WorkingArea;
@@ -78,11 +97,7 @@ internal sealed class DesktopWindow
             initialPosition = Clamp(area, screen.Scaling, prior.Left, prior.Top, window.Width, window.Height);
             window.Position = initialPosition.Value;
         }
-        initialSize = new Size(window.Width, window.Height);
         window.Opened += Opened;
-        window.PositionChanged += Capture;
-        window.SizeChanged += Capture;
-        window.ScalingChanged += Scale;
     }
 
     internal static PixelPoint Clamp(
@@ -98,7 +113,7 @@ internal sealed class DesktopWindow
             Math.Clamp(y, area.Y, Math.Max(area.Y, area.Bottom - (int)Math.Ceiling(height * scale)))
         );
 
-    private void Fit(Avalonia.Platform.Screen? screen, bool restore)
+    private void Fit(Avalonia.Platform.Screen? screen, Size? requested = null)
     {
         if (
             screen == null
@@ -107,23 +122,25 @@ internal sealed class DesktopWindow
             || screen.WorkingArea.Height <= 0
         )
             return;
-        var width = Math.Min(window.MaxWidth, screen.WorkingArea.Width / screen.Scaling);
-        var height = Math.Min(window.MaxHeight, screen.WorkingArea.Height / screen.Scaling);
-        window.MinWidth = Math.Min(minimumWidth, width);
-        window.MinHeight = Math.Min(minimumHeight, height);
-        window.Width = Math.Clamp(
-            restore && last?.Width > 0 ? last.Width : window.Width,
-            window.MinWidth,
-            width
-        );
-        window.Height = Math.Clamp(
-            restore && last?.Height > 0 ? last.Height : window.Height,
-            window.MinHeight,
-            height
-        );
+        // Always start with the design limits so moving back to a larger monitor restores them.
+        var (min, max) = limits.ForWorkArea(screen.WorkingArea.Size, screen.Scaling);
+        if (requested == null && window.MaxWidth == max.Width && window.MaxHeight == max.Height)
+            return;
+        var size = requested ?? window.Bounds.Size;
+        window.MinWidth = min.Width;
+        window.MinHeight = min.Height;
+        window.MaxWidth = max.Width;
+        window.MaxHeight = max.Height;
+        window.Width = Math.Clamp(size.Width, min.Width, max.Width);
+        if (!window.SizeToContent.HasFlag(SizeToContent.Height))
+            window.Height = Math.Clamp(size.Height, min.Height, max.Height);
     }
 
-    private void Scale(object? sender, EventArgs e) => Fit(window.Screens.ScreenFromWindow(window), false);
+    private void ScreenChanged(object? sender, EventArgs e)
+    {
+        if (window.IsVisible && window.WindowState == WindowState.Normal)
+            Fit(screens.ScreenFromWindow(window));
+    }
 
     private void Opened(object? sender, EventArgs e)
     {
@@ -134,11 +151,9 @@ internal sealed class DesktopWindow
             {
                 if (!window.IsVisible)
                     return;
-                window.Width = initialSize.Width;
-                window.Height = initialSize.Height;
-                var target = initialPosition is { } saved ? window.Screens.ScreenFromPoint(saved) : null;
-                var screen = target ?? window.Screens.ScreenFromWindow(window);
-                Fit(screen, false);
+                var target = initialPosition is { } saved ? screens.ScreenFromPoint(saved) : null;
+                var screen = target ?? screens.ScreenFromWindow(window);
+                Fit(screen, initialSize);
                 if (screen != null)
                 {
                     var position = target != null && initialPosition is { } prior ? prior : window.Position;
@@ -148,9 +163,18 @@ internal sealed class DesktopWindow
                         position.X,
                         position.Y,
                         window.Width,
-                        window.Height
+                        window.SizeToContent.HasFlag(SizeToContent.Height)
+                            ? window.Bounds.Height
+                            : window.Height
                     );
                 }
+                window.PositionChanged += ScreenChanged;
+                window.ScalingChanged += ScreenChanged;
+                screens.Changed += ScreenChanged;
+                if (path == null)
+                    return;
+                window.PositionChanged += Capture;
+                window.SizeChanged += Capture;
                 Capture(window, EventArgs.Empty);
             },
             DispatcherPriority.Loaded
@@ -180,7 +204,9 @@ internal sealed class DesktopWindow
         window.Opened -= Opened;
         window.PositionChanged -= Capture;
         window.SizeChanged -= Capture;
-        window.ScalingChanged -= Scale;
+        window.PositionChanged -= ScreenChanged;
+        window.ScalingChanged -= ScreenChanged;
+        screens.Changed -= ScreenChanged;
         window.KeyDown -= OnKey;
         window.Closed -= Closed;
         if (path == null || last == null)
@@ -237,11 +263,6 @@ internal sealed class DesktopWindow
             Title = "About SteamShim",
             Icon = owner.Icon,
             Width = 420,
-            SizeToContent = SizeToContent.Height,
-            CanResize = false,
-            CanMaximize = false,
-            ShowInTaskbar = false,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
         };
         dialog.KeyDown += (_, e) =>
         {
@@ -301,7 +322,7 @@ internal sealed class DesktopWindow
                 },
             },
         };
-        WindowHeader.StyleDialog(dialog);
+        WindowHeader.StyleDialog(dialog, minHeight: 200, maxHeight: 320);
         return dialog;
     }
 

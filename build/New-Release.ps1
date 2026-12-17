@@ -73,7 +73,6 @@ try {
     Copy-Release (Join-Path $distFix 'SteamShim.dll')          $release
     Copy-Release (Join-Path $distFix 'SteamShim.Overlay.dll')  $release
     Copy-Release (Join-Path $distFix 'SteamShim.ini')          $release
-    Copy-Release (Join-Path $distFix 'MinHook-LICENSE.txt')    $release
 
     # x86 set: the sibling loader keeps its plain name INSIDE the x86 folder -
     # the loader's sibling resolution probes x86\SteamShim.Loader.exe first,

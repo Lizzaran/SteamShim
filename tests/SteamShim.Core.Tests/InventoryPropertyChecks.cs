@@ -46,6 +46,7 @@ partial class Program
 
     static void CheckUpdateHandles(string root, string definitionsPath)
     {
+        CheckPropertyListGrowth(root, definitionsPath);
         var originalDirectory = Environment.CurrentDirectory;
         var source = Directory.CreateDirectory(Path.Combine(root, "inventory-source")).FullName;
         var other = Directory.CreateDirectory(Path.Combine(root, "inventory-other")).FullName;
@@ -118,6 +119,59 @@ partial class Program
         Check(
             !inventory.Submit(callbacks, wideHandle) && !inventory.SetProperty(wideHandle, 10, "name", "a"),
             "destroyed handles cannot be reused through a wider value"
+        );
+    }
+
+    static void CheckPropertyListGrowth(string root, string definitionsPath)
+    {
+        var path = Path.Combine(root, "property-list.json");
+        var callbacks = new CallbackDispatcher();
+        var inventory = new LocalInventory(definitionsPath, path);
+        var handle = (ulong)inventory.Create(callbacks);
+        for (int i = 0; i < 16; i++)
+            Check(inventory.SetProperty(handle, 10, $"note{i:D2}", "x"), "add short property");
+        Check(
+            inventory.Submit(callbacks, handle) && new FileInfo(path).Length < 2048,
+            "sixteen short names stay compact"
+        );
+        using (var compact = JsonDocument.Parse(File.ReadAllBytes(path)))
+        {
+            var names = compact.RootElement.GetProperty("10").GetProperty("available_properties").GetString();
+            Check(
+                names == "\"note00\"," + string.Join(',', Enumerable.Range(1, 15).Select(i => $"note{i:D2}")),
+                "every short name appears once without nested quoting"
+            );
+        }
+        const string special = "a,\"b";
+        Check(
+            inventory.SetProperty(handle, 10, special, "x") && inventory.Submit(callbacks, handle),
+            "a name containing delimiters can be added"
+        );
+        var once = File.ReadAllBytes(path);
+        Check(
+            inventory.SetProperty(handle, 10, special, "x")
+                && inventory.Submit(callbacks, handle)
+                && once.SequenceEqual(File.ReadAllBytes(path)),
+            "updating a quoted name does not append another copy"
+        );
+
+        // Read a list written by the older recursive quoting algorithm and append without changing its prefix.
+        const string legacy = "\"\\\"one\\\",two\",three";
+        File.WriteAllText(
+            path,
+            "{\"10\":{\"available_properties\":" + JsonSerializer.Serialize(legacy) + "}}"
+        );
+        var reopened = new LocalInventory(definitionsPath, path);
+        var next = (ulong)reopened.Create(callbacks);
+        Check(
+            reopened.SetProperty(next, 10, "four", "x") && reopened.Submit(callbacks, next),
+            "legacy properties remain editable"
+        );
+        using var saved = JsonDocument.Parse(File.ReadAllBytes(path));
+        Check(
+            saved.RootElement.GetProperty("10").GetProperty("available_properties").GetString()
+                == legacy + ",four",
+            "legacy prefix is retained without recursive quoting"
         );
     }
 

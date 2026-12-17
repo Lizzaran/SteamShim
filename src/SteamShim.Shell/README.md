@@ -4,12 +4,18 @@ The Windows x64 desktop applications manage local profiles and the game library.
 
 Both apps use the Windows Segoe UI font. Skia renders through the Windows OpenGL driver (WGL) with a software fallback, so the executables can omit ANGLE and the embedded Inter fonts. Hardware acceleration depends on the display driver. Skia and HarfBuzz remain statically linked.
 
-| Application | Minimum | Default | Maximum |
+| Window | Minimum | Default | Maximum |
 | --- | --- | --- | --- |
 | Launcher | 880 × 580 | 1120 × 754 | 1440 × 960 |
 | Configurator | 880 × 600 | 1040 × 744 | 1280 × 960 |
+| Add game | 800 × 660 | 980 × 720 | 1280 × 960 |
+| Store search for App IDs and DLC | 580 × 460 | 740 × 600 | 1040 × 850 |
+| About | 420 × 200 | Fits content | 420 × 320 |
+| Rename game | 440 × 220 | Fits content | 440 × 300 |
+| Unsaved changes | 420 × 160 | Fits content | 420 × 240 |
+| Messages and confirmations | 500 × 168 | Fits content | 500 × 460 |
 
-Dimensions are in logical units. Windows display scaling affects the actual pixel size. If the work area is smaller than the minimum, the window adapts to fit. Resize with the window edges. The maximize button stays visible and disabled.
+Dimensions are in logical units. Both limits adjust to the current monitor's work area and display scaling. None of the application windows can be maximized. The first four windows support resizing from their edges and show a disabled maximize button. The smaller dialogs have a fixed width and adjust their height to the content. Windows manages the native file and folder pickers.
 
 The launcher allows one window per Windows user and session. A second launch signals the existing window, which restores itself if minimized and requests focus. The separate configurator can run in multiple windows. Select the information icon or press **F1** for the version and short build ID. Hover over the version for the full build ID. Press **Esc** or select **×** to close the dialog. The two applications use the same version from [Desktop.props](../../build/Desktop.props).
 
@@ -25,11 +31,13 @@ Position and size are saved separately in `%LOCALAPPDATA%\SteamShim\desktop-laun
 
 ## Library actions and artwork
 
+- In **Add game**, review the executable, library title and Steam App ID under **Game details**. **Find App ID** opens the same search as the Configurator. The reset arrows restore detected values. **Scan results** shows the details of the folder scan.
+- The **DLC** tab lists names and IDs from the local profile. **Fetch DLC** merges store results and keeps existing choices by ID. Entries start checked. Use **Ctrl+F** to filter by name or ID and **Esc** to clear the filter. With a filter, the selection buttons affect only visible rows. Clear the filter and choose **Clear all** to add the game without DLC entries. Saving updates the proposed library entry and leaves the original INI untouched.
 - Drag one or more local folders into the launcher or press **Ctrl+O**. The launcher checks the current library before adding folders. A folder already in the library is selected without creating a duplicate. If another window removed the game, you can add its folder again immediately.
 - Filter by storage mode or use **Ctrl+F**. Press **Enter** for settings, **F2** to rename and **Delete** in the list to request removal. Removing an entry requires confirmation. If the record changes during confirmation, review the updated entry and confirm again.
 - Right-click an entry or use the three-dot menu to rename, relink a moved folder, copy a path, open Explorer or refresh metadata. Relinking leaves files in place. In a saved managed profile, absolute paths below the previous game folder follow the new folder. External paths keep their values. Standalone profiles are read from the new location.
 - **About** shows up to three lines of the English Steam description and up to four community tags. Hover over the description to read the full text. Store, Community, Guides and SteamDB open in the default browser. A positive Steam App ID in the selected profile enables the links and lookup.
-- **Quick settings** edits the same profile as the Configurator. Language and overlay changes save immediately. Launch options save on Enter or when the field loses focus. Press Esc to discard a pending text edit.
+- **Quick settings** edits the same profile as the Configurator. Language and overlay changes save immediately. Launch options save on Enter or when the field loses focus. Automatic refresh keeps your draft. If another editor changes the same text, the launcher pauses saving and shows a warning. Copy your draft if you want to keep it, then press Esc to load the saved text. If you switch games with outstanding drafts, the launcher asks before discarding them on exit.
 - Every five seconds the active launcher checks the library and profile files. It detects external library repairs even while displaying a load error. It checks the library and recently changed profiles by content because rapid writes can share both timestamps. For settled INIs on NTFS, the launcher checks metadata between periodic content checks. Unchanged INIs reuse their parsed details. Press **F5** to clear that cache and refresh the library.
 - A yellow warning triangle and a message in the list and details identify missing game folders and missing, unreadable or damaged standalone profiles. Repair the file or relink the folder to clear the warning on refresh.
 - Visible entries use the Steam Community icon. If it is unavailable, the launcher tries the executable's Windows icon, then the Steam cover and finally the game's initial. The selected game uses a separate cover and banner. For uncached icons the launcher requests the icon hash from `api.steampowered.com` by App ID and region. All artwork comes from `shared.fastly.steamstatic.com`. No local paths, account credentials or Steam client cache are used.
@@ -58,7 +66,7 @@ Leave **Data directory** blank to use `%LOCALAPPDATA%\SteamShim\<RealAppId>`. Th
 - Resetting the last supported Standalone value leaves a default language setting so the launcher can still read the profile. For a game opened from the library, **Open in Explorer** resolves other relative paths against the game folder when there is no absolute installation directory. Copy keeps the displayed value.
 - Switching modes requires confirmation. Changing either the active legacy profile or the game INI while the question is open cancels the move. Before a file is replaced or removed, the editor saves a copy in `%LOCALAPPDATA%\SteamShim\ProfileBackups` with the game ID and the move’s unique ID in the filename. Only fields supported by this editor move into the managed profile. Original comments and other INI fields remain available in the backup.
 - **Restore backup** is available when the library is missing or damaged and a previous snapshot exists. Review the game count before confirming. A successful restore clears the query and mode filter so all restored games are visible. See [library recovery](../../README.md#library-recovery).
-- The library and recovery preview both reject unknown profile modes. Correct an unsupported mode before editing. Older records with no mode retain their previous behavior.
+- The library and recovery preview both reject unknown file versions and profile modes. Use a compatible launcher to open a newer file. Older records with no mode retain their previous behavior.
 - When two windows edit the same INI or `.json` ( formerly `.gui.json` ) profile, saving an outdated copy shows a conflict. Use **Save as** to keep your edits in a separate file before reopening the original.
 - When you omit the extension, the Configurator appends `.ini`. If that creates a different destination that already exists, select the full filename explicitly to replace it.
 - If an INI section header is incomplete, fix the square brackets before editing or changing modes. The warning protects settings that would otherwise be read under the wrong section.

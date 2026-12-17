@@ -52,6 +52,9 @@ try {
             Copy-Item -LiteralPath $source -Destination $file
             $digest = Invoke-DesktopWindowCheck -Project $desktop.Project -Executable $file -Configuration $Configuration
             Write-Output "$name matched $($digest.Substring(0,8)) and passed the isolated window check."
+            $other = if ($Configuration -eq 'Release') { 'Debug' } else { 'Release' }
+            Invoke-DesktopWindowCheck -Project $desktop.Project -Executable $file -Configuration $other -ExpectMismatch
+            Write-Output "$name rejected the $other build ID."
             if ($app -eq 'Launcher') {
                 $instance = [guid]::NewGuid().ToString('N')
                 $arguments = @('--ui-check-instance', $instance)

@@ -250,8 +250,19 @@ internal sealed class Profile
         var doc = ini?.Document.Copy() ?? IniFile.Parse("");
         void Put(string section, string key, string value, string old)
         {
-            if (ini == null || old != value)
-                doc.Set(section, key, value);
+            if (ini != null && old == value)
+                return;
+            doc.Set(section, key, value);
+            if (key is "Exe" or "Args" or "WorkDir")
+            {
+                // Check the effective text using the same fallback rules as reopening the profile.
+                if (section == "Loader" && value.Length == 0)
+                    doc.Remove("SteamShim", key);
+                if ((Loader(doc, key) ?? "") != value)
+                    throw new InvalidDataException(
+                        $"The profile cannot preserve {key}. No changes were saved."
+                    );
+            }
         }
         if (values.Language.Length == 0)
             doc.SetValue("Main", "Language", "");

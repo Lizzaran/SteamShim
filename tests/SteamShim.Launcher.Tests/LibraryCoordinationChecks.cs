@@ -38,6 +38,7 @@ public sealed partial class LauncherTests
         child.Name = "lost";
         child.Extra!.Clear();
         var fresh = library.FindByFolder(dir)!;
+        var detached = JsonSerializer.Deserialize<GameRecord>(JsonSerializer.Serialize(fresh))!;
         Check(
             fresh.Title == "Original" && fresh.FileHashes!.Count == 1 && fresh.Extra!.Count == 1,
             "cache protects nested metadata"
@@ -53,7 +54,21 @@ public sealed partial class LauncherTests
         changed.Title = "New";
         competing.Update(changed);
         Check(library.LoadGames().Single().Title == "New", "fresh bytes invalidate the cache");
+        Check(library.FindByFolder(dir)?.Title == "New", "the folder index follows refreshed data");
+        Throws<IOException>(
+            () => library.Update(detached),
+            "deserialized records cannot overwrite newer edits"
+        );
         Throws<IOException>(() => library.Update(fresh), "old editor remains stale after cache refresh");
+        var relocated = library.FindByFolder(dir)!;
+        relocated.Folder = root.CreateSubdirectory("relocated").FullName;
+        library.Update(relocated);
+        Check(
+            library.FindByFolder(dir) == null && library.FindByFolder(relocated.Folder)?.Id == game.Id,
+            "relocating a record invalidates both folder lookups"
+        );
+        library.Delete(game.Id);
+        Check(library.FindByFolder(relocated.Folder) == null, "removed folders leave the index");
     }
 
     [TestMethod]

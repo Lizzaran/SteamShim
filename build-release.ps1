@@ -40,6 +40,7 @@ Usage: .\build-release.ps1 [task] [options]
   Generate Regenerate sources and format the project.
 
 Release -Clean uses a fresh compilation directory and leaves the normal cache intact.
+Release -Zip archives only the files and folders staged for release.
 Release -Strict requires all requested components, including both desktop apps unless skipped.
 Demo reuses verified x64 and x86 output in artifacts/demo and artifacts/demo-x86. -Clean forces a new publish, -Check adds offline tests.
 Build, Test and Desktop accept -Configuration Debug|Release (default Release).

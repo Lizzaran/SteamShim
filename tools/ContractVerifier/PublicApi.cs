@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 
 internal static class PublicApi
 {
@@ -66,7 +67,12 @@ internal static class PublicApi
             return declaration;
         }
 
-        var defaultValue = Convert.ToString(parameter.DefaultValue, CultureInfo.InvariantCulture) ?? "null";
+        var defaultValue = parameter.DefaultValue switch
+        {
+            null => "null",
+            string value => JsonSerializer.Serialize(value),
+            var other => Convert.ToString(other, CultureInfo.InvariantCulture),
+        };
         return declaration + " = " + defaultValue;
     }
 }

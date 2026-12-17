@@ -1,11 +1,33 @@
 using System.Text;
+using Avalonia;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SteamShim;
+using SteamShim.Shell.Desktop;
 using SteamShim.Shell.Profiles;
 using SteamShim.Shell.ViewModels;
 
 public sealed partial class ShellTests
 {
+    [TestMethod]
+    public void CheckWindowLimitsAcrossDisplays()
+    {
+        var limits = new WindowLimits(new Size(880, 600), new Size(1280, 960));
+        var small = limits.ForWorkArea(new PixelSize(1200, 810), 1.5);
+        Check(
+            small.Minimum == new Size(800, 540) && small.Maximum == small.Minimum,
+            "a scaled display can be smaller than both minimum dimensions"
+        );
+        var wide = limits.ForWorkArea(new PixelSize(1920, 1000), 1.25);
+        Check(
+            wide.Minimum == limits.Minimum && wide.Maximum == new Size(1280, 800),
+            "only the height is constrained by a short work area"
+        );
+        Check(
+            limits.ForWorkArea(new PixelSize(2560, 1400), 1) == limits,
+            "the original size limits still apply when moving to a larger monitor"
+        );
+    }
+
     [TestMethod]
     public async Task CheckDraftDialogScope()
     {

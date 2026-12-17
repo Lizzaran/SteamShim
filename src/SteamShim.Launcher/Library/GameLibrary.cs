@@ -13,6 +13,8 @@ public sealed class GameLibrary : IDisposable
     private byte[]? snapshot;
     private LibraryDocument? cached;
     private GameRecord[]? sorted;
+    private Dictionary<string, GameRecord>? folders;
+    private string? folderBase;
     private readonly Dictionary<long, object> editStamps = [];
     private bool loaded;
     private bool disposed;
@@ -105,6 +107,9 @@ public sealed class GameLibrary : IDisposable
         {
             json = json[3..];
         }
+        // A newer schema may no longer contain the required fields of version 1.
+        // Check the root version first so recovery cannot mistake it for a damaged file.
+        CheckFormat(json);
         var doc = JsonSerializer.Deserialize(json, LibraryJsonContext.Default.LibraryDocument);
         if (doc is null || doc.Games is null || doc.Dlc is null)
         {
@@ -112,6 +117,33 @@ public sealed class GameLibrary : IDisposable
         }
         Validate(doc);
         return doc;
+    }
+
+    private static void CheckFormat(ReadOnlySpan<byte> json)
+    {
+        var reader = new Utf8JsonReader(json);
+        if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+            return;
+        while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+        {
+            bool version = reader.ValueTextEquals("Version"u8);
+            if (!reader.Read())
+                throw new JsonException();
+            if (version)
+            {
+                if (
+                    reader.TokenType != JsonTokenType.Number
+                    || !reader.TryGetInt32(out var number)
+                    || number != 1
+                )
+                    throw new NotSupportedException(
+                        "Unsupported library version. The file was left unchanged."
+                    );
+                return;
+            }
+            reader.Skip();
+        }
+        // Legacy libraries without a Version use the default from LibraryDocument.
     }
 
     private static void Validate(LibraryDocument doc)
@@ -179,6 +211,7 @@ public sealed class GameLibrary : IDisposable
             snapshot = bytes;
             loaded = true;
             sorted = null;
+            folders = null;
             return cached = doc;
         }
         catch (JsonException error)
@@ -238,8 +271,7 @@ public sealed class GameLibrary : IDisposable
             var next = JsonSerializer.SerializeToUtf8Bytes(doc, LibraryJsonContext.Default.LibraryDocument);
             if (current is not null)
             {
-                AtomicFile.Write(Previous, current, flushToDisk: true);
-                AtomicFile.Write(path, next, flushToDisk: true);
+                AtomicFile.ReplaceWithBackup(path, next, Previous);
             }
             else
             {
@@ -248,6 +280,7 @@ public sealed class GameLibrary : IDisposable
             snapshot = next;
             cached = null;
             sorted = null;
+            folders = null;
             if (edited is not null)
             {
                 editStamps[edited.Id] = edited.EditStamp = new object();
@@ -309,6 +342,7 @@ public sealed class GameLibrary : IDisposable
             snapshot = previous;
             cached = null;
             sorted = null;
+            folders = null;
             loaded = true;
             return copy;
         }
@@ -368,7 +402,25 @@ public sealed class GameLibrary : IDisposable
         lock (gate)
         {
             var key = FolderKey(folder);
-            return Read(refresh).Games.FirstOrDefault(g => MatchesFolder(g, key))?.Copy();
+            var doc = Read(refresh);
+            // Older records may use relative paths. Rebuild if their base changes.
+            if (folders == null || (folderBase != null && folderBase != Environment.CurrentDirectory))
+            {
+                var index = new Dictionary<string, GameRecord>(
+                    doc.Games.Count,
+                    StringComparer.OrdinalIgnoreCase
+                );
+                folderBase = null;
+                foreach (var record in doc.Games)
+                {
+                    if (!Path.IsPathFullyQualified(record.Folder))
+                        folderBase ??= Environment.CurrentDirectory;
+                    if (ExistingFolderKey(record.Folder) is { } existing)
+                        index.TryAdd(existing, record); // Preserve first-match behavior for legacy duplicates.
+                }
+                folders = index;
+            }
+            return folders.GetValueOrDefault(key)?.Copy();
         }
     }
 
@@ -427,12 +479,16 @@ public sealed class GameLibrary : IDisposable
             move: move
         );
 
+    /// <summary>
+    /// Saves an entry loaded or inserted by this library, or its GameRecord.Copy().
+    /// Apply imported changes to a current entry so concurrent edits can be detected.
+    /// </summary>
     public void Update(GameRecord game) =>
         Change(
             doc =>
             {
                 var old = Existing(doc, game.Id);
-                if (game.EditStamp is not null && !ReferenceEquals(old.EditStamp, game.EditStamp))
+                if (game.EditStamp is null || !ReferenceEquals(old.EditStamp, game.EditStamp))
                 {
                     throw new IOException("This game has changed since editing began. Reopen its settings.");
                 }

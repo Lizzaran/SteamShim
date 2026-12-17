@@ -21,7 +21,7 @@
         </PropertyGroup>
         <WriteLinesToFile
             File="$(_Manifest)"
-            Lines="$(AssemblyName);$(NETCoreSdkVersion);$(Version);@(_DesktopDigest->'%(FileHash)')"
+            Lines="$(AssemblyName);$(NETCoreSdkVersion);$(Version);$(Configuration);$(TargetFramework);$(RuntimeIdentifier);Optimize=$(Optimize);Aot=$(PublishAot);Trim=$(PublishTrimmed);$(OptimizationPreference);@(_DesktopDigest->'%(FileHash)')"
             Overwrite="true"
             WriteOnlyWhenDifferent="true"
         />

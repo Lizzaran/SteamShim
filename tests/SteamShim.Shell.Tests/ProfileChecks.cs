@@ -7,6 +7,30 @@ using SteamShim.Shell.ViewModels;
 public sealed partial class ShellTests
 {
     [TestMethod]
+    public void CheckClearedTextStaysEmptyAfterReopening()
+    {
+        var path = Path.Combine(root.FullName, "profile.ini");
+        foreach (var modern in new[] { "", "[Loader]\n", "[Loader]\nArgs=current\n" })
+        {
+            File.WriteAllText(
+                path,
+                "[SteamShim]\nArgs=old\nWorkDir=old-dir\nExe=old.exe\nOther=keep\n" + modern
+            );
+            var profile = Profile.Open(path);
+            Check(
+                profile.Saved.Arguments == (modern.Contains("Args=") ? "current" : "old"),
+                "section precedence"
+            );
+            profile.Save(path, profile.Saved with { Arguments = "", WorkingFolder = "", Executable = "" });
+            Check(
+                Profile.Open(path).Saved is { Arguments: "", WorkingFolder: "", Executable: "" }
+                    && IniFile.Load(path).Get("SteamShim", "Other") == "keep",
+                "clearing text never restores an old value or removes unrelated fields"
+            );
+        }
+    }
+
+    [TestMethod]
     public void CheckRepositoryStorageTemplate()
     {
         var path = Path.Combine(root.FullName, "template.ini");

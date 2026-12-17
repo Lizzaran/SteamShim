@@ -35,7 +35,6 @@ foreach ($name in 'steamshim-dist/MinHook-LICENSE.txt','steamshim-dist/SteamShim
     $null = New-Item -ItemType File -Path "artifacts/$name" -Value 'fixture' -Force
 }
 if (Test-Path 'incomplete') { Remove-Item -LiteralPath 'artifacts/steamshim-dist/SteamShim.ini' }
-if (Test-Path 'missing-notice') { Remove-Item -LiteralPath 'artifacts/steamshim-dist/MinHook-LICENSE.txt' }
 if (Test-Path 'missing-optional') { Remove-Item -LiteralPath 'artifacts/steamshim-dist/x86/SteamShim.Overlay.dll' }
 '@ | Set-Content -LiteralPath (Join-Path $build 'Publish-Distribution.ps1')
     @'
@@ -81,17 +80,15 @@ param()
     Assert-Build ((Get-Content -LiteralPath $calls -Raw).Trim() -eq 'Both') 'Expected exactly one desktop publish.'
     $iniHash = (Get-FileHash -LiteralPath (Join-Path $scratch 'artifacts/steamshim-dist/SteamShim.ini')).Hash
     Assert-Build ((Get-FileHash -LiteralPath (Join-Path $release 'SteamShim.ini')).Hash -eq $iniHash) 'Release INI changed.'
-    $noticeHash = (Get-FileHash -LiteralPath (Join-Path $scratch 'artifacts/steamshim-dist/MinHook-LICENSE.txt')).Hash
-    Assert-Build ((Get-FileHash -LiteralPath (Join-Path $release 'MinHook-LICENSE.txt')).Hash -eq $noticeHash) 'Release notice changed.'
+    $looseNotice = Join-Path $release 'MinHook-LICENSE.txt'
+    Assert-Build (!(Test-Path -LiteralPath $looseNotice)) 'Zip left a loose notice in release/.'
     $zip = Get-ChildItem -LiteralPath $release -Filter '*.zip'
     $archive = [IO.Compression.ZipFile]::OpenRead($zip.FullName)
     try {
         foreach ($file in 'Launcher.exe','Configurator.exe','SteamShim.ini') {
             Assert-Build ($null -ne $archive.GetEntry($file)) "Missing $file in the archive."
         }
-        $notice = $archive.GetEntry('MinHook-LICENSE.txt').Open()
-        try { Assert-Build ((Get-FileHash -InputStream $notice).Hash -eq $noticeHash) 'Archived notice changed.' }
-        finally { $notice.Dispose() }
+        Assert-Build ($archive.Entries.Name -notcontains 'MinHook-LICENSE.txt') 'Unexpected MinHook notice in the ZIP.'
         $stream = $archive.GetEntry('SteamShim.ini').Open()
         try { Assert-Build ((Get-FileHash -InputStream $stream).Hash -eq $iniHash) 'Archived INI changed.' }
         finally { $stream.Dispose() }
@@ -113,14 +110,6 @@ param()
     Assert-Build (Test-Path -LiteralPath $zip.FullName) 'Incomplete output replaced the previous release.'
     Remove-Item -LiteralPath (Join-Path $scratch 'incomplete')
 
-    $noticeMarker = Join-Path $scratch 'missing-notice'
-    $null = New-Item -ItemType File -Path $noticeMarker
-    try { & $entry -SkipGui; throw 'Expected missing notice failure.' } catch {
-        if ($_.Exception.Message -notlike 'Required release file missing*MinHook-LICENSE.txt') { throw }
-    }
-    Assert-Build (Test-Path -LiteralPath $zip.FullName) 'Missing notice replaced the previous release.'
-    Remove-Item -LiteralPath $noticeMarker
-
     $missing = Join-Path $scratch 'missing-optional'
     $null = New-Item -ItemType File -Path $missing
     try { & $entry -SkipGui -Strict; throw 'Expected strict packaging failure.' } catch {
@@ -129,7 +118,9 @@ param()
     Assert-Build (Test-Path -LiteralPath $zip.FullName) 'Strict mode replaced a complete package.'
     Remove-Item -LiteralPath $missing
 
+    Set-Content -LiteralPath $looseNotice -Value 'previous build'
     & $entry Release -SkipGui -Strict
+    Assert-Build (!(Test-Path -LiteralPath $looseNotice)) 'An unpacked release retained a loose notice.'
     Assert-Build ((Get-Content -LiteralPath $calls -Raw).Trim() -eq 'Both') '-SkipGui published desktop applications.'
     Assert-Build (!(Test-Path -LiteralPath $zip.FullName)) 'A previous archive survived the release.'
     Assert-Build (!(Test-Path -LiteralPath (Join-Path $release 'Launcher.exe'))) '-SkipGui left an old desktop app.'

@@ -27,18 +27,27 @@ public sealed partial class LauncherTests
             library.LibraryPath,
             JsonSerializer.SerializeToUtf8Bytes(data, LibraryJsonContext.Default.LibraryDocument)
         );
-        string first = data.Games[0].Folder;
         var refresh = Measure("library refresh (3000)", () => library.LoadGames().Count, count, 3_000_000);
-        var lookup = Measure(
-            "cached folder lookup (3000)",
-            () => (int)library.FindByFolder(first)!.Id,
-            1,
-            8_192
-        );
-        if (lookup > refresh / 4)
-            throw new InvalidOperationException(
-                "Cached lookup approached the cost of a full library refresh."
+        foreach (
+            var (label, folder, expected) in new[]
+            {
+                ("first", data.Games[0].Folder, 1),
+                ("last", data.Games[^1].Folder, count),
+                ("missing", Path.Combine(path, "missing"), 0),
+            }
+        )
+        {
+            var lookup = Measure(
+                $"cached folder lookup ({label} of 3000)",
+                () => (int)(library.FindByFolder(folder)?.Id ?? 0),
+                expected,
+                8_192
             );
+            if (lookup > refresh / 4)
+                throw new InvalidOperationException(
+                    "Cached lookup approached the cost of a full library refresh."
+                );
+        }
         var ini = new IniDocument();
         for (int i = 0; i < 20000; i++)
             ini.Set("Stats", $"sample-{i}", i.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -66,7 +75,7 @@ public sealed partial class LauncherTests
         }
         Array.Sort(elapsed);
         Array.Sort(bytes);
-        Console.WriteLine($"{name}   {elapsed[5]:F3} ms   {bytes[5]} bytes allocated");
+        Console.WriteLine($"{name}   {elapsed[5]:F4} ms   {bytes[5]} bytes allocated");
         if (bytes[5] > budget)
             throw new InvalidOperationException($"{name} exceeded the allocation budget of {budget} bytes.");
         return elapsed[5];

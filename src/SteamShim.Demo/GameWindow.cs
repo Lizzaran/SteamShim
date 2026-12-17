@@ -76,13 +76,7 @@ internal static class GameWindow
                     Key(KeyboardKey.D, KeyboardKey.Right) - Key(KeyboardKey.A, KeyboardKey.Left),
                     Key(KeyboardKey.S, KeyboardKey.Down) - Key(KeyboardKey.W, KeyboardKey.Up)
                 );
-                flight.Tick(
-                    Math.Min(GetFrameTime(), 0.05f),
-                    input,
-                    steam.Playable,
-                    steam.DlcUnlocked,
-                    paused
-                );
+                flight.Tick(GetFrameTime(), input, steam.Playable, steam.DlcUnlocked, paused);
 
                 BeginDrawing();
                 view.Draw(files, steam, flight, paused, hovering, (float)elapsed, shim);

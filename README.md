@@ -94,8 +94,10 @@ configuration, reuses up-to-date build intermediates and skips the development
 test fixtures. It assembles the package separately and only replaces the
 previous folder once assembly succeeds. The console reports elapsed time,
 unpacked size and per-file changes from the previous release.
-The distribution, launcher bundle, release folder and ZIP include
-`MinHook-LICENSE.txt`. See the [MinHook license](dependencies/MinHook/LICENSE.txt).
+The development distribution and launcher bundle include `MinHook-LICENSE.txt`.
+Both `release/` and the optional ZIP omit this file. When distributing either
+package, include the [MinHook license](dependencies/MinHook/LICENSE.txt) in
+the accompanying documentation.
 The distribution INI is refreshed from `config/SteamShim.ini` on each build.
 Keep local settings outside the generated output directories.
 

@@ -55,21 +55,43 @@ internal sealed class Flight
     {
         if (Bonus && !dlcUnlocked || !playable && (Seconds > 0 || Bonus))
             Reset(false);
-        if (!playable || paused || Finished || (Seconds == 0 && input == Vector2.Zero))
+        if (
+            !playable
+            || paused
+            || Finished
+            || !float.IsFinite(dt)
+            || dt <= 0
+            || (Seconds == 0 && input == Vector2.Zero)
+        )
             return;
 
-        Seconds += dt;
-        if (input != Vector2.Zero)
+        if (input == Vector2.Zero)
         {
-            Heading = Vector2.Normalize(input);
+            Seconds += dt;
+            return;
+        }
+
+        Heading = Vector2.Normalize(input);
+        // Sample at most 13 pixels apart. Count wall time even when the ship
+        // reaches the edge, but stop the clock on the last pickup.
+        var start = Position;
+        const float maxStep = 0.05f;
+        float elapsed = 0;
+        while (elapsed < dt)
+        {
+            elapsed = Math.Min(dt, elapsed + maxStep);
+            var previous = Position;
             Position = Vector2.Clamp(
-                Position + Heading * (260 * dt),
+                start + Heading * (260 * elapsed),
                 new(22, 52),
                 new(Width - 22, Height - 25)
             );
+            for (int i = Stars.Count - 1; i >= 0; i--)
+                if (Vector2.DistanceSquared(Position, Stars[i]) <= 23 * 23)
+                    Stars.RemoveAt(i);
+            if (Finished || Position == previous)
+                break;
         }
-        for (int i = Stars.Count - 1; i >= 0; i--)
-            if (Vector2.DistanceSquared(Position, Stars[i]) <= 23 * 23)
-                Stars.RemoveAt(i);
+        Seconds += Finished ? elapsed : dt;
     }
 }

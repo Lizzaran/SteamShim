@@ -20,7 +20,7 @@
                 Name="Fields"
                 Grid.Row="1"
                 ColumnDefinitions="Auto,*"
-                RowDefinitions="*,Auto,*,Auto,*"
+                RowDefinitions="*,Auto,*,Auto,*,Auto"
                 ColumnSpacing="10"
             >
                 <TextBlock Classes="subtle" Text="Language" />
@@ -64,6 +64,15 @@
                     ToolTip.Tip="Enter to save · Esc to cancel"
                     KeyDown="ArgumentsKeyDown"
                     LostFocus="ArgumentsLostFocus"
+                />
+                <TextBlock
+                    Name="ArgumentsConflict"
+                    Grid.Row="5"
+                    Grid.ColumnSpan="2"
+                    Foreground="{DynamicResource ProfileWarningBrush}"
+                    IsVisible="False"
+                    TextWrapping="Wrap"
+                    Text="Launch options changed elsewhere. Copy your draft, then press Esc to load the saved text."
                 />
             </Grid>
             <TextBlock Name="Unavailable" Grid.Row="1" Classes="subtle" TextWrapping="Wrap" />

@@ -3,42 +3,44 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:vm="clr-namespace:SteamShim.Launcher.ViewModels"
     xmlns:lib="clr-namespace:SteamShim.Launcher.Library"
+    xmlns:views="clr-namespace:SteamShim.Launcher.Views"
     xmlns:shell="clr-namespace:SteamShim.Shell.Views;assembly=SteamShim.Shell"
     x:Class="SteamShim.Launcher.Views.AddGameWindow"
     x:DataType="vm:AddGameViewModel"
     Title="Add game"
     Icon="/Icons/Launcher.png"
-    Width="860"
-    Height="780"
-    MinWidth="700"
-    MinHeight="620"
-    MaxWidth="1200"
+    Width="980"
+    Height="720"
+    MinWidth="800"
+    MinHeight="660"
+    MaxWidth="1280"
     MaxHeight="960"
     CanResize="True"
     CanMaximize="False"
+    ShowInTaskbar="False"
     WindowStartupLocation="CenterOwner"
 >
     <Design.DataContext>
         <vm:AddGameViewModel />
     </Design.DataContext>
+    <Window.Styles>
+        <StyleInclude Source="avares://SteamShim.Shell/Themes/Editor.axaml" />
+        <Style Selector="ComboBoxItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+    </Window.Styles>
     <Grid Background="{DynamicResource CanvasBrush}" RowDefinitions="Auto,*,Auto">
         <shell:WindowHeader>
             <Grid ColumnDefinitions="Auto,*,Auto">
-                <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                    <Image
-                        Width="28"
-                        Height="28"
-                        Source="/Icons/Launcher.png"
-                        RenderOptions.BitmapInterpolationMode="HighQuality"
-                    />
-                    <StackPanel Spacing="2">
-                        <TextBlock Text="Add a game" Classes="heading" FontWeight="Bold" />
-                        <TextBlock
-                            Classes="subtle"
-                            FontSize="12"
-                            Text="Automatic analysis suggests the profile; you stay in control."
-                        />
-                    </StackPanel>
+                <Image
+                    Width="30"
+                    Height="30"
+                    Source="/Icons/Launcher.png"
+                    RenderOptions.BitmapInterpolationMode="HighQuality"
+                />
+                <StackPanel Grid.Column="1" Margin="14,0" Spacing="4" VerticalAlignment="Center">
+                    <TextBlock Text="Add game" Classes="heading" FontWeight="Bold" />
+                    <TextBlock Text="{Binding GameLabel}" Classes="subtle" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
                 <ProgressBar
                     Grid.Column="2"
@@ -46,210 +48,416 @@
                     IsIndeterminate="True"
                     IsVisible="{Binding Busy}"
                     VerticalAlignment="Center"
-                    MinHeight="4"
+                    Height="4"
                 />
             </Grid>
         </shell:WindowHeader>
-
-        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Margin="24,20" Spacing="14" IsEnabled="{Binding !Busy}">
-                <Border Classes="panel" Padding="18,16">
-                    <StackPanel Spacing="10">
-                        <TextBlock Classes="heading" FontSize="16" Text="Game folder" />
-                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-                            <TextBox
-                                Grid.Column="0"
-                                Text="{Binding Folder}"
-                                AutomationProperties.Name="Game folder"
-                                PlaceholderText="C:\Games\My Game"
-                            />
-                            <Button Grid.Column="1" Content="Browse…" Click="OnBrowseFolder" />
-                            <Button
-                                Grid.Column="2"
-                                Content="Scan"
-                                Command="{Binding ScanCommand}"
-                                IsEnabled="{Binding CanScan}"
-                            />
-                        </Grid>
-                        <TextBlock
-                            Text="{Binding EngineLabel}"
-                            Classes="subtle"
-                            IsVisible="{Binding HasAnalysis}"
+        <Border
+            Grid.Row="1"
+            Background="{DynamicResource PaneBrush}"
+            BorderBrush="{DynamicResource EdgeBrush}"
+            BorderThickness="0,0,1,0"
+            HorizontalAlignment="Left"
+            Width="232"
+        />
+        <TabControl
+            Name="Sections"
+            Grid.Row="1"
+            Classes="sections"
+            TabStripPlacement="Left"
+            Margin="14,20,0,0"
+            IsEnabled="{Binding !Busy}"
+        >
+            <TabControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <StackPanel Margin="0,0,14,0" />
+                </ItemsPanelTemplate>
+            </TabControl.ItemsPanel>
+            <TabItem AutomationProperties.Name="Game details">
+                <TabItem.Header>
+                    <Grid ColumnDefinitions="18,*,Auto" ColumnSpacing="11" Width="180">
+                        <PathIcon Width="16" Height="16" Data="{DynamicResource WindowIcon}" />
+                        <TextBlock Grid.Column="1" Text="Game details" VerticalAlignment="Center" />
+                        <PathIcon
+                            Grid.Column="2"
+                            Classes="small"
+                            Data="{DynamicResource ProfileWarningIcon}"
+                            Foreground="{DynamicResource InvalidBrush}"
+                            IsVisible="{Binding AppIdError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                         />
-                        <ItemsControl ItemsSource="{Binding AutoNotes}" IsVisible="{Binding HasAnalysis}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="x:String">
-                                    <TextBlock
-                                        Text="{Binding}"
-                                        Classes="subtle"
-                                        FontSize="11"
-                                        Margin="4,1,0,1"
-                                        TextWrapping="Wrap"
-                                    />
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-                </Border>
-
-                <Border Classes="panel" Padding="18,16" IsVisible="{Binding HasExecutables}">
-                    <StackPanel Spacing="10">
-                        <TextBlock Classes="heading" FontSize="16" Text="Executable" />
-                        <TextBlock
-                            Classes="subtle"
-                            Text="The best candidate is selected automatically. Choosing another executable refreshes engine detection, AppID and AppID-file evidence."
-                            TextWrapping="Wrap"
-                        />
-                        <ListBox
-                            ItemsSource="{Binding Executables}"
-                            SelectedItem="{Binding SelectedExe}"
-                            SelectionChanged="OnExecutableChanged"
-                            MaxHeight="150"
-                            MinHeight="0"
-                        >
-                            <ListBox.ItemTemplate>
-                                <DataTemplate x:DataType="lib:ExeCandidate">
-                                    <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,2">
-                                        <TextBlock
-                                            Grid.Column="0"
-                                            Text="{Binding Path}"
-                                            TextTrimming="CharacterEllipsis"
-                                        />
-                                        <TextBlock
-                                            Grid.Column="1"
-                                            Text="{Binding Arch}"
-                                            Opacity="0.6"
-                                            Margin="12,0,0,0"
-                                        />
-                                        <TextBlock
-                                            Grid.Column="2"
-                                            Text="{Binding SizeBytes, StringFormat='{}{0:N0} bytes'}"
-                                            Opacity="0.45"
-                                            Margin="12,0,0,0"
-                                        />
-                                    </Grid>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
-                    </StackPanel>
-                </Border>
-
-                <Border Classes="panel" Padding="18,16">
-                    <StackPanel Spacing="10">
-                        <TextBlock Classes="heading" FontSize="16" Text="Library entry" />
-                        <Grid ColumnDefinitions="3*,2*" ColumnSpacing="10">
-                            <StackPanel Grid.Column="0" Spacing="5">
-                                <TextBlock Text="Title" Classes="subtle" />
-                                <TextBox
-                                    Text="{Binding Title}"
-                                    PlaceholderText="My Game"
-                                    AutomationProperties.Name="Title"
-                                />
-                            </StackPanel>
-                            <StackPanel Grid.Column="1" Spacing="5">
-                                <TextBlock Text="Steam App ID" Classes="subtle" />
-                                <TextBox
-                                    Text="{Binding AppIdText}"
-                                    PlaceholderText="70"
-                                    AutomationProperties.Name="Steam App ID"
-                                />
-                            </StackPanel>
-                        </Grid>
-
-                        <TextBlock Text="Steam store lookup" Classes="subtle" />
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                            <TextBox
-                                Grid.Column="0"
-                                Text="{Binding SearchTerm}"
-                                PlaceholderText="Search by game name…"
-                                AutomationProperties.Name="Store search"
-                            />
-                            <Button Grid.Column="1" Content="Search" Command="{Binding SearchAppIdCommand}" />
-                        </Grid>
-                        <ListBox
-                            ItemsSource="{Binding Suggestions}"
-                            IsVisible="{Binding HasSuggestions}"
-                            SelectedItem="{Binding SelectedSuggestion}"
-                            MinHeight="0"
-                            MaxHeight="125"
-                        >
-                            <ListBox.ItemTemplate>
-                                <DataTemplate x:DataType="lib:AppIdSuggestion">
-                                    <Grid ColumnDefinitions="Auto,*" Margin="0,2">
-                                        <TextBlock Grid.Column="0" Text="{Binding AppId}" Opacity="0.7" />
-                                        <TextBlock
-                                            Grid.Column="1"
-                                            Text="{Binding Name}"
-                                            Margin="12,0,0,0"
-                                            TextTrimming="CharacterEllipsis"
-                                        />
-                                    </Grid>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
-
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    </Grid>
+                </TabItem.Header>
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Classes="page">
+                        <StackPanel Spacing="5">
+                            <TextBlock Classes="sectionTitle" Text="Game details" />
                             <TextBlock
-                                Grid.Column="0"
-                                Classes="subtle"
-                                VerticalAlignment="Center"
-                                Text="DLC ownership (optional)"
+                                Classes="description"
+                                Text="Review the game folder, executable and library entry before adding the game."
                             />
-                            <Button Grid.Column="1" Content="Fetch DLC" Command="{Binding FetchDlcCommand}" />
-                        </Grid>
-                        <ListBox
-                            ItemsSource="{Binding Dlc}"
-                            IsVisible="{Binding HasDlc}"
-                            MaxHeight="110"
-                            MinHeight="0"
-                        >
-                            <ListBox.ItemTemplate>
-                                <DataTemplate x:DataType="lib:DlcEntry">
-                                    <Grid ColumnDefinitions="Auto,*" Margin="0,2">
-                                        <TextBlock Grid.Column="0" Text="{Binding AppId}" Opacity="0.7" />
-                                        <TextBlock
+                        </StackPanel>
+                        <Border Classes="panel">
+                            <StackPanel Spacing="16">
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="Game folder" Classes="fieldLabel" />
+                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                        <TextBox
+                                            Name="FolderField"
+                                            Text="{Binding Folder, Mode=TwoWay}"
+                                            AutomationProperties.Name="Game folder"
+                                            PlaceholderText="Choose a game folder"
+                                            KeyDown="OnFolderKey"
+                                            ToolTip.Tip="{Binding Folder}"
+                                        />
+                                        <Button
                                             Grid.Column="1"
-                                            Text="{Binding Name}"
-                                            Margin="12,0,0,0"
-                                            TextTrimming="CharacterEllipsis"
+                                            Click="OnBrowseFolder"
+                                            ToolTip.Tip="Choose a folder (Ctrl+O)"
+                                        >
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <PathIcon
+                                                    Classes="small"
+                                                    Data="{DynamicResource FolderIcon}"
+                                                />
+                                                <TextBlock Text="Browse…" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button
+                                            Grid.Column="2"
+                                            Content="Scan"
+                                            Command="{Binding ScanCommand}"
+                                            IsEnabled="{Binding CanScan}"
                                         />
                                     </Grid>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
-                    </StackPanel>
-                </Border>
-
-                <Border Classes="panel" Padding="18,16" IsVisible="{Binding HasAnalysis}">
-                    <StackPanel Spacing="10">
-                        <TextBlock Classes="heading" FontSize="16" Text="Test launch" />
-                        <TextBlock
-                            Classes="subtle"
-                            Text="Uses the values above with the real loader. The test confirms shim attach, CreateInterface traffic and process liveness. The game may remain open."
-                            TextWrapping="Wrap"
-                        />
-                        <Button
-                            Content="Test launch (25 s)"
-                            Command="{Binding TestLaunchCommand}"
-                            IsEnabled="{Binding CanTest}"
-                        />
-                        <ItemsControl ItemsSource="{Binding ProbeEvidence}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="x:String">
+                                </StackPanel>
+                                <StackPanel Spacing="6" IsVisible="{Binding HasExecutables}">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Text="Game executable" Classes="fieldLabel" />
+                                        <TextBlock
+                                            Grid.Column="1"
+                                            Text="{Binding EngineLabel}"
+                                            Classes="subtle"
+                                        />
+                                    </Grid>
+                                    <ComboBox
+                                        Name="ExecutablePicker"
+                                        ItemsSource="{Binding Executables}"
+                                        SelectedItem="{Binding SelectedExe, Mode=TwoWay}"
+                                        HorizontalContentAlignment="Stretch"
+                                        MaxDropDownHeight="288"
+                                        SelectionChanged="OnExecutableChanged"
+                                        AutomationProperties.Name="Game executable"
+                                        ToolTip.Tip="{Binding SelectedExe.Path}"
+                                    >
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="lib:ExeCandidate">
+                                                <Grid
+                                                    ColumnDefinitions="*,Auto,Auto"
+                                                    ColumnSpacing="12"
+                                                    Margin="0,2"
+                                                >
+                                                    <StackPanel Spacing="2">
+                                                        <TextBlock
+                                                            Text="{Binding Path, Converter={x:Static views:AddGameWindow.FileName}}"
+                                                            FontWeight="SemiBold"
+                                                            TextTrimming="CharacterEllipsis"
+                                                        />
+                                                        <TextBlock
+                                                            Text="{Binding Path}"
+                                                            Classes="subtle"
+                                                            FontSize="12"
+                                                            TextTrimming="CharacterEllipsis"
+                                                            ToolTip.Tip="{Binding Path}"
+                                                        />
+                                                    </StackPanel>
+                                                    <TextBlock
+                                                        Grid.Column="1"
+                                                        Text="{Binding SizeBytes, Converter={x:Static views:AddGameWindow.FileSize}}"
+                                                        Classes="subtle"
+                                                    />
+                                                    <TextBlock
+                                                        Grid.Column="2"
+                                                        Text="{Binding Arch}"
+                                                        Classes="subtle"
+                                                        Foreground="{DynamicResource AccentText}"
+                                                    />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Classes="panel" IsVisible="{Binding HasAnalysis}">
+                            <StackPanel Spacing="16">
+                                <StackPanel Spacing="6">
                                     <TextBlock
-                                        Text="{Binding}"
-                                        FontSize="11"
-                                        Margin="4,1,0,1"
+                                        Classes="fieldLabel"
+                                        Classes.modified="{Binding TitleChanged}"
+                                        Text="Library title"
+                                    />
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <TextBox
+                                            Name="TitleField"
+                                            Text="{Binding Title, Mode=TwoWay}"
+                                            PlaceholderText="Game title"
+                                            AutomationProperties.Name="Library title"
+                                            Classes.modified="{Binding TitleChanged}"
+                                        />
+                                        <Button
+                                            Grid.Column="1"
+                                            Classes="flat mini reset"
+                                            Name="ResetTitle"
+                                            AutomationProperties.Name="Reset title"
+                                            ToolTip.Tip="Restore detected title"
+                                            IsEnabled="{Binding TitleChanged}"
+                                            Click="OnResetTitle"
+                                        />
+                                    </Grid>
+                                </StackPanel>
+                                <StackPanel Spacing="6">
+                                    <TextBlock
+                                        Classes="fieldLabel"
+                                        Classes.modified="{Binding AppChanged}"
+                                        Text="Steam App ID"
+                                    />
+                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                        <TextBox
+                                            Name="AppIdField"
+                                            Text="{Binding AppIdText, Mode=TwoWay}"
+                                            PlaceholderText="Enter an App ID"
+                                            AutomationProperties.Name="Steam App ID"
+                                            Classes.modified="{Binding AppChanged}"
+                                            Classes.invalid="{Binding AppIdError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                        />
+                                        <Button
+                                            Grid.Column="1"
+                                            Classes="lookup"
+                                            Click="OnFindApp"
+                                            AutomationProperties.Name="Find Steam App ID"
+                                        />
+                                        <Button
+                                            Grid.Column="2"
+                                            Classes="flat mini reset"
+                                            IsEnabled="{Binding AppChanged}"
+                                            Name="ResetAppId"
+                                            Click="OnResetApp"
+                                            AutomationProperties.Name="Reset Steam App ID"
+                                            ToolTip.Tip="Restore detected App ID"
+                                        />
+                                    </Grid>
+                                    <TextBlock
+                                        Text="{Binding AppIdError}"
+                                        Classes="error"
+                                        IsVisible="{Binding AppIdError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                    />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Name="DlcTab" AutomationProperties.Name="DLC" IsEnabled="{Binding HasAnalysis}">
+                <TabItem.Header>
+                    <Grid ColumnDefinitions="18,*,Auto" ColumnSpacing="11" Width="180">
+                        <PathIcon Width="16" Height="16" Data="{DynamicResource PackageIcon}" />
+                        <TextBlock Grid.Column="1" Text="DLC" VerticalAlignment="Center" />
+                        <TextBlock
+                            Grid.Column="2"
+                            Text="{Binding Dlc.Count}"
+                            Classes="subtle"
+                            Foreground="{DynamicResource AccentText}"
+                            IsVisible="{Binding Dlc.HasItems}"
+                        />
+                    </Grid>
+                </TabItem.Header>
+                <Grid RowDefinitions="Auto,*" RowSpacing="16" Margin="16,0,24,20">
+                    <StackPanel Spacing="5">
+                        <TextBlock Text="DLC" Classes="sectionTitle" />
+                        <TextBlock
+                            Classes="description"
+                            Text="Only checked add-ons are saved in the profile. You can clear the entire selection."
+                        />
+                    </StackPanel>
+                    <Border Grid.Row="1" Classes="panel" Padding="18,16,18,12">
+                        <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="12">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                <StackPanel Spacing="4" VerticalAlignment="Center">
+                                    <TextBlock
+                                        Text="{Binding DlcSource}"
+                                        Classes="heading"
+                                        FontSize="16"
                                         TextWrapping="Wrap"
                                     />
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                                    <TextBlock
+                                        Name="DlcSummary"
+                                        Text="{Binding Dlc.Summary}"
+                                        Classes="subtle"
+                                        IsVisible="{Binding Dlc.HasItems}"
+                                    />
+                                </StackPanel>
+                                <Button
+                                    Grid.Column="1"
+                                    Name="FetchDlc"
+                                    Classes="primary"
+                                    Command="{Binding FetchDlcCommand}"
+                                    IsEnabled="{Binding CanFetchDlc}"
+                                >
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <PathIcon Classes="small" Data="{DynamicResource SearchIcon}" />
+                                        <TextBlock Text="Fetch DLC" />
+                                    </StackPanel>
+                                </Button>
+                            </Grid>
+                            <Border Grid.Row="1" Classes="divider" />
+                            <Grid
+                                Grid.Row="2"
+                                ColumnDefinitions="*,Auto,Auto"
+                                ColumnSpacing="8"
+                                IsVisible="{Binding Dlc.HasItems}"
+                            >
+                                <Grid>
+                                    <TextBox
+                                        Name="DlcFilter"
+                                        Text="{Binding Dlc.Filter, Mode=TwoWay}"
+                                        Padding="34,8,35,8"
+                                        PlaceholderText="Filter by name or ID"
+                                        AutomationProperties.Name="Filter DLC"
+                                        KeyDown="OnFilterKey"
+                                    />
+                                    <PathIcon
+                                        Classes="small"
+                                        IsHitTestVisible="False"
+                                        Data="{DynamicResource SearchIcon}"
+                                        HorizontalAlignment="Left"
+                                        Margin="11,0,0,0"
+                                        Foreground="{DynamicResource SubText}"
+                                    />
+                                    <Button
+                                        Classes="flat mini"
+                                        HorizontalAlignment="Right"
+                                        Margin="0,0,2,0"
+                                        ToolTip.Tip="Clear filter (Esc)"
+                                        AutomationProperties.Name="Clear DLC filter"
+                                        IsVisible="{Binding Dlc.Filter, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                        Click="OnClearFilter"
+                                    >
+                                        <PathIcon Width="12" Height="12" Data="{DynamicResource CloseIcon}" />
+                                    </Button>
+                                </Grid>
+                                <Button
+                                    Grid.Column="1"
+                                    Name="SelectDlc"
+                                    Content="{Binding Dlc.SelectLabel}"
+                                    Command="{Binding Dlc.SelectCommand}"
+                                    IsEnabled="{Binding Dlc.CanSelect}"
+                                    Padding="10,8"
+                                />
+                                <Button
+                                    Grid.Column="2"
+                                    Name="ClearDlc"
+                                    Content="{Binding Dlc.ClearLabel}"
+                                    Command="{Binding Dlc.ClearCommand}"
+                                    IsEnabled="{Binding Dlc.CanClear}"
+                                    Padding="10,8"
+                                />
+                            </Grid>
+                            <StackPanel
+                                Grid.Row="3"
+                                VerticalAlignment="Center"
+                                HorizontalAlignment="Center"
+                                Spacing="12"
+                                Margin="12"
+                                IsVisible="{Binding !Dlc.HasMatches}"
+                            >
+                                <PathIcon
+                                    Width="26"
+                                    Height="26"
+                                    Data="{DynamicResource PackageIcon}"
+                                    Foreground="{DynamicResource AccentText}"
+                                />
+                                <TextBlock
+                                    Text="{Binding Dlc.EmptyHeading}"
+                                    Classes="heading"
+                                    FontSize="16"
+                                    HorizontalAlignment="Center"
+                                />
+                                <TextBlock
+                                    Text="{Binding Dlc.EmptyHint}"
+                                    Classes="description"
+                                    TextAlignment="Center"
+                                />
+                            </StackPanel>
+                            <ScrollViewer
+                                Grid.Row="3"
+                                Name="DlcScroll"
+                                HorizontalScrollBarVisibility="Disabled"
+                                IsVisible="{Binding Dlc.HasMatches}"
+                            >
+                                <ItemsControl
+                                    Name="DlcRows"
+                                    Classes="storeChoices"
+                                    ItemsSource="{Binding Dlc.Visible}"
+                                />
+                            </ScrollViewer>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </TabItem>
+            <TabItem AutomationProperties.Name="Scan results" IsEnabled="{Binding HasAnalysis}">
+                <TabItem.Header>
+                    <Grid ColumnDefinitions="18,*" ColumnSpacing="11" Width="180">
+                        <PathIcon Width="16" Height="16" Data="{DynamicResource ProfileIcon}" />
+                        <TextBlock Grid.Column="1" Text="Scan results" VerticalAlignment="Center" />
+                    </Grid>
+                </TabItem.Header>
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Classes="page">
+                        <TextBlock Classes="sectionTitle" Text="Scan results" />
+                        <Border Classes="panel">
+                            <StackPanel Spacing="12">
+                                <TextBlock Text="{Binding EngineLabel}" Classes="heading" FontSize="16" />
+                                <Border Classes="divider" />
+                                <ItemsControl ItemsSource="{Binding AutoNotes}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="x:String">
+                                            <TextBlock Text="{Binding}" Classes="description" Margin="0,4" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                        <Border Classes="panel" Padding="18,16" IsVisible="{Binding HasAnalysis}">
+                            <StackPanel Spacing="10">
+                                <TextBlock Classes="heading" FontSize="16" Text="Test launch" />
+                                <TextBlock
+                                    Classes="subtle"
+                                    Text="Uses the values above with the real loader. The test confirms shim attach, CreateInterface traffic and process liveness. The game may remain open."
+                                    TextWrapping="Wrap"
+                                />
+                                <Button
+                                    Content="Test launch (25 s)"
+                                    Command="{Binding TestLaunchCommand}"
+                                    IsEnabled="{Binding CanTest}"
+                                />
+                                <ItemsControl ItemsSource="{Binding ProbeEvidence}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="x:String">
+                                            <TextBlock
+                                                Text="{Binding}"
+                                                FontSize="11"
+                                                Margin="4,1,0,1"
+                                                TextWrapping="Wrap"
+                                            />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
-                </Border>
-            </StackPanel>
-        </ScrollViewer>
-
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
         <Border
             Grid.Row="2"
             Padding="24,14"
@@ -259,20 +467,26 @@
         >
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
                 <TextBlock
-                    Grid.Column="0"
                     Text="{Binding Status}"
                     Classes="subtle"
-                    VerticalAlignment="Center"
                     TextWrapping="Wrap"
+                    MaxLines="3"
+                    TextTrimming="CharacterEllipsis"
+                    ToolTip.Tip="{Binding Status}"
                 />
-                <Button Grid.Column="1" Content="Cancel" Click="OnCancel" />
+                <Button Grid.Column="1" Content="Cancel" IsCancel="True" Click="OnCancel" />
                 <Button
                     Grid.Column="2"
-                    Content="Add game"
+                    Name="AddButton"
                     Classes="primary"
                     Click="OnAdd"
                     IsEnabled="{Binding CanAdd}"
-                />
+                >
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <PathIcon Classes="small" Data="{DynamicResource PlusIcon}" />
+                        <TextBlock Text="Add game" />
+                    </StackPanel>
+                </Button>
             </Grid>
         </Border>
     </Grid>

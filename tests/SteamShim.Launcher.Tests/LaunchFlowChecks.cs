@@ -34,6 +34,52 @@ public sealed partial class LauncherTests
         return bundle;
     }
 
+    private string CreateReleaseLayoutBundle(string name)
+    {
+        var bundle = CreateRuntimeBundle(name);
+        File.Delete(Path.Combine(bundle, "SteamShim.Loader.x86.exe"));
+        var x86 = Directory.CreateDirectory(Path.Combine(bundle, "x86")).FullName;
+        File.WriteAllText(Path.Combine(x86, "SteamShim.Loader.exe"), "placeholder");
+        return bundle;
+    }
+
+    [TestMethod]
+    public void CheckModeSwitchSupportsFlatReleaseLayout()
+    {
+        // The release package keeps the 32-bit sibling as
+        // x86\SteamShim.Loader.exe instead of SteamShim.Loader.x86.exe.
+        var bundle = CreateReleaseLayoutBundle("release-layout-bundle");
+        var folder = root.CreateSubdirectory("release-layout-game").FullName;
+        using var library = GameLibrary.CreateTemporary();
+        library.Insert(
+            new GameRecord
+            {
+                Title = "Release layout",
+                Folder = folder,
+                Exe = "Game.exe",
+                AppId = 70,
+                IniText = "[Main]\nRealAppId=70\n[Loader]\nExe=Game.exe\n",
+            }
+        );
+
+        var game = library.LoadGames().Single();
+        GameProfiles.MoveSettings(library, game, true, bundle);
+        Check(
+            File.Exists(Path.Combine(folder, "SteamShim.Loader.x86.exe"))
+                && File.Exists(Path.Combine(folder, "x86", "SteamShim.dll"))
+                && File.Exists(Path.Combine(folder, "x86", "SteamShim.Overlay.dll"))
+                && File.Exists(Path.Combine(folder, "SteamShim.ini")),
+            "managed to standalone resolves the x86 loader from the flat release layout"
+        );
+
+        GameProfiles.MoveSettings(library, library.LoadGames().Single(), false, bundle);
+        Check(
+            !File.Exists(Path.Combine(folder, "SteamShim.Loader.x86.exe"))
+                && !Directory.Exists(Path.Combine(folder, "x86")),
+            "standalone to managed removes the sibling loader and x86 runtime files"
+        );
+    }
+
     [TestMethod]
     public void CheckStandaloneDeploysConfiguratorWithoutLicense()
     {

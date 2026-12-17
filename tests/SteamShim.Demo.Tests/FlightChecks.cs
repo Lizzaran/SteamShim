@@ -20,6 +20,30 @@ public sealed partial class DemoTests
     }
 
     [TestMethod]
+    public void SlowFramesPreserveTimeDistanceAndPickups()
+    {
+        foreach (var fps in new[] { 10, 20, 60 })
+        {
+            var flight = new Flight();
+            var start = flight.Position;
+            for (int frame = 0; frame < fps; frame++)
+                flight.Tick(1f / fps, Vector2.UnitX, true, false, false);
+            Check(MathF.Abs(flight.Seconds - 1) < 0.001f, "a full second counts at every frame rate");
+            Check(MathF.Abs(flight.Position.X - start.X - 260) < 0.01f, "distance is frame-rate independent");
+        }
+        var slow = new Flight();
+        slow.Tick(1f, slow.Stars[0] - slow.Position, true, false, false);
+        Check(slow.Collected == 1, "a long frame still collects a crystal along its path");
+        var finish = new Flight();
+        finish.Stars.RemoveRange(1, finish.Stars.Count - 1);
+        finish.Tick(2f, finish.Stars[0] - finish.Position, true, false, false);
+        Check(finish.Finished && finish.Seconds is > 0.4f and < 0.5f, "the timer stops on the last pickup");
+        var edge = new Flight();
+        edge.Tick(2f, -Vector2.UnitX, true, false, false);
+        Check(edge.Position.X == 22 && edge.Seconds == 2, "time continues at the edge");
+    }
+
+    [TestMethod]
     public void TimerStartsWithMovementAndContinuesWhileIdle()
     {
         var f = new Flight();

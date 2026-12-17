@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Media.Imaging;
 using Avalonia.VisualTree;
 using SteamShim.Launcher.Library;
@@ -18,7 +19,13 @@ internal static class WindowChecks
     {
         var root = Path.GetDirectoryName(temporary.LibraryPath)!;
         if (
-            !await DesktopSession.CheckLayoutAsync(main, 880, 580)
+            !await DesktopSession.CheckLayoutAsync(main, new Size(880, 580), new Size(1440, 960))
+            || !await DesktopSession.CheckDialogAsync(
+                main,
+                RenameDialog.Ask(main, "Test"),
+                new Size(440, 220),
+                new Size(440, 300)
+            )
             || !await CheckEditorAsync(main, model)
             || !await CheckAddWizardAsync(main, root)
         )
@@ -204,8 +211,49 @@ internal static class WindowChecks
         if (
             !await panel.CommitAsync()
             || model.Selected?.Quick != new QuickValues("english", true, "-windowed")
+            || panel.HasDrafts
         )
             return false;
+        panel.Arguments.Text = "unsaved draft";
+        using (var other = new GameLibrary(Path.GetDirectoryName(library.LibraryPath)!))
+        {
+            var unrelated = other.LoadGames().First(entry => entry.Id != game.Id);
+            unrelated.Title += " changed";
+            other.Update(unrelated);
+            await model.RefreshDetailsAsync(default);
+            if (
+                model.Selected?.Record.Id != game.Id
+                || !panel.HasPendingArguments
+                || panel.Arguments.Text != "unsaved draft"
+                || panel.ArgumentsConflict.IsVisible
+            )
+                return false;
+
+            var profile = GameProfiles.ForGame(other.LoadGames().Single(entry => entry.Id == game.Id), other);
+            profile.Save(profile.Path!, profile.Saved with { Arguments = "external edit" });
+            await model.RefreshDetailsAsync(default);
+            if (
+                !panel.ArgumentsConflict.IsVisible
+                || panel.Arguments.Text != "unsaved draft"
+                || await panel.CommitAsync()
+            )
+                return false;
+            model.Selected = model.Games.First(entry => entry.Record.Id == unrelated.Id);
+            if (!panel.HasDrafts || panel.HasPendingArguments || panel.ArgumentsConflict.IsVisible)
+                return false;
+            model.Selected = model.Games.Single(entry => entry.Record.Id == game.Id);
+            if (!panel.ArgumentsConflict.IsVisible || panel.Arguments.Text != "unsaved draft")
+                return false;
+            panel.Arguments.RaiseEvent(
+                new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape }
+            );
+            if (
+                panel.HasDrafts
+                || panel.ArgumentsConflict.IsVisible
+                || panel.Arguments.Text != "external edit"
+            )
+                return false;
+        }
         main.Width = 1028;
         main.Height = 852;
         await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(
@@ -252,12 +300,7 @@ internal static class WindowChecks
         File.Copy(Environment.ProcessPath!, exe);
         File.WriteAllText(Path.Combine(folder, "steam_appid.txt"), "70");
 
-        var dialog = new AddGameWindow(folder)
-        {
-            Opacity = 0,
-            ShowInTaskbar = false,
-            ShowActivated = false,
-        };
+        var dialog = new AddGameWindow(folder);
         var closed = dialog.ShowDialog(main);
         try
         {
@@ -270,18 +313,81 @@ internal static class WindowChecks
                 || model.SelectedExe?.Path != exe
                 || model.AppIdText != "70"
                 || !model.CanAdd
-                || !dialog.GetVisualDescendants().OfType<TextBox>().Any()
+                || dialog.ExecutablePicker.SelectedItem != model.SelectedExe
+                || dialog.AppIdField.Text != "70"
             )
                 return false;
 
-            var record = model.ToRecord();
+            var title = model.Title;
+            dialog.TitleField.Text = "Edited title";
+            dialog.AppIdField.Text = "invalid";
+            if (dialog.AddButton.IsEnabled || !dialog.ResetTitle.IsEnabled || !dialog.ResetAppId.IsEnabled)
+                return false;
+            dialog.ResetTitle.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            dialog.ResetAppId.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            if (model.Title != title || model.AppIdText != "70" || !dialog.AddButton.IsEnabled)
+                return false;
+
+            model.Dlc.SetResults([
+                new DlcEntry(101, "Original Soundtrack"),
+                new DlcEntry(102, "Digital Art Book"),
+                new DlcEntry(103, "Winter Expansion"),
+                new DlcEntry(104, "The Lost Islands"),
+                new DlcEntry(105, "Classic Soundtrack"),
+            ]);
+            dialog.Sections.SelectedItem = dialog.DlcTab;
+            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(
+                () => dialog.UpdateLayout(),
+                Avalonia.Threading.DispatcherPriority.Background
+            );
+            var boxes = dialog.DlcRows.GetVisualDescendants().OfType<CheckBox>().ToArray();
+            if (boxes.Length < 2 || boxes[0].IsChecked != true)
+                return false;
+            boxes[0].IsChecked = false;
+            if (
+                model.Dlc.Visible[0].Chosen
+                || !dialog.DlcSummary.Text!.StartsWith("4 / 5", StringComparison.Ordinal)
+            )
+                return false;
+            dialog.DlcFilter.Text = "102";
+            if (dialog.DlcRows.ItemCount != 1 || !dialog.ClearDlc.IsEnabled)
+                return false;
+            dialog.ClearDlc.Command!.Execute(null);
+            dialog.DlcFilter.RaiseEvent(
+                new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape }
+            );
+            if (dialog.DlcRows.ItemCount != 5 || model.Dlc.Visible[1].Chosen)
+                return false;
+            if (!await DesktopSession.CheckLimitsAsync(dialog, new Size(800, 660), new Size(1280, 960)))
+                return false;
+            dialog.DlcFilter.Text = "Sound";
+            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(
+                () => dialog.UpdateLayout(),
+                Avalonia.Threading.DispatcherPriority.Background
+            );
+            if (
+                dialog.DlcRows.ItemCount != 2
+                || !dialog.SelectDlc.IsEnabled
+                || !dialog.ClearDlc.IsEnabled
+                || dialog.DlcScroll.Bounds.Height <= 0
+            )
+                return false;
+            dialog.Sections.SelectedIndex = 0;
+            if (!dialog.AddButton.IsEnabled || !dialog.IsVisible)
+                return false;
+            dialog.AddButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            var record = dialog.Candidate;
             return record is { AppId: 70 }
                 && record.Exe == exe
+                && LibraryImport
+                    .ReadCatalog(IniFile.Parse(record.IniText))
+                    .Keys.SequenceEqual([103L, 104L, 105L])
                 && record.IniText.Contains("RemoveSteamAppId=true", StringComparison.Ordinal);
         }
         finally
         {
-            dialog.Close();
+            if (dialog.IsVisible)
+                dialog.Close();
             await closed;
         }
     }

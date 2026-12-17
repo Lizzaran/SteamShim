@@ -4,6 +4,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using SteamShim.Shell.Views;
 
 namespace SteamShim.Shell.Desktop;
 
@@ -31,36 +32,112 @@ internal static class DesktopSession
     }
 
     internal static async Task<bool> CheckEditorLayoutAsync(Window editor) =>
-        await CheckLayoutAsync(editor, 880, 600)
+        await CheckLayoutAsync(editor, new Size(880, 600), new Size(1280, 960))
         && editor.GetVisualDescendants().OfType<TabControl>().SingleOrDefault()?.Items.Count == 6;
 
-    internal static async Task<bool> CheckLayoutAsync(Window main, double minWidth, double minHeight)
+    internal static async Task<bool> CheckLayoutAsync(Window main, Size min, Size max) =>
+        main.Icon != null
+        && main.GetVisualDescendants().OfType<Image>().Any(image => image.Source != null)
+        && await CheckLimitsAsync(main, min, max);
+
+    internal static async Task<bool> CheckLimitsAsync(Window window, Size min, Size max)
     {
-        var screen = main.Screens.ScreenFromWindow(main);
-        var width = screen == null ? minWidth : Math.Min(minWidth, screen.WorkingArea.Width / screen.Scaling);
-        var height =
-            screen == null ? minHeight : Math.Min(minHeight, screen.WorkingArea.Height / screen.Scaling);
-        // Try to shrink past both limits. Windows can add caption space to the final size.
-        main.Width = 400;
-        main.Height = 300;
-        var bounds = await Dispatcher.UIThread.InvokeAsync(() => main.Bounds, DispatcherPriority.Background);
-        return main.Icon != null
-            && main.GetVisualDescendants().OfType<Image>().Any(image => image.Source != null)
-            && main.MinWidth == width
-            && main.MinHeight == height
-            && bounds.Width >= width - 1
-            && bounds.Height >= height - 1;
+        var resizable = min.Width < max.Width;
+        await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Background);
+        if (window.Screens.ScreenFromWindow(window) is { } screen)
+        {
+            var available = screen.WorkingArea.Size.ToSize(screen.Scaling);
+            min = min.Constrain(available);
+            max = max.Constrain(available);
+        }
+        // Allow one logical pixel for rounding on fractional display scales.
+        bool HasSize(Size size) =>
+            Math.Abs(window.Bounds.Width - size.Width) <= 1
+            && Math.Abs(window.Bounds.Height - size.Height) <= 1;
+        var initial = window.Bounds.Size;
+        if (
+            window.CanMaximize
+            || window.CanResize != resizable
+            || window.MinWidth != min.Width
+            || window.MinHeight != min.Height
+            || window.MaxWidth != max.Width
+            || window.MaxHeight != max.Height
+            || initial.Width < min.Width - 1
+            || initial.Height < min.Height - 1
+            || initial.Width > max.Width + 1
+            || initial.Height > max.Height + 1
+        )
+            return false;
+        window.WindowState = WindowState.Maximized;
+        await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Background);
+        if (window.WindowState != WindowState.Normal || !HasSize(initial))
+            return false;
+        if (!resizable)
+            return true;
+        foreach (var (size, expected) in new[] { (max + new Size(120, 120), max), (new Size(400, 300), min) })
+        {
+            window.Width = size.Width;
+            window.Height = size.Height;
+            await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Background);
+            if (!HasSize(expected))
+                return false;
+        }
+        return true;
+    }
+
+    internal static async Task<bool> CheckDialogAsync(Window owner, Task closed, Size min, Size max)
+    {
+        if (owner.OwnedWindows.SingleOrDefault() is not Window dialog)
+            return false;
+        try
+        {
+            return await CheckLimitsAsync(dialog, min, max);
+        }
+        finally
+        {
+            dialog.Close();
+            await closed;
+        }
+    }
+
+    private static async Task<bool> CheckDialogsAsync(Window owner)
+    {
+        var dialogs = new EditorDialogs(owner);
+        return await CheckAboutAsync(owner)
+            && await CheckDialogAsync(
+                owner,
+                dialogs.AskUnsavedAsync(),
+                new Size(420, 160),
+                new Size(420, 240)
+            )
+            && await CheckDialogAsync(
+                owner,
+                dialogs.Confirm("Confirm", "Continue?"),
+                new Size(500, 168),
+                new Size(500, 460)
+            )
+            && await CheckDialogAsync(
+                owner,
+                dialogs.ShowMessage("Details", new string('x', 4000)),
+                new Size(500, 168),
+                new Size(500, 460)
+            )
+            && await CheckDialogAsync(
+                owner,
+                new StorePicker().ShowDialog(owner),
+                new Size(580, 460),
+                new Size(1040, 850)
+            );
     }
 
     private static async Task<bool> CheckAboutAsync(Window owner)
     {
         var dialog = DesktopWindow.CreateAbout(owner);
-        dialog.Opacity = 0;
-        dialog.ShowActivated = false;
         var closed = dialog.ShowDialog(owner);
         try
         {
-            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            if (!await CheckLimitsAsync(dialog, new Size(420, 200), new Size(420, 320)))
+                return false;
             var controls = dialog.GetVisualDescendants().ToArray();
             var buttons = controls.OfType<Button>().Where(b => b.IsEffectivelyVisible).ToArray();
             var ok =
@@ -101,7 +178,7 @@ internal static class DesktopSession
                             main.WindowDecorations == WindowDecorations.None
                             && main.IsExtendedIntoWindowDecorations;
                         if (!instanceCheck)
-                            ok &= await CheckAboutAsync(main);
+                            ok &= await CheckDialogsAsync(main);
                         var buttons = main.GetVisualDescendants()
                             .OfType<Button>()
                             .Where(b => b.IsEffectivelyVisible && b.Classes.Contains("caption"))
@@ -114,10 +191,10 @@ internal static class DesktopSession
                             && !main.CanMaximize
                             && main.CanResize
                             && main.MinWidth > 0
-                            && main.MinWidth < main.MaxWidth
+                            && main.MinWidth <= main.MaxWidth
                             && double.IsFinite(main.MaxWidth)
                             && main.MinHeight > 0
-                            && main.MinHeight < main.MaxHeight
+                            && main.MinHeight <= main.MaxHeight
                             && double.IsFinite(main.MaxHeight);
                     }
                     if (instanceCheck && ok)

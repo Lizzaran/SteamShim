@@ -70,6 +70,14 @@ try {
     if ([IO.File]::ReadAllText($core) -ne $broken) { throw 'Incomplete capture modified the first file.' }
     Invoke-VerifierCheck $inputs 0 'Updated 2 of 2'
     if ([IO.File]::ReadAllText($core) -ne $json) { throw 'Legacy capture changed the snapshot format.' }
+    $nullDefault = Join-Path $work 'Null.dll'
+    Add-Type -TypeDefinition 'public class Demo { public string Read(string label = null) => label; }' -OutputAssembly $nullDefault
+    Invoke-VerifierCheck @('--capture', $nullDefault, $sample, $work) 0 'Updated 1 of 2'
+    foreach ($literal in '""', '"null"') {
+        $other = Join-Path $work "$([guid]::NewGuid()).dll"
+        Add-Type -TypeDefinition "public class Demo { public string Read(string label = $literal) => label; }" -OutputAssembly $other
+        Invoke-VerifierCheck @('--verify', $other, $sample, $work) 1 'Demo.Methods\[0\]'
+    }
     if (Get-ChildItem -LiteralPath $work -Filter '.edit-*' -Force) { throw 'Temporary files were left behind.' }
     Write-Output 'ContractVerifier checks passed.'
 } finally {

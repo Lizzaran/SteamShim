@@ -50,13 +50,31 @@ public static class GameRunner
         var primary = Path.Combine(bundleFolder, source);
         if (File.Exists(primary))
             return primary;
+
+        // The release layout keeps the sibling loader as x86\SteamShim.Loader.exe
+        // (the launcher bundle uses SteamShim.Loader.x86.exe beside the x64
+        // loader). Both locations provide the same 32-bit sibling.
+        var applicationFolder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(AppContext.BaseDirectory));
+        if (string.Equals(source, "SteamShim.Loader.x86.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            foreach (
+                var candidate in new[]
+                {
+                    Path.Combine(bundleFolder, "x86", "SteamShim.Loader.exe"),
+                    Path.Combine(applicationFolder, "x86", "SteamShim.Loader.exe"),
+                }
+            )
+            {
+                if (File.Exists(candidate))
+                    return candidate;
+            }
+        }
         if (required)
             throw new FileNotFoundException($"Bundle file missing: '{primary}'.", primary);
 
         // The flat release layout keeps the configurator beside the launcher,
         // while a development bundle has its own folder. Accept either place
         // for the optional companion files.
-        var applicationFolder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(AppContext.BaseDirectory));
         var fallback = Path.Combine(applicationFolder, source);
         return File.Exists(fallback) ? fallback : null;
     }
@@ -72,6 +90,7 @@ public static class GameRunner
         "SteamShimConfigurator.exe",
         "MinHook-LICENSE.txt",
         Path.Combine("x86", "SteamOverlay.dll"),
+        Path.Combine("x86", "SteamShim.Loader.exe"),
     ];
 
     private static IEnumerable<string> RuntimeTargets() =>

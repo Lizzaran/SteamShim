@@ -70,22 +70,20 @@ public sealed class EditorDialogs(Window owner) : IDialogs
         {
             Orientation = Orientation.Horizontal,
             Spacing = 8,
+            Margin = new Thickness(0, 16, 0, 0),
             HorizontalAlignment = HorizontalAlignment.Right,
         };
+        DockPanel.SetDock(buttons, Dock.Bottom);
         var box = new Window
         {
             Title = title,
             Width = 500,
-            SizeToContent = SizeToContent.Height,
-            CanResize = false,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            ShowInTaskbar = false,
-            Content = new StackPanel
+            Content = new DockPanel
             {
                 Margin = new Thickness(18),
-                Spacing = 16,
                 Children =
                 {
+                    buttons,
                     new ScrollViewer
                     {
                         MaxHeight = 280,
@@ -96,7 +94,6 @@ public sealed class EditorDialogs(Window owner) : IDialogs
                             LineHeight = 20,
                         },
                     },
-                    buttons,
                 },
             },
         };
@@ -116,7 +113,7 @@ public sealed class EditorDialogs(Window owner) : IDialogs
         buttons.Children.Add(action);
         action.Click += (_, _) => box.Close(true);
         box.Opened += (_, _) => buttons.Children[0].Focus();
-        WindowHeader.StyleDialog(box);
+        WindowHeader.StyleDialog(box, minHeight: 168, maxHeight: 460);
         return await box.ShowDialog<bool?>(owner) == true;
     }
 }

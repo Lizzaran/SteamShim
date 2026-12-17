@@ -7,6 +7,71 @@ using SteamShim.Shell.Profiles;
 public sealed partial class LauncherTests
 {
     [TestMethod]
+    public void CheckFailedSaveRetainsBothGenerations()
+    {
+        using var library = GameLibrary.CreateTemporary();
+        var game = new GameRecord { Title = "A", Folder = root.FullName };
+        library.Insert(game);
+        var path = library.LibraryPath;
+        var previous = path + ".previous";
+        foreach (var title in new[] { "B", "C" })
+        {
+            var current = File.ReadAllBytes(path);
+            var backup = File.Exists(previous) ? File.ReadAllBytes(previous) : null;
+            game.Title = title;
+            foreach (var locked in backup == null ? new[] { path } : new[] { path, previous })
+            {
+                using (File.OpenRead(locked))
+                {
+                    try
+                    {
+                        library.Update(game);
+                        throw new InvalidOperationException(
+                            "Windows should block replacement of a locked file."
+                        );
+                    }
+                    catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+                }
+                Check(current.SequenceEqual(File.ReadAllBytes(path)), "blocked save keeps current library");
+                Check(
+                    backup == null
+                        ? !File.Exists(previous)
+                        : backup.SequenceEqual(File.ReadAllBytes(previous)),
+                    "blocked save preserves the backup or its absence"
+                );
+            }
+            library.Update(game);
+            Check(
+                current.SequenceEqual(File.ReadAllBytes(previous))
+                    && library.LoadGames().Single().Title == title,
+                "successful retry rotates both generations"
+            );
+        }
+    }
+
+    [TestMethod]
+    public void CheckFutureFormatWithDifferentFields()
+    {
+        using var library = GameLibrary.CreateTemporary();
+        var path = library.LibraryPath;
+        const string future = """{"Catalog":[{"Version":1}],"Version":2}""";
+        File.WriteAllText(path, future);
+        File.WriteAllText(path + ".previous", """{"Games":[],"Dlc":[]}""");
+        var preview = library.PreviewPrevious();
+        Throws<NotSupportedException>(
+            () => library.LoadGames(),
+            "detect incompatible library before binding"
+        );
+        Throws<NotSupportedException>(
+            () => library.RestorePrevious(preview),
+            "never downgrade a newer schema"
+        );
+        Check(File.ReadAllText(path) == future, "keep future library intact");
+        File.WriteAllText(path + ".previous", future);
+        Throws<NotSupportedException>(() => library.PreviewPrevious(), "reject an incompatible backup");
+    }
+
+    [TestMethod]
     public void CheckFilesChangedDuringModeConfirmation()
     {
         using var library = GameLibrary.CreateTemporary();

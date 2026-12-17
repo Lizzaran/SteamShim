@@ -26,7 +26,8 @@ function Get-DesktopProject(
 function Invoke-DesktopWindowCheck(
     [string] $Project,
     [string] $Executable,
-    [ValidateSet('Debug', 'Release')][string] $Configuration = 'Release'
+    [ValidateSet('Debug', 'Release')][string] $Configuration = 'Release',
+    [switch] $ExpectMismatch
 ) {
     $name = Split-Path -Leaf $Executable
     $digest = dotnet msbuild $Project -nologo -t:DesktopFingerprint -getProperty:DesktopFingerprint -p:Configuration=$Configuration
@@ -44,6 +45,10 @@ function Invoke-DesktopWindowCheck(
             $process.Kill()
             $process.WaitForExit()
             throw "$name did not finish its window check."
+        }
+        if ($ExpectMismatch) {
+            if ($process.ExitCode -ne 43) { throw "$name should reject the $Configuration build ID with code 43, got $($process.ExitCode)." }
+            return
         }
         if ($process.ExitCode -in 0, 43) {
             throw "$name does not match the current sources (expected $($digest.Substring(0,8))). If files changed during the build, publish again."

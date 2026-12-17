@@ -171,6 +171,11 @@ partial class Program
             "draining the queue clears the output"
         );
         Check(dispatcher.IsCompleted(handle, out failed) && failed, "dequeue retains failed result");
+        posted!.Payload[0] = 77;
+        Check(
+            dispatcher.TryGet(handle, 7, destination, out failed) && failed && destination[0] == 10,
+            "mutating a dequeued event leaves the completed result unchanged"
+        );
 
         var generated = new byte[] { 1, 2 };
         var generatedHandle = dispatcher.CompleteWithHandle(8, _ => generated);
@@ -182,6 +187,11 @@ partial class Program
                 && !failed
                 && destination.AsSpan().SequenceEqual(generated),
             "a payload factory retains array identity, unlike a copied span"
+        );
+        fromFactory!.Payload[1] = 99;
+        Check(
+            dispatcher.TryGet(generatedHandle, 8, destination, out failed) && !failed && destination[1] == 3,
+            "dequeue snapshots the factory buffer for subsequent reads"
         );
 
         var nestedHandle = 0UL;

@@ -8,6 +8,7 @@ using SteamShim.Launcher.ViewModels;
 using SteamShim.Shell.Desktop;
 using SteamShim.Shell.Store;
 using SteamShim.Shell.ViewModels;
+using SteamShim.Shell.Views;
 
 namespace SteamShim.Launcher.Views;
 
@@ -21,19 +22,25 @@ public partial class MainWindow : Window
     internal MainWindow(GameLibrary library)
     {
         InitializeComponent();
-        Closing += SavePendingArguments;
+        // Check drafts before the library session handles closing and cancels pending reads.
+        UnsavedChanges.Guard(this, () => QuickPanel.HasDrafts, SavePendingArgumentsAsync, Close);
         DataContext = model = new LauncherViewModel(this, library);
         Closed += (_, _) => library.Dispose();
         SetupActions();
     }
 
-    private async void SavePendingArguments(object? sender, WindowClosingEventArgs e)
+    private async Task<bool> SavePendingArgumentsAsync()
     {
-        if (e.Cancel || !QuickPanel.HasPendingArguments || model.IsLoading)
-            return;
-        e.Cancel = true;
-        if (await QuickPanel.CommitAsync())
-            Avalonia.Threading.Dispatcher.UIThread.Post(Close);
+        if (model.IsLoading || (QuickPanel.HasPendingArguments && !await QuickPanel.CommitAsync()))
+            return false;
+        // A refresh or a selection change can leave an unresolved draft on another card.
+        return !QuickPanel.HasDrafts
+            || await new EditorDialogs(this).Confirm(
+                "Unsaved launch options",
+                "Some launch options still have unsaved edits. Close the launcher and discard these drafts?",
+                "Discard and close",
+                "Keep editing"
+            );
     }
 
     private void OnEditCard(object? sender, TappedEventArgs args)

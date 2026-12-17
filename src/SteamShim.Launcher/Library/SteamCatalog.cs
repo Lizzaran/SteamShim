@@ -129,6 +129,11 @@ public sealed class SteamCatalog : IDisposable
             {
                 // A malformed name batch does not invalidate the original IDs.
             }
+            catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
+            {
+                // The optional batch hit its own time limit. Preserve results collected so far.
+                break;
+            }
             catch (HttpRequestException)
             {
                 // Keep the IDs and any names already resolved if the connection drops.

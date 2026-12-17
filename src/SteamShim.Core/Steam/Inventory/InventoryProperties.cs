@@ -61,19 +61,26 @@ public sealed partial class LocalInventory
 
     private static void UpdateAvailableProperties(SortedDictionary<string, string> values, string name)
     {
+        var entry = name.AsSpan().ContainsAny(',', '"', '\\') ? QuoteJsonString(name) : name;
         if (!values.TryGetValue(AvailablePropertiesKey, out var available))
         {
-            values[AvailablePropertiesKey] = name;
+            values[AvailablePropertiesKey] = entry;
             return;
         }
 
-        // Compatibility requires a substring check and JSON quotes around the entire previous list.
-        if (available.Contains(name, StringComparison.Ordinal))
+        // Keep the historical substring check and the two-name format. Existing
+        // lists are already encoded, so never re-escape the entire prefix.
+        if (
+            available.Contains(name, StringComparison.Ordinal)
+            || (entry != name && available.Contains(entry, StringComparison.Ordinal))
+        )
         {
             return;
         }
 
-        values[AvailablePropertiesKey] = $"{QuoteJsonString(available)},{name}";
+        var prefix =
+            available.Contains(',') || available.StartsWith('"') ? available : QuoteJsonString(available);
+        values[AvailablePropertiesKey] = $"{prefix},{entry}";
     }
 
     public bool Submit(CallbackDispatcher callbacks, ulong handle)

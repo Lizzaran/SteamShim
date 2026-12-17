@@ -90,7 +90,17 @@ public static class AtomicFile
         }
     }
 
-    private static void WriteCore(string path, ReadOnlySpan<byte> bytes, bool flushToDisk, bool overwrite)
+    // Let the filesystem retain the displaced file as part of the same replacement.
+    internal static void ReplaceWithBackup(string path, ReadOnlySpan<byte> bytes, string backup) =>
+        WriteCore(path, bytes, flushToDisk: true, overwrite: true, backup: backup);
+
+    private static void WriteCore(
+        string path,
+        ReadOnlySpan<byte> bytes,
+        bool flushToDisk,
+        bool overwrite,
+        string? backup = null
+    )
     {
         path = Path.GetFullPath(path);
         var directory = Path.GetDirectoryName(path)!;
@@ -113,7 +123,10 @@ public static class AtomicFile
                     stream.Flush(flushToDisk: true);
                 }
             }
-            File.Move(temporary, path, overwrite);
+            if (backup != null)
+                File.Replace(temporary, path, backup);
+            else
+                File.Move(temporary, path, overwrite);
             // A successful rename consumed the temporary file. Only clean up failed writes.
             temporaryCreated = false;
         }

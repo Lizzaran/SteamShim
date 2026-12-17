@@ -5,9 +5,17 @@ using SteamShim.Launcher.Library;
 
 public sealed partial class LauncherTests
 {
-    private sealed class DelayedCatalog : HttpMessageHandler
+    private enum CatalogFailure
     {
-        public bool FailNameLookup { get; init; }
+        DelayRequest,
+        DelayNames,
+        Disconnect,
+        TimeoutNames,
+    }
+
+    private sealed class DelayedCatalog(CatalogFailure failure = CatalogFailure.DelayRequest)
+        : HttpMessageHandler
+    {
         public readonly TaskCompletionSource Started = new(
             TaskCreationOptions.RunContinuationsAsynchronously
         );
@@ -17,19 +25,43 @@ public sealed partial class LauncherTests
             CancellationToken token
         )
         {
-            if (FailNameLookup)
+            if (failure != CatalogFailure.DelayRequest)
             {
-                if (req.RequestUri!.Query.Contains("filters=basic"))
+                if (!req.RequestUri!.Query.Contains("filters=basic"))
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent("""{"17":{"data":{"dlc":[42]}}}"""),
+                    };
+                if (failure == CatalogFailure.Disconnect)
                     throw new HttpRequestException("offline");
-                return new HttpResponseMessage(HttpStatusCode.OK)
-                {
-                    Content = new StringContent("""{"17":{"data":{"dlc":[42]}}}"""),
-                };
+                if (failure == CatalogFailure.TimeoutNames)
+                    throw new TaskCanceledException("Optional request timed out.");
             }
             Started.TrySetResult();
             await Task.Delay(Timeout.Infinite, token);
             throw new InvalidOperationException("Request was expected to be canceled.");
         }
+    }
+
+    [TestMethod]
+    public async Task CheckOptionalNameTimeoutAndCallerCancellation()
+    {
+        using var timed = new SteamCatalog(new DelayedCatalog(CatalogFailure.TimeoutNames));
+        var partial = await timed.FetchDlcAsync(17, default);
+        Check(partial.Single() == new DlcEntry(42, ""), "an optional timeout keeps the IDs");
+
+        var handler = new DelayedCatalog(CatalogFailure.DelayNames);
+        using var catalog = new SteamCatalog(handler);
+        using var stop = new CancellationTokenSource();
+        var pending = catalog.FetchDlcAsync(17, stop.Token);
+        await handler.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        stop.Cancel();
+        try
+        {
+            await pending;
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        Check(pending.IsCanceled, "caller cancellation during an optional request still propagates");
     }
 
     [TestMethod]
@@ -85,7 +117,7 @@ public sealed partial class LauncherTests
             "one failed optional batch does not lose the IDs or later names"
         );
 
-        using var offline = new SteamCatalog(new DelayedCatalog { FailNameLookup = true });
+        using var offline = new SteamCatalog(new DelayedCatalog(CatalogFailure.Disconnect));
         var partial = await offline.FetchDlcAsync(17, token);
         Check(
             partial.Count == 1 && partial[0].AppId == 42 && partial[0].Name == "",

@@ -193,6 +193,10 @@ public sealed class CallbackDispatcher
         }
     }
 
+    /// <summary>
+    /// Transfers the event buffer to the caller. Factory buffers keep their identity until
+    /// dequeue. Subsequent TryGet calls read an independent snapshot of the completed result.
+    /// </summary>
     public bool TryDequeue(out CallbackResult? result)
     {
         lock (syncRoot)
@@ -202,6 +206,12 @@ public sealed class CallbackDispatcher
             if (first == null)
                 return false;
 
+            // completedResults retains this node after it leaves the queue.
+            if (result is { Handle: not 0 })
+                first.Value = first.Value with
+                {
+                    Result = result with { Payload = result.Payload.ToArray() },
+                };
             pendingEvents.RemoveFirst();
             first.Value.Owner?.UnlinkEvent(first);
             return true;

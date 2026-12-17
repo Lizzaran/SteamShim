@@ -265,8 +265,12 @@ if (flags.Contains("--seed"))
         var existing = seedLibrary.FindByFolder(folder);
         if (existing is not null)
         {
-            plan.Record.Id = existing.Id;
-            seedLibrary.Update(plan.Record);
+            existing.Title = plan.Record.Title;
+            existing.Exe = plan.Record.Exe;
+            existing.Arch = plan.Record.Arch;
+            existing.AppId = plan.Record.AppId;
+            existing.IniText = plan.Record.IniText;
+            seedLibrary.Update(existing);
             Console.WriteLine($"SEEDED (updated): {plan.Record.Title} [{plan.Engine}]");
         }
         else

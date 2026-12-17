@@ -5,6 +5,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using SteamShim.Shell.Desktop;
 
 namespace SteamShim.Shell.Views;
 
@@ -27,14 +28,6 @@ public sealed class WindowHeader : ContentControl
                 case WindowDecorationsElementRole.MinimizeButton:
                     owner.WindowState = WindowState.Minimized;
                     break;
-                case WindowDecorationsElementRole.MaximizeButton:
-                    if (!owner.CanMaximize)
-                        return;
-                    owner.WindowState =
-                        owner.WindowState == WindowState.Maximized
-                            ? WindowState.Normal
-                            : WindowState.Maximized;
-                    break;
                 case WindowDecorationsElementRole.CloseButton:
                     owner.Close();
                     break;
@@ -54,6 +47,7 @@ public sealed class WindowHeader : ContentControl
         }
 
         owner = window;
+        Win32Properties.AddWndProcHookCallback(window, IgnoreMaximize);
         // A custom title bar alone leaves the Windows focus border on three sides.
         window.WindowDecorations = WindowDecorations.None;
         WindowDrawnDecorations.SetTitleBarDecorations(window, TitleBarDecorations.None);
@@ -66,6 +60,16 @@ public sealed class WindowHeader : ContentControl
         }
         window.PropertyChanged += OnWindowChanged;
         SyncState(window);
+    }
+
+    // A direct Windows maximize command can resize the client before Avalonia restores Normal.
+    private static nint IgnoreMaximize(nint hwnd, uint message, nint wParam, nint lParam, ref bool handled)
+    {
+        const uint WM_SYSCOMMAND = 0x0112;
+        const int SC_MAXIMIZE = 0xF030;
+        if (message == WM_SYSCOMMAND && (wParam & 0xFFF0) == SC_MAXIMIZE)
+            handled = true;
+        return 0;
     }
 
     // Let Avalonia perform native resizing. Only the outer edges participate in hit testing.
@@ -108,6 +112,7 @@ public sealed class WindowHeader : ContentControl
         }
         if (owner is not null)
         {
+            Win32Properties.RemoveWndProcHookCallback(owner, IgnoreMaximize);
             owner.PropertyChanged -= OnWindowChanged;
             owner = null;
         }
@@ -120,7 +125,6 @@ public sealed class WindowHeader : ContentControl
             owner is not null
             && (
                 args.Property == Window.WindowStateProperty
-                || args.Property == Window.CanMaximizeProperty
                 || args.Property.Name == nameof(Window.OffScreenMargin)
                 || args.Property == Window.IsExtendedIntoWindowDecorationsProperty
             )
@@ -132,17 +136,23 @@ public sealed class WindowHeader : ContentControl
 
     private void SyncState(Window window)
     {
-        if (!window.CanMaximize && window.WindowState == WindowState.Maximized)
+        if (window.WindowState == WindowState.Maximized)
             window.WindowState = WindowState.Normal;
         Classes.Set("integrated", window.IsExtendedIntoWindowDecorations);
-        Classes.Set("limited", !window.CanMaximize);
-        Classes.Set("maximized", window.WindowState == WindowState.Maximized);
         window.Padding = window.OffScreenMargin;
     }
 
     // Keep platform dialogs native. Application-owned prompts only need a close button.
-    public static void StyleDialog(Window window)
+    public static void StyleDialog(Window window, double minHeight, double maxHeight)
     {
+        window.MinWidth = window.MaxWidth = window.Width;
+        window.MinHeight = minHeight;
+        window.MaxHeight = maxHeight;
+        window.SizeToContent = SizeToContent.Height;
+        window.CanResize = false;
+        window.ShowInTaskbar = false;
+        window.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        _ = new DesktopWindow(window);
         if (!OperatingSystem.IsWindows() || window.Content is not Control contents)
         {
             return;
@@ -154,6 +164,7 @@ public sealed class WindowHeader : ContentControl
             Content = new TextBlock
             {
                 Text = window.Title,
+                TextTrimming = TextTrimming.CharacterEllipsis,
                 FontWeight = FontWeight.SemiBold,
                 VerticalAlignment = VerticalAlignment.Center,
             },

@@ -14,7 +14,7 @@ Run these commands from the repository root in PowerShell 7.
 | `pwsh -File tests/Check-Stealth.ps1` | Live stealth checks of the published demo in normal mode with the demo's anti-injection, anti-tamper and anti-debug protection active: every injection method on x64/x86, cloaking on/off, overlay, bootstrap, verify, no-wait, parent spoofing, an INI-only start, and the functional `--shim-test`/`--attach`/watch paths. Same Steam and artifact requirements. |
 | `./build-release.ps1 Test -Quick` | Launcher and Shell tests plus cleanup of temporary publish folders. No published EXEs or live services required. Add `-NoRestore` after restoring dependencies. |
 | `dotnet test tests/Desktop.slnf -c Release` | Both MSTest projects in one build. Use `--filter Name=CheckParallelIniSaves` to select an individual case. |
-| `./tests/Check-Desktop.ps1` | The quick checks, performance checks and isolated window tests. Publish both desktop applications first. |
+| `./tests/Check-Desktop.ps1` | The quick checks, performance checks and isolated window tests. Each application must accept its own build ID and reject the other build configuration. Publish both desktop applications first. |
 | `./build-release.ps1 Test` | Full verification, including code generation, formatting, build scripts and API checks. This can change source files. |
 
 [Desktop.slnf](Desktop.slnf) selects the two desktop suites from [Quality.slnx](Quality.slnx). A single test invocation builds their shared dependencies once. The quick task leaves the source tree and release folder alone.
@@ -41,7 +41,7 @@ After changing package versions, update the affected lock files, including the r
 
 ## Scope of the offline checks
 
-The [Windows workflow](../.github/workflows/offline.yml) uses this script on pushes, pull requests and manual runs in GitHub Actions. It restores [Offline.slnf](Offline.slnf) in locked mode. The script builds the x64 test graph once, then runs the Core console checks and MSTest with `--no-build`. The workflow has read-only repository access. It does not publish any files.
+The [Windows workflow](../.github/workflows/offline.yml) uses this script on pushes, pull requests and manual runs in GitHub Actions. It restores [Offline.slnf](Offline.slnf) in locked mode. The script builds the x64 test graph once, then runs the Core console checks and MSTest with `--no-build`. Separate steps run the overlay tests with test doubles, the ContractVerifier self-test and CSharpier. The workflow has read-only repository access. It does not publish any files.
 
 The offline script runs on Windows x64 with the SDK selected by [global.json](../global.json). It stops at a failed check and needs no published desktop applications. It leaves out native integration, the loader, live games and release publishing. The package checks use substitute input files. CI requires `-CheckX86` for managed Core and Shell tests. The local offline command also accepts that switch. It reuses the already built shared libraries and builds two x86 test hosts, each with its own runtime. Launcher targets win-x64; Demo ships and verifies NativeAOT packages for win-x64 and win-x86.
 
@@ -71,7 +71,7 @@ The library round trip and `--seed` in SteamShim.Launcher.Tests use disposable l
 
 ## API snapshots
 
-The `Test` task runs [ContractVerifier](../tools/README.md#api-snapshots) in read-only mode against `tests/Shared/Contracts`. Run `pwsh -File tests/Check-ContractVerifier.ps1` to test its command line, comparisons and file updates independently. The checks use a sample class and disposable snapshots.
+The `Test` task runs [ContractVerifier](../tools/README.md#api-snapshots) in read-only mode against `tests/Shared/Contracts`. Run `pwsh -File tests/Check-ContractVerifier.ps1` to test its command line, comparisons and file updates independently. The checks use disposable snapshots and sample assemblies with distinct defaults for `null`, `""` and `"null"`.
 
 ## Local data and callback checks
 

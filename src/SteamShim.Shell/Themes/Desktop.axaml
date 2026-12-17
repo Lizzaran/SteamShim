@@ -2,6 +2,7 @@
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:shell="clr-namespace:SteamShim.Shell.Views"
+    xmlns:vm="clr-namespace:SteamShim.Shell.ViewModels"
     xmlns:chrome="clr-namespace:Avalonia.Controls.Chrome;assembly=Avalonia.Controls"
 >
     <Styles.Resources>
@@ -104,24 +105,17 @@
                             >
                                 <PathIcon Width="12" Height="1.5" Data="M0,0 H12 V1.5 H0 Z" />
                             </Button>
-                            <Button Classes="caption" Name="Maximize" AutomationProperties.Name="Maximize">
+                            <Button
+                                Classes="caption"
+                                Name="Maximize"
+                                AutomationProperties.Name="Maximize"
+                                IsEnabled="False"
+                                chrome:WindowDecorationProperties.ElementRole="User"
+                            >
                                 <PathIcon
                                     Width="12"
                                     Height="12"
                                     Data="M0,0 H12 V12 H0 Z M1.4,1.4 V10.6 H10.6 V1.4 Z"
-                                />
-                            </Button>
-                            <Button
-                                Classes="caption"
-                                Name="Restore"
-                                AutomationProperties.Name="Restore"
-                                ToolTip.Tip="Restore"
-                                chrome:WindowDecorationProperties.ElementRole="MaximizeButton"
-                            >
-                                <PathIcon
-                                    Width="13"
-                                    Height="13"
-                                    Data="M3,0 H13 V10 H11 V8.6 H11.6 V1.4 H4.4 V2 H3 Z M0,3 H10 V13 H0 Z M1.4,4.4 V11.6 H8.6 V4.4 Z"
                                 />
                             </Button>
                             <Button
@@ -145,18 +139,10 @@
     <Style Selector="shell|WindowHeader.integrated /template/ StackPanel#Controls">
         <Setter Property="IsVisible" Value="True" />
     </Style>
-    <Style Selector="shell|WindowHeader:not(.limited) /template/ Button#Maximize">
-        <Setter Property="chrome:WindowDecorationProperties.ElementRole" Value="MaximizeButton" />
-        <Setter Property="ToolTip.Tip" Value="Maximize" />
-    </Style>
-    <Style Selector="shell|WindowHeader.limited /template/ Button#Maximize">
-        <Setter Property="IsEnabled" Value="False" />
-        <Setter Property="chrome:WindowDecorationProperties.ElementRole" Value="User" />
-    </Style>
     <Style Selector="shell|WindowHeader.compact">
         <Setter Property="Padding" Value="18,13,6,13" />
     </Style>
-    <Style Selector="shell|WindowHeader.compact /template/ Border#Divider, shell|WindowHeader.compact /template/ Button#Minimize, shell|WindowHeader.compact /template/ Button#Maximize, shell|WindowHeader.compact /template/ Button#Restore, shell|WindowHeader.maximized /template/ Button#Maximize, shell|WindowHeader:not(.maximized) /template/ Button#Restore">
+    <Style Selector="shell|WindowHeader.compact /template/ Border#Divider, shell|WindowHeader.compact /template/ Button#Minimize, shell|WindowHeader.compact /template/ Button#Maximize">
         <Setter Property="IsVisible" Value="False" />
     </Style>
     <Style Selector="Border.panel">
@@ -309,5 +295,48 @@
         <Setter Property="FontSize" Value="12" />
         <Setter Property="Foreground" Value="{DynamicResource InvalidBrush}" />
         <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <!-- Fluent aligns the indicator to the first line. Center it on the whole DLC row. -->
+    <Style Selector="CheckBox.storeChoice /template/ Grid#RootGrid > Grid">
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ItemsControl.storeChoices">
+        <Setter Property="ItemsPanel">
+            <ItemsPanelTemplate>
+                <VirtualizingStackPanel />
+            </ItemsPanelTemplate>
+        </Setter>
+        <Setter Property="ItemTemplate">
+            <DataTemplate x:DataType="vm:StoreChoice">
+                <CheckBox
+                    Classes="storeChoice"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Stretch"
+                    Padding="8,10,12,10"
+                    Margin="10,1,0,1"
+                    MinHeight="44"
+                    AutomationProperties.Name="{Binding DisplayName}"
+                    IsChecked="{Binding Chosen,Mode=TwoWay}"
+                    IsEnabled="{Binding Available}"
+                >
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
+                        <TextBlock
+                            Text="{Binding DisplayName}"
+                            TextWrapping="Wrap"
+                            VerticalAlignment="Center"
+                        />
+                        <TextBlock
+                            Grid.Column="1"
+                            Text="In profile"
+                            Foreground="{DynamicResource AccentText}"
+                            FontSize="12"
+                            IsVisible="{Binding !Available}"
+                            VerticalAlignment="Center"
+                        />
+                        <TextBlock Grid.Column="2" Text="{Binding Item.IdText}" Classes="subtle" />
+                    </Grid>
+                </CheckBox>
+            </DataTemplate>
+        </Setter>
     </Style>
 </Styles>

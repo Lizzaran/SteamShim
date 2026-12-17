@@ -13,38 +13,55 @@ namespace SteamShim.Launcher.ViewModels;
 public sealed class AddGameViewModel : ObservableObject, IDisposable
 {
     private const int ProbeSeconds = 25;
-    private readonly SteamCatalog catalog = new();
+    private readonly SteamCatalog catalog;
     private readonly CancellationTokenSource lifetime = new();
     private string folder = "";
     private string title = "";
     private string appIdText = "";
-    private string searchTerm = "";
     private string status = "Choose a game folder and scan it.";
     private string engineName = "";
     private ExeCandidate? selectedExe;
-    private AppIdSuggestion? selectedSuggestion;
     private bool busy;
     private long folderVersion;
     private bool disposingFolder;
     private bool disposed;
 
     public ObservableCollection<ExeCandidate> Executables { get; } = [];
-    public ObservableCollection<AppIdSuggestion> Suggestions { get; } = [];
-    public ObservableCollection<DlcEntry> Dlc { get; } = [];
+    public WizardDlcSelection Dlc { get; } = new();
     public ObservableCollection<string> AutoNotes { get; } = [];
     public ObservableCollection<string> ProbeEvidence { get; } = [];
 
     public AutoConfigPlan? Plan { get; private set; }
     public bool HasExecutables => Executables.Count > 0;
-    public bool HasSuggestions => Suggestions.Count > 0;
-    public bool HasDlc => Dlc.Count > 0;
+
     public bool HasAnalysis => Plan is not null;
     public bool HasProbeEvidence => ProbeEvidence.Count > 0;
     public bool CanScan => !Busy && !string.IsNullOrWhiteSpace(Folder);
-    public bool CanAdd => !Busy && Plan is not null && SelectedExe is not null;
+    public bool CanAdd => !Busy && Plan is not null && SelectedExe is not null && AppIdError == null;
+    public bool CanFetchDlc => !Busy && TryParseAppId(out _);
+    public string? AppIdError =>
+        string.IsNullOrWhiteSpace(AppIdText)
+            ? Plan?.Record.AppId > 0
+                ? "Enter the detected App ID or choose another game."
+                : null
+            : TryParseAppId(out _)
+                ? null
+                : "Enter a positive numeric Steam App ID.";
+    public string DetectedAppId => Plan?.Record.AppId > 0 ? Plan.Record.AppId.ToString() : "";
+    public bool AppChanged => HasAnalysis && AppIdText != DetectedAppId;
+    public bool TitleChanged => HasAnalysis && Title != Plan?.Record.Title;
+    public string GameLabel => string.IsNullOrWhiteSpace(Title) ? "New library entry" : Title.Trim();
+    public string DlcSource =>
+        TryParseAppId(out var id) ? $"Steam App ID {id}" : "Enter an App ID in Game details.";
     public bool CanTest => CanAdd;
     public string EngineName => engineName;
-    public string EngineLabel => EngineName.Length == 0 ? "" : $"Detected engine: {EngineName}";
+    public string EngineLabel =>
+        EngineName switch
+        {
+            "" => "",
+            "Unknown" => "Engine not identified",
+            _ => EngineName,
+        };
 
     public string Folder
     {
@@ -63,7 +80,11 @@ public sealed class AddGameViewModel : ObservableObject, IDisposable
     public string Title
     {
         get => title;
-        set => Set(ref title, value ?? "");
+        set => Set(ref title, value ?? "", () =>
+            {
+                Raise(nameof(TitleChanged));
+                Raise(nameof(GameLabel));
+            });
     }
 
     public string AppIdText
@@ -71,22 +92,30 @@ public sealed class AddGameViewModel : ObservableObject, IDisposable
         get => appIdText;
         set
         {
-            if (Set(ref appIdText, value ?? "", () =>
-                {
-                    Dlc.Clear();
-                    ProbeEvidence.Clear();
-                }))
+            TryParseAppId(out var before);
+            if (!Set(ref appIdText, value ?? ""))
+                return;
+            TryParseAppId(out var after);
+            if (before != after)
             {
-                Raise(nameof(HasDlc));
+                Dlc.ResetLookup();
+                ProbeEvidence.Clear();
                 Raise(nameof(HasProbeEvidence));
+                if (!Busy && HasAnalysis)
+                    Status = AppIdError ?? "App ID updated. Review the DLC list before adding the game.";
             }
+            NotifyAppId();
         }
     }
 
-    public string SearchTerm
+    private void NotifyAppId()
     {
-        get => searchTerm;
-        set => Set(ref searchTerm, value ?? "");
+        Raise(nameof(AppChanged));
+        Raise(nameof(AppIdError));
+        Raise(nameof(CanAdd));
+        Raise(nameof(CanTest));
+        Raise(nameof(CanFetchDlc));
+        Raise(nameof(DlcSource));
     }
 
     public string Status
@@ -112,21 +141,6 @@ public sealed class AddGameViewModel : ObservableObject, IDisposable
         }
     }
 
-    public AppIdSuggestion? SelectedSuggestion
-    {
-        get => selectedSuggestion;
-        set { if (Set(ref selectedSuggestion, value, () =>
-                {
-                    if (value is not null)
-                    {
-                        AppIdText = value.AppId.ToString();
-                        if (string.IsNullOrWhiteSpace(Title))
-                            Title = value.Name;
-                        Status = $"Store match '{value.Name}' ({value.AppId}) applied.";
-                    }
-                })) { } }
-    }
-
     public bool Busy
     {
         get => busy;
@@ -141,8 +155,7 @@ public sealed class AddGameViewModel : ObservableObject, IDisposable
             {
                 // A scan/search/update may have changed the collections.
                 Raise(nameof(HasExecutables));
-                Raise(nameof(HasSuggestions));
-                Raise(nameof(HasDlc));
+                Raise(nameof(CanFetchDlc));
                 Raise(nameof(HasAnalysis));
                 Raise(nameof(HasProbeEvidence));
             }
@@ -150,24 +163,24 @@ public sealed class AddGameViewModel : ObservableObject, IDisposable
     }
 
     public RelayCommand ScanCommand { get; }
-    public RelayCommand SearchAppIdCommand { get; }
     public RelayCommand FetchDlcCommand { get; }
     public RelayCommand TestLaunchCommand { get; }
 
     public AddGameViewModel()
+        : this(new SteamCatalog()) { }
+
+    internal AddGameViewModel(SteamCatalog catalog)
     {
+        this.catalog = catalog;
         Executables.CollectionChanged += (_, _) =>
         {
             Raise(nameof(HasExecutables));
             Raise(nameof(CanAdd));
             Raise(nameof(CanTest));
         };
-        Suggestions.CollectionChanged += (_, _) => Raise(nameof(HasSuggestions));
-        Dlc.CollectionChanged += (_, _) => Raise(nameof(HasDlc));
         AutoNotes.CollectionChanged += (_, _) => Raise(nameof(HasAnalysis));
         ProbeEvidence.CollectionChanged += (_, _) => Raise(nameof(HasProbeEvidence));
         ScanCommand = RelayCommand.Async(() => ScanAsync());
-        SearchAppIdCommand = RelayCommand.Async(SearchAppIdAsync);
         FetchDlcCommand = RelayCommand.Async(FetchDlcAsync);
         TestLaunchCommand = RelayCommand.Async(TestLaunchAsync);
     }
@@ -216,7 +229,7 @@ public sealed class AddGameViewModel : ObservableObject, IDisposable
         Busy = true;
         try
         {
-            Status = "Scanning executables and reading game evidence…";
+            Status = "Scanning the game folder…";
             var candidates = await Task.Run(() => GameScanner.ScanExecutables(fullFolder));
             if (disposed || version != folderVersion)
                 return;
@@ -234,7 +247,9 @@ public sealed class AddGameViewModel : ObservableObject, IDisposable
             ApplyPlan(plan, keepForm: false);
             SelectedExe = FindExecutable(plan.Record.Exe, plan);
             Status =
-                $"{Executables.Count} executable candidates found. Analysis completed for {plan.Engine}.";
+                Executables.Count == 1
+                    ? "One executable found. You can now add the game or review its DLC."
+                    : $"{Executables.Count} executables found. Check the selected file before adding the game.";
         }
         catch (Exception error)
         {
@@ -291,83 +306,34 @@ public sealed class AddGameViewModel : ObservableObject, IDisposable
         }
     }
 
-    public async Task SearchAppIdAsync()
-    {
-        if (Busy)
-            return;
-        var term = string.IsNullOrWhiteSpace(SearchTerm) ? Title : SearchTerm;
-        term = term.Trim();
-        if (term.Length == 0)
-        {
-            Status = "Enter a game name to search the Steam store.";
-            return;
-        }
-
-        var version = folderVersion;
-        Busy = true;
-        Status = $"Searching the Steam store for '{term}'…";
-        try
-        {
-            var suggestions = await catalog.SearchAppIdAsync(term, lifetime.Token);
-            if (version != folderVersion || disposed)
-                return;
-            Suggestions.Clear();
-            SelectedSuggestion = null;
-            foreach (var suggestion in suggestions)
-                Suggestions.Add(suggestion);
-
-            // Only an exact name match is applied automatically. Approximate
-            // hits stay a visible choice instead of silently owning the game
-            // under the wrong AppID.
-            var normalized = Normalize(term);
-            var exact = suggestions.FirstOrDefault(suggestion => Normalize(suggestion.Name) == normalized);
-            if (exact is not null)
-                SelectedSuggestion = exact;
-            Status =
-                suggestions.Count == 0 ? "No store matches - enter the AppID manually."
-                : exact is not null
-                    ? $"{suggestions.Count} matches found. Exact match '{exact.Name}' applied."
-                : $"{suggestions.Count} matches found - select the correct game below.";
-        }
-        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
-        catch (Exception error)
-        {
-            if (version == folderVersion && !disposed)
-                Status = $"Store search failed: {error.Message}";
-        }
-        finally
-        {
-            if (!disposed)
-                Busy = false;
-        }
-    }
-
     public async Task FetchDlcAsync()
     {
-        if (Busy)
+        if (Busy || disposed)
             return;
         if (!TryParseAppId(out var appId))
         {
-            Status = "Enter a positive numeric AppID before fetching DLC.";
+            Status = "Enter a valid Steam App ID in Game details to fetch DLC.";
             return;
         }
 
         var version = folderVersion;
-        var appIdText = appId.ToString();
         Busy = true;
-        Status = $"Fetching the DLC list for AppID {appId}…";
+        Status = $"Fetching DLC for App ID {appId}…";
         try
         {
             var entries = await catalog.FetchDlcAsync(appId, lifetime.Token);
-            if (version != folderVersion || disposed || AppIdText != appIdText)
+            if (
+                version != folderVersion
+                || disposed
+                || !TryParseAppId(out var currentId)
+                || currentId != appId
+            )
                 return;
-            Dlc.Clear();
-            foreach (var entry in entries)
-                Dlc.Add(entry);
+            Dlc.SetResults(entries);
             Status =
                 entries.Count == 0
-                    ? "The store reports no DLC for this AppID."
-                    : $"{entries.Count} DLC entries included in the proposed profile.";
+                    ? "No DLC found for this App ID."
+                    : "DLC list updated. Only checked entries will be saved.";
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
         catch (Exception error)
@@ -452,28 +418,16 @@ public sealed class AddGameViewModel : ObservableObject, IDisposable
             return null;
         }
 
-        long appId = 0;
-        if (!string.IsNullOrWhiteSpace(AppIdText))
+        if (AppIdError is { } errorMessage)
         {
-            if (!ProfileNumbers.TryId(AppIdText.Trim(), out var parsed))
-            {
-                Status = "Enter a positive numeric AppID or leave the field blank.";
-                return null;
-            }
-            appId = parsed;
-        }
-        else if (Plan.Record.AppId > 0)
-        {
-            Status =
-                $"The analysis detected AppID {Plan.Record.AppId}. Enter it again or leave it empty only when no AppID is known.";
+            Status = errorMessage;
             return null;
         }
 
+        TryParseAppId(out var appId);
         try
         {
-            var dlc = Dlc.Select(entry => new DlcRecord { AppId = entry.AppId, Name = entry.Name }).ToList();
-            var iniText = GameAutoConfig.ApplyFormValues(Plan.Record.IniText, appId, dlc);
-            LibraryImport.ValidateChanges(Plan.Record.IniText, iniText, appId, dlc);
+            var iniText = Dlc.ApplyTo(Plan.Record.IniText, appId);
             var record = Plan.Record.Copy();
             record.Title = string.IsNullOrWhiteSpace(Title)
                 ? GameScanner.SuggestTitle(SelectedExe.Path)
@@ -518,8 +472,11 @@ public sealed class AddGameViewModel : ObservableObject, IDisposable
         if (!preserveAppId)
             AppIdText = plan.Record.AppId > 0 ? plan.Record.AppId.ToString() : "";
 
-        Suggestions.Clear();
-        SelectedSuggestion = null;
+        if (!keepForm)
+            Dlc.LoadProfile(plan.Record.IniText);
+        Raise(nameof(DetectedAppId));
+        Raise(nameof(TitleChanged));
+        NotifyAppId();
     }
 
     private ExeCandidate FindExecutable(string path, AutoConfigPlan plan)
@@ -555,12 +512,12 @@ public sealed class AddGameViewModel : ObservableObject, IDisposable
         Plan = null;
         engineName = "";
         SelectedExe = null;
-        SelectedSuggestion = null;
         Title = "";
         AppIdText = "";
-        SearchTerm = "";
-        Suggestions.Clear();
-        Dlc.Clear();
+        Dlc.LoadProfile("");
+        Raise(nameof(DetectedAppId));
+        Raise(nameof(TitleChanged));
+        NotifyAppId();
         AutoNotes.Clear();
         ProbeEvidence.Clear();
         Executables.Clear();
@@ -587,17 +544,6 @@ public sealed class AddGameViewModel : ObservableObject, IDisposable
         {
             return false;
         }
-    }
-
-    private static string Normalize(string value)
-    {
-        var builder = new System.Text.StringBuilder(value.Length);
-        foreach (var character in value)
-        {
-            if (char.IsLetterOrDigit(character))
-                builder.Append(char.ToLowerInvariant(character));
-        }
-        return builder.ToString();
     }
 
     public void Dispose()

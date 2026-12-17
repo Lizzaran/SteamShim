@@ -21,11 +21,6 @@ internal static class RenameDialog
         {
             Title = "Rename game",
             Width = 440,
-            SizeToContent = SizeToContent.Height,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            ShowInTaskbar = false,
-            CanResize = false,
-            CanMaximize = false,
             Content = new StackPanel
             {
                 Spacing = 15,
@@ -52,7 +47,7 @@ internal static class RenameDialog
             name.Focus();
             name.SelectAll();
         };
-        WindowHeader.StyleDialog(window);
+        WindowHeader.StyleDialog(window, minHeight: 220, maxHeight: 300);
         return window.ShowDialog<string?>(owner);
     }
 }

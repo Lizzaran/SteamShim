@@ -8,26 +8,9 @@
     <Design.DataContext>
         <vm:ProfileEditorViewModel />
     </Design.DataContext>
-    <UserControl.Resources>
-        <StreamGeometry x:Key="ResetIcon">
-            M2 3 H4 V7 A10 10 0 1 1 2 14 H4.2 A8 8 0 1 0 5 9 H10 V11 H2 Z
-        </StreamGeometry>
-        <StreamGeometry x:Key="WindowIcon">
-            M2,3 H22 V18 H13 V20 H17 V22 H7 V20 H11 V18 H2 Z M4,5 V16 H20 V5 Z
-        </StreamGeometry>
-        <StreamGeometry x:Key="LayersIcon">
-            M1,7 L12,1 23,7 12,13 Z M5,7 L12,10.8 19,7 12,3.2 Z M1,12 L3,11 12,15.8 21,11 23,12 12,18 Z M1,17 L3,16 12,20.8 21,16 23,17 12,23 Z
-        </StreamGeometry>
-        <StreamGeometry x:Key="ProfileIcon">
-            M3,2 H21 V22 H3 Z M5,4 V20 H19 V4 Z M8,7 H16 V9 H8 Z M8,11 H16 V13 H8 Z M8,15 H13 V17 H8 Z
-        </StreamGeometry>
-        <StreamGeometry x:Key="GridIcon">
-            M2,2 H11 V11 H2 Z M4,4 V9 H9 V4 Z M13,2 H22 V11 H13 Z M15,4 V9 H20 V4 Z M2,13 H11 V22 H2 Z M4,15 V20 H9 V15 Z M13,13 H22 V22 H13 Z M15,15 V20 H20 V15 Z
-        </StreamGeometry>
-        <StreamGeometry x:Key="PackageIcon">
-            M2,6 L12,1 22,6 V18 L12,23 2,18 Z M5,6.7 L12,10.2 19,6.7 12,3.2 Z M4,8.5 V16.8 L11,20.3 V12 Z M13,12 V20.3 L20,16.8 V8.5 Z
-        </StreamGeometry>
-    </UserControl.Resources>
+    <UserControl.Styles>
+        <StyleInclude Source="avares://SteamShim.Shell/Themes/Editor.axaml" />
+    </UserControl.Styles>
     <Grid RowDefinitions="*,Auto">
         <Border
             Background="{DynamicResource PaneBrush}"
@@ -1490,118 +1473,4 @@
             </Grid>
         </Border>
     </Grid>
-    <UserControl.Styles>
-        <Style Selector="TabControl.sections TabItem">
-            <Setter Property="Width" Value="204" />
-            <Setter Property="FontSize" Value="14" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Margin" Value="0,0,0,4" />
-            <Setter Property="Foreground" Value="{DynamicResource SubText}" />
-            <Setter Property="Template">
-                <ControlTemplate>
-                    <Border
-                        Name="Section"
-                        CornerRadius="8"
-                        Background="Transparent"
-                        Padding="11,11"
-                        BorderThickness="1"
-                        BorderBrush="Transparent"
-                    >
-                        <ContentPresenter
-                            Content="{TemplateBinding Header}"
-                            ContentTemplate="{TemplateBinding HeaderTemplate}"
-                            VerticalContentAlignment="Center"
-                        />
-                    </Border>
-                </ControlTemplate>
-            </Setter>
-        </Style>
-        <Style Selector="TabControl.sections TabItem:pointerover /template/ Border#Section">
-            <Setter Property="Background" Value="{DynamicResource CardBrush}" />
-        </Style>
-        <Style Selector="TabControl.sections TabItem:selected /template/ Border#Section">
-            <Setter Property="Background" Value="{DynamicResource SelectedBrush}" />
-        </Style>
-        <Style Selector="TabControl.sections TabItem:focus-visible /template/ Border#Section">
-            <Setter Property="BorderBrush" Value="{DynamicResource AccentText}" />
-        </Style>
-        <Style Selector="TabControl.sections TabItem:selected">
-            <Setter Property="Foreground" Value="#D5D1FF" />
-        </Style>
-        <Style Selector="StackPanel.page">
-            <Setter Property="Spacing" Value="16" />
-            <Setter Property="Margin" Value="16,0,24,20" />
-        </Style>
-        <Style Selector="TextBlock.description">
-            <Setter Property="TextWrapping" Value="Wrap" />
-            <Setter Property="FontSize" Value="13" />
-            <Setter Property="Foreground" Value="{DynamicResource SubText}" />
-        </Style>
-        <Style Selector="Button.lookup">
-            <Setter Property="Content" Value="Find App ID" />
-            <Setter Property="ContentTemplate">
-                <DataTemplate x:DataType="x:String">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <PathIcon
-                            Classes="small"
-                            Data="{DynamicResource SearchIcon}"
-                            Foreground="{DynamicResource AccentText}"
-                        />
-                        <TextBlock Text="{Binding}" />
-                    </StackPanel>
-                </DataTemplate>
-            </Setter>
-        </Style>
-        <Style Selector="ComboBox">
-            <Setter Property="BorderBrush" Value="#38394C" />
-            <Setter Property="CornerRadius" Value="7" />
-        </Style>
-        <Style Selector="Grid.switchRow">
-            <Setter Property="ColumnSpacing" Value="12" />
-        </Style>
-        <Style Selector="Grid.switchRow > TextBlock">
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="TextWrapping" Value="Wrap" />
-        </Style>
-        <Style Selector="ToggleSwitch">
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="MinWidth" Value="82" />
-        </Style>
-        <Style Selector="Button.reset">
-            <Setter Property="ToolTip.Tip" Value="Restore default" />
-            <Setter Property="Content">
-                <Template>
-                    <PathIcon Classes="small" Data="{DynamicResource ResetIcon}" />
-                </Template>
-            </Setter>
-        </Style>
-        <Style Selector="Button.mini">
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Height" Value="34" />
-            <Setter Property="Width" Value="34" />
-        </Style>
-        <Style Selector="Button.mini:disabled">
-            <Setter Property="Opacity" Value="0.55" />
-        </Style>
-        <Style Selector="Button.mini:disabled /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="Transparent" />
-        </Style>
-        <Style Selector="TextBlock.fieldLabel">
-            <Setter Property="FontSize" Value="13" />
-            <Setter Property="Foreground" Value="#D2D4E5" />
-        </Style>
-        <Style Selector="TextBlock.sectionTitle">
-            <Setter Property="FontSize" Value="26" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-        </Style>
-        <Style Selector="TextBlock.fieldLabel.modified">
-            <Setter Property="Foreground" Value="{DynamicResource ChangedBrush}" />
-        </Style>
-        <Style Selector="TextBox.modified, ComboBox.modified">
-            <Setter Property="BorderBrush" Value="#B39263" />
-        </Style>
-        <Style Selector="TextBox.invalid, ComboBox.invalid">
-            <Setter Property="BorderBrush" Value="{DynamicResource InvalidBrush}" />
-        </Style>
-    </UserControl.Styles>
 </UserControl>

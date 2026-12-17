@@ -37,6 +37,7 @@ public partial class StorePicker : Window
     internal StorePicker(StoreTarget target, ProfileEditorViewModel? editor, StoreSearch store)
     {
         InitializeComponent();
+        _ = new DesktopWindow(this);
         this.target = target;
         existing = IsDlc && editor != null ? editor.AddOns.ExistingIds() : [];
         this.store = store;

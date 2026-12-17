@@ -1,7 +1,6 @@
 <Window
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:vm="clr-namespace:SteamShim.Shell.ViewModels"
     xmlns:store="clr-namespace:SteamShim.Shell.Store"
     xmlns:views="clr-namespace:SteamShim.Shell.Views"
     x:Class="SteamShim.Shell.Views.StorePicker"
@@ -16,12 +15,6 @@
     ShowInTaskbar="False"
     Title="Steam Store"
 >
-    <Window.Styles>
-        <!-- Fluent aligns the indicator to the first line. Center it on the whole DLC row. -->
-        <Style Selector="CheckBox.storeChoice /template/ Grid#RootGrid > Grid">
-            <Setter Property="VerticalAlignment" Value="Center" />
-        </Style>
-    </Window.Styles>
     <Grid RowDefinitions="Auto,*,Auto">
         <views:WindowHeader>
             <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
@@ -146,49 +139,7 @@
                         </ItemsControl>
                     </ScrollViewer>
                     <ScrollViewer Name="DlcScroll" IsVisible="False" HorizontalScrollBarVisibility="Disabled">
-                        <ItemsControl Name="AddOns">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <VirtualizingStackPanel />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:StoreChoice">
-                                    <CheckBox
-                                        Classes="storeChoice"
-                                        HorizontalAlignment="Stretch"
-                                        HorizontalContentAlignment="Stretch"
-                                        Padding="8,10,12,10"
-                                        Margin="10,1,0,1"
-                                        MinHeight="44"
-                                        AutomationProperties.Name="{Binding Item.Name}"
-                                        IsChecked="{Binding Chosen,Mode=TwoWay}"
-                                        IsEnabled="{Binding Available}"
-                                    >
-                                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
-                                            <TextBlock
-                                                Text="{Binding Item.Name}"
-                                                TextWrapping="Wrap"
-                                                VerticalAlignment="Center"
-                                            />
-                                            <TextBlock
-                                                Grid.Column="1"
-                                                Text="In profile"
-                                                Foreground="{DynamicResource AccentText}"
-                                                FontSize="12"
-                                                IsVisible="{Binding !Available}"
-                                                VerticalAlignment="Center"
-                                            />
-                                            <TextBlock
-                                                Grid.Column="2"
-                                                Text="{Binding Item.IdText}"
-                                                Classes="subtle"
-                                            />
-                                        </Grid>
-                                    </CheckBox>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                        <ItemsControl Name="AddOns" Classes="storeChoices" />
                     </ScrollViewer>
                 </Grid>
             </Border>

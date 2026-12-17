@@ -6,6 +6,7 @@ public sealed class StoreChoice(StoreItem item, bool available, Action changed) 
 {
     private bool chosen;
     public StoreItem Item => item;
+    public string DisplayName => string.IsNullOrWhiteSpace(item.Name) ? "Unnamed DLC" : item.Name;
     public bool Available => available;
     public bool Chosen
     {
