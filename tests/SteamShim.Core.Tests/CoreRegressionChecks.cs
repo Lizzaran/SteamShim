@@ -11,6 +11,7 @@ partial class Program
         CheckWorkshopQueryBound(root);
         CheckIncrementalStreamQuota(root);
         CheckTicketSpanBounds();
+        CheckWebApiTicketResponse();
         CheckFakeAppIdMasking();
         CheckDocumentSizeLimits(root);
         CheckWelcomeMarkerAtomicity(root);
@@ -217,6 +218,42 @@ partial class Program
         declared = 0x10;
         handle = tickets.ProcessSession(buffer, ref declared, 99);
         Check(handle == 99, "short tickets keep the original handle");
+    }
+
+    private static void CheckWebApiTicketResponse()
+    {
+        var tickets = new TicketService(new FixConfiguration { RealAppId = 0x12345678 });
+        byte[] Response(int result, int length)
+        {
+            var response = new byte[12 + 0x60];
+            BinaryPrimitives.WriteInt32LittleEndian(response.AsSpan(4), result);
+            BinaryPrimitives.WriteInt32LittleEndian(response.AsSpan(8), length);
+            return response;
+        }
+
+        var accepted = Response(1, 0x60);
+        Check(
+            tickets.ProcessWebApiResponse(accepted)
+                && BinaryPrimitives.ReadUInt32LittleEndian(accepted.AsSpan(12 + 0x48)) == 0x12345678,
+            "web API ticket callback patches the AppID at the ticket offset"
+        );
+
+        var failed = Response(8, 0x60);
+        Check(
+            !tickets.ProcessWebApiResponse(failed)
+                && failed.AsSpan(12 + 0x48, 4).IndexOfAnyExcept((byte)0) < 0,
+            "a failed web API ticket callback stays untouched"
+        );
+
+        var shortTicket = Response(1, 0x4b);
+        var tooLong = Response(1, 0x61);
+        var truncated = new byte[8];
+        Check(
+            !tickets.ProcessWebApiResponse(shortTicket)
+                && !tickets.ProcessWebApiResponse(tooLong)
+                && !tickets.ProcessWebApiResponse(truncated),
+            "malformed web API ticket callbacks stay untouched"
+        );
     }
 
     private static void CheckFakeAppIdMasking()

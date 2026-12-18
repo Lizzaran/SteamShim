@@ -21,4 +21,5 @@ internal static class SteamCallbackIds
     public const int InventoryDefinitionsUpdated = 4606;
     public const int EligiblePromoItemsReceived = 4703;
     public const int InventoryPricesReceived = 4705;
+    public const int TicketForWebApiResponse = 168;
 }

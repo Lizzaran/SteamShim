@@ -79,15 +79,52 @@ public static unsafe partial class Native
                 return 0;
             }
 
-            return (
+            var forwarded = (
                 (delegate* unmanaged[Cdecl]<int, nint, byte>)
                     NativeLibrary.GetExport(steamClientHandle, "Steam_BGetCallback")
             )(pipe, message);
+            if (forwarded != 0)
+            {
+                PatchWebApiTicketCallback(message);
+            }
+
+            return forwarded;
         }
         catch (Exception error)
         {
             RecordError(error);
             return 0;
+        }
+    }
+
+    private static void PatchWebApiTicketCallback(nint message)
+    {
+        if (Runtime == null || message == 0)
+        {
+            return;
+        }
+
+        var callback = (NativeCallbackMessage*)message;
+        if (
+            callback->CallbackId != SteamCallbackIds.TicketForWebApiResponse
+            || callback->Payload == 0
+            || callback->PayloadSize <= 0
+        )
+        {
+            return;
+        }
+
+        try
+        {
+            Runtime.Tickets.ProcessWebApiResponse(
+                new Span<byte>((void*)callback->Payload, callback->PayloadSize)
+            );
+        }
+        catch (Exception error)
+        {
+            // A malformed or unexpected ticket must never suppress the
+            // callback that Steam delivered to the game.
+            RecordError(error);
         }
     }
 
