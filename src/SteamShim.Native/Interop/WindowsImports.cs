@@ -93,6 +93,41 @@ public static unsafe partial class Native
     );
 
     [DllImport("ntdll.dll")]
+    private static extern nint RtlGetCurrentPeb();
+
+    [DllImport("ntdll.dll")]
+    private static extern byte RtlIsCriticalSectionLockedByThread(nint criticalSection);
+
+    // PEB.LoaderLock is an RTL_CRITICAL_SECTION* at a stable PEB offset
+    // ( 0xA0 on x86, 0x110 on x64; the PEB prefix has not moved since
+    // Windows 5.2/4.0 ). RtlIsCriticalSectionLockedByThread then answers
+    // whether THIS thread owns the Windows loader lock. The attach/scan
+    // paths use it to decide whether blocking for another thread's work is
+    // safe: a thread that already owns the loader lock must never wait for
+    // a thread that may need that same lock ( R4-N-02 / R4-N-03 ).
+    // Both ntdll exports are undocumented but stable on the supported
+    // Windows 10/11 targets; any failure conservatively reports "not held"
+    // and the caller then uses the normal blocking path.
+    internal static bool IsLoaderLockHeldByCurrentThread()
+    {
+        try
+        {
+            var peb = RtlGetCurrentPeb();
+            if (peb == 0)
+            {
+                return false;
+            }
+
+            var loaderLock = *(nint*)(peb + (sizeof(nint) == 8 ? 0x110 : 0xA0));
+            return loaderLock != 0 && RtlIsCriticalSectionLockedByThread(loaderLock) != 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    [DllImport("ntdll.dll")]
     private static extern int LdrLockLoaderLock(uint flags, out uint state, out nint cookie);
 
     [DllImport("ntdll.dll")]

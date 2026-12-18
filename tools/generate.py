@@ -126,30 +126,132 @@ LOCAL_OPERATION_CONSTANTS = {
 
 # Catalog adapters whose ABI is tied to the interface version they were
 # recovered from. The generated stub carries the CATALOG version's argument
-# list and calling convention; mounting it for an older requested version with
-# a different signature is an ABI bug. R3-N-03: GetAuthSessionTicket gained the
-# SteamNetworkingIdentity argument in SteamUser023, so the 4-argument catalog
-# adapter must never be mounted for an older SteamUser ( a 3-argument x86
-# thiscall original would leave the stack unbalanced and x64 would forward a
-# stray argument ). Map ( interface, SDK method ) -> the first family interface
-# version whose ABI the generated adapter implements. DynamicTables only mounts
-# a gated adapter when the requested version is at least that version.
+# list and calling convention ( and, for recovered adapters, the catalog
+# struct layouts ); mounting it for an older requested version with a
+# different signature is an ABI bug. The gate is keyed by the catalog
+# ( interface, slot ) pair because overloads share a method name but can have
+# different argument lists ( e.g. the two CreateQueryAllUGCRequest overloads ).
+# DynamicTables consults GetEmulatedSlotMinimumVersion before mounting or
+# remounting an adapter, and the additive fallback refuses a whole catalog
+# table if any gated adapter in it is newer than the requested version.
+#
+# AUDIT ( R4-N-01 ): every generated recovered_local / recovered_constant /
+# adapted_forward adapter was checked against the repository's version
+# evidence: build/metadata/interface-tables.json ( per-version RVAs ),
+# tools/generate_legacy.py's special RVA map and Interfaces/Legacy/*.cs ( the
+# old ABI shapes ), and the tests that exercise them. A gate below means the
+# catalog stub's ABI first exists at that family version; older versions used
+# a different argument list/structure and must keep their own pass-through or
+# legacy table. The gate is a minimum, so newer dynamic versions still get it.
+#
+#   RemoteStorage016 GetQuota slot 20 -> 14
+#       RS001-013 slot 20 is RVA 0x5a8a0 ( LegacyGetQuotaUInt32, writes
+#       uint32* ); RS014/016 use 0x5ab00 ( the catalog uint64* function ).
+#       The 64-bit ABI therefore starts at 014, not at the catalog 016.
+#   User023 GetAuthSessionTicket slot 13 -> 23
+#       User015-021 slot 13 is the 3-argument legacy stub ( no
+#       SteamNetworkingIdentity ); 023 is the 4-argument catalog signature
+#       ( R3-N-03 ).
+#   User023 GetVoice slot 10 -> 13
+#       User009-012 use a different implementation; the catalog function RVA
+#       0x59460 first appears in User013.
+#   User023 InitiateGameConnection_DEPRECATED slot 3 -> 10
+#       User009 slot 3 is RVA 0x592e0 ( LegacyInitiateGameConnection, extra
+#       CGameID pointer ); User010+ use the catalog 0x59360 shape.
+#   Friends018 GetFriendGamePlayed slot 7 -> 5
+#       Friends003/004 use LegacyFriendSeparateOutputs ( ip/port/query port
+#       pointers ); Friends005+ use the two-argument FriendGameInfo_t form
+#       ( slots 9/8/7 depending on version ).
+#   Inventory003 GetItemsWithPrices slot 28 / GetItemPrice slot 29 -> 3
+#       Inventory002 has 0x54ba0 / 0x54bb0 legacy stubs with one price array
+#       / no base price; the catalog two-price and three-argument shapes start
+#       at 003.
+#   UserStats013 stat/achievement adapters -> 3 ( GetStat 0/1, SetStat 2/3,
+#       UpdateAvgRateStat 4, GetAchievement 5, SetAchievement 6,
+#       ClearAchievement 7, GetAchievementDisplayAttribute 11,
+#       IndicateAchievementProgress 12 )
+#       UserStats001/002 use the legacy CGameID-carrying stubs
+#       ( LegacyStatCount/StatName/AchievementName/SetStat*/SetAchievement/
+#       ClearAchievement/AchDisplayAttribute ); the catalog shapes first
+#       appear in 003. GetAchievementAndUnlockTime slot 8 -> 7 ( catalog RVA
+#       0x58940 first appears in 007 ). GetNumAchievements slot 13 and
+#       GetAchievementName slot 14 -> 11 ( the 001/002 CGameID-era entries
+#       differ and the no-CGameID catalog shapes reappear in 011 ).
+#       UploadLeaderboardScore slot 30 -> 6 ( UserStats005 has
+#       LegacyUploadLeaderboardScore without the upload-method enum; the
+#       catalog RVA 0x58930 first appears in 006 ).
+#   UGC021 GetItemInstallInfo slot 77 -> 4 ( UGC002/003 use the old install
+#       info / WithUpdate stubs with a different last argument ),
+#       GetItemUpdateProgress slot 67 -> 4 ( UGC002/003 use the old
+#       update-info stub with two extra bool outputs ),
+#       CreateQueryAllUGCRequest slot 2 -> 12 ( the cursor overload; the old
+#       page signature at slot 1 stays ABI-compatible and is not gated ),
+#       GetNumSubscribedItems slot 74 / GetSubscribedItems slot 75 -> 21
+#       ( UGC021 added the bIncludeLocallyDisabled bool ),
+#       GetQueryUGCResult slot 5 -> 21 ( the caller-owned SteamUGCDetails_t
+#       layout only matches the catalog from 021; UGC is already excluded
+#       from pin-based mounting for the same reason, this closes the
+#       additive-fallback path too ).
+#
+# Audited and intentionally NOT gated ( the catalog RVA/signature is present
+# from the earliest supported family version or the method only exists from
+# the catalog version on, so no older ABI exists to mismatch ):
+#   Apps009, AppTicket001, Client023, Utils011 ( all adapters ), Friends018
+#   other than GetFriendGamePlayed, User023 GetSteamID / TrackAppUsageEvent /
+#   UserHasLicenseForApp / GetAuthTicketForWebApi, RemoteStorage016 other
+#   than GetQuota, Inventory003 other than the two price adapters, UserStats013
+#   leaderboard/global-stat adapters other than UploadLeaderboardScore, and
+#   the remaining UGC021 adapters. Struct-layout-only risks that the RVA
+#   evidence cannot prove ( e.g. old Inventory item structs ) remain a
+#   documented residual risk.
 ABI_MINIMUM_VERSIONS = {
-    ("ISteamUser023", "GetAuthSessionTicket"): 23,
+    ("ISteamRemoteStorage016", 20): 14,  # GetQuota
+    ("ISteamUser023", 3): 10,  # InitiateGameConnection_DEPRECATED
+    ("ISteamUser023", 10): 13,  # GetVoice
+    ("ISteamUser023", 13): 23,  # GetAuthSessionTicket
+    ("ISteamFriends018", 7): 5,  # GetFriendGamePlayed
+    ("ISteamInventory003", 28): 3,  # GetItemsWithPrices
+    ("ISteamInventory003", 29): 3,  # GetItemPrice
+    ("ISteamUserStats013", 0): 3,  # GetStat ( int32 )
+    ("ISteamUserStats013", 1): 3,  # GetStat ( float )
+    ("ISteamUserStats013", 2): 3,  # SetStat ( int32 )
+    ("ISteamUserStats013", 3): 3,  # SetStat ( float )
+    ("ISteamUserStats013", 4): 3,  # UpdateAvgRateStat
+    ("ISteamUserStats013", 5): 3,  # GetAchievement
+    ("ISteamUserStats013", 6): 3,  # SetAchievement
+    ("ISteamUserStats013", 7): 3,  # ClearAchievement
+    ("ISteamUserStats013", 8): 7,  # GetAchievementAndUnlockTime
+    ("ISteamUserStats013", 11): 3,  # GetAchievementDisplayAttribute
+    ("ISteamUserStats013", 12): 3,  # IndicateAchievementProgress
+    ("ISteamUserStats013", 13): 11,  # GetNumAchievements
+    ("ISteamUserStats013", 14): 11,  # GetAchievementName
+    ("ISteamUserStats013", 30): 6,  # UploadLeaderboardScore
+    ("ISteamUGC021", 2): 12,  # CreateQueryAllUGCRequest ( cursor overload )
+    ("ISteamUGC021", 5): 21,  # GetQueryUGCResult ( SteamUGCDetails_t layout )
+    ("ISteamUGC021", 67): 4,  # GetItemUpdateProgress
+    ("ISteamUGC021", 74): 21,  # GetNumSubscribedItems ( bIncludeLocallyDisabled )
+    ("ISteamUGC021", 75): 21,  # GetSubscribedItems ( bIncludeLocallyDisabled )
+    ("ISteamUGC021", 77): 4,  # GetItemInstallInfo ( timestamp output )
 }
 
-for _abi_key, _abi_minimum in ABI_MINIMUM_VERSIONS.items():
+for (_abi_interface, _abi_slot), _abi_minimum in ABI_MINIMUM_VERSIONS.items():
     _abi_matches = [
-        m for m in METHODS if (m["interface"], m["method"]) == _abi_key
+        m for m in METHODS if m["interface"] == _abi_interface and m["slot"] == _abi_slot
     ]
     if len(_abi_matches) != 1:
         raise ValueError(
-            f"ABI-gated adapter {_abi_key} must match exactly one catalog method "
-            f"(matched {len(_abi_matches)}); use the interface/method pair of the "
-            "catalog stub."
+            f"ABI-gated adapter {( _abi_interface, _abi_slot )} must match exactly one catalog "
+            f"method by interface and slot (matched {len(_abi_matches)})."
+        )
+    if _abi_matches[0]["classification"] == "direct_forwarder":
+        raise ValueError(
+            f"ABI-gated adapter {( _abi_interface, _abi_slot )} is a direct forwarder; "
+            "the gate only applies to generated emulated/adapted adapters."
         )
     if not isinstance(_abi_minimum, int) or _abi_minimum <= 0:
-        raise ValueError(f"ABI-gated adapter {_abi_key} needs a positive minimum version.")
+        raise ValueError(
+            f"ABI-gated adapter {( _abi_interface, _abi_slot )} needs a positive minimum version."
+        )
 
 
 def annotations(text):
@@ -757,7 +859,7 @@ def main():
                     **method,
                     "implementation": status,
                     "msvc_hidden_return": hidden,
-                    "abi_minimum_version": ABI_MINIMUM_VERSIONS.get((interface, method["method"])),
+                    "abi_minimum_version": ABI_MINIMUM_VERSIONS.get((interface, method["slot"])),
                 }
             )
         lines += [
@@ -772,6 +874,20 @@ def main():
             )
         lines += ["return (nint)table; }", "}"]
         write_vtable_source(NATIVE_SOURCE / "Generated" / f"{interface}.g.cs", lines)
+
+    for _abi_key in ABI_MINIMUM_VERSIONS:
+        _covered = next(
+            (c for c in coverage if (c["interface"], c["slot"]) == _abi_key), None
+        )
+        if _covered is None or _covered["implementation"] not in {
+            "recovered_constant",
+            "recovered_local",
+            "adapted_forward",
+        }:
+            raise ValueError(
+                f"ABI-gated adapter {_abi_key} is not emitted as a gated catalog adapter "
+                f"(implementation={_covered['implementation'] if _covered else 'missing'})."
+            )
 
     routing = source_header() + [
         "internal static string? GetInterfaceCategory(string version) => version switch {"

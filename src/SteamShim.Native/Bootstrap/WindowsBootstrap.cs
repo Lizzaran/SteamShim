@@ -145,6 +145,13 @@ public static unsafe partial class Native
             EarlyCloakFromLoader();
         }
 
+        // A scheduled worker is a pending attach for the purpose of Wrap:
+        // until the worker ( or an explicit attach / Initialize ) publishes
+        // Runtime, no interface may be handed out unwrapped with the excuse
+        // that "another thread is attaching". Counted BEFORE the thread is
+        // created so there is no publication gap; a failed CreateThread
+        // releases the credit again ( R4-N-02 ).
+        BeginScheduledAttach();
         var thread = CreateThread(
             0,
             0,
@@ -159,6 +166,7 @@ public static unsafe partial class Native
         }
         else
         {
+            ReleaseBootstrapScheduled();
             var error = new IOException(
                 $"CreateThread failed (Win32 {Marshal.GetLastWin32Error()}); the fallback bootstrap worker was not started."
             );
@@ -181,10 +189,28 @@ public static unsafe partial class Native
         {
             System.Threading.Thread.Sleep(SelfBootstrapGraceMilliseconds);
         }
-        return ((delegate* unmanaged[Stdcall]<nint, uint>)&BootstrapWorker)(0) != 0 ? 0u : 1u;
+
+        // Transfer the scheduled-attach credit to this thread's own attach
+        // operation without ever letting the pending count reach zero
+        // ( BeginScheduledAttach was counted at schedule time ).
+        BeginAttachOperation();
+        ReleaseBootstrapScheduled();
+        return
+            AttachCore(0, waitForLoaderSafeCompletion: true, operationCounted: true) == AttachResult.Completed
+            ? 0u
+            : 1u;
     }
 
     private static void EnsureAttached()
+    {
+        // Explicitly loader-safe entry point kept for the R3 lock tests and
+        // any low-level caller that knows it may hold the loader lock. It
+        // never waits for another attacher; AttachCore reports "Deferred"
+        // instead of pretending the attach succeeded ( R4-N-02 ).
+        _ = EnsureAttachedInternal(waitForLoaderSafeCompletion: false);
+    }
+
+    private static AttachResult EnsureAttachedInternal(bool waitForLoaderSafeCompletion)
     {
         // Module handle/path resolution may take the Windows loader lock;
         // keep it outside SynchronizationRoot.
@@ -194,20 +220,13 @@ public static unsafe partial class Native
         {
             if (attached)
             {
-                return;
+                return AttachResult.Completed;
             }
 
             handle = moduleHandle;
         }
 
-        // This path can run on a thread that holds the Windows loader lock
-        // ( DllMain-time call into CreateInterface/SteamShim/... ). It must
-        // not wait for another thread's attach or cloaking: that thread may
-        // itself be blocked on the loader lock this thread holds ( R3-N-02 ).
-        if (AttachCore(handle, waitForLoaderSafeCompletion: false) == 0)
-        {
-            throw new IOException(ReadLastError());
-        }
+        return AttachCore(handle, waitForLoaderSafeCompletion);
     }
 
     // Called on a Windows-created thread after the process attach loader lock
@@ -215,12 +234,115 @@ public static unsafe partial class Native
     // loader's explicit SteamShim_Attach call ).
     [UnmanagedCallersOnly(EntryPoint = "SteamShim_BootstrapWorker", CallConvs = [typeof(CallConvStdcall)])]
     private static uint BootstrapWorker(nint module) =>
-        AttachCore(module, waitForLoaderSafeCompletion: true) != 0 ? 0u : 1u;
+        AttachCore(module, waitForLoaderSafeCompletion: true) == AttachResult.Completed ? 0u : 1u;
 
     [UnmanagedCallersOnly(EntryPoint = "SteamShim_Attach", CallConvs = [typeof(CallConvCdecl)])]
-    public static byte Attach(nint module) => AttachCore(module, waitForLoaderSafeCompletion: true);
+    public static byte Attach(nint module) =>
+        AttachCore(module, waitForLoaderSafeCompletion: true) == AttachResult.Completed ? (byte)1 : (byte)0;
 
     private static readonly object AttachGate = new();
+
+    private enum AttachResult : byte
+    {
+        Failed = 0,
+        Completed = 1,
+
+        // Another thread owns AttachGate and this caller is loader-lock
+        // constrained. This is deliberately NOT a success: reporting success
+        // here is what used to hand the game a raw interface ( R4-N-02 ).
+        Deferred = 2,
+    }
+
+    // R4-N-02: pending attach work. Wrap must not pass an interface through
+    // unwrapped while an attach/initialization is publishing Runtime. The
+    // count covers AttachCore operations, a scheduled bootstrap worker ( until
+    // it starts or a successful attach makes it redundant ) and Initialize.
+    // Waiters are normal threads; a thread that owns the Windows loader lock
+    // must never wait for another thread that may need that lock, so the wait
+    // helpers return "not settled" for them and the caller fails conservatively.
+    private static readonly object AttachPendingSync = new();
+    private static int attachPendingOperations;
+    private static bool bootstrapScheduled;
+
+    [ThreadStatic]
+    private static int threadAttachOperations;
+
+    private static void BeginAttachOperation()
+    {
+        threadAttachOperations++;
+        lock (AttachPendingSync)
+        {
+            attachPendingOperations++;
+        }
+    }
+
+    private static void EndAttachOperation()
+    {
+        threadAttachOperations--;
+        lock (AttachPendingSync)
+        {
+            attachPendingOperations--;
+            Monitor.PulseAll(AttachPendingSync);
+        }
+    }
+
+    private static void BeginScheduledAttach()
+    {
+        lock (AttachPendingSync)
+        {
+            bootstrapScheduled = true;
+            attachPendingOperations++;
+        }
+    }
+
+    /// <summary>
+    /// Drops the scheduled-bootstrap credit once an attach ( or a direct
+    /// Initialize ) published Runtime, or when the worker takes it over. Safe
+    /// to call repeatedly.
+    /// </summary>
+    private static void ReleaseBootstrapScheduled()
+    {
+        lock (AttachPendingSync)
+        {
+            if (!bootstrapScheduled)
+            {
+                return;
+            }
+
+            bootstrapScheduled = false;
+            attachPendingOperations--;
+            Monitor.PulseAll(AttachPendingSync);
+        }
+    }
+
+    /// <summary>
+    /// Waits until no attach/initialize publication is pending. Returns false
+    /// without waiting when loaderLockSafe is false ( the caller owns the
+    /// Windows loader lock ) and work is still pending. A thread that is itself
+    /// inside an attach operation never waits for its own publication.
+    /// </summary>
+    internal static bool WaitForAttachSettlement(bool loaderLockSafe)
+    {
+        if (threadAttachOperations > 0)
+        {
+            return true;
+        }
+
+        lock (AttachPendingSync)
+        {
+            while (attachPendingOperations > 0)
+            {
+                if (!loaderLockSafe)
+                {
+                    return false;
+                }
+
+                Monitor.Wait(AttachPendingSync);
+            }
+
+            return true;
+        }
+    }
 
     /// <summary>
     /// Test seam for the attach lock discipline: when set, AttachCore follows
@@ -232,6 +354,14 @@ public static unsafe partial class Native
     /// </summary>
     internal static Action<string>? AttachLoaderStepOverride { get; set; }
 
+    /// <summary>
+    /// Test seam for R4-N-02: when set, steps for which the filter returns
+    /// false are skipped ( used to run the real Initialize while suppressing
+    /// registry hooks / overlay / cloak in the test host ). Returning true
+    /// runs the real step. Production never sets it.
+    /// </summary>
+    internal static Func<string, bool>? AttachLoaderStepFilter { get; set; }
+
     private static void RunAttachStep(string step, Action operation)
     {
         if (AttachLoaderStepOverride is { } overrideStep)
@@ -240,10 +370,36 @@ public static unsafe partial class Native
             return;
         }
 
+        if (AttachLoaderStepFilter is { } filter && !filter(step))
+        {
+            return;
+        }
+
         operation();
     }
 
-    private static byte AttachCore(nint module, bool waitForLoaderSafeCompletion)
+    private static AttachResult AttachCore(
+        nint module,
+        bool waitForLoaderSafeCompletion,
+        bool operationCounted = false
+    )
+    {
+        if (!operationCounted)
+        {
+            BeginAttachOperation();
+        }
+
+        try
+        {
+            return AttachCoreBody(module, waitForLoaderSafeCompletion);
+        }
+        finally
+        {
+            EndAttachOperation();
+        }
+    }
+
+    private static AttachResult AttachCoreBody(nint module, bool waitForLoaderSafeCompletion)
     {
         // Resolve the module path before taking any lock ( this may acquire
         // the Windows loader lock; a DllMain thread that holds the loader lock
@@ -261,7 +417,7 @@ public static unsafe partial class Native
             DebugLog($"AttachCore error: {error}");
             RecordError(error);
             ShowAttachError(error.Message, "SteamShim initialization error");
-            return 0;
+            return AttachResult.Failed;
         }
 
         byte result = 0;
@@ -277,8 +433,10 @@ public static unsafe partial class Native
             // Another thread is attaching right now. Never block here: the
             // attacher may be waiting for the loader lock held by THIS thread.
             // The attach ( and its readiness signal ) is completed by the
-            // other thread; report success instead of deadlocking.
-            return 1;
+            // other thread. Do not report success for an incomplete attach:
+            // the caller must either wait ( if it is not loader-lock
+            // constrained ) or fail conservatively ( R4-N-02 ).
+            return AttachResult.Deferred;
         }
 
         try
@@ -292,6 +450,10 @@ public static unsafe partial class Native
 
         if (result != 0)
         {
+            // Any successful attach makes a still-scheduled bootstrap worker
+            // redundant; release its credit so normal Wrap callers do not wait
+            // out the self-bootstrap grace period ( R4-N-02 ).
+            ReleaseBootstrapScheduled();
             // Cloaking acquires the Windows loader lock. This runs after
             // releasing every gate and SynchronizationRoot. Blocking waiters
             // are the explicit attach/bootstrap threads; a DllMain-time
@@ -305,7 +467,7 @@ public static unsafe partial class Native
             }
         }
 
-        return result;
+        return result != 0 ? AttachResult.Completed : AttachResult.Failed;
     }
 
     private static bool CloakCompleteOrNotRequired()

@@ -411,7 +411,9 @@ MAIN OPTIONS
                       instance (creation time as a Windows FILETIME). Sibling
                       delegation sets it automatically; a mismatch refuses the
                       injection (exit 4), defeating PID reuse.
-  --workdir <dir>     Working directory for the game process (INI: WorkDir)
+  --workdir <dir>     Working directory for the game process (INI: WorkDir).
+                      Elevated: must be an administrator-owned, non-user-writable
+                      directory (see the trust policy below)
   --no-wait           Exit right after the start (+ injection); rejected for
                       --debug and whenever the inject pattern does NOT match
                       the started exe ( nothing would be injected )
@@ -446,7 +448,12 @@ ELEVATED LOADER (ADMIN) TRUST POLICY
   run so validated files cannot be swapped before LoadLibraryW/CreateProcessW.
   Untrusted inputs are refused with a clear message and exit code 2 (or 4 for
   a sibling-DLL injection step). Run the loader without administrator rights
-  when the game or configuration lives in a user-writable folder.
+  when the game or configuration lives in a user-writable folder. The explicit
+  working directory (--workdir / INI WorkDir) is validated too: the elevated
+  game inherits it as its current directory, so a user-writable directory is
+  refused with exit code 2. In elevated --debug/--watch runs child image paths
+  are validated as well: an untrusted child is never injected; in --debug it is
+  terminated before its first instruction.
 
 EXIT CODES: 0 ok (or the game's exit code), 2 usage (also for an
 unreadable configuration file - access denied or a broken INI - so a clean

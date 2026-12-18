@@ -131,7 +131,10 @@ internal sealed partial class InjectionService
             {
                 foreach (string dllAbs in dllAbsPaths)
                 {
-                    if (!VerifyModule(pid, Path.GetFileName(dllAbs), attempts: 6))
+                    // R4-L-01: the sibling already proves the load by path
+                    // identity. The parent's confirmation must not fall back to
+                    // a same-named decoy either.
+                    if (!VerifyModuleByIdentity(pid, Path.GetFileName(dllAbs), dllAbs, attempts: 6))
                     {
                         return false;
                     }
@@ -184,6 +187,34 @@ internal sealed partial class InjectionService
         _log.Warn(
             $"Verification: '{dllFile}' was not found in the module list of PID {pid} "
                 + "(possible for heavily protected processes) - counted as a failed injection."
+        );
+        return false;
+    }
+
+    /// <summary>
+    /// R4-L-01: identity-based verification. The module must be listed under
+    /// the EXACT injected path; a same-named module from another directory
+    /// ( decoy ) does not count and the name-keyed verification cache is not
+    /// consulted ( it cannot distinguish two same-named files ).
+    /// </summary>
+    public bool VerifyModuleByIdentity(int pid, string dllFile, string dllAbsPath, int attempts)
+    {
+        for (int i = 0; i < attempts; i++)
+        {
+            if (
+                ProcessList.TryGetModuleBaseByPath(pid, dllAbsPath, out IntPtr baseAddress)
+                && baseAddress != IntPtr.Zero
+            )
+            {
+                _log.Info($"Verified: '{dllFile}' is loaded from the injected path in PID {pid}.");
+                return true;
+            }
+            Thread.Sleep(100);
+        }
+        _log.Warn(
+            $"Verification: '{dllFile}' is not loaded from the injected path '{dllAbsPath}' in PID {pid} "
+                + "(a pre-existing same-named module from another location does not count) - counted as a "
+                + "failed injection."
         );
         return false;
     }

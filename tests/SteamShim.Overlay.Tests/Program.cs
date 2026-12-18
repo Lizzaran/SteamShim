@@ -141,6 +141,8 @@ internal static partial class Program
             CheckForeignRunningClientWitness,
             CheckRendererLoadFailureFallback,
             CheckIdleDiscoveryCache,
+            CheckLoadedClientWitnessFallback,
+            CheckActiveProcessReadDeniedWitness,
             CheckOwnedSessionContract,
             CheckStartFailureDisposal,
             CheckOwnedSessionPredecessor,

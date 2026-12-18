@@ -57,7 +57,8 @@ internal static unsafe partial class Injector
         string dllAbsPath,
         string dllFile,
         string exportName,
-        Logger log
+        Logger log,
+        IntPtr knownModuleBase = default(IntPtr)
     )
     {
         if (exportName.Length == 0 || exportName.Equals("off", StringComparison.OrdinalIgnoreCase))
@@ -81,8 +82,11 @@ internal static unsafe partial class Injector
         }
 
         // Determine the full base address (the thread exit code only carries 32 bits).
-        IntPtr baseAddress = IntPtr.Zero;
-        for (int i = 0; i < 20; i++)
+        // A caller that already proved the module identity ( R4-L-01: running-thread
+        // APC path match ) passes that base so a same-named decoy from another
+        // directory can never be picked by the name lookup.
+        IntPtr baseAddress = knownModuleBase;
+        for (int i = 0; baseAddress == IntPtr.Zero && i < 20; i++)
         {
             if (ProcessList.TryGetModuleBase(pid, dllFile, out baseAddress))
             {

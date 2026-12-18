@@ -126,7 +126,7 @@ public static unsafe partial class Native
 
     private static void LoadSteamClient(string steamClientPath)
     {
-        if (steamClientHandle != 0)
+        if (Volatile.Read(ref steamClientHandle) != 0)
         {
             return;
         }
@@ -166,17 +166,11 @@ public static unsafe partial class Native
                 throw;
             }
 
-            var published = false;
-            lock (SynchronizationRoot)
-            {
-                if (steamClientHandle == 0)
-                {
-                    steamClientHandle = clientModule;
-                    published = true;
-                }
-            }
-
-            if (!published)
+            // Publish the handle with one atomic exchange. Initialize uses the
+            // same operation, so neither writer can erase a handle the other
+            // published ( R4-N-02 ). The loser drops its own module reference
+            // outside every lock.
+            if (Interlocked.CompareExchange(ref steamClientHandle, clientModule, 0) != 0)
             {
                 // Another thread won the race: release our extra reference.
                 NativeLibrary.Free(clientModule);
@@ -212,13 +206,52 @@ public static unsafe partial class Native
             throw new PlatformNotSupportedException("Windows (x64 or x86) required");
         }
 
-        if (steamClientHandle != 0)
+        if (Volatile.Read(ref steamClientHandle) != 0 && Runtime != null)
         {
             return;
         }
 
-        EnsureModule();
-        EnsureAttached();
+        // R4-N-02: "attached" must mean Runtime/attach publication completed.
+        // A loader-lock-constrained caller ( DllMain-time CreateInterface ) may
+        // not wait for an attacher that needs the loader lock it holds; it
+        // fails conservatively instead of receiving an unwrapped interface.
+        // Every other caller waits for the publication barrier.
+        var loaderLockSafe = !IsLoaderLockHeldByCurrentThread();
+        if (!WaitForAttachSettlement(loaderLockSafe))
+        {
+            throw new IOException(
+                "SteamShim attach is in progress on another thread; a loader-lock-constrained caller cannot wait for it."
+            );
+        }
+
+        // The waited-for Initialize/attach may have published both values.
+        if (Volatile.Read(ref steamClientHandle) != 0 && Runtime != null)
+        {
+            return;
+        }
+
+        var attach = EnsureAttachedInternal(loaderLockSafe);
+        if (attach != AttachResult.Completed)
+        {
+            throw new IOException(
+                attach == AttachResult.Deferred
+                    ? "SteamShim attach is in progress on another thread; a loader-lock-constrained caller cannot wait for it."
+                    : ReadLastError()
+            );
+        }
+
+        if (Runtime == null)
+        {
+            throw new IOException("SteamShim attach did not publish the runtime.");
+        }
+
+        // The attach path may have loaded the client itself ( or a concurrent
+        // loader may have published it while this caller waited ).
+        if (Volatile.Read(ref steamClientHandle) != 0)
+        {
+            return;
+        }
+
         var previousRegistryBypass = bypassRegistryHooks;
         bypassRegistryHooks = true;
         try
@@ -242,11 +275,6 @@ public static unsafe partial class Native
                     as string;
             }
 
-            // EnsureAttached may have skipped waiting for another thread's
-            // in-progress attach ( a DllMain-time caller must not block on the
-            // loader lock ). The runtime can therefore still be null for a
-            // moment; load the client regardless and skip the environment
-            // rewrite, which only the published runtime can describe.
             if (Runtime is { } runtime)
             {
                 FixConfiguration.ApplyEnvironment(runtime.Configuration.ConnectedEnvironment());

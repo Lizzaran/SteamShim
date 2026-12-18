@@ -71,7 +71,8 @@ internal static unsafe class TrustPolicy
     private const string NetworkServiceSid = "S-1-5-20";
 
     internal const string ElevatedGuidance =
-        "An elevated loader only accepts files in administrator-owned, non-user-writable locations "
+        "An elevated loader only accepts files and working directories in administrator-owned, "
+        + "non-user-writable locations "
         + "(owner SYSTEM/Administrators/TrustedInstaller, no write access for other principals). "
         + "Run the loader without administrator rights or move the files to a trusted directory.";
 

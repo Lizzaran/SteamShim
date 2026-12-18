@@ -8,7 +8,10 @@ public static unsafe partial class Native
     [UnmanagedCallersOnly(EntryPoint = "SteamShim_Initialize", CallConvs = [typeof(CallConvCdecl)])]
     public static byte Initialize(nint iniPath, nint dataPath, nint steamClientPath)
     {
+        BeginAttachOperation();
         nint loadedModule = 0;
+        nint discardedModule = 0;
+        var published = false;
         try
         {
             lock (SynchronizationRoot)
@@ -60,7 +63,7 @@ public static unsafe partial class Native
             }
 
             FixConfiguration.ApplyEnvironment(config.InitialEnvironment());
-            nint discardedModule = 0;
+            InitializeBeforePublishTestHook?.Invoke();
             lock (SynchronizationRoot)
             {
                 // Revalidate: another initializer may have published while the
@@ -73,16 +76,45 @@ public static unsafe partial class Native
                 else
                 {
                     Runtime = runtime;
-                    steamClientHandle = loadedModule;
-                    loadedModule = 0;
-                    return 1;
+                    // Never overwrite a handle a concurrent LoadSteamClient
+                    // published. Publish our own module reference with the same
+                    // atomic exchange LoadSteamClient uses; the loser drops its
+                    // extra reference outside every lock ( R4-N-02 ).
+                    if (loadedModule != 0)
+                    {
+                        if (Interlocked.CompareExchange(ref steamClientHandle, loadedModule, 0) == 0)
+                        {
+                            loadedModule = 0;
+                        }
+                        else
+                        {
+                            discardedModule = loadedModule;
+                            loadedModule = 0;
+                        }
+                    }
+
+                    published = true;
                 }
             }
 
             // Free the extra reference OUTSIDE the lock ( Free takes the
             // Windows loader lock ); the caller still gets "Already initialized".
             if (discardedModule != 0)
-                NativeLibrary.Free(discardedModule);
+            {
+                var module = discardedModule;
+                discardedModule = 0;
+                NativeLibrary.Free(module);
+            }
+
+            if (published)
+            {
+                // A successful Initialize makes a still-scheduled bootstrap
+                // worker redundant; stop normal Wrap callers from waiting out
+                // its grace period ( R4-N-02 ).
+                ReleaseBootstrapScheduled();
+                return 1;
+            }
+
             throw new InvalidOperationException(
                 "Already initialized; wrappers remain in effect until the process ends"
             );
@@ -93,10 +125,24 @@ public static unsafe partial class Native
             // retry must neither report "Already initialized" nor leak a module.
             if (loadedModule != 0)
                 NativeLibrary.Free(loadedModule);
+            if (discardedModule != 0)
+                NativeLibrary.Free(discardedModule);
             RecordError(error);
             return 0;
         }
+        finally
+        {
+            EndAttachOperation();
+        }
     }
+
+    /// <summary>
+    /// Test seam used to hold an Initialize between its fallible work and its
+    /// Runtime/steamClientHandle publication, so the handle-publication race
+    /// with a concurrent LoadSteamClient can be tested deterministically.
+    /// Production never sets it ( R4-N-02 ).
+    /// </summary>
+    internal static Action? InitializeBeforePublishTestHook { get; set; }
 
     [UnmanagedCallersOnly(EntryPoint = "SteamShim_WrapInterface", CallConvs = [typeof(CallConvCdecl)])]
     public static nint WrapExport(nint original, nint version)

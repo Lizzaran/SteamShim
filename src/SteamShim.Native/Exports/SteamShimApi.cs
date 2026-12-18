@@ -129,7 +129,16 @@ public static unsafe partial class Native
         try
         {
             EnsureModule();
-            EnsureAttached();
+            var attach = EnsureAttachedInternal(!IsLoaderLockHeldByCurrentThread());
+            if (attach != AttachResult.Completed)
+            {
+                throw new IOException(
+                    attach == AttachResult.Deferred
+                        ? "SteamShim attach is still in progress on another thread."
+                        : ReadLastError()
+                );
+            }
+
             return GetFixApiInstance();
         }
         catch (Exception error)

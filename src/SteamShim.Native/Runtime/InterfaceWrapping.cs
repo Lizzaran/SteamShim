@@ -18,9 +18,25 @@ public static unsafe partial class Native
 
     public static nint Wrap(nint original, string version)
     {
-        if (original == 0 || Runtime == null)
+        if (original == 0)
         {
-            return original;
+            return 0;
+        }
+
+        if (Runtime == null)
+        {
+            // R4-N-02: an attach/bootstrap/Initialize may be publishing Runtime
+            // on another thread. A normal caller waits for that publication
+            // instead of receiving the raw original interface ( which the game
+            // would cache unwrapped for the rest of the session ). A thread
+            // that owns the Windows loader lock must not wait for the attacher,
+            // so it fails conservatively ( 0 ) instead of handing out the raw
+            // object while publication is still pending.
+            var settled = WaitForAttachSettlement(!IsLoaderLockHeldByCurrentThread());
+            if (Runtime == null)
+            {
+                return settled ? original : 0;
+            }
         }
 
         // Refresh the live slot registry BEFORE any dynamic-table cache lookup

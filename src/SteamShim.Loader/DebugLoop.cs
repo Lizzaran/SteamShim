@@ -259,6 +259,41 @@ internal sealed unsafe partial class DebugLoop
             return;
         }
 
+        // R4-L-02: an elevated debugger intercepts children BEFORE their first
+        // instruction. A child whose own image lives in a user-writable location
+        // must not run with the inherited elevated token just because it matches
+        // the inject pattern, and the trusted DLL must not be injected into it.
+        // The root was already preflighted via ResolveTargetExe, so only children
+        // are checked here.
+        if (!isRoot && TrustPolicy.Elevated)
+        {
+            bool childImageTrusted = false;
+            string childImageReason = "the image path could not be determined";
+            if (image is not null)
+            {
+                childImageTrusted = TrustPolicy.IsTrustedFile(image, out childImageReason);
+            }
+            if (!childImageTrusted)
+            {
+                _log.Error(
+                    $"Refusing to inject into child '{name}' (PID {pid}) while running elevated: "
+                        + $"{childImageReason}. "
+                        + "The child is terminated before its first instruction. "
+                        + TrustPolicy.ElevatedGuidance
+                );
+                Native.TerminateProcess(hProcess, 1);
+                foreach (string _ in injectable)
+                {
+                    BeginAttempt(out InjectionAttempt failedAttempt);
+                    FinishAttempt(failedAttempt, failed: true);
+                }
+                Native.CloseHandle(hProcess);
+                Native.CloseHandle(hThread);
+                return;
+            }
+            _log.Detail($"Elevated trust policy: verified child image '{image}' (PID {pid}).");
+        }
+
         // The target process is stopped while the event is being handled; the
         // sibling loader would block here. Run it only AFTER ContinueDebugEvent.
         if (

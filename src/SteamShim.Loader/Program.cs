@@ -212,6 +212,23 @@ internal static unsafe partial class Program
             log.Error($"Working directory does not exist: {workDir}");
             return ExitUsage;
         }
+        // R4-L-02: the elevated game inherits the elevated token and the working
+        // directory as its CWD - a user-writable directory there is a DLL-search
+        // / configuration hijack. The default ( the target exe's directory ) is
+        // already covered by the target-exe check; an explicit --workdir / INI
+        // WorkDir must pass the trust policy as well.
+        if (TrustPolicy.Elevated && !TrustPolicy.IsTrustedDirectory(workDir, out string workDirReason))
+        {
+            log.Error(
+                $"Refusing to use working directory '{workDir}' while running elevated: {workDirReason}. "
+                    + TrustPolicy.ElevatedGuidance
+            );
+            return ExitUsage;
+        }
+        if (TrustPolicy.Elevated)
+        {
+            log.Detail($"Elevated trust policy: verified working directory '{workDir}'.");
+        }
         List<string>? dlls = ResolveDll(o, workDir, Path.GetDirectoryName(exe)!, log);
         if (dlls is null)
         {

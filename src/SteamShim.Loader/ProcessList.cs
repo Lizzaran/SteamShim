@@ -169,6 +169,88 @@ internal static unsafe class ProcessList
         return TryGetModuleBase(pid, dllFile, out _);
     }
 
+    /// <summary>
+    /// Base address of the module whose FULL path is exactly <paramref name="fullPath"/>.
+    /// This is the identity proof for asynchronous loads: a same-named module
+    /// from another directory (decoy) must not count as "the DLL was loaded".
+    /// </summary>
+    public static bool TryGetModuleBaseByPath(int pid, string fullPath, out IntPtr baseAddress) =>
+        TryGetModuleBaseByPathDetailed(pid, fullPath, out baseAddress, out _);
+
+    /// <summary>
+    /// Like <see cref="TryGetModuleBaseByPath"/> but also reports whether the
+    /// module snapshot itself was enumerated successfully, so callers can tell
+    /// "not loaded" from "could not inspect the process".
+    /// </summary>
+    public static bool TryGetModuleBaseByPathDetailed(
+        int pid,
+        string fullPath,
+        out IntPtr baseAddress,
+        out bool snapshotSucceeded
+    )
+    {
+        baseAddress = IntPtr.Zero;
+        snapshotSucceeded = false;
+        string expected;
+        try
+        {
+            expected = Path.GetFullPath(fullPath);
+        }
+        catch
+        {
+            expected = fullPath;
+        }
+        IntPtr snap = Native.CreateToolhelp32Snapshot(
+            Native.TH32CS_SNAPMODULE | Native.TH32CS_SNAPMODULE32,
+            (uint)pid
+        );
+        if (snap == IntPtr.Zero || snap == new IntPtr(-1))
+        {
+            return false;
+        }
+        try
+        {
+            var m = new ModuleEntry32W { dwSize = (uint)sizeof(ModuleEntry32W) };
+            if (!Native.Module32FirstW(snap, ref m))
+            {
+                snapshotSucceeded = Marshal.GetLastWin32Error() == ERROR_NO_MORE_FILES;
+                return false;
+            }
+            do
+            {
+                string modulePath = m.ExePath;
+                if (modulePath.Length > 0 && ModulePathEquals(modulePath, expected))
+                {
+                    baseAddress = m.modBaseAddr;
+                    snapshotSucceeded = true;
+                    return true;
+                }
+            } while (Native.Module32NextW(snap, ref m));
+            snapshotSucceeded = Marshal.GetLastWin32Error() == ERROR_NO_MORE_FILES;
+            return false;
+        }
+        finally
+        {
+            Native.CloseHandle(snap);
+        }
+    }
+
+    private static bool ModulePathEquals(string modulePath, string expected)
+    {
+        if (string.Equals(modulePath, expected, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+        try
+        {
+            return string.Equals(Path.GetFullPath(modulePath), expected, StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     /// <summary>Full (64-bit) base address of a module loaded in the target.</summary>
     public static bool TryGetModuleBase(int pid, string dllFile, out IntPtr baseAddress) =>
         TryGetModuleBaseDetailed(pid, dllFile, out baseAddress, out _);

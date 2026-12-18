@@ -240,7 +240,7 @@ downloads and without on-disk shellcode files:
 | `auto`    | `loadlib`, on method failure `nt`, `apc` ( then `hijack` only for a suspended startup / debug-stopped thread; a running target's auto chain stops at `apc` ) | Default; a definitive `LoadLibraryW` NULL in the target ( corrupt / wrong-bitness / dependency-missing DLL ) stops the chain at once and counts as failed injection; the previous real error is kept |
 | `loadlib` | `CreateRemoteThread` + `LoadLibraryW`               | The classic; returns the HMODULE |
 | `nt`      | `NtCreateThreadEx` + `LoadLibraryW`                 | Also works when CreateRemoteThread is blocked |
-| `apc`     | `QueueUserAPC2` (special user APC) / `QueueUserAPC` | With the suspended startup thread the DLL runs before the first instruction. On a running thread the UTF-16 path block is freed only after the module load/verification is confirmed; if execution is not confirmed the block is retained (the APC may still run at a later alertable wait) |
+| `apc`     | `QueueUserAPC2` (special user APC) / `QueueUserAPC` | With the suspended startup thread the DLL runs before the first instruction. On a running thread success requires the module to be listed under the EXACT injected full path (a pre-existing same-named module from another directory does not count; an already-correctly-loaded module from that path is accepted explicitly); the UTF-16 path block is freed only after a NEW module instance at that path is confirmed, otherwise it is retained (the APC may still run at a later alertable wait) |
 | `hijack`  | Thread-context hijack with a register-saving stub    | Only for a suspended startup thread or a stopped debug-event thread; a live running thread is refused. No new thread; the stub saves/restores GPRs, flags, XMM0-5 (x64) or XMM0-7 (x86) and the x87 control word, then jumps back. The path block is released once the stub has run; the stub page itself is freed only after the loader has verified the thread left it ( otherwise it is retained, never freed under a live thread ) |
 
 `--method` (INI `Method`) is honored by the `--debug` loop as well: `loadlib`
@@ -325,7 +325,8 @@ SteamShim.Loader.exe <game.exe> [--inject <pattern>] [options]
 --expect-creation <FILETIME>
                     Advanced/helper: bind --attach to one exact process instance
                     (set automatically by sibling delegation; mismatch = exit 4)
---workdir <dir>     Working directory for the game process (INI: WorkDir)
+--workdir <dir>     Working directory for the game process (INI: WorkDir;
+                    elevated: must pass the trust policy)
 --pollms <ms>       Watch poll interval, 10..5000 (INI: PollMs)
 --linger <sec>      Follow-up after process exit (INI: Linger; default 5)
 --no-wait           Exit immediately after launch + injection (INI: NoWait)
@@ -383,6 +384,20 @@ token is elevated (UAC):
   generic write/all) to any untrusted principal. Reparse points
   (junctions/symlinks) are rejected, as are network paths and paths whose
   security descriptor cannot be read. A NULL DACL is rejected.
+- **Working directory.** The started game inherits the elevated token and the
+  working directory as its CWD, so `--workdir` / INI `WorkDir` is validated
+  with the same directory trust check. The default (the target exe's
+  directory) is already covered by the target-exe check; an explicit
+  user-writable directory is refused with exit code 2 before anything is
+  launched.
+- **Child images in `--debug` / `--watch`.** Every child that would be
+  injected is validated too. In elevated `--debug` mode an untrusted child
+  image is terminated before its first instruction instead of being allowed
+  to run with the inherited elevated token; in elevated `--watch` mode the
+  loader polls after creation and therefore refuses the injection into an
+  untrusted child image (the child was already started by the target itself
+  and polling cannot stop it before execution). The rejected injection is
+  logged and counted as failed.
 - **TOCTOU hardening.** After validation the loader opens each validated file
   with read access and `FileShare.Read` — **no write or delete sharing** — and
   keeps that handle for the whole loader lifetime, i.e. across
@@ -423,6 +438,13 @@ creation-time mismatch test plus the cross-bitness sibling flow with
 `--expect-creation`, and elevated-policy preflight negatives (untrusted DLL,
 INI, CWD and sibling) using the test-only `STEAMSHIM_LOADER_TEST_ELEVATED=1`
 simulation — no administrator account is required for these tests.
+It also covers the R4 loader regressions: a running-thread APC against a
+pre-existing same-named decoy (rejected by full-path module identity, exit 4,
+no `Injected:` and no bootstrap call) and the already-correctly-loaded
+correct-path case (accepted), plus the elevated working-directory refusal,
+the elevated positive launch with trusted system exe/DLL/config file/directory,
+and the elevated `--debug` child-image refusal with termination before the
+first instruction.
 The suite must be run **non-elevated**: with a real elevated token the trust
 policy correctly refuses the user-writable `artifacts\loader-dist` fixtures.
 Test-only hooks: `STEAMSHIM_LOADER_TEST_ELEVATED=1` forces the elevated policy

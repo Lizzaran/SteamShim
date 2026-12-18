@@ -6,7 +6,10 @@ namespace SteamShim;
 /// <summary>Windows x64 native ABI. Wrapper and returned string lifetimes: process.</summary>
 public static unsafe partial class Native
 {
-    internal static FixRuntime Runtime = null!;
+    // Volatile: Runtime is published outside SynchronizationRoot ( R4-N-02 )
+    // and read by Wrap/CreateInterface on other threads. The volatile access
+    // makes the fully constructed runtime's fields visible with the reference.
+    internal static volatile FixRuntime Runtime = null!;
     private static readonly object SynchronizationRoot = new();
     private static readonly Dictionary<string, nint> InternedStrings = new(StringComparer.Ordinal);
 

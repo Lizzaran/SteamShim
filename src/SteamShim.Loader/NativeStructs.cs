@@ -52,6 +52,17 @@ internal unsafe struct ModuleEntry32W
             }
         }
     }
+
+    public string ExePath
+    {
+        get
+        {
+            fixed (char* p = szExePath)
+            {
+                return new string(p);
+            }
+        }
+    }
 }
 
 [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]

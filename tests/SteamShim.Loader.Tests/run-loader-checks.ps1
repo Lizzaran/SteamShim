@@ -2,8 +2,8 @@
 # Publishes the loader (x64/x86) plus test targets, assembles artifacts/loader-dist
 # and runs injection scenarios. Exit code 0 = all scenarios passed.
 # Run this suite NON-ELEVATED: an elevated loader correctly refuses the
-# user-writable artifacts/loader-dist fixtures. The R3-L-07 scenarios simulate
-# an elevated token through STEAMSHIM_LOADER_TEST_ELEVATED=1 instead.
+# user-writable artifacts/loader-dist fixtures. The R3-L-07/R4-L-02 scenarios
+# simulate an elevated token through STEAMSHIM_LOADER_TEST_ELEVATED=1 instead.
 
 param(
     [string]$Configuration = "Release",
@@ -32,6 +32,13 @@ $distTestsDecoy = Join-Path $dist "tests\decoy"
 $distTestsFakeShim = Join-Path $dist "tests\fakeshim"
 $distTestsHiddenMap = Join-Path $dist "tests\hiddenmap"
 $markerDir = Join-Path $env:TEMP "SteamShim.Loader.Tests"
+# R4-L-02 elevated scenarios: a trusted configuration file the unprivileged test
+# user can read but not modify ( win.ini / hosts are owned by SYSTEM /
+# Administrators, ACL read-only for Users ).
+$trustedSystemIni = Join-Path $env:WINDIR "win.ini"
+if (-not (Test-Path $trustedSystemIni)) {
+    $trustedSystemIni = Join-Path $env:WINDIR "System32\drivers\etc\hosts"
+}
 
 # NativeAOT link environment: locate the classic VC.Tools component via vswhere; if
 # it is not registered (e.g. MSVC from a VS Insiders instance), the environment is
@@ -872,7 +879,7 @@ Invoke-Scenario 'R3-L-05: running-thread APC releases its path block after confi
     $attachExit = $LASTEXITCODE
     try { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } catch {}
     $global:LASTEXITCODE = $attachExit
-} -ExpectInOutput @('Injected:', 'Verified:', 'Running-thread APC DLL path block', 'was released after the module load was confirmed') -ExpectMarkers @('target_*.txt') -ExpectExitCode 0 -MaxSeconds 25
+} -ExpectInOutput @('Injected:', 'Verified:', 'was loaded as a new module instance from the injected path', 'Running-thread APC DLL path block', 'was released after the module load was confirmed') -ExpectMarkers @('target_*.txt') -ExpectExitCode 0 -MaxSeconds 25
 
 # R3-L-05: if the running-thread APC does not demonstrably load the module,
 # the path block is retained (the APC might still run later) instead of being
@@ -885,6 +892,37 @@ Invoke-Scenario 'R3-L-05: running-thread APC retains its path block when unconfi
     try { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } catch {}
     $global:LASTEXITCODE = $attachExit
 } -ExpectInOutput @('only QUEUED', 'Verification:', 'is retained because execution of the APC was not confirmed') -ExpectAbsentInOutput @('Injected:') -ExpectExitCode 4 -MaxSeconds 25
+
+# R4-L-01: a running-thread APC must not accept a pre-existing same-named
+# module as load success. Here the target's own main EXE has the same file
+# name as the injected decoy file (which is not a PE, so LoadLibraryW fails
+# in the target). The loader must require the module to be listed under the
+# EXACT injected path: exit 4, no "Injected:" and no bootstrap call.
+Invoke-Scenario 'R4-L-01: running-thread APC rejects a pre-existing same-named module' {
+    $p = Start-Process -FilePath (Join-Path $distTests64 'LoaderTestTarget.exe') -ArgumentList '-waitlong' -PassThru -WindowStyle Hidden
+    Start-Sleep -Milliseconds 600
+    & $loader "--attach=$($p.Id)" "--dll=$(Join-Path $distTestsDecoy 'LoaderTestTarget.exe')" '--method=apc' '--bootstrap=LoaderTestBootstrap' '--verify' '--verbose'
+    $attachExit = $LASTEXITCODE
+    try { if (-not $p.WaitForExit(20000)) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } } catch {}
+    $global:LASTEXITCODE = $attachExit
+} -ExpectInOutput @('is not loaded from the injected path', 'only QUEUED') -ExpectAbsentInOutput @('Injected:', 'Bootstrap:') -ExpectAbsentMarkers @('bootstrap_*.txt') -ExpectExitCode 4 -MaxSeconds 25
+
+# R4-L-01: the explicit "already correctly loaded" case must still succeed by
+# path identity: the second running-thread APC targets the very same file that
+# is already loaded from that exact path ( LoadLibraryW returns the existing
+# module; no NEW module instance appears ). Exit 0 / "Injected:" is allowed
+# only because the full path matches - not because of the file name.
+Invoke-Scenario 'R4-L-01: running-thread APC accepts an already-correctly-loaded DLL path' {
+    $p = Start-Process -FilePath (Join-Path $distTests64 'LoaderTestTarget.exe') -ArgumentList '-waitlong' -PassThru -WindowStyle Hidden
+    Start-Sleep -Milliseconds 600
+    & $loader "--attach=$($p.Id)" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--method=loadlib' '--verify' '--bootstrap=off' '--verbose'
+    $firstExit = $LASTEXITCODE
+    & $loader "--attach=$($p.Id)" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--method=apc' '--verify' '--bootstrap=off' '--verbose'
+    $secondExit = $LASTEXITCODE
+    Write-Output "first-exit=$firstExit second-exit=$secondExit"
+    try { if (-not $p.WaitForExit(20000)) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } } catch {}
+    $global:LASTEXITCODE = $secondExit
+} -ExpectInOutput @('is already loaded from the injected path', 'first-exit=0 second-exit=0') -ExpectMarkers @('target_*.txt') -ExpectExitCode 0 -MaxSeconds 25
 
 # R3-L-06: a wrong expected creation time must refuse the attach before any
 # injection ( deterministic PID-identity check; no PID reuse required ).
@@ -971,6 +1009,66 @@ Invoke-Scenario 'R3-L-07: elevated loader refuses an untrusted sibling loader' {
         else { $env:STEAMSHIM_LOADER_TEST_ELEVATED = $previousElevated }
     }
 } -ExpectInOutput @('Refusing to use sibling loader', 'while running elevated') -ExpectExitCode 2 -MaxSeconds 20
+
+# R4-L-02: the elevated game inherits the working directory as its CWD.
+# Trusted system exe + DLL + a trusted configuration file, but a directory the
+# unprivileged user can modify as --workdir: the loader must refuse with exit 2
+# before launching anything.
+Invoke-Scenario 'R4-L-02: elevated loader refuses an untrusted working directory' {
+    $untrustedWork = Join-Path $markerDir 'untrusted-workdir'
+    New-Item -ItemType Directory -Force -Path $untrustedWork | Out-Null
+    & icacls $untrustedWork /grant '*S-1-5-32-545:(OI)(CI)M' | Out-Null
+    $trustedIni = $trustedSystemIni
+    $previousElevated = $env:STEAMSHIM_LOADER_TEST_ELEVATED
+    try {
+        $env:STEAMSHIM_LOADER_TEST_ELEVATED = '1'
+        & $loader "--exe=$(Join-Path $env:WINDIR 'System32\cmd.exe')" "--dll=$(Join-Path $env:WINDIR 'System32\version.dll')" "--workdir=$untrustedWork" "--ini=$trustedIni" '--bootstrap=off' '--args=/d /c exit 0' '--linger=1'
+    }
+    finally {
+        if ($null -eq $previousElevated) { Remove-Item Env:STEAMSHIM_LOADER_TEST_ELEVATED -ErrorAction SilentlyContinue }
+        else { $env:STEAMSHIM_LOADER_TEST_ELEVATED = $previousElevated }
+    }
+} -ExpectInOutput @('Refusing to use working directory', 'while running elevated') -ExpectAbsentInOutput @('Injected:') -ExpectExitCode 2 -MaxSeconds 20
+
+# R4-L-02: the positive control - trusted system exe/DLL/config file and a
+# trusted work directory must still launch and inject. This also proves the new
+# workdir preflight does not reject a trusted directory.
+Invoke-Scenario 'R4-L-02: elevated loader still starts with trusted files and workdir' {
+    $trustedIni = $trustedSystemIni
+    $previousElevated = $env:STEAMSHIM_LOADER_TEST_ELEVATED
+    try {
+        $env:STEAMSHIM_LOADER_TEST_ELEVATED = '1'
+        & $loader "--exe=$(Join-Path $env:WINDIR 'System32\cmd.exe')" "--dll=$(Join-Path $env:WINDIR 'System32\version.dll')" "--workdir=$(Join-Path $env:WINDIR 'System32')" "--ini=$trustedIni" '--bootstrap=off' '--verify' '--args=/d /c exit 0' '--linger=1' '--verbose'
+    }
+    finally {
+        if ($null -eq $previousElevated) { Remove-Item Env:STEAMSHIM_LOADER_TEST_ELEVATED -ErrorAction SilentlyContinue }
+        else { $env:STEAMSHIM_LOADER_TEST_ELEVATED = $previousElevated }
+    }
+} -ExpectInOutput @('Elevated trust policy: verified working directory', 'Injected:', 'Verified:') -ExpectExitCode 0 -MaxSeconds 25
+
+# R4-L-02: elevated --debug validates child image paths. A trusted root
+# (System32\cmd.exe) starts a child from a user-writable directory; the child
+# would run with the inherited elevated token. The debugger must terminate it
+# before its first instruction (no marker) instead of injecting into it, and
+# the rejected injection attempt makes the run report exit code 4.
+Invoke-Scenario 'R4-L-02: elevated debug terminates an untrusted child image' {
+    $untrustedChildDir = Join-Path $markerDir 'untrusted-child'
+    New-Item -ItemType Directory -Force -Path $untrustedChildDir | Out-Null
+    $untrustedChild = Join-Path $untrustedChildDir 'LoaderTestTarget.exe'
+    Copy-Item (Join-Path $distTests64 'LoaderTestTarget.exe') $untrustedChild -Force
+    & icacls $untrustedChildDir /grant '*S-1-5-32-545:(OI)(CI)M' | Out-Null
+    & icacls $untrustedChild /grant '*S-1-5-32-545:M' | Out-Null
+    $trustedIni = $trustedSystemIni
+    $previousElevated = $env:STEAMSHIM_LOADER_TEST_ELEVATED
+    try {
+        $env:STEAMSHIM_LOADER_TEST_ELEVATED = '1'
+        & $loader "--exe=$(Join-Path $env:WINDIR 'System32\cmd.exe')" "--dll=$(Join-Path $env:WINDIR 'System32\version.dll')" "--workdir=$(Join-Path $env:WINDIR 'System32')" "--ini=$trustedIni" '--debug' '--inject=LoaderTestTarget.exe' '--bootstrap=off' '--linger=1' "--args=/d /c `"$untrustedChild`""
+    }
+    finally {
+        if ($null -eq $previousElevated) { Remove-Item Env:STEAMSHIM_LOADER_TEST_ELEVATED -ErrorAction SilentlyContinue }
+        else { $env:STEAMSHIM_LOADER_TEST_ELEVATED = $previousElevated }
+    }
+} -ExpectInOutput @('Refusing to inject into child', 'while running elevated', 'terminated before its first instruction') -ExpectAbsentInOutput @('Injected:') -ExpectAbsentMarkers @('target_*.txt') -ExpectExitCode 4 -MaxSeconds 25
 
 Write-Host ""
 if ($script:Failed -gt 0) {

@@ -4,6 +4,15 @@ using SteamShim;
 
 unsafe partial class Program
 {
+    // Test host only: keep the native module's self-bootstrap worker from
+    // waking up after its grace period while the suite is exercising attach
+    // and live-registry races. The tests initialize Native explicitly.
+    [ModuleInitializer]
+    internal static void DisableSelfBootstrapForTests()
+    {
+        Environment.SetEnvironmentVariable("STEAMSHIM_DISABLE_SELF_BOOTSTRAP", "1");
+    }
+
     sealed class FakeWelcome : IWelcomePlatform
     {
         public int Shown;
@@ -53,6 +62,7 @@ unsafe partial class Program
         TestNativeInterfaces(root, iniPath, config);
         TestNativeR2Findings();
         TestNativeR3Findings();
+        TestNativeR4Findings();
         Console.WriteLine($"PASS: {checks} checks (configuration, tickets and native ABI)");
         return 0;
     }

@@ -679,9 +679,11 @@ internal sealed partial class InjectionService : IDisposable
                 bool apcBaselineKnown = false;
                 if (knownThreadId == 0 && (Method == InjectionMethod.Auto || Method == InjectionMethod.Apc))
                 {
-                    ProcessList.TryGetModuleBaseDetailed(
+                    // R4-L-01: the baseline is the identity of the EXACT injected
+                    // file path, not of a same-named module from any directory.
+                    ProcessList.TryGetModuleBaseByPathDetailed(
                         pid,
-                        dllFile,
+                        dllAbs,
                         out apcBaselineBase,
                         out apcBaselineKnown
                     );
@@ -779,6 +781,7 @@ internal sealed partial class InjectionService : IDisposable
                     // Running-thread APC: was a NEW module instance listed after
                     // the verification ( before any bootstrap can cloak it )?
                     bool apcExecutedConfirmed = false;
+                    IntPtr apcConfirmedBase = IntPtr.Zero;
                     if (selfBootstrap)
                     {
                         // The module initializer runs as soon as the module is
@@ -802,28 +805,38 @@ internal sealed partial class InjectionService : IDisposable
                             allOk = false;
                         }
 
-                        if (verify || apcUncertain)
+                        if (apcUncertain)
                         {
+                            // R4-L-01: a running-thread APC has no completion
+                            // signal. Success requires the module at the EXACT
+                            // injected path; a same-named decoy never counts.
                             if (
-                                !(
-                                    IsVerified(pid, dllFile)
-                                    || VerifyModule(pid, dllFile, attempts: verifyAttempts)
+                                !VerifyRunningApcLoad(
+                                    pid,
+                                    dllFile,
+                                    dllAbs,
+                                    apcBaselineBase,
+                                    apcBaselineKnown,
+                                    attempts: verifyAttempts,
+                                    out apcExecutedConfirmed,
+                                    out apcConfirmedBase
                                 )
                             )
                             {
                                 dllOk = false;
                                 allOk = false;
                             }
-                            else if (apcUncertain)
-                            {
-                                apcExecutedConfirmed = WaitForNewModuleInstance(
-                                    pid,
-                                    dllFile,
-                                    apcBaselineBase,
-                                    apcBaselineKnown,
-                                    attempts: 10
-                                );
-                            }
+                        }
+                        else if (
+                            verify
+                            && !(
+                                IsVerified(pid, dllFile)
+                                || VerifyModule(pid, dllFile, attempts: verifyAttempts)
+                            )
+                        )
+                        {
+                            dllOk = false;
+                            allOk = false;
                         }
                     }
                     else
@@ -831,26 +844,35 @@ internal sealed partial class InjectionService : IDisposable
                         // Verify BEFORE the explicit bootstrap: with HideModule the
                         // attach call cloaks the module, which would hide it from a
                         // later module-list check.
-                        if (verify || apcUncertain)
+                        if (apcUncertain)
                         {
-                            if (!VerifyModule(pid, dllFile, attempts: verifyAttempts))
+                            if (
+                                !VerifyRunningApcLoad(
+                                    pid,
+                                    dllFile,
+                                    dllAbs,
+                                    apcBaselineBase,
+                                    apcBaselineKnown,
+                                    attempts: verifyAttempts,
+                                    out apcExecutedConfirmed,
+                                    out apcConfirmedBase
+                                )
+                            )
                             {
                                 dllOk = false;
                                 allOk = false;
                             }
-                            else if (apcUncertain)
-                            {
-                                apcExecutedConfirmed = WaitForNewModuleInstance(
-                                    pid,
-                                    dllFile,
-                                    apcBaselineBase,
-                                    apcBaselineKnown,
-                                    attempts: 10
-                                );
-                            }
+                        }
+                        else if (verify && !VerifyModule(pid, dllFile, attempts: verifyAttempts))
+                        {
+                            dllOk = false;
+                            allOk = false;
                         }
 
-                        if (BootstrapEnabled())
+                        // R4-L-01: never call the bootstrap export of a bad
+                        // module. For a running-thread APC the bootstrap only
+                        // runs after the path identity was confirmed.
+                        if (BootstrapEnabled() && (!apcUncertain || dllOk))
                         {
                             boot = Injector.TryCallBootstrap(
                                 hProcess,
@@ -858,7 +880,8 @@ internal sealed partial class InjectionService : IDisposable
                                 dllAbs,
                                 dllFile,
                                 _bootstrapName,
-                                _log
+                                _log,
+                                knownModuleBase: apcConfirmedBase
                             );
                             bool required = Injector.BootstrapRequired(dllFile, _bootstrapName);
                             // A completed bootstrap is also a load confirmation:
@@ -1287,43 +1310,86 @@ internal sealed partial class InjectionService : IDisposable
         }
     }
 
+    private readonly record struct ApcModuleIdentity(
+        bool IdentityConfirmed,
+        bool NewInstance,
+        IntPtr BaseAddress
+    );
+
     /// <summary>
-    /// True when the module list proves a NEW instance of the DLL ( baseline
-    /// snapshot succeeded; the module was absent before or its base changed ).
-    /// Used for running-thread APC cleanup - a name-only check or a cached
-    /// "verified" entry does not prove that THIS queued APC has executed.
+    /// R4-L-01: proof for a running-thread APC. Only a module listed under the
+    /// EXACT injected file path counts - a pre-existing same-named module from
+    /// another directory ( decoy ) or a name-only "verified" cache entry proves
+    /// nothing. "NewInstance" ( compared with the path baseline captured before
+    /// the APC was queued ) additionally proves that THIS APC has consumed its
+    /// path block; an already-correctly-loaded module ( same base, same path )
+    /// is a valid success but not proof of APC execution.
     /// </summary>
-    private static bool WaitForNewModuleInstance(
+    private static ApcModuleIdentity WaitForApcModuleIdentity(
         int pid,
-        string dllFile,
+        string dllAbsPath,
         IntPtr baselineBase,
         bool baselineKnown,
         int attempts
     )
     {
-        if (!baselineKnown)
-        {
-            return false;
-        }
         for (int i = 0; i < attempts; i++)
         {
             if (
-                ProcessList.TryGetModuleBaseDetailed(
+                ProcessList.TryGetModuleBaseByPathDetailed(
                     pid,
-                    dllFile,
+                    dllAbsPath,
                     out IntPtr listedBase,
                     out bool snapshotSucceeded
                 )
                 && snapshotSucceeded
                 && listedBase != IntPtr.Zero
-                && (baselineBase == IntPtr.Zero || baselineBase != listedBase)
             )
             {
-                return true;
+                bool newInstance =
+                    baselineKnown && (baselineBase == IntPtr.Zero || baselineBase != listedBase);
+                return new ApcModuleIdentity(true, newInstance, listedBase);
             }
             Thread.Sleep(100);
         }
-        return false;
+        return default;
+    }
+
+    private bool VerifyRunningApcLoad(
+        int pid,
+        string dllFile,
+        string dllAbsPath,
+        IntPtr baselineBase,
+        bool baselineKnown,
+        int attempts,
+        out bool newInstance,
+        out IntPtr confirmedBase
+    )
+    {
+        ApcModuleIdentity proof = WaitForApcModuleIdentity(
+            pid,
+            dllAbsPath,
+            baselineBase,
+            baselineKnown,
+            attempts
+        );
+        newInstance = proof.NewInstance;
+        confirmedBase = proof.BaseAddress;
+        if (!proof.IdentityConfirmed)
+        {
+            _log.Warn(
+                $"Verification: '{dllFile}' is not loaded from the injected path '{dllAbsPath}' in PID {pid} "
+                    + "(a pre-existing same-named module from another location does not count) - counted as a "
+                    + "failed injection."
+            );
+            return false;
+        }
+        _log.Info(
+            proof.NewInstance
+                ? $"Verified: '{dllFile}' was loaded as a new module instance from the injected path in PID {pid}."
+                : $"Verified: '{dllFile}' is already loaded from the injected path in PID {pid}."
+        );
+        return true;
     }
 
     private static PeMachine? GetArchByHandle(IntPtr hProcess)

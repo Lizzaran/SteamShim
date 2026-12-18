@@ -86,6 +86,7 @@ unsafe partial class Program
         readonly object? slots;
         readonly object? pins;
         readonly bool scanAttempted;
+        readonly int scanInProgress;
         readonly long epoch;
         readonly nint clientHandle;
         readonly nint lastWrappedClient;
@@ -100,6 +101,7 @@ unsafe partial class Program
             slots = NativePrivateField("liveSlots").GetValue(null);
             pins = NativePrivateField("livePins").GetValue(null);
             scanAttempted = (bool)NativePrivateField("liveScanAttempted").GetValue(null)!;
+            scanInProgress = (int)NativePrivateField("liveScanInProgress").GetValue(null)!;
             epoch = (long)NativePrivateField("liveRegistryEpoch").GetValue(null)!;
             clientHandle = (nint)NativePrivateField("steamClientHandle").GetValue(null)!;
             lastWrappedClient = Native.LastWrappedClient;
@@ -112,6 +114,7 @@ unsafe partial class Program
             NativePrivateField("liveSlots").SetValue(null, null);
             NativePrivateField("livePins").SetValue(null, null);
             NativePrivateField("liveScanAttempted").SetValue(null, false);
+            NativePrivateField("liveScanInProgress").SetValue(null, 0);
             NativePrivateField("liveRegistryEpoch").SetValue(null, epoch + 1);
             NativePrivateField("steamClientHandle").SetValue(null, (nint)1);
             Native.LastWrappedClient = 0;
@@ -129,6 +132,7 @@ unsafe partial class Program
             NativePrivateField("liveSlots").SetValue(null, slots);
             NativePrivateField("livePins").SetValue(null, pins);
             NativePrivateField("liveScanAttempted").SetValue(null, scanAttempted);
+            NativePrivateField("liveScanInProgress").SetValue(null, scanInProgress);
             NativePrivateField("liveRegistryEpoch").SetValue(null, epoch);
             NativePrivateField("steamClientHandle").SetValue(null, clientHandle);
             Native.LastWrappedClient = lastWrappedClient;

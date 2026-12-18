@@ -118,8 +118,11 @@ internal static partial class OverlayInstallation
     // The real steamclient module loaded in this process is the strongest
     // witness for the active installation, but the native registry hook loads
     // it as a side effect of the SteamClientDll* read. Sample the witness
-    // AFTER those reads and only trust it when its directory matches one of
-    // the registry resolutions ( R3-O-01 ).
+    // AFTER those reads. Trust it when its directory matches a registry
+    // resolution, or when the HKLM views are missing, stale or inconsistent
+    // and the loaded client carries its own renderer ( R3-O-01, R4-O-01 ).
+    // A denied ActiveProcess read still samples and validates the witness
+    // ( R4-O-02 ).
     internal static OverlayResult Inspect(
         Func<string, bool>? load,
         Func<string?> findRunningClient,
@@ -128,8 +131,26 @@ internal static partial class OverlayInstallation
         Func<string, bool> exists
     )
     {
-        var (found, active64, active32) = readActiveProcess();
+        bool found;
+        string? active64 = null;
+        string? active32 = null;
+        bool denied = false;
+        try
+        {
+            (found, active64, active32) = readActiveProcess();
+        }
+        catch (Exception error) when (error is UnauthorizedAccessException or SecurityException)
+        {
+            // A denied HKCU read removes the ActiveProcess source but must not
+            // hide a client that is already loaded ( R4-O-02 ).
+            found = false;
+            denied = true;
+        }
         var running = findRunningClient();
+        if (denied)
+        {
+            return InspectLoadedWitnessOnly(installPath, exists, load, running);
+        }
         if (!found)
         {
             if (string.IsNullOrWhiteSpace(running))
@@ -164,6 +185,25 @@ internal static partial class OverlayInstallation
             return InspectInstallDirectory(installPath, exists, load, running);
         }
         return InspectRegistered(active64, active32, installPath, exists, load, running);
+    }
+
+    // R4-O-02: when HKCU cannot be read, a loaded client is the only usable
+    // source. Validate it against the HKLM views, but never start an
+    // installation that the witness does not back.
+    private static OverlayResult InspectLoadedWitnessOnly(
+        Func<RegistryView, string?> installPath,
+        Func<string, bool> exists,
+        Func<string, bool>? load,
+        string? runningClient
+    )
+    {
+        if (string.IsNullOrWhiteSpace(runningClient))
+        {
+            return OverlayResult.RegistryAccessDenied;
+        }
+        var (directories, _) = ReadInstallDirectories(installPath);
+        return TryInspectLoadedClient(runningClient, exists, load, null, directories)
+            ?? OverlayResult.RegistryAccessDenied;
     }
 
     private static string? ReadPath(RegistryKey key, string name)
@@ -421,9 +461,11 @@ internal static partial class OverlayInstallation
 
     // The redirection replaces the ActiveProcess client path with the shim
     // module. A steamclient module that is already loaded is the authoritative
-    // witness when its directory matches a validated installation; otherwise
-    // both HKLM views are considered ( never aborting at the first stale view )
-    // and the same local-path, existence and renderer checks apply.
+    // witness when its directory matches a validated installation. An
+    // unmatched loaded client may stand on its own when the HKLM views are
+    // missing, stale or disagree ( R4-O-01 ). Otherwise both HKLM views are
+    // considered ( never aborting at the first stale view ) and the same
+    // local-path, existence and renderer checks apply.
     internal static OverlayResult InspectInstallDirectory(
         Func<RegistryView, string?> installPath,
         Func<string, bool> exists,
@@ -432,26 +474,13 @@ internal static partial class OverlayInstallation
         Func<string, string?>? canonicalize = null
     )
     {
-        bool denied = false;
-        string? Read(RegistryView view)
-        {
-            try
-            {
-                return installPath(view);
-            }
-            catch (Exception error) when (error is UnauthorizedAccessException or SecurityException)
-            {
-                denied = true;
-                return null;
-            }
-        }
-
-        var directories = new[] { Read(RegistryView.Registry32), Read(RegistryView.Registry64) };
+        var (directories, denied) = ReadInstallDirectories(installPath);
         var failure = denied ? OverlayResult.RegistryAccessDenied : OverlayResult.ClientPathMissing;
-        // A client module that is actually loaded in this process wins over
-        // every registry view - but only when it belongs to one of them; never
-        // mix it with an older installation.
-        if (TryInspectRunningClient(runningClient, exists, load, canonicalize, directories) is { } running)
+        // A loaded client that belongs to a registry view wins over every
+        // other candidate and is never mixed with an older installation. A
+        // loaded client with its own renderer may also stand on its own when
+        // the HKLM views are missing, stale or disagree ( R4-O-01 ).
+        if (TryInspectLoadedClient(runningClient, exists, load, canonicalize, directories) is { } running)
         {
             return running;
         }
@@ -491,6 +520,149 @@ internal static partial class OverlayInstallation
             ExceptionDispatchInfo.Capture(loadFailure).Throw();
         }
         return failure;
+    }
+
+    // Both registry views are read independently; a denied view must not abort
+    // the other ( R2-O-04 / R4-O-01 ).
+    private static (string?[] Directories, bool Denied) ReadInstallDirectories(
+        Func<RegistryView, string?> installPath
+    )
+    {
+        bool denied = false;
+        string? Read(RegistryView view)
+        {
+            try
+            {
+                return installPath(view);
+            }
+            catch (Exception error) when (error is UnauthorizedAccessException or SecurityException)
+            {
+                denied = true;
+                return null;
+            }
+        }
+        return (new[] { Read(RegistryView.Registry32), Read(RegistryView.Registry64) }, denied);
+    }
+
+    // R4-O-01: a real loaded client is evidence for its own installation even
+    // when the HKLM views do not validate it. The registry keeps precedence
+    // while both views agree on a complete installation, so a foreign module
+    // cannot displace a valid registry resolution ( R3-O-01 ).
+    private static OverlayResult? TryInspectLoadedClient(
+        string? runningClient,
+        Func<string, bool> exists,
+        Func<string, bool>? load,
+        Func<string, string?>? canonicalize,
+        IReadOnlyList<string?> directories
+    )
+    {
+        if (TryInspectRunningClient(runningClient, exists, load, canonicalize, directories) is { } registered)
+        {
+            return registered;
+        }
+        if (
+            string.IsNullOrWhiteSpace(runningClient)
+            || ViewsAgreeOnCompleteInstallation(directories, exists, canonicalize)
+        )
+        {
+            return null;
+        }
+        return TryInspectUnmatchedRunningClient(runningClient, exists, load, canonicalize);
+    }
+
+    // A loaded client outside every registry view is only a witness when its
+    // own directory contains a renderer that can be loaded. Otherwise the
+    // regular registry candidates still get their chance.
+    private static OverlayResult? TryInspectUnmatchedRunningClient(
+        string runningClient,
+        Func<string, bool> exists,
+        Func<string, bool>? load,
+        Func<string, string?>? canonicalize
+    )
+    {
+        string directory;
+        try
+        {
+            var full = Path.TrimEndingDirectorySeparator(CanonicalPath(runningClient, canonicalize));
+            directory = Path.GetDirectoryName(full) ?? "";
+        }
+        catch (Exception error)
+            when (error is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null;
+        }
+        if (directory.Length == 0)
+        {
+            return null;
+        }
+
+        OverlayResult result;
+        try
+        {
+            result = InspectInstallation(runningClient, directory, exists, load, canonicalize);
+        }
+        catch (Exception error) when (error is Win32Exception or BadImageFormatException)
+        {
+            // The verified client still wins; a failing renderer becomes a
+            // result instead of aborting the public call.
+            return OverlayResult.InitializationFailed;
+        }
+        return
+            result
+                is OverlayResult.ClientPathMissing
+                    or OverlayResult.ClientPathInvalid
+                    or OverlayResult.RendererMissing
+            ? null
+            : result;
+    }
+
+    // R4-O-01: the registry remains authoritative while its usable views agree
+    // on the same complete installation for this process architecture.
+    // Missing, denied or malformed views do not invalidate a complete view;
+    // disagreeing or incomplete views yield to the loaded witness.
+    private static bool ViewsAgreeOnCompleteInstallation(
+        IReadOnlyList<string?> directories,
+        Func<string, bool> exists,
+        Func<string, string?>? canonicalize
+    )
+    {
+        string? shared = null;
+        foreach (var directory in directories)
+        {
+            if (string.IsNullOrWhiteSpace(directory) || !IsLocalPath(directory))
+            {
+                continue;
+            }
+            string full;
+            try
+            {
+                full = Path.TrimEndingDirectorySeparator(CanonicalPath(directory, canonicalize));
+            }
+            catch (Exception error)
+                when (error is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                continue;
+            }
+            if (!IsLocalPath(full))
+            {
+                continue;
+            }
+            if (shared is null)
+            {
+                shared = full;
+            }
+            else if (!string.Equals(shared, full, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+        if (shared is null)
+        {
+            return false;
+        }
+        var clientName = Environment.Is64BitProcess ? ClientFileName64 : ClientFileName;
+        var active = Path.Combine(shared, clientName);
+        return InspectInstallation(active, shared, exists, null, canonicalize) == OverlayResult.Ok;
     }
 
     // The two registry views can be stale independently after moving Steam.

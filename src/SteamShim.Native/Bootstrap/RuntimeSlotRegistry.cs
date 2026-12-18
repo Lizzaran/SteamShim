@@ -18,14 +18,15 @@ public static unsafe partial class Native
     private static bool liveScanMissingLogged;
     private static long liveRegistryEpoch;
 
-    // Serializes scans ( and the attempted/published flags ) independently of
-    // SynchronizationRoot: EnsureLiveRegistry must run BEFORE that lock is
-    // taken, because the scan calls GetModuleHandleW ( Windows loader lock )
-    // and SynchronizationRoot must never be held across a loader-lock call
-    // ( R3-N-02 ). Publication of the scanned tables still goes through
-    // SynchronizationRoot so readers that hold it see the epoch and the
-    // tables consistently.
-    private static readonly object LiveRegistrySync = new();
+    // R4-N-03: scans are claimed with an atomic state transition, NOT a monitor
+    // held across the scan. The scan calls GetModuleHandleW ( Windows loader
+    // lock ); holding any lock other threads can block on across that call
+    // reintroduces the R3-N-02 inversion: a DllMain-time Wrap would wait on
+    // the monitor while the scanner waits on the loader lock the DllMain
+    // thread holds. LiveScanSync is therefore only taken for the tiny
+    // completion handshake, never around the loader-lock-using scan.
+    private static readonly object LiveScanSync = new();
+    private static int liveScanInProgress;
 
     // Test seam: NativeR3FindingChecks exercises the real PE scan of slots
     // and pins on a synthetic steam_api image when no steam_api module is
@@ -59,15 +60,17 @@ public static unsafe partial class Native
     /// <summary>Family pin from the live registry ( e.g. "ISteamFriends" -> "SteamFriends017" ).</summary>
     internal static string? GetLivePinnedVersion(string familyName)
     {
-        return livePins != null && livePins.TryGetValue(familyName, out var pin) ? pin : null;
+        var pins = Volatile.Read(ref livePins);
+        return pins != null && pins.TryGetValue(familyName, out var pin) ? pin : null;
     }
 
     /// <summary>Slot verification against the family's live registry.</summary>
     internal static int? GetLiveSlotForFamily(string familyName, string method)
     {
+        var slots = Volatile.Read(ref liveSlots);
         if (
-            liveSlots != null
-            && liveSlots.TryGetValue(familyName, out var methods)
+            slots != null
+            && slots.TryGetValue(familyName, out var methods)
             && methods.TryGetValue(method, out var slot)
         )
         {
@@ -88,34 +91,78 @@ public static unsafe partial class Native
     /// </summary>
     internal static void EnsureLiveRegistry()
     {
-        if (Volatile.Read(ref liveSlots) != null || Volatile.Read(ref liveScanAttempted))
+        // A loader-lock owner must never wait for a scanner: the scanner may
+        // be blocked on that very loader lock. It can still perform the scan
+        // itself when nobody else claimed it ( GetModuleHandleW is recursive
+        // for the owning thread ); otherwise it falls back conservatively to
+        // the checked-in registry.
+        var loaderLockSafe = !IsLoaderLockHeldByCurrentThread();
+        while (true)
         {
-            return;
-        }
-
-        lock (LiveRegistrySync)
-        {
-            if (liveSlots != null || liveScanAttempted)
+            if (Volatile.Read(ref liveSlots) != null)
             {
                 return;
             }
 
-            liveScanAttempted = true;
-            try
+            if (Volatile.Read(ref liveScanInProgress) == 0 && Volatile.Read(ref liveScanAttempted))
             {
-                LoaderLockProbe?.Invoke("live-registry-scan");
-                ScanSteamApiModule();
+                // A previous scan finished ( or found a module without
+                // extractable slots ): the checked-in registry stays active.
+                return;
             }
-            catch (Exception error)
+
+            if (Interlocked.CompareExchange(ref liveScanInProgress, 1, 0) == 0)
             {
-                DebugLog(
-                    $"Live slot registry: scan failed ({error.Message}) - keeping the checked-in registry."
-                );
+                try
+                {
+                    Volatile.Write(ref liveScanAttempted, true);
+                    try
+                    {
+                        LoaderLockProbe?.Invoke("live-registry-scan");
+                        ScanSteamApiModule();
+                    }
+                    catch (Exception error)
+                    {
+                        DebugLog(
+                            $"Live slot registry: scan failed ({error.Message}) - keeping the checked-in registry."
+                        );
+                    }
+                    if (Volatile.Read(ref liveSlots) == null && FindSteamApiModuleForScan() == 0)
+                    {
+                        // Allow a later retry as soon as the game's steam_api is loaded.
+                        Volatile.Write(ref liveScanAttempted, false);
+                    }
+                }
+                finally
+                {
+                    lock (LiveScanSync)
+                    {
+                        Volatile.Write(ref liveScanInProgress, 0);
+                        Monitor.PulseAll(LiveScanSync);
+                    }
+                }
+
+                return;
             }
-            if (liveSlots == null && FindSteamApiModuleForScan() == 0)
+
+            if (!loaderLockSafe)
             {
-                // Allow a later retry as soon as the game's steam_api is loaded.
-                liveScanAttempted = false;
+                // A loader-lock-constrained caller cannot wait for the in-flight
+                // scan ( R4-N-03 ); use the conservative dynamic table built
+                // from the checked-in/live-so-far state.
+                return;
+            }
+
+            // Normal Wrap callers wait for the in-flight scan to publish so the
+            // table they build ( and hand out for the wrapper's lifetime ) is
+            // not stale ( R4-N-03 ). The waiter does not hold any attach lock
+            // the scanner could need.
+            lock (LiveScanSync)
+            {
+                while (Volatile.Read(ref liveScanInProgress) != 0)
+                {
+                    Monitor.Wait(LiveScanSync);
+                }
             }
         }
     }
@@ -272,8 +319,8 @@ public static unsafe partial class Native
             // the new tables plus the bumped epoch that invalidates its cache.
             lock (SynchronizationRoot)
             {
-                liveSlots = slots;
-                livePins = pins;
+                Volatile.Write(ref liveSlots, slots);
+                Volatile.Write(ref livePins, pins);
                 Interlocked.Increment(ref liveRegistryEpoch);
             }
             DebugLog(
