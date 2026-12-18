@@ -10,6 +10,7 @@ unsafe partial class Program
         TestAbiGateMatrix();
         TestGetQuotaGateOldPins();
         TestUserStatsAndFriendsGates();
+        TestNewerVersionAnchorProof();
         TestInitializePreservesPublishedClientHandle();
         TestInitializeRaceWithLoadSteamClient();
         TestLoaderLockAttachDeferral();
@@ -53,6 +54,16 @@ unsafe partial class Program
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     static byte OriginalFriendGamePlayedTwoArg(nint self, ulong friend, nint gameInfo) => 0x77;
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static byte OriginalGetAchievementSentinel(nint self, nint name, nint achieved)
+    {
+        if (achieved != 0)
+        {
+            *(byte*)achieved = 0x5A;
+        }
+        return 0x77;
+    }
 
     static string CreateAbiFixtureDirectory()
     {
@@ -103,6 +114,7 @@ unsafe partial class Program
         readonly string moduleFilePath;
         readonly nint savedClientHandle;
         readonly object? slots;
+        readonly object? argumentSlots;
         readonly object? pins;
         readonly bool scanAttempted;
         readonly int scanInProgress;
@@ -131,6 +143,7 @@ unsafe partial class Program
             moduleFilePath = (string)NativePrivateField("moduleFilePath").GetValue(null)!;
             savedClientHandle = (nint)NativePrivateField("steamClientHandle").GetValue(null)!;
             slots = NativePrivateField("liveSlots").GetValue(null);
+            argumentSlots = NativePrivateField("liveArgumentSlots").GetValue(null);
             pins = NativePrivateField("livePins").GetValue(null);
             scanAttempted = (bool)NativePrivateField("liveScanAttempted").GetValue(null)!;
             scanInProgress = (int)NativePrivateField("liveScanInProgress").GetValue(null)!;
@@ -157,6 +170,7 @@ unsafe partial class Program
             if (isolateWrapState)
             {
                 NativePrivateField("liveSlots").SetValue(null, null);
+                NativePrivateField("liveArgumentSlots").SetValue(null, null);
                 NativePrivateField("livePins").SetValue(null, null);
                 NativePrivateField("liveScanAttempted").SetValue(null, true);
                 NativePrivateField("liveScanInProgress").SetValue(null, 0);
@@ -186,6 +200,7 @@ unsafe partial class Program
             Native.LiveRegistryModuleOverrideEnabled = overrideEnabled;
             Native.LiveRegistryModuleOverride = overrideModule;
             NativePrivateField("liveSlots").SetValue(null, slots);
+            NativePrivateField("liveArgumentSlots").SetValue(null, argumentSlots);
             NativePrivateField("livePins").SetValue(null, pins);
             NativePrivateField("liveScanAttempted").SetValue(null, scanAttempted);
             NativePrivateField("liveScanInProgress").SetValue(null, scanInProgress);
@@ -207,6 +222,7 @@ unsafe partial class Program
     {
         var gates = new (string Interface, int Slot, int Minimum)[]
         {
+            ("ISteamApps009", 31, 9),
             ("ISteamRemoteStorage016", 20, 14),
             ("ISteamUser023", 3, 10),
             ("ISteamUser023", 10, 13),
@@ -247,6 +263,10 @@ unsafe partial class Program
             Native.GetEmulatedSlotMinimumVersion("ISteamUserStats013", 9) == 0
                 && Native.GetEmulatedSlotMinimumVersion("ISteamUser023", 4) == 0,
             "audited ABI-compatible adapters keep no version gate"
+        );
+        Check(
+            Native.GetEmulatedSlotMinimumVersion("ISteamUser023", 14) == 0,
+            "history-derived gates stay off direct forwarders"
         );
 
         var additiveFallback = typeof(Native).GetMethod(
@@ -434,6 +454,361 @@ unsafe partial class Program
                 "Friends004 GetFriendGamePlayed keeps its separate-output original ( gate 005 )"
             );
         }
+    }
+
+    static void TestNewerVersionAnchorProof()
+    {
+        Check(
+            Native.IsEmulatedSlotNewVersionAbiStable("ISteamUserStats013", 13)
+                && Native.IsEmulatedSlotNewVersionAbiStable("ISteamUserStats013", 5)
+                && Native.IsEmulatedSlotNewVersionAbiStable("ISteamUserStats013", 3)
+                && !Native.IsEmulatedSlotNewVersionAbiStable("ISteamUserStats013", 2)
+                && Native.IsEmulatedSlotNewVersionAbiStable("ISteamApps009", 6)
+                && Native.IsEmulatedSlotNewVersionAbiStable("ISteamUtils011", 8),
+            "the generator marks pointer/scalar recovered_local slots ABI-stable, float slots not"
+        );
+
+        // Scalar-only locals mount without an anchor on a newer version.
+        var stableSlots = new Dictionary<string, Dictionary<string, int>>
+        {
+            ["ISteamUserStats"] = new() { ["GetNumAchievements"] = 13 },
+        };
+        var stablePins = new Dictionary<string, string> { ["ISteamUserStats"] = "SteamUserStats014" };
+        using (var scope = new NativeRegistryScope(stableSlots, stablePins))
+        {
+            var vtable = AllocateTestVtable(128);
+            *(nint*)(vtable + 13 * sizeof(nint)) = (nint)
+                (delegate* unmanaged[Cdecl]<nint, nint>)&OriginalSentinel7777;
+            var wrapper = Native.Wrap(AllocateTestInstance(vtable), "STEAMUSERSTATS_INTERFACE_VERSION014");
+            var table = *(nint**)wrapper;
+            var achievements = ((delegate* unmanaged[Cdecl]<nint, uint>)table[13])(wrapper);
+            Check(
+                achievements == (uint)Native.Runtime!.Schema.Achievements.Count,
+                "a newer ABI-stable recovered_local adapter mounts without an anchor"
+            );
+        }
+
+        // Opt-in strict policy: without header/catalog evidence for the requested
+        // newer version no adapter is mounted; the original stays in place.
+        var previousStrict = Environment.GetEnvironmentVariable("SHIM_STRICT_ABI");
+        try
+        {
+            Environment.SetEnvironmentVariable("SHIM_STRICT_ABI", "1");
+            using (var scope = new NativeRegistryScope(stableSlots, stablePins))
+            {
+                var vtable = AllocateTestVtable(128);
+                *(nint*)(vtable + 13 * sizeof(nint)) = (nint)
+                    (delegate* unmanaged[Cdecl]<nint, nint>)&OriginalSentinel7777;
+                var wrapper = Native.Wrap(
+                    AllocateTestInstance(vtable),
+                    "STEAMUSERSTATS_INTERFACE_VERSION014"
+                );
+                var table = *(nint**)wrapper;
+                var achievements = ((delegate* unmanaged[Cdecl]<nint, uint>)table[13])(wrapper);
+                Check(
+                    achievements == 0x7777,
+                    "strict ABI policy keeps a newer version on pass-through until evidence is imported"
+                );
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("SHIM_STRICT_ABI", previousStrict);
+        }
+
+        // The ownership core itself ( Apps BIsSubscribedApp ) must keep
+        // working on a newer Apps version without a runtime anchor.
+        using (
+            var scope = new NativeRegistryScope(
+                new Dictionary<string, Dictionary<string, int>>
+                {
+                    ["ISteamApps"] = new() { ["BIsSubscribedApp"] = 6 },
+                },
+                new Dictionary<string, string> { ["ISteamApps"] = "SteamApps010" }
+            )
+        )
+        {
+            var vtable = AllocateTestVtable(128);
+            var wrapper = Native.Wrap(AllocateTestInstance(vtable), "STEAMAPPS_INTERFACE_VERSION010");
+            var table = *(nint**)wrapper;
+            var owns = ((delegate* unmanaged[Cdecl]<nint, uint, byte>)table[6])(
+                wrapper,
+                Native.Runtime!.Configuration.RealAppId
+            );
+            Check(owns == 1, "a newer Apps version keeps BIsSubscribedApp without an anchor");
+        }
+
+        var slots = new Dictionary<string, Dictionary<string, int>>
+        {
+            ["ISteamUserStats"] = new() { ["GetAchievement"] = 5 },
+        };
+        var pins = new Dictionary<string, string> { ["ISteamUserStats"] = "SteamUserStats014" };
+        var name = Utf8("newer_check");
+
+        static byte CallGetAchievement(nint wrapper, nint name, nint achieved)
+        {
+            var table = *(nint**)wrapper;
+            return ((delegate* unmanaged[Cdecl]<nint, nint, nint, byte>)table[5])(wrapper, name, achieved);
+        }
+
+        // Pointer-argument locals are ABI-stable on x64 and mount without an
+        // anchor proof for a newer version.
+        using (var scope = new NativeRegistryScope(slots, pins))
+        {
+            var vtable = AllocateTestVtable(128);
+            *(nint*)(vtable + 5 * sizeof(nint)) = (nint)
+                (delegate* unmanaged[Cdecl]<nint, nint, nint, byte>)&OriginalGetAchievementSentinel;
+            var wrapper = Native.Wrap(AllocateTestInstance(vtable), "STEAMUSERSTATS_INTERFACE_VERSION014");
+            byte achieved = 0;
+            var result = CallGetAchievement(wrapper, name, (nint)(&achieved));
+            Check(
+                result == 1 && achieved == 0,
+                "a newer pointer-argument local adapter mounts without an anchor"
+            );
+        }
+
+        // A different anchor implementation does not gate an ABI-stable
+        // pointer local on x64.
+        using (var scope = new NativeRegistryScope(slots, pins))
+        {
+            var previousAnchor = fakeAnchorInstance;
+            try
+            {
+                var anchorTable = AllocateTestVtable(128);
+                *(nint*)(anchorTable + 5 * sizeof(nint)) = (nint)
+                    (delegate* unmanaged[Cdecl]<nint, nint>)&OriginalSentinel5A5A;
+                fakeAnchorInstance = AllocateTestInstance(anchorTable);
+                var clientTable = AllocateTestVtable(16);
+                *(nint*)(clientTable + 12 * sizeof(nint)) = (nint)
+                    (delegate* unmanaged[Cdecl]<nint, int, int, nint, nint>)&ResolveFakeCatalogAnchor;
+                var realClient = AllocateTestInstance(clientTable);
+                var clientWrapper = (nint*)NativeMemory.AllocZeroed(3, (nuint)sizeof(nint));
+                clientWrapper[1] = realClient;
+                Native.LastWrappedClient = (nint)clientWrapper;
+                Native.LastSteamPipe = 7;
+                Native.LastSteamUser = 8;
+
+                var vtable = AllocateTestVtable(128);
+                *(nint*)(vtable + 5 * sizeof(nint)) = (nint)
+                    (delegate* unmanaged[Cdecl]<nint, nint, nint, byte>)&OriginalGetAchievementSentinel;
+                var wrapper = Native.Wrap(
+                    AllocateTestInstance(vtable),
+                    "STEAMUSERSTATS_INTERFACE_VERSION014"
+                );
+                byte achieved = 0;
+                var result = CallGetAchievement(wrapper, name, (nint)(&achieved));
+                Check(
+                    result == 1 && achieved == 0,
+                    "a newer pointer-argument local adapter ignores a different anchor"
+                );
+            }
+            finally
+            {
+                fakeAnchorInstance = previousAnchor;
+                Native.InvalidateCatalogAnchors();
+            }
+        }
+
+        // Same implementation pointer: the catalog adapter mounts as well.
+        using (var scope = new NativeRegistryScope(slots, pins))
+        {
+            var previousAnchor = fakeAnchorInstance;
+            try
+            {
+                var anchorTable = AllocateTestVtable(128);
+                *(nint*)(anchorTable + 5 * sizeof(nint)) = (nint)
+                    (delegate* unmanaged[Cdecl]<nint, nint, nint, byte>)&OriginalGetAchievementSentinel;
+                fakeAnchorInstance = AllocateTestInstance(anchorTable);
+                var clientTable = AllocateTestVtable(16);
+                *(nint*)(clientTable + 12 * sizeof(nint)) = (nint)
+                    (delegate* unmanaged[Cdecl]<nint, int, int, nint, nint>)&ResolveFakeCatalogAnchor;
+                var realClient = AllocateTestInstance(clientTable);
+                var clientWrapper = (nint*)NativeMemory.AllocZeroed(3, (nuint)sizeof(nint));
+                clientWrapper[1] = realClient;
+                Native.LastWrappedClient = (nint)clientWrapper;
+                Native.LastSteamPipe = 7;
+                Native.LastSteamUser = 8;
+
+                var vtable = AllocateTestVtable(128);
+                *(nint*)(vtable + 5 * sizeof(nint)) = (nint)
+                    (delegate* unmanaged[Cdecl]<nint, nint, nint, byte>)&OriginalGetAchievementSentinel;
+                var wrapper = Native.Wrap(
+                    AllocateTestInstance(vtable),
+                    "STEAMUSERSTATS_INTERFACE_VERSION014"
+                );
+                byte achieved = 0;
+                var result = CallGetAchievement(wrapper, name, (nint)(&achieved));
+                Check(
+                    result == 1 && achieved == 0,
+                    "a newer pointer-argument local adapter with the same implementation mounts"
+                );
+            }
+            finally
+            {
+                fakeAnchorInstance = previousAnchor;
+                Native.InvalidateCatalogAnchors();
+            }
+        }
+    }
+
+    static void TestX86ThunkArgumentEvidence()
+    {
+        byte[] noArguments =
+        [
+            0x55,
+            0x8B,
+            0xEC,
+            0x8B,
+            0x4D,
+            0x08,
+            0x8B,
+            0x01,
+            0x8B,
+            0x40,
+            0x08,
+            0x5D,
+            0xFF,
+            0xE0,
+        ];
+        byte[] pushesAfterSlotLoad =
+        [
+            0x55,
+            0x8B,
+            0xEC,
+            0x8B,
+            0x4D,
+            0x08,
+            0xFF,
+            0x75,
+            0x14,
+            0x8B,
+            0x01,
+            0x8B,
+            0x40,
+            0x7C,
+            0xFF,
+            0x75,
+            0x10,
+            0xFF,
+            0x75,
+            0x0C,
+            0xFF,
+            0xD0,
+            0x5D,
+            0xC3,
+        ];
+        byte[] sretArgument =
+        [
+            0x55,
+            0x8B,
+            0xEC,
+            0x8B,
+            0x4D,
+            0x08,
+            0x8D,
+            0x55,
+            0xF8,
+            0x83,
+            0xEC,
+            0x08,
+            0x8B,
+            0x01,
+            0x52,
+            0xFF,
+            0x50,
+            0x08,
+        ];
+        byte[] trackAppUsageEvent =
+        [
+            0x55,
+            0x8B,
+            0xEC,
+            0x8B,
+            0x4D,
+            0x08,
+            0x8B,
+            0x55,
+            0x10,
+            0x56,
+            0x57,
+            0xFF,
+            0x75,
+            0x18,
+            0x8B,
+            0x01,
+            0xFF,
+            0x75,
+            0x14,
+            0x83,
+            0xEC,
+            0x08,
+            0x8B,
+            0x78,
+            0x14,
+            0x8B,
+            0xF4,
+            0x8B,
+            0x45,
+            0x0C,
+            0x89,
+            0x06,
+            0x89,
+            0x56,
+            0x04,
+            0xFF,
+            0xD7,
+            0x5F,
+            0x5E,
+            0x5D,
+            0xC3,
+        ];
+        byte[] registerSaveAfterArguments = [0x55, 0x8B, 0xEC, 0xFF, 0x75, 0x14, 0x56];
+
+        fixed (byte* function = noArguments)
+        {
+            Check(
+                Native.ReadThunkArgumentSlots32(function) == 0,
+                "x86 argument evidence counts a zero-argument tail thunk"
+            );
+        }
+        fixed (byte* function = pushesAfterSlotLoad)
+        {
+            Check(
+                Native.ReadThunkArgumentSlots32(function) == 3,
+                "x86 argument evidence sees pushes emitted after the slot load"
+            );
+        }
+        fixed (byte* function = sretArgument)
+        {
+            Check(
+                Native.ReadThunkArgumentSlots32(function) == 1,
+                "x86 argument evidence counts the hidden sret pointer as one stack word"
+            );
+        }
+        fixed (byte* function = trackAppUsageEvent)
+        {
+            Check(
+                Native.ReadThunkArgumentSlots32(function) == 4,
+                "x86 argument evidence counts the register-saving TrackAppUsageEvent thunk"
+            );
+        }
+        fixed (byte* function = registerSaveAfterArguments)
+        {
+            Check(
+                Native.ReadThunkArgumentSlots32(function) is null,
+                "x86 argument evidence refuses register saves after argument preparation"
+            );
+        }
+        Check(
+            Native.GetEmulatedSlotX86ArgumentSlots("ISteamUser023", 13) == 4
+                && Native.GetEmulatedSlotX86ArgumentSlots("ISteamUserStats013", 5) == 2
+                && Native.GetEmulatedSlotX86ArgumentSlots("ISteamUserStats013", 2) == -1,
+            "generated x86 stack shapes cover pointer/scalar methods and reject floats"
+        );
+        Check(
+            Native.GetX86TolerantEmulatedSlot("ISteamUser023", 13, 1) == 0,
+            "the x64 build keeps the x86-only variant lookup disabled"
+        );
     }
 
     // ---- attach publication and steamClientHandle ownership ----

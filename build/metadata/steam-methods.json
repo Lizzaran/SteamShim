@@ -132,7 +132,7 @@
     "method": "RequestAppProofOfPurchaseKey",
     "signature": "void RequestAppProofOfPurchaseKey( AppId_t nAppID )",
     "rva": "0x56c20",
-    "classification": "direct_forwarder"
+    "classification": "custom_or_adapted"
   },
   {
     "interface": "ISteamApps009",
@@ -150,7 +150,7 @@
     "method": "MarkContentCorrupt",
     "signature": "bool MarkContentCorrupt( bool bMissingFilesOnly )",
     "rva": "0x55f90",
-    "classification": "direct_forwarder"
+    "classification": "custom_or_adapted"
   },
   {
     "interface": "ISteamApps009",
@@ -330,7 +330,7 @@
     "method": "CreateSteamPipe",
     "signature": "HSteamPipe CreateSteamPipe()",
     "rva": "0x56af0",
-    "classification": "direct_forwarder"
+    "classification": "custom_or_adapted"
   },
   {
     "interface": "ISteamClient023",
@@ -672,7 +672,7 @@
     "method": "GetPersonaName",
     "signature": "const char *GetPersonaName()",
     "rva": "0x56af0",
-    "classification": "direct_forwarder"
+    "classification": "custom_or_adapted"
   },
   {
     "interface": "ISteamFriends018",
@@ -3147,7 +3147,7 @@
     "method": "BLoggedOn",
     "signature": "bool BLoggedOn()",
     "rva": "0x56c50",
-    "classification": "direct_forwarder"
+    "classification": "custom_or_adapted"
   },
   {
     "interface": "ISteamUser023",

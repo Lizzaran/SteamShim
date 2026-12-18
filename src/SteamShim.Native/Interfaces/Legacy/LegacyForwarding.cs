@@ -4,19 +4,24 @@ namespace SteamShim;
 
 public static unsafe partial class Native
 {
-    // The thunk cache is shared by every dynamic table build. Callers hold
-    // SynchronizationRoot today, but the cache guards itself: generated
-    // lookup code ( LegacyInterfaces.g.cs ) reaches it from other paths,
-    // and a torn build/insert race would hand out a half-initialized thunk.
-    private static readonly object ForwardingThunkGate = new();
-    private static readonly Dictionary<int, nint> forwardingThunks = [];
+    // The thunk cache is shared by static and dynamic table builds. It lives
+    // in a nested type so its fields are initialized on first access even
+    // when generated static tables call GetLegacyForwardingThunk from their
+    // own type initializer. The cache guards itself: legacy lookup code
+    // reaches it from other paths as well, and a torn build/insert race would
+    // hand out a half-initialized thunk.
+    private static class ForwardingThunkCache
+    {
+        internal static readonly object Gate = new();
+        internal static readonly Dictionary<int, nint> Thunks = [];
+    }
 
     private static nint GetLegacyForwardingThunk(int originalSlot, bool duplicateR8 = false)
     {
-        lock (ForwardingThunkGate)
+        lock (ForwardingThunkCache.Gate)
         {
             var cacheKey = originalSlot | (duplicateR8 ? 0x10000 : 0);
-            if (forwardingThunks.TryGetValue(cacheKey, out var cachedThunk))
+            if (ForwardingThunkCache.Thunks.TryGetValue(cacheKey, out var cachedThunk))
             {
                 return cachedThunk;
             }
@@ -68,7 +73,7 @@ public static unsafe partial class Native
             }
 
             FlushInstructionCache(-1, thunkAddress, (nuint)machineCode.Count);
-            forwardingThunks[cacheKey] = thunkAddress;
+            ForwardingThunkCache.Thunks[cacheKey] = thunkAddress;
             return thunkAddress;
         }
     }

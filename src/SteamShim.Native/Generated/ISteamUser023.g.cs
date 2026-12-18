@@ -16,7 +16,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_GetHSteamUser");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, int>)GetOriginalMethod(self, 0))(
+            return ((delegate* unmanaged[Thiscall]<nint, int>)GetOriginalMethodMapped(self, 0))(
                 GetOriginalInterface(self)
             );
         }
@@ -34,7 +34,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_BLoggedOn");
         try
         {
-            var result = ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethod(self, 1))(
+            var result = ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethodMapped(self, 1))(
                 GetOriginalInterface(self)
             );
             DebugLog($"BLoggedOn -> {result}");
@@ -54,7 +54,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_GetSteamID");
         try
         {
-            var result = ((delegate* unmanaged[Thiscall]<nint, nint, nint>)GetOriginalMethod(self, 2))(
+            var result = ((delegate* unmanaged[Thiscall]<nint, nint, nint>)GetOriginalMethodMapped(self, 2))(
                 GetOriginalInterface(self),
                 resultBuffer
             );
@@ -93,7 +93,7 @@ public static unsafe partial class Native
                     uint,
                     ushort,
                     byte,
-                    int>)GetOriginalMethod(self, 3)
+                    int>)GetOriginalMethodMapped(self, 3)
             )(
                 GetOriginalInterface(self),
                 authBlob,
@@ -122,7 +122,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_TerminateGameConnection_DEPRECATED");
         try
         {
-            ((delegate* unmanaged[Thiscall]<nint, uint, ushort, void>)GetOriginalMethod(self, 4))(
+            ((delegate* unmanaged[Thiscall]<nint, uint, ushort, void>)GetOriginalMethodMapped(self, 4))(
                 GetOriginalInterface(self),
                 unIPServer,
                 usPortServer
@@ -147,13 +147,16 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_TrackAppUsageEvent");
         try
         {
-            var gameId = *(ulong*)gameID;
-            ((delegate* unmanaged[Thiscall]<nint, nint, int, nint, void>)GetOriginalMethod(self, 5))(
+#if STEAMSHIM_X86
+            ((delegate* unmanaged[Thiscall]<nint, ulong, int, nint, void>)GetOriginalMethodMapped(self, 5))(
                 GetOriginalInterface(self),
-                (nint)(&gameId),
+                gameID,
                 appUsageEvent,
                 extraInfo
             );
+#else
+var gameId = *(ulong*)gameID; ((delegate* unmanaged[Thiscall]<nint, nint, int, nint, void>)GetOriginalMethodMapped(self, 5))(GetOriginalInterface(self), (nint)(&gameId), appUsageEvent, extraInfo);
+#endif
         }
         catch (Exception error)
         {
@@ -169,7 +172,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_GetUserDataFolder");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, int, byte>)GetOriginalMethod(self, 6))(
+            return ((delegate* unmanaged[Thiscall]<nint, nint, int, byte>)GetOriginalMethodMapped(self, 6))(
                 GetOriginalInterface(self),
                 buffer,
                 cubBuffer
@@ -189,7 +192,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_StartVoiceRecording");
         try
         {
-            ((delegate* unmanaged[Thiscall]<nint, void>)GetOriginalMethod(self, 7))(
+            ((delegate* unmanaged[Thiscall]<nint, void>)GetOriginalMethodMapped(self, 7))(
                 GetOriginalInterface(self)
             );
         }
@@ -207,7 +210,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_StopVoiceRecording");
         try
         {
-            ((delegate* unmanaged[Thiscall]<nint, void>)GetOriginalMethod(self, 8))(
+            ((delegate* unmanaged[Thiscall]<nint, void>)GetOriginalMethodMapped(self, 8))(
                 GetOriginalInterface(self)
             );
         }
@@ -230,7 +233,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_GetAvailableVoice");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, nint, uint, int>)GetOriginalMethod(self, 9))(
+            return (
+                (delegate* unmanaged[Thiscall]<nint, nint, nint, uint, int>)GetOriginalMethodMapped(self, 9)
+            )(
                 GetOriginalInterface(self),
                 pcbCompressed,
                 pcbUncompressed_Deprecated,
@@ -274,7 +279,7 @@ public static unsafe partial class Native
                     uint,
                     nint,
                     uint,
-                    int>)GetOriginalMethod(self, 10)
+                    int>)GetOriginalMethodMapped(self, 10)
             )(
                 GetOriginalInterface(self),
                 wantCompressed,
@@ -319,7 +324,7 @@ public static unsafe partial class Native
                     uint,
                     nint,
                     uint,
-                    int>)GetOriginalMethod(self, 11)
+                    int>)GetOriginalMethodMapped(self, 11)
             )(
                 GetOriginalInterface(self),
                 compressed,
@@ -344,7 +349,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_GetVoiceOptimalSampleRate");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, uint>)GetOriginalMethod(self, 12))(
+            return ((delegate* unmanaged[Thiscall]<nint, uint>)GetOriginalMethodMapped(self, 12))(
                 GetOriginalInterface(self)
             );
         }
@@ -369,7 +374,10 @@ public static unsafe partial class Native
         try
         {
             var result = (
-                (delegate* unmanaged[Thiscall]<nint, nint, int, nint, nint, uint>)GetOriginalMethod(self, 13)
+                (delegate* unmanaged[Thiscall]<nint, nint, int, nint, nint, uint>)GetOriginalMethodMapped(
+                    self,
+                    13
+                )
             )(GetOriginalInterface(self), ticket, cbMaxTicket, pcbTicket, steamNetworkingIdentity);
             if (ticket != 0 && pcbTicket != 0 && cbMaxTicket >= 0)
                 result = Runtime.Tickets.ProcessSession(
@@ -393,7 +401,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_GetAuthTicketForWebApi");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, uint>)GetOriginalMethod(self, 14))(
+            return ((delegate* unmanaged[Thiscall]<nint, nint, uint>)GetOriginalMethodMapped(self, 14))(
                 GetOriginalInterface(self),
                 identity
             );
@@ -417,12 +425,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_BeginAuthSession");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, int, ulong, int>)GetOriginalMethod(self, 15))(
-                GetOriginalInterface(self),
-                authTicket,
-                cbAuthTicket,
-                steamID
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, nint, int, ulong, int>)GetOriginalMethodMapped(self, 15)
+            )(GetOriginalInterface(self), authTicket, cbAuthTicket, steamID);
         }
         catch (Exception error)
         {
@@ -438,7 +443,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_EndAuthSession");
         try
         {
-            ((delegate* unmanaged[Thiscall]<nint, ulong, void>)GetOriginalMethod(self, 16))(
+            ((delegate* unmanaged[Thiscall]<nint, ulong, void>)GetOriginalMethodMapped(self, 16))(
                 GetOriginalInterface(self),
                 steamID
             );
@@ -457,7 +462,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_CancelAuthTicket");
         try
         {
-            ((delegate* unmanaged[Thiscall]<nint, uint, void>)GetOriginalMethod(self, 17))(
+            ((delegate* unmanaged[Thiscall]<nint, uint, void>)GetOriginalMethodMapped(self, 17))(
                 GetOriginalInterface(self),
                 hAuthTicket
             );
@@ -492,7 +497,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_BIsBehindNAT");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethod(self, 19))(
+            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethodMapped(self, 19))(
                 GetOriginalInterface(self)
             );
         }
@@ -515,12 +520,12 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_AdvertiseGame");
         try
         {
-            ((delegate* unmanaged[Thiscall]<nint, ulong, uint, ushort, void>)GetOriginalMethod(self, 20))(
-                GetOriginalInterface(self),
-                steamIDGameServer,
-                unIPServer,
-                usPortServer
-            );
+            (
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, ushort, void>)GetOriginalMethodMapped(
+                    self,
+                    20
+                )
+            )(GetOriginalInterface(self), steamIDGameServer, unIPServer, usPortServer);
         }
         catch (Exception error)
         {
@@ -540,7 +545,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_RequestEncryptedAppTicket");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, int, ulong>)GetOriginalMethod(self, 21))(
+            return ((delegate* unmanaged[Thiscall]<nint, nint, int, ulong>)GetOriginalMethodMapped(self, 21))(
                 GetOriginalInterface(self),
                 dataToInclude,
                 cbDataToInclude
@@ -565,12 +570,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_GetEncryptedAppTicket");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, int, nint, byte>)GetOriginalMethod(self, 22))(
-                GetOriginalInterface(self),
-                ticket,
-                cbMaxTicket,
-                pcbTicket
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, nint, int, nint, byte>)GetOriginalMethodMapped(self, 22)
+            )(GetOriginalInterface(self), ticket, cbMaxTicket, pcbTicket);
         }
         catch (Exception error)
         {
@@ -586,7 +588,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_GetGameBadgeLevel");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, int, byte, int>)GetOriginalMethod(self, 23))(
+            return ((delegate* unmanaged[Thiscall]<nint, int, byte, int>)GetOriginalMethodMapped(self, 23))(
                 GetOriginalInterface(self),
                 nSeries,
                 foil
@@ -606,7 +608,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_GetPlayerSteamLevel");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, int>)GetOriginalMethod(self, 24))(
+            return ((delegate* unmanaged[Thiscall]<nint, int>)GetOriginalMethodMapped(self, 24))(
                 GetOriginalInterface(self)
             );
         }
@@ -624,7 +626,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_RequestStoreAuthURL");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, ulong>)GetOriginalMethod(self, 25))(
+            return ((delegate* unmanaged[Thiscall]<nint, nint, ulong>)GetOriginalMethodMapped(self, 25))(
                 GetOriginalInterface(self),
                 redirectURL
             );
@@ -643,7 +645,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_BIsPhoneVerified");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethod(self, 26))(
+            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethodMapped(self, 26))(
                 GetOriginalInterface(self)
             );
         }
@@ -661,7 +663,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_BIsTwoFactorEnabled");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethod(self, 27))(
+            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethodMapped(self, 27))(
                 GetOriginalInterface(self)
             );
         }
@@ -679,7 +681,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_BIsPhoneIdentifying");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethod(self, 28))(
+            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethodMapped(self, 28))(
                 GetOriginalInterface(self)
             );
         }
@@ -697,7 +699,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_BIsPhoneRequiringVerification");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethod(self, 29))(
+            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethodMapped(self, 29))(
                 GetOriginalInterface(self)
             );
         }
@@ -715,7 +717,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_GetMarketEligibility");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong>)GetOriginalMethod(self, 30))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong>)GetOriginalMethodMapped(self, 30))(
                 GetOriginalInterface(self)
             );
         }
@@ -733,7 +735,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_GetDurationControl");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong>)GetOriginalMethod(self, 31))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong>)GetOriginalMethodMapped(self, 31))(
                 GetOriginalInterface(self)
             );
         }
@@ -751,7 +753,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_BSetDurationControlOnlineState");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, int, byte>)GetOriginalMethod(self, 32))(
+            return ((delegate* unmanaged[Thiscall]<nint, int, byte>)GetOriginalMethodMapped(self, 32))(
                 GetOriginalInterface(self),
                 newState
             );
@@ -768,62 +770,47 @@ public static unsafe partial class Native
     private static nint Create_ISteamUser023()
     {
         var table = (nint*)NativeMemory.Alloc((nuint)(33 * sizeof(nint)));
-        table[0] = (nint)(delegate* unmanaged[Thiscall]<nint, int>)&ISteamUser023_GetHSteamUser;
+        table[0] = GetLegacyForwardingThunk(0);
         table[1] = (nint)(delegate* unmanaged[Thiscall]<nint, byte>)&ISteamUser023_BLoggedOn;
         table[2] = (nint)(delegate* unmanaged[Thiscall]<nint, nint, nint>)&ISteamUser023_GetSteamID;
         table[3] = (nint)
             (delegate* unmanaged[Thiscall]<nint, nint, int, ulong, uint, ushort, byte, int>)
                 &ISteamUser023_InitiateGameConnection_DEPRECATED;
-        table[4] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, uint, ushort, void>)
-                &ISteamUser023_TerminateGameConnection_DEPRECATED;
+        table[4] = GetLegacyForwardingThunk(4);
         table[5] = (nint)
             (delegate* unmanaged[Thiscall]<nint, ulong, int, nint, void>)&ISteamUser023_TrackAppUsageEvent;
-        table[6] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, nint, int, byte>)&ISteamUser023_GetUserDataFolder;
-        table[7] = (nint)(delegate* unmanaged[Thiscall]<nint, void>)&ISteamUser023_StartVoiceRecording;
-        table[8] = (nint)(delegate* unmanaged[Thiscall]<nint, void>)&ISteamUser023_StopVoiceRecording;
-        table[9] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, nint, nint, uint, int>)&ISteamUser023_GetAvailableVoice;
+        table[6] = GetLegacyForwardingThunk(6);
+        table[7] = GetLegacyForwardingThunk(7);
+        table[8] = GetLegacyForwardingThunk(8);
+        table[9] = GetLegacyForwardingThunk(9);
         table[10] = (nint)
             (delegate* unmanaged[Thiscall]<nint, byte, nint, uint, nint, byte, nint, uint, nint, uint, int>)
                 &ISteamUser023_GetVoice;
-        table[11] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, nint, uint, nint, uint, nint, uint, int>)
-                &ISteamUser023_DecompressVoice;
-        table[12] = (nint)(delegate* unmanaged[Thiscall]<nint, uint>)&ISteamUser023_GetVoiceOptimalSampleRate;
+        table[11] = GetLegacyForwardingThunk(11);
+        table[12] = GetLegacyForwardingThunk(12);
         table[13] = (nint)
             (delegate* unmanaged[Thiscall]<nint, nint, int, nint, nint, uint>)
                 &ISteamUser023_GetAuthSessionTicket;
-        table[14] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, nint, uint>)&ISteamUser023_GetAuthTicketForWebApi;
-        table[15] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, nint, int, ulong, int>)&ISteamUser023_BeginAuthSession;
-        table[16] = (nint)(delegate* unmanaged[Thiscall]<nint, ulong, void>)&ISteamUser023_EndAuthSession;
-        table[17] = (nint)(delegate* unmanaged[Thiscall]<nint, uint, void>)&ISteamUser023_CancelAuthTicket;
+        table[14] = GetLegacyForwardingThunk(14);
+        table[15] = GetLegacyForwardingThunk(15);
+        table[16] = GetLegacyForwardingThunk(16);
+        table[17] = GetLegacyForwardingThunk(17);
         table[18] = (nint)
             (delegate* unmanaged[Thiscall]<nint, ulong, uint, int>)&ISteamUser023_UserHasLicenseForApp;
-        table[19] = (nint)(delegate* unmanaged[Thiscall]<nint, byte>)&ISteamUser023_BIsBehindNAT;
-        table[20] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, uint, ushort, void>)&ISteamUser023_AdvertiseGame;
-        table[21] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, nint, int, ulong>)&ISteamUser023_RequestEncryptedAppTicket;
-        table[22] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, nint, int, nint, byte>)&ISteamUser023_GetEncryptedAppTicket;
-        table[23] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, int, byte, int>)&ISteamUser023_GetGameBadgeLevel;
-        table[24] = (nint)(delegate* unmanaged[Thiscall]<nint, int>)&ISteamUser023_GetPlayerSteamLevel;
-        table[25] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, nint, ulong>)&ISteamUser023_RequestStoreAuthURL;
-        table[26] = (nint)(delegate* unmanaged[Thiscall]<nint, byte>)&ISteamUser023_BIsPhoneVerified;
-        table[27] = (nint)(delegate* unmanaged[Thiscall]<nint, byte>)&ISteamUser023_BIsTwoFactorEnabled;
-        table[28] = (nint)(delegate* unmanaged[Thiscall]<nint, byte>)&ISteamUser023_BIsPhoneIdentifying;
-        table[29] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, byte>)&ISteamUser023_BIsPhoneRequiringVerification;
-        table[30] = (nint)(delegate* unmanaged[Thiscall]<nint, ulong>)&ISteamUser023_GetMarketEligibility;
-        table[31] = (nint)(delegate* unmanaged[Thiscall]<nint, ulong>)&ISteamUser023_GetDurationControl;
-        table[32] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, int, byte>)&ISteamUser023_BSetDurationControlOnlineState;
+        table[19] = GetLegacyForwardingThunk(19);
+        table[20] = GetLegacyForwardingThunk(20);
+        table[21] = GetLegacyForwardingThunk(21);
+        table[22] = GetLegacyForwardingThunk(22);
+        table[23] = GetLegacyForwardingThunk(23);
+        table[24] = GetLegacyForwardingThunk(24);
+        table[25] = GetLegacyForwardingThunk(25);
+        table[26] = GetLegacyForwardingThunk(26);
+        table[27] = GetLegacyForwardingThunk(27);
+        table[28] = GetLegacyForwardingThunk(28);
+        table[29] = GetLegacyForwardingThunk(29);
+        table[30] = GetLegacyForwardingThunk(30);
+        table[31] = GetLegacyForwardingThunk(31);
+        table[32] = GetLegacyForwardingThunk(32);
         return (nint)table;
     }
 }
@@ -845,7 +832,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_GetHSteamUser");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, int>)GetOriginalMethod(self, 0))(
+            return ((delegate* unmanaged[Cdecl]<nint, int>)GetOriginalMethodMapped(self, 0))(
                 GetOriginalInterface(self)
             );
         }
@@ -863,7 +850,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_BLoggedOn");
         try
         {
-            var result = ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethod(self, 1))(
+            var result = ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethodMapped(self, 1))(
                 GetOriginalInterface(self)
             );
             DebugLog($"BLoggedOn -> {result}");
@@ -883,7 +870,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_GetSteamID");
         try
         {
-            var result = ((delegate* unmanaged[Cdecl]<nint, nint, nint>)GetOriginalMethod(self, 2))(
+            var result = ((delegate* unmanaged[Cdecl]<nint, nint, nint>)GetOriginalMethodMapped(self, 2))(
                 GetOriginalInterface(self),
                 resultBuffer
             );
@@ -922,7 +909,7 @@ public static unsafe partial class Native
                     uint,
                     ushort,
                     byte,
-                    int>)GetOriginalMethod(self, 3)
+                    int>)GetOriginalMethodMapped(self, 3)
             )(
                 GetOriginalInterface(self),
                 authBlob,
@@ -951,7 +938,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_TerminateGameConnection_DEPRECATED");
         try
         {
-            ((delegate* unmanaged[Cdecl]<nint, uint, ushort, void>)GetOriginalMethod(self, 4))(
+            ((delegate* unmanaged[Cdecl]<nint, uint, ushort, void>)GetOriginalMethodMapped(self, 4))(
                 GetOriginalInterface(self),
                 unIPServer,
                 usPortServer
@@ -976,13 +963,17 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_TrackAppUsageEvent");
         try
         {
+#if STEAMSHIM_X86
+((delegate* unmanaged[Cdecl]<nint, ulong, int, nint, void>)GetOriginalMethodMapped(self, 5))(GetOriginalInterface(self), gameID, appUsageEvent, extraInfo);
+#else
             var gameId = *(ulong*)gameID;
-            ((delegate* unmanaged[Cdecl]<nint, nint, int, nint, void>)GetOriginalMethod(self, 5))(
+            ((delegate* unmanaged[Cdecl]<nint, nint, int, nint, void>)GetOriginalMethodMapped(self, 5))(
                 GetOriginalInterface(self),
                 (nint)(&gameId),
                 appUsageEvent,
                 extraInfo
             );
+#endif
         }
         catch (Exception error)
         {
@@ -998,7 +989,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_GetUserDataFolder");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, int, byte>)GetOriginalMethod(self, 6))(
+            return ((delegate* unmanaged[Cdecl]<nint, nint, int, byte>)GetOriginalMethodMapped(self, 6))(
                 GetOriginalInterface(self),
                 buffer,
                 cubBuffer
@@ -1018,7 +1009,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_StartVoiceRecording");
         try
         {
-            ((delegate* unmanaged[Cdecl]<nint, void>)GetOriginalMethod(self, 7))(GetOriginalInterface(self));
+            ((delegate* unmanaged[Cdecl]<nint, void>)GetOriginalMethodMapped(self, 7))(
+                GetOriginalInterface(self)
+            );
         }
         catch (Exception error)
         {
@@ -1034,7 +1027,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_StopVoiceRecording");
         try
         {
-            ((delegate* unmanaged[Cdecl]<nint, void>)GetOriginalMethod(self, 8))(GetOriginalInterface(self));
+            ((delegate* unmanaged[Cdecl]<nint, void>)GetOriginalMethodMapped(self, 8))(
+                GetOriginalInterface(self)
+            );
         }
         catch (Exception error)
         {
@@ -1055,7 +1050,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_GetAvailableVoice");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, nint, uint, int>)GetOriginalMethod(self, 9))(
+            return (
+                (delegate* unmanaged[Cdecl]<nint, nint, nint, uint, int>)GetOriginalMethodMapped(self, 9)
+            )(
                 GetOriginalInterface(self),
                 pcbCompressed,
                 pcbUncompressed_Deprecated,
@@ -1099,7 +1096,7 @@ public static unsafe partial class Native
                     uint,
                     nint,
                     uint,
-                    int>)GetOriginalMethod(self, 10)
+                    int>)GetOriginalMethodMapped(self, 10)
             )(
                 GetOriginalInterface(self),
                 wantCompressed,
@@ -1136,10 +1133,15 @@ public static unsafe partial class Native
         try
         {
             return (
-                (delegate* unmanaged[Cdecl]<nint, nint, uint, nint, uint, nint, uint, int>)GetOriginalMethod(
-                    self,
-                    11
-                )
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    uint,
+                    nint,
+                    uint,
+                    nint,
+                    uint,
+                    int>)GetOriginalMethodMapped(self, 11)
             )(
                 GetOriginalInterface(self),
                 compressed,
@@ -1164,7 +1166,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_GetVoiceOptimalSampleRate");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, uint>)GetOriginalMethod(self, 12))(
+            return ((delegate* unmanaged[Cdecl]<nint, uint>)GetOriginalMethodMapped(self, 12))(
                 GetOriginalInterface(self)
             );
         }
@@ -1189,7 +1191,10 @@ public static unsafe partial class Native
         try
         {
             var result = (
-                (delegate* unmanaged[Cdecl]<nint, nint, int, nint, nint, uint>)GetOriginalMethod(self, 13)
+                (delegate* unmanaged[Cdecl]<nint, nint, int, nint, nint, uint>)GetOriginalMethodMapped(
+                    self,
+                    13
+                )
             )(GetOriginalInterface(self), ticket, cbMaxTicket, pcbTicket, steamNetworkingIdentity);
             if (ticket != 0 && pcbTicket != 0 && cbMaxTicket >= 0)
                 result = Runtime.Tickets.ProcessSession(
@@ -1213,7 +1218,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_GetAuthTicketForWebApi");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, uint>)GetOriginalMethod(self, 14))(
+            return ((delegate* unmanaged[Cdecl]<nint, nint, uint>)GetOriginalMethodMapped(self, 14))(
                 GetOriginalInterface(self),
                 identity
             );
@@ -1237,12 +1242,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_BeginAuthSession");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, int, ulong, int>)GetOriginalMethod(self, 15))(
-                GetOriginalInterface(self),
-                authTicket,
-                cbAuthTicket,
-                steamID
-            );
+            return (
+                (delegate* unmanaged[Cdecl]<nint, nint, int, ulong, int>)GetOriginalMethodMapped(self, 15)
+            )(GetOriginalInterface(self), authTicket, cbAuthTicket, steamID);
         }
         catch (Exception error)
         {
@@ -1258,7 +1260,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_EndAuthSession");
         try
         {
-            ((delegate* unmanaged[Cdecl]<nint, ulong, void>)GetOriginalMethod(self, 16))(
+            ((delegate* unmanaged[Cdecl]<nint, ulong, void>)GetOriginalMethodMapped(self, 16))(
                 GetOriginalInterface(self),
                 steamID
             );
@@ -1277,7 +1279,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_CancelAuthTicket");
         try
         {
-            ((delegate* unmanaged[Cdecl]<nint, uint, void>)GetOriginalMethod(self, 17))(
+            ((delegate* unmanaged[Cdecl]<nint, uint, void>)GetOriginalMethodMapped(self, 17))(
                 GetOriginalInterface(self),
                 hAuthTicket
             );
@@ -1312,7 +1314,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_BIsBehindNAT");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethod(self, 19))(
+            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethodMapped(self, 19))(
                 GetOriginalInterface(self)
             );
         }
@@ -1335,7 +1337,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_AdvertiseGame");
         try
         {
-            ((delegate* unmanaged[Cdecl]<nint, ulong, uint, ushort, void>)GetOriginalMethod(self, 20))(
+            ((delegate* unmanaged[Cdecl]<nint, ulong, uint, ushort, void>)GetOriginalMethodMapped(self, 20))(
                 GetOriginalInterface(self),
                 steamIDGameServer,
                 unIPServer,
@@ -1360,7 +1362,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_RequestEncryptedAppTicket");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, int, ulong>)GetOriginalMethod(self, 21))(
+            return ((delegate* unmanaged[Cdecl]<nint, nint, int, ulong>)GetOriginalMethodMapped(self, 21))(
                 GetOriginalInterface(self),
                 dataToInclude,
                 cbDataToInclude
@@ -1385,12 +1387,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_GetEncryptedAppTicket");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, int, nint, byte>)GetOriginalMethod(self, 22))(
-                GetOriginalInterface(self),
-                ticket,
-                cbMaxTicket,
-                pcbTicket
-            );
+            return (
+                (delegate* unmanaged[Cdecl]<nint, nint, int, nint, byte>)GetOriginalMethodMapped(self, 22)
+            )(GetOriginalInterface(self), ticket, cbMaxTicket, pcbTicket);
         }
         catch (Exception error)
         {
@@ -1406,7 +1405,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_GetGameBadgeLevel");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, int, byte, int>)GetOriginalMethod(self, 23))(
+            return ((delegate* unmanaged[Cdecl]<nint, int, byte, int>)GetOriginalMethodMapped(self, 23))(
                 GetOriginalInterface(self),
                 nSeries,
                 foil
@@ -1426,7 +1425,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_GetPlayerSteamLevel");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, int>)GetOriginalMethod(self, 24))(
+            return ((delegate* unmanaged[Cdecl]<nint, int>)GetOriginalMethodMapped(self, 24))(
                 GetOriginalInterface(self)
             );
         }
@@ -1444,7 +1443,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_RequestStoreAuthURL");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, ulong>)GetOriginalMethod(self, 25))(
+            return ((delegate* unmanaged[Cdecl]<nint, nint, ulong>)GetOriginalMethodMapped(self, 25))(
                 GetOriginalInterface(self),
                 redirectURL
             );
@@ -1463,7 +1462,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_BIsPhoneVerified");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethod(self, 26))(
+            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethodMapped(self, 26))(
                 GetOriginalInterface(self)
             );
         }
@@ -1481,7 +1480,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_BIsTwoFactorEnabled");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethod(self, 27))(
+            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethodMapped(self, 27))(
                 GetOriginalInterface(self)
             );
         }
@@ -1499,7 +1498,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_BIsPhoneIdentifying");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethod(self, 28))(
+            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethodMapped(self, 28))(
                 GetOriginalInterface(self)
             );
         }
@@ -1517,7 +1516,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_BIsPhoneRequiringVerification");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethod(self, 29))(
+            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethodMapped(self, 29))(
                 GetOriginalInterface(self)
             );
         }
@@ -1535,7 +1534,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_GetMarketEligibility");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong>)GetOriginalMethod(self, 30))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong>)GetOriginalMethodMapped(self, 30))(
                 GetOriginalInterface(self)
             );
         }
@@ -1553,7 +1552,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_GetDurationControl");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong>)GetOriginalMethod(self, 31))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong>)GetOriginalMethodMapped(self, 31))(
                 GetOriginalInterface(self)
             );
         }
@@ -1571,7 +1570,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUser023_BSetDurationControlOnlineState");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, int, byte>)GetOriginalMethod(self, 32))(
+            return ((delegate* unmanaged[Cdecl]<nint, int, byte>)GetOriginalMethodMapped(self, 32))(
                 GetOriginalInterface(self),
                 newState
             );
@@ -1588,58 +1587,47 @@ public static unsafe partial class Native
     private static nint Create_ISteamUser023()
     {
         var table = (nint*)NativeMemory.Alloc((nuint)(33 * sizeof(nint)));
-        table[0] = (nint)(delegate* unmanaged[Cdecl]<nint, int>)&ISteamUser023_GetHSteamUser;
+        table[0] = GetLegacyForwardingThunk(0);
         table[1] = (nint)(delegate* unmanaged[Cdecl]<nint, byte>)&ISteamUser023_BLoggedOn;
         table[2] = (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint>)&ISteamUser023_GetSteamID;
         table[3] = (nint)
             (delegate* unmanaged[Cdecl]<nint, nint, int, ulong, uint, ushort, byte, int>)
                 &ISteamUser023_InitiateGameConnection_DEPRECATED;
-        table[4] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, uint, ushort, void>)
-                &ISteamUser023_TerminateGameConnection_DEPRECATED;
+        table[4] = GetLegacyForwardingThunk(4);
         table[5] = (nint)
             (delegate* unmanaged[Cdecl]<nint, ulong, int, nint, void>)&ISteamUser023_TrackAppUsageEvent;
-        table[6] = (nint)(delegate* unmanaged[Cdecl]<nint, nint, int, byte>)&ISteamUser023_GetUserDataFolder;
-        table[7] = (nint)(delegate* unmanaged[Cdecl]<nint, void>)&ISteamUser023_StartVoiceRecording;
-        table[8] = (nint)(delegate* unmanaged[Cdecl]<nint, void>)&ISteamUser023_StopVoiceRecording;
-        table[9] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, nint, nint, uint, int>)&ISteamUser023_GetAvailableVoice;
+        table[6] = GetLegacyForwardingThunk(6);
+        table[7] = GetLegacyForwardingThunk(7);
+        table[8] = GetLegacyForwardingThunk(8);
+        table[9] = GetLegacyForwardingThunk(9);
         table[10] = (nint)
             (delegate* unmanaged[Cdecl]<nint, byte, nint, uint, nint, byte, nint, uint, nint, uint, int>)
                 &ISteamUser023_GetVoice;
-        table[11] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, nint, uint, nint, uint, nint, uint, int>)
-                &ISteamUser023_DecompressVoice;
-        table[12] = (nint)(delegate* unmanaged[Cdecl]<nint, uint>)&ISteamUser023_GetVoiceOptimalSampleRate;
+        table[11] = GetLegacyForwardingThunk(11);
+        table[12] = GetLegacyForwardingThunk(12);
         table[13] = (nint)
             (delegate* unmanaged[Cdecl]<nint, nint, int, nint, nint, uint>)
                 &ISteamUser023_GetAuthSessionTicket;
-        table[14] = (nint)(delegate* unmanaged[Cdecl]<nint, nint, uint>)&ISteamUser023_GetAuthTicketForWebApi;
-        table[15] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, nint, int, ulong, int>)&ISteamUser023_BeginAuthSession;
-        table[16] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong, void>)&ISteamUser023_EndAuthSession;
-        table[17] = (nint)(delegate* unmanaged[Cdecl]<nint, uint, void>)&ISteamUser023_CancelAuthTicket;
+        table[14] = GetLegacyForwardingThunk(14);
+        table[15] = GetLegacyForwardingThunk(15);
+        table[16] = GetLegacyForwardingThunk(16);
+        table[17] = GetLegacyForwardingThunk(17);
         table[18] = (nint)
             (delegate* unmanaged[Cdecl]<nint, ulong, uint, int>)&ISteamUser023_UserHasLicenseForApp;
-        table[19] = (nint)(delegate* unmanaged[Cdecl]<nint, byte>)&ISteamUser023_BIsBehindNAT;
-        table[20] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, uint, ushort, void>)&ISteamUser023_AdvertiseGame;
-        table[21] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, nint, int, ulong>)&ISteamUser023_RequestEncryptedAppTicket;
-        table[22] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, nint, int, nint, byte>)&ISteamUser023_GetEncryptedAppTicket;
-        table[23] = (nint)(delegate* unmanaged[Cdecl]<nint, int, byte, int>)&ISteamUser023_GetGameBadgeLevel;
-        table[24] = (nint)(delegate* unmanaged[Cdecl]<nint, int>)&ISteamUser023_GetPlayerSteamLevel;
-        table[25] = (nint)(delegate* unmanaged[Cdecl]<nint, nint, ulong>)&ISteamUser023_RequestStoreAuthURL;
-        table[26] = (nint)(delegate* unmanaged[Cdecl]<nint, byte>)&ISteamUser023_BIsPhoneVerified;
-        table[27] = (nint)(delegate* unmanaged[Cdecl]<nint, byte>)&ISteamUser023_BIsTwoFactorEnabled;
-        table[28] = (nint)(delegate* unmanaged[Cdecl]<nint, byte>)&ISteamUser023_BIsPhoneIdentifying;
-        table[29] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, byte>)&ISteamUser023_BIsPhoneRequiringVerification;
-        table[30] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong>)&ISteamUser023_GetMarketEligibility;
-        table[31] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong>)&ISteamUser023_GetDurationControl;
-        table[32] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, int, byte>)&ISteamUser023_BSetDurationControlOnlineState;
+        table[19] = GetLegacyForwardingThunk(19);
+        table[20] = GetLegacyForwardingThunk(20);
+        table[21] = GetLegacyForwardingThunk(21);
+        table[22] = GetLegacyForwardingThunk(22);
+        table[23] = GetLegacyForwardingThunk(23);
+        table[24] = GetLegacyForwardingThunk(24);
+        table[25] = GetLegacyForwardingThunk(25);
+        table[26] = GetLegacyForwardingThunk(26);
+        table[27] = GetLegacyForwardingThunk(27);
+        table[28] = GetLegacyForwardingThunk(28);
+        table[29] = GetLegacyForwardingThunk(29);
+        table[30] = GetLegacyForwardingThunk(30);
+        table[31] = GetLegacyForwardingThunk(31);
+        table[32] = GetLegacyForwardingThunk(32);
         return (nint)table;
     }
 }

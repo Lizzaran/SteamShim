@@ -61,9 +61,17 @@ if (!$Quick -or !$NoRestore -or $Configuration -ne 'Debug') { throw 'Incorrect q
 param()
 'full'
 '@ | Set-Content -LiteralPath (Join-Path $build 'Verify.ps1')
+    @'
+[CmdletBinding()]
+param([string] $SdkDirectory, [string] $Label, [switch] $SkipTest, [switch] $DryRun, [string] $Configuration)
+if (!$SdkDirectory -or !$Label -or !$SkipTest -or !$DryRun -or $Configuration -ne 'Debug') { throw 'Incorrect import options.' }
+'import'
+'@ | Set-Content -LiteralPath (Join-Path $build 'Import.ps1')
 
     $null = & $entry Help
     Assert-Build ((& $entry Test) -eq 'full') 'Test did not select the full pipeline.'
+    $import = & $entry Import -SdkDirectory 'sdk-fixture' -Label '1.66' -SkipTest -DryRun -Configuration Debug
+    Assert-Build ($import -eq 'import') 'Import did not select or forward its options.'
     $quick = & $entry Test -Quick -NoRestore -Configuration Debug
     Assert-Build ($quick -eq 'quick') 'Quick tests did not select the desktop suites.'
     $rejected = $false

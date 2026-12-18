@@ -35,7 +35,7 @@ public static unsafe partial class Native
                     nint,
                     nint,
                     nint,
-                    uint>)GetOriginalMethod(self, 0)
+                    uint>)GetOriginalMethodMapped(self, 0)
             )(
                 GetOriginalInterface(self),
                 Runtime.Configuration.FakeAppId,
@@ -102,7 +102,7 @@ public static unsafe partial class Native
                     nint,
                     nint,
                     nint,
-                    uint>)GetOriginalMethod(self, 0)
+                    uint>)GetOriginalMethodMapped(self, 0)
             )(
                 GetOriginalInterface(self),
                 Runtime.Configuration.FakeAppId,

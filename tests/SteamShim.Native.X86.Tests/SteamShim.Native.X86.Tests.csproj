@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <RuntimeIdentifiers>win-x86</RuntimeIdentifiers>
+        <AssemblyName>SteamShim.Native.X86.Tests</AssemblyName>
+    </PropertyGroup>
+    <ItemGroup>
+        <ProjectReference Include="../../src/SteamShim.Native/SteamShim.Native.csproj" />
+    </ItemGroup>
+</Project>

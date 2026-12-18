@@ -21,6 +21,11 @@ unsafe partial class Program
     }
 
     static nint expectedSelf;
+    static nint expectedTrackSelf;
+    static nint observedTrackSelf;
+    static nint observedTrackGameIdPointer;
+    static ulong observedTrackGameIdValue;
+    static int observedTrackEventCode;
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     static byte OriginalBool(nint self) => self == expectedSelf ? (byte)1 : (byte)0;
@@ -30,6 +35,19 @@ unsafe partial class Program
     {
         *(ulong*)result = self == expectedSelf ? 0x0110000100001234UL : 0UL;
         return result;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static void OriginalTrackUsage(nint self, nint gameId, int eventCode, nint extraInfo)
+    {
+        observedTrackSelf = self;
+        observedTrackGameIdPointer = gameId;
+        observedTrackGameIdValue = gameId == 0 ? 0UL : *(ulong*)gameId;
+        observedTrackEventCode = eventCode;
+        if (gameId != 0)
+        {
+            *(ulong*)gameId = 0;
+        }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
@@ -63,6 +81,7 @@ unsafe partial class Program
         TestNativeInterfaceRegressions();
         TestNativeRuntimeRegressions();
         TestNativeAbiAndAttachChecks();
+        TestX86ThunkArgumentEvidence();
         TestNativeLoaderLockChecks();
         Console.WriteLine($"PASS: {checks} checks (configuration, tickets and native ABI)");
         return 0;

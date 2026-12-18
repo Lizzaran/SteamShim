@@ -16,19 +16,42 @@ public static unsafe partial class Native
         nint Client,
         int Pipe,
         int User,
-        long RegistryEpoch
+        long RegistryEpoch,
+        bool StrictAbi
     );
 
-    private static readonly Dictionary<DynamicTableKey, nint> DynamicVtables = new();
+    private readonly record struct DynamicTableResolution(nint Table, nint SlotMap);
+
+    private static readonly Dictionary<DynamicTableKey, DynamicTableResolution> DynamicVtables = new();
     private static readonly Dictionary<string, nint> CatalogAnchors = new(StringComparer.Ordinal);
-    private static (long, nint, int, int) dynamicCacheContext;
+    private static (long, nint, int, int, bool) dynamicCacheContext;
     private static bool dynamicCacheContextSet;
 
-    // The widest catalog interface today is ISteamUGC021 with 99 slots; 128
-    // covers catalog growth. A SHORTER table would make calls past its end
-    // read behind the allocation for any uncatalogued version.
-    private const int DynamicTableSlots = 128;
+    // The widest catalog interface today is ISteamUGC021 with 99 slots; 256
+    // leaves headroom for several Valve interface generations ( one slot per
+    // appended method ). A SHORTER table would make calls past its end read
+    // behind the allocation for any uncatalogued version.
+    private const int DynamicTableSlots = 256;
     private const int GetISteamGenericInterfaceSlot = 12;
+    private const string StrictAbiEnvironmentVariable = "SHIM_STRICT_ABI";
+
+    /// <summary>
+    /// Opt-in strict policy: do not mount catalog adapters for interface
+    /// versions beyond the highest version covered by header/catalog evidence.
+    /// The default stays optimistic ( tolerant pass-through for unknown newer
+    /// versions ), because Steam almost always appends slots and because a
+    /// missing SDK import must not disable a game. Set SHIM_STRICT_ABI=1 to
+    /// require imported evidence first.
+    /// </summary>
+    private static bool StrictAbiPolicyEnabled()
+    {
+        var value = Environment.GetEnvironmentVariable(StrictAbiEnvironmentVariable);
+        return value != null
+            && (
+                value.Trim().Equals("1", StringComparison.Ordinal)
+                || value.Trim().Equals("true", StringComparison.OrdinalIgnoreCase)
+            );
+    }
 
     /// <summary>
     /// Obtains the REAL instance of the catalog version for a family ( e.g.
@@ -107,18 +130,19 @@ public static unsafe partial class Native
     /// through us. Only invoked for versions without a proven static table
     /// ( Wrap prefers static ).
     /// </summary>
-    private static nint ResolveDynamicTable(string version, nint original)
+    private static DynamicTableResolution ResolveDynamicTable(string version, nint original)
     {
         lock (SynchronizationRoot)
         {
             if (steamClientHandle == 0 || original == 0)
             {
-                return 0;
+                return default;
             }
 
             var originalTable = *(nint**)original;
             var epoch = LiveRegistryEpoch;
-            var context = (epoch, LastWrappedClient, LastSteamPipe, LastSteamUser);
+            var strictAbi = StrictAbiPolicyEnabled();
+            var context = (epoch, LastWrappedClient, LastSteamPipe, LastSteamUser, strictAbi);
             if (!dynamicCacheContextSet || dynamicCacheContext != context)
             {
                 // Registry scan completed/retried, client changed or a new
@@ -136,7 +160,8 @@ public static unsafe partial class Native
                 LastWrappedClient,
                 LastSteamPipe,
                 LastSteamUser,
-                epoch
+                epoch,
+                strictAbi
             );
             if (DynamicVtables.TryGetValue(cacheKey, out var cached))
             {
@@ -144,9 +169,11 @@ public static unsafe partial class Native
             }
 
             var table = (nint*)NativeMemory.Alloc((nuint)(DynamicTableSlots * sizeof(nint)));
+            var slotMap = (int*)NativeMemory.Alloc((nuint)(DynamicTableSlots * sizeof(int)));
             for (int slot = 0; slot < DynamicTableSlots; slot++)
             {
                 table[slot] = GetLegacyForwardingThunk(slot);
+                slotMap[slot] = -1;
             }
 
             // Intercept overlay: exact catalog version first, otherwise family
@@ -175,6 +202,18 @@ public static unsafe partial class Native
                 requestedVersionNumber is int requested
                 && catalogVersionNumber is int catalog
                 && requested == catalog;
+            var newerThanCatalog =
+                requestedVersionNumber is int newerRequested
+                && catalogVersionNumber is int catalogNumber
+                && newerRequested > catalogNumber;
+            var report = BeginCompatibilityInterface(
+                version,
+                interfaceName,
+                requestedVersionNumber,
+                catalogVersionNumber,
+                versionMatchesCatalog,
+                newerThanCatalog
+            );
             var interceptCount = 0;
             var anchoredCount = 0;
             var skippedCount = 0;
@@ -235,29 +274,67 @@ public static unsafe partial class Native
                 var pinMatchesRequested =
                     usablePin != null && TrailingVersionNumber(usablePin) == requestedVersionNumber;
 
+                var evidenceUpperBound = GetAbiEvidenceUpperBound(family);
+                var strictUpperBoundExceeded =
+                    strictAbi
+                    && evidenceUpperBound > 0
+                    && requestedVersionNumber is int requestedForUpperBound
+                    && requestedForUpperBound > evidenceUpperBound;
+                report?.SetEvidenceUpperBound(evidenceUpperBound > 0 ? evidenceUpperBound : null);
+
                 // UGC is excluded from pin-based mounting ( its caller-owned
                 // SteamUGCDetails_t layout changed in the catalog version );
                 // cross-version reuse is limited to the client whitelist.
                 var adaptersAllowed =
-                    exactInterface != null
-                    || versionMatchesCatalog
-                    || (
-                        usablePin != null
-                        && !family.EndsWith("UGC", StringComparison.Ordinal)
-                        && (pinMatchesRequested || liveCrossVersion)
+                    !strictUpperBoundExceeded
+                    && (
+                        exactInterface != null
+                        || versionMatchesCatalog
+                        || (
+                            usablePin != null
+                            && !family.EndsWith("UGC", StringComparison.Ordinal)
+                            && (pinMatchesRequested || liveCrossVersion)
+                        )
                     );
+                report?.SetRegistry(
+                    family,
+                    livePin,
+                    usablePin,
+                    useLiveSlots,
+                    liveCrossVersion,
+                    pinMatchesRequested
+                );
                 if (!adaptersAllowed)
                 {
-                    DebugLog(
-                        $"Dynamic table '{version}' (catalog '{interfaceName}'): version mismatch "
-                            + $"(requested {requestedVersionNumber?.ToString() ?? "?"}, catalog "
-                            + $"{catalogVersionNumber?.ToString() ?? "?"}, pin "
-                            + $"{usablePin ?? "none"}) - adapters not mounted "
-                            + "(conservative pass-through)."
-                    );
+                    var adapterBlockReason =
+                        strictUpperBoundExceeded ? "strict_abi_upper_bound"
+                        : usablePin is null ? "no_pin"
+                        : family.EndsWith("UGC", StringComparison.Ordinal) ? "ugc_pin_excluded"
+                        : "pin_mismatch";
+                    report?.BlockAdapters(adapterBlockReason);
+                    if (strictUpperBoundExceeded)
+                    {
+                        DebugLog(
+                            $"Dynamic table '{version}' (catalog '{interfaceName}'): strict ABI "
+                                + $"policy requested {requestedVersionNumber?.ToString() ?? "?"} "
+                                + $"exceeds evidence upper bound {evidenceUpperBound} - adapters "
+                                + "not mounted (conservative pass-through)."
+                        );
+                    }
+                    else
+                    {
+                        DebugLog(
+                            $"Dynamic table '{version}' (catalog '{interfaceName}'): version mismatch "
+                                + $"(requested {requestedVersionNumber?.ToString() ?? "?"}, catalog "
+                                + $"{catalogVersionNumber?.ToString() ?? "?"}, pin "
+                                + $"{usablePin ?? "none"}) - adapters not mounted "
+                                + "(conservative pass-through)."
+                        );
+                    }
                 }
                 else
                 {
+                    report?.AllowAdapters();
                     for (int slot = 0; slot < DynamicTableSlots; slot++)
                     {
                         var emulated = ResolveEmulatedSlot(interfaceName, slot);
@@ -265,11 +342,25 @@ public static unsafe partial class Native
                         {
                             continue;
                         }
+                        var slotClass = GetEmulatedSlotClass(interfaceName, slot);
+                        var tolerant = newerThanCatalog ? GetTolerantEmulatedSlot(interfaceName, slot) : 0;
+                        var mount = tolerant != 0 ? tolerant : emulated;
+                        var reportTolerant = tolerant != 0;
 
                         var methodName = GetEmulatedSlotName(interfaceName, slot);
+                        var baseName = GetEmulatedSlotBaseName(interfaceName, slot);
                         if (liveCrossVersion && !IsCrossVersionStableMethod(family, methodName))
                         {
                             skippedCount++;
+                            report?.RecordSlot(
+                                slot,
+                                null,
+                                methodName,
+                                slotClass,
+                                "skipped",
+                                "cross_version_not_whitelisted",
+                                reportTolerant
+                            );
                             continue;
                         }
                         if (!IsEmulatedSlotAbiCompatible(interfaceName, slot, requestedVersionNumber))
@@ -281,6 +372,15 @@ public static unsafe partial class Native
                             // from any verification source ). Pass-through keeps
                             // the caller's own ABI intact.
                             skippedCount++;
+                            report?.RecordSlot(
+                                slot,
+                                null,
+                                methodName,
+                                slotClass,
+                                "skipped",
+                                "abi_gate_older",
+                                reportTolerant
+                            );
                             continue;
                         }
                         int? verifiedSlot = null;
@@ -296,7 +396,7 @@ public static unsafe partial class Native
                                 // table stays strictly overload-aware.
                                 if (verifiedSlot == null)
                                 {
-                                    var baseName = GetEmulatedSlotBaseName(interfaceName, slot);
+                                    baseName = GetEmulatedSlotBaseName(interfaceName, slot);
                                     if (!string.IsNullOrEmpty(baseName) && baseName != methodName)
                                     {
                                         verifiedSlot = GetLiveSlotForFamily(family, baseName);
@@ -317,6 +417,92 @@ public static unsafe partial class Native
                                 verifiedSlot = GetFlatSlot(usablePin, methodName ?? "");
                             }
                         }
+#if STEAMSHIM_X86
+                        // x86 thiscall methods pop their own arguments. A fixed
+                        // catalog stub would leave extra tail arguments on the
+                        // stack of a newer version. The live flat thunk gives
+                        // the real stack-argument width; select a variant with
+                        // that many raw words instead of requiring an anchor
+                        // proof. Methods whose FP shape cannot be read reliably
+                        // ( K = -1 ) deliberately fall back to the proof path.
+                        var x86ArgumentSlotsKnown = false;
+                        if (newerThanCatalog && useLiveSlots && verifiedSlot is int && methodName != null)
+                        {
+                            var actualArgumentSlots = GetLiveArgumentSlotsForFamily(family, methodName);
+                            if (
+                                actualArgumentSlots is null
+                                && !string.IsNullOrEmpty(baseName)
+                                && baseName != methodName
+                            )
+                            {
+                                actualArgumentSlots = GetLiveArgumentSlotsForFamily(family, baseName);
+                            }
+
+                            var catalogArgumentSlots = GetEmulatedSlotX86ArgumentSlots(interfaceName, slot);
+                            if (actualArgumentSlots is int actual && catalogArgumentSlots >= 0)
+                            {
+                                var extraArgumentSlots = actual - catalogArgumentSlots;
+                                if (extraArgumentSlots == 0)
+                                {
+                                    x86ArgumentSlotsKnown = true;
+                                }
+                                else if (extraArgumentSlots > 0)
+                                {
+                                    var x86Mount = GetX86TolerantEmulatedSlot(
+                                        interfaceName,
+                                        slot,
+                                        extraArgumentSlots
+                                    );
+                                    if (x86Mount != 0)
+                                    {
+                                        mount = x86Mount;
+                                        reportTolerant = true;
+                                        x86ArgumentSlotsKnown = true;
+                                    }
+                                }
+                            }
+                        }
+#endif
+                        var requiresRuntimeProof =
+                            newerThanCatalog && tolerant == 0
+#if STEAMSHIM_X86
+                            && !x86ArgumentSlotsKnown
+#else
+                            && slotClass is ("recovered_local" or "adapted_forward")
+                            && !IsEmulatedSlotNewVersionAbiStable(interfaceName, slot)
+#endif
+                        ;
+                        if (
+                            requiresRuntimeProof
+                            && (
+                                verifiedSlot is not int proofSlot
+                                || !SlotFunctionMatchesCatalog(
+                                    interfaceName,
+                                    slot,
+                                    proofSlot,
+                                    (nint)originalTable
+                                )
+                            )
+                        )
+                        {
+                            skippedCount++;
+                            DebugLog(
+                                $"Dynamic table '{version}': slot {slot} ({methodName ?? "?"}) "
+                                    + "has no runtime ABI proof for the newer layout - pass-through."
+                            );
+                            report?.RecordSlot(
+                                slot,
+                                null,
+                                methodName,
+                                slotClass,
+                                "skipped",
+                                verifiedSlot is null
+                                    ? "runtime_proof_slot_missing"
+                                    : "runtime_proof_anchor_missing_or_mismatch",
+                                reportTolerant
+                            );
+                            continue;
+                        }
                         if (verifiedSlot == null)
                         {
                             // Registry gap ( typically auth/session methods the
@@ -328,20 +514,23 @@ public static unsafe partial class Native
                             var anchorAllowed =
                                 versionMatchesCatalog
                                 || (!liveCrossVersion && !family.EndsWith("UGC", StringComparison.Ordinal));
-                            var anchor = anchorAllowed ? GetCatalogAnchor(interfaceName) : 0;
-                            var anchorTable = GetVtableOf(anchor);
-                            if (
-                                anchorTable != 0
-                                && TryReadVtableSlot(anchorTable, slot, out var anchoredMethod)
-                                && anchoredMethod != 0
-                                && TryReadVtableSlot((nint)originalTable, slot, out var originalMethod)
-                                && originalMethod == anchoredMethod
-                                && table[slot] == GetLegacyForwardingThunk(slot)
-                            )
+                            var anchorMatches =
+                                anchorAllowed
+                                && SlotFunctionMatchesCatalog(interfaceName, slot, slot, (nint)originalTable);
+                            if (anchorMatches && table[slot] == GetLegacyForwardingThunk(slot))
                             {
-                                table[slot] = emulated;
+                                table[slot] = mount;
                                 interceptCount++;
                                 anchoredCount++;
+                                report?.RecordSlot(
+                                    slot,
+                                    slot,
+                                    methodName,
+                                    slotClass,
+                                    "mounted",
+                                    "pointer_anchored",
+                                    reportTolerant
+                                );
                             }
                             else
                             {
@@ -349,6 +538,17 @@ public static unsafe partial class Native
                                 // through conservatively ( the thunk is guaranteed
                                 // to hit the real slot semantics ).
                                 skippedCount++;
+                                report?.RecordSlot(
+                                    slot,
+                                    null,
+                                    methodName,
+                                    slotClass,
+                                    "skipped",
+                                    !anchorAllowed ? "registry_gap_anchor_disallowed"
+                                        : anchorMatches ? "slot_collision"
+                                        : "registry_gap_pointer_mismatch",
+                                    reportTolerant
+                                );
                             }
 
                             continue;
@@ -367,25 +567,45 @@ public static unsafe partial class Native
                                     $"Dynamic table '{version}': slot collision at {slot} "
                                         + $"({methodName ?? "?"}) - keeping the already mounted method."
                                 );
+                                report?.RecordSlot(
+                                    slot,
+                                    null,
+                                    methodName,
+                                    slotClass,
+                                    "skipped",
+                                    "slot_collision",
+                                    reportTolerant
+                                );
                                 continue;
                             }
-                            table[slot] = emulated;
+                            table[slot] = mount;
                             interceptCount++;
+                            report?.RecordSlot(
+                                slot,
+                                slot,
+                                methodName,
+                                slotClass,
+                                "mounted",
+                                reportTolerant ? "flat_verified_tolerant" : "flat_verified",
+                                reportTolerant
+                            );
                         }
                         else
                         {
                             // Layout divergence between the catalog and the
-                            // requested version. Position-INDEPENDENT emulations
-                            // ( constants and locals never call the original )
-                            // may mount at the registry-verified slot of the
-                            // requested version instead - that is what the legacy
-                            // RVA tables used to provide ( e.g. SteamUtils010
-                            // GetAppID vs catalog 011 position ). Adapted stubs
-                            // call the original at the catalog slot and stay
-                            // position-locked: skip.
-                            var slotClass = GetEmulatedSlotClass(interfaceName, slot);
+                            // requested version. Constants and locals never call
+                            // the original and can move freely. Adapted stubs of
+                            // NEWER versions can move as well: their generated
+                            // body resolves the original through the wrapper
+                            // slot map. Older versions keep the catalog position
+                            // ( conservative curatorial compatibility ).
+                            var positionIndependentClass =
+                                slotClass is "recovered_constant" or "recovered_local";
                             var remounted =
-                                slotClass is "recovered_constant" or "recovered_local"
+                                (
+                                    positionIndependentClass
+                                    || (slotClass == "adapted_forward" && newerThanCatalog)
+                                )
                                 && !liveCrossVersion
                                 && verifiedSlot is >= 0 and < DynamicTableSlots;
                             if (
@@ -393,12 +613,40 @@ public static unsafe partial class Native
                                 && table[verifiedSlot!.Value] == GetLegacyForwardingThunk(verifiedSlot.Value)
                             )
                             {
-                                table[verifiedSlot.Value] = emulated;
+                                table[verifiedSlot.Value] = mount;
+                                if (slotClass == "adapted_forward")
+                                {
+                                    slotMap[slot] = verifiedSlot.Value;
+                                }
                                 interceptCount++;
+                                report?.RecordSlot(
+                                    slot,
+                                    verifiedSlot,
+                                    methodName,
+                                    slotClass,
+                                    "mounted",
+                                    slotClass == "adapted_forward" ? "remounted_adapted" : "remounted_local",
+                                    reportTolerant
+                                );
                             }
                             else
                             {
                                 skippedCount++;
+                                var remountSkipReason =
+                                    liveCrossVersion ? "cross_version_remount_disallowed"
+                                    : slotClass == "adapted_forward" && !newerThanCatalog ? "position_locked"
+                                    : (verifiedSlot is < 0 or >= DynamicTableSlots)
+                                        ? "remount_slot_out_of_range"
+                                    : "remount_collision";
+                                report?.RecordSlot(
+                                    slot,
+                                    null,
+                                    methodName,
+                                    slotClass,
+                                    "skipped",
+                                    remountSkipReason,
+                                    reportTolerant
+                                );
                             }
                         }
                     }
@@ -411,10 +659,32 @@ public static unsafe partial class Native
                     + $"{skippedCount} divergent/unverified, "
                     + $"{DynamicTableSlots - interceptCount - skippedCount} pass-through."
             );
-            var result = (nint)table;
+            report?.Complete(interceptCount, anchoredCount, skippedCount, DynamicTableSlots);
+            var result = new DynamicTableResolution((nint)table, (nint)slotMap);
             DynamicVtables[cacheKey] = result;
             return result;
         }
+    }
+
+    /// <summary>
+    /// Runtime ABI proof: the requested version's slot points at the exact
+    /// implementation the audited catalog version uses for the same method.
+    /// The caller must have established the method identity through the live
+    /// flat registry before relying on this comparison.
+    /// </summary>
+    private static bool SlotFunctionMatchesCatalog(
+        string interfaceName,
+        int catalogSlot,
+        int requestedSlot,
+        nint requestedTable
+    )
+    {
+        var anchorTable = GetVtableOf(GetCatalogAnchor(interfaceName));
+        return anchorTable != 0
+            && TryReadVtableSlot(anchorTable, catalogSlot, out var catalogMethod)
+            && catalogMethod != 0
+            && TryReadVtableSlot(requestedTable, requestedSlot, out var requestedMethod)
+            && requestedMethod == catalogMethod;
     }
 
     // SteamClient's core layout ( slots 0-15 ) has been append-only since at

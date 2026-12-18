@@ -207,7 +207,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUserStats013_GetAchievementIcon");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, int>)GetOriginalMethod(self, 10))(
+            return ((delegate* unmanaged[Thiscall]<nint, nint, int>)GetOriginalMethodMapped(self, 10))(
                 GetOriginalInterface(self),
                 name
             );
@@ -307,7 +307,7 @@ public static unsafe partial class Native
             var local = RequestUserStats(steamIDUser);
             return local != 0
                 ? local
-                : ((delegate* unmanaged[Thiscall]<nint, ulong, ulong>)GetOriginalMethod(self, 15))(
+                : ((delegate* unmanaged[Thiscall]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 15))(
                     GetOriginalInterface(self),
                     steamIDUser
                 );
@@ -662,7 +662,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUserStats013_GetNumberOfCurrentPlayers");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong>)GetOriginalMethod(self, 32))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong>)GetOriginalMethodMapped(self, 32))(
                 GetOriginalInterface(self)
             );
         }
@@ -680,7 +680,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUserStats013_RequestGlobalAchievementPercentages");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong>)GetOriginalMethod(self, 33))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong>)GetOriginalMethodMapped(self, 33))(
                 GetOriginalInterface(self)
             );
         }
@@ -705,7 +705,10 @@ public static unsafe partial class Native
         try
         {
             return (
-                (delegate* unmanaged[Thiscall]<nint, nint, uint, nint, nint, int>)GetOriginalMethod(self, 34)
+                (delegate* unmanaged[Thiscall]<nint, nint, uint, nint, nint, int>)GetOriginalMethodMapped(
+                    self,
+                    34
+                )
             )(GetOriginalInterface(self), name, unNameBufLen, pflPercent, pbAchieved);
         }
         catch (Exception error)
@@ -730,10 +733,14 @@ public static unsafe partial class Native
         try
         {
             return (
-                (delegate* unmanaged[Thiscall]<nint, int, nint, uint, nint, nint, int>)GetOriginalMethod(
-                    self,
-                    35
-                )
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    int,
+                    nint,
+                    uint,
+                    nint,
+                    nint,
+                    int>)GetOriginalMethodMapped(self, 35)
             )(GetOriginalInterface(self), iIteratorPrevious, name, unNameBufLen, pflPercent, pbAchieved);
         }
         catch (Exception error)
@@ -754,7 +761,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUserStats013_GetAchievementAchievedPercent");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, nint, byte>)GetOriginalMethod(self, 36))(
+            return ((delegate* unmanaged[Thiscall]<nint, nint, nint, byte>)GetOriginalMethodMapped(self, 36))(
                 GetOriginalInterface(self),
                 name,
                 pflPercent
@@ -881,12 +888,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUserStats013_GetAchievementProgressLimitsFloat");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, nint, nint, byte>)GetOriginalMethod(self, 42))(
-                GetOriginalInterface(self),
-                name,
-                pfMinProgress,
-                pfMaxProgress
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, nint, nint, nint, byte>)GetOriginalMethodMapped(self, 42)
+            )(GetOriginalInterface(self), name, pfMinProgress, pfMaxProgress);
         }
         catch (Exception error)
         {
@@ -907,12 +911,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUserStats013_GetAchievementProgressLimitsInt32");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, nint, nint, byte>)GetOriginalMethod(self, 43))(
-                GetOriginalInterface(self),
-                name,
-                pnMinProgress,
-                pnMaxProgress
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, nint, nint, nint, byte>)GetOriginalMethodMapped(self, 43)
+            )(GetOriginalInterface(self), name, pnMinProgress, pnMaxProgress);
         }
         catch (Exception error)
         {
@@ -946,8 +947,7 @@ public static unsafe partial class Native
             (delegate* unmanaged[Thiscall]<nint, nint, nint, nint, byte>)
                 &ISteamUserStats013_GetAchievementAndUnlockTime;
         table[9] = (nint)(delegate* unmanaged[Thiscall]<nint, byte>)&ISteamUserStats013_StoreStats;
-        table[10] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, nint, int>)&ISteamUserStats013_GetAchievementIcon;
+        table[10] = GetLegacyForwardingThunk(10);
         table[11] = (nint)
             (delegate* unmanaged[Thiscall]<nint, nint, nint, nint>)
                 &ISteamUserStats013_GetAchievementDisplayAttribute;
@@ -1000,20 +1000,11 @@ public static unsafe partial class Native
         table[31] = (nint)
             (delegate* unmanaged[Thiscall]<nint, ulong, ulong, ulong>)
                 &ISteamUserStats013_AttachLeaderboardUGC;
-        table[32] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong>)&ISteamUserStats013_GetNumberOfCurrentPlayers;
-        table[33] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong>)
-                &ISteamUserStats013_RequestGlobalAchievementPercentages;
-        table[34] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, nint, uint, nint, nint, int>)
-                &ISteamUserStats013_GetMostAchievedAchievementInfo;
-        table[35] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, int, nint, uint, nint, nint, int>)
-                &ISteamUserStats013_GetNextMostAchievedAchievementInfo;
-        table[36] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, nint, nint, byte>)
-                &ISteamUserStats013_GetAchievementAchievedPercent;
+        table[32] = GetLegacyForwardingThunk(32);
+        table[33] = GetLegacyForwardingThunk(33);
+        table[34] = GetLegacyForwardingThunk(34);
+        table[35] = GetLegacyForwardingThunk(35);
+        table[36] = GetLegacyForwardingThunk(36);
         table[37] = (nint)
             (delegate* unmanaged[Thiscall]<nint, int, ulong>)&ISteamUserStats013_RequestGlobalStats;
         table[38] = (nint)
@@ -1026,12 +1017,8 @@ public static unsafe partial class Native
         table[41] = (nint)
             (delegate* unmanaged[Thiscall]<nint, nint, nint, uint, int>)
                 &ISteamUserStats013_GetGlobalStatHistoryInt64;
-        table[42] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, nint, nint, nint, byte>)
-                &ISteamUserStats013_GetAchievementProgressLimitsFloat;
-        table[43] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, nint, nint, nint, byte>)
-                &ISteamUserStats013_GetAchievementProgressLimitsInt32;
+        table[42] = GetLegacyForwardingThunk(42);
+        table[43] = GetLegacyForwardingThunk(43);
         return (nint)table;
     }
 }
@@ -1244,7 +1231,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUserStats013_GetAchievementIcon");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, int>)GetOriginalMethod(self, 10))(
+            return ((delegate* unmanaged[Cdecl]<nint, nint, int>)GetOriginalMethodMapped(self, 10))(
                 GetOriginalInterface(self),
                 name
             );
@@ -1344,7 +1331,7 @@ public static unsafe partial class Native
             var local = RequestUserStats(steamIDUser);
             return local != 0
                 ? local
-                : ((delegate* unmanaged[Cdecl]<nint, ulong, ulong>)GetOriginalMethod(self, 15))(
+                : ((delegate* unmanaged[Cdecl]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 15))(
                     GetOriginalInterface(self),
                     steamIDUser
                 );
@@ -1699,7 +1686,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUserStats013_GetNumberOfCurrentPlayers");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong>)GetOriginalMethod(self, 32))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong>)GetOriginalMethodMapped(self, 32))(
                 GetOriginalInterface(self)
             );
         }
@@ -1717,7 +1704,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUserStats013_RequestGlobalAchievementPercentages");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong>)GetOriginalMethod(self, 33))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong>)GetOriginalMethodMapped(self, 33))(
                 GetOriginalInterface(self)
             );
         }
@@ -1742,7 +1729,10 @@ public static unsafe partial class Native
         try
         {
             return (
-                (delegate* unmanaged[Cdecl]<nint, nint, uint, nint, nint, int>)GetOriginalMethod(self, 34)
+                (delegate* unmanaged[Cdecl]<nint, nint, uint, nint, nint, int>)GetOriginalMethodMapped(
+                    self,
+                    34
+                )
             )(GetOriginalInterface(self), name, unNameBufLen, pflPercent, pbAchieved);
         }
         catch (Exception error)
@@ -1767,7 +1757,7 @@ public static unsafe partial class Native
         try
         {
             return (
-                (delegate* unmanaged[Cdecl]<nint, int, nint, uint, nint, nint, int>)GetOriginalMethod(
+                (delegate* unmanaged[Cdecl]<nint, int, nint, uint, nint, nint, int>)GetOriginalMethodMapped(
                     self,
                     35
                 )
@@ -1791,7 +1781,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUserStats013_GetAchievementAchievedPercent");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, nint, byte>)GetOriginalMethod(self, 36))(
+            return ((delegate* unmanaged[Cdecl]<nint, nint, nint, byte>)GetOriginalMethodMapped(self, 36))(
                 GetOriginalInterface(self),
                 name,
                 pflPercent
@@ -1918,12 +1908,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUserStats013_GetAchievementProgressLimitsFloat");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, nint, nint, byte>)GetOriginalMethod(self, 42))(
-                GetOriginalInterface(self),
-                name,
-                pfMinProgress,
-                pfMaxProgress
-            );
+            return (
+                (delegate* unmanaged[Cdecl]<nint, nint, nint, nint, byte>)GetOriginalMethodMapped(self, 42)
+            )(GetOriginalInterface(self), name, pfMinProgress, pfMaxProgress);
         }
         catch (Exception error)
         {
@@ -1944,12 +1931,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUserStats013_GetAchievementProgressLimitsInt32");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, nint, nint, byte>)GetOriginalMethod(self, 43))(
-                GetOriginalInterface(self),
-                name,
-                pnMinProgress,
-                pnMaxProgress
-            );
+            return (
+                (delegate* unmanaged[Cdecl]<nint, nint, nint, nint, byte>)GetOriginalMethodMapped(self, 43)
+            )(GetOriginalInterface(self), name, pnMinProgress, pnMaxProgress);
         }
         catch (Exception error)
         {
@@ -1979,7 +1963,7 @@ public static unsafe partial class Native
             (delegate* unmanaged[Cdecl]<nint, nint, nint, nint, byte>)
                 &ISteamUserStats013_GetAchievementAndUnlockTime;
         table[9] = (nint)(delegate* unmanaged[Cdecl]<nint, byte>)&ISteamUserStats013_StoreStats;
-        table[10] = (nint)(delegate* unmanaged[Cdecl]<nint, nint, int>)&ISteamUserStats013_GetAchievementIcon;
+        table[10] = GetLegacyForwardingThunk(10);
         table[11] = (nint)
             (delegate* unmanaged[Cdecl]<nint, nint, nint, nint>)
                 &ISteamUserStats013_GetAchievementDisplayAttribute;
@@ -2027,19 +2011,11 @@ public static unsafe partial class Native
                 &ISteamUserStats013_UploadLeaderboardScore;
         table[31] = (nint)
             (delegate* unmanaged[Cdecl]<nint, ulong, ulong, ulong>)&ISteamUserStats013_AttachLeaderboardUGC;
-        table[32] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong>)&ISteamUserStats013_GetNumberOfCurrentPlayers;
-        table[33] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong>)&ISteamUserStats013_RequestGlobalAchievementPercentages;
-        table[34] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, nint, uint, nint, nint, int>)
-                &ISteamUserStats013_GetMostAchievedAchievementInfo;
-        table[35] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, int, nint, uint, nint, nint, int>)
-                &ISteamUserStats013_GetNextMostAchievedAchievementInfo;
-        table[36] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, nint, nint, byte>)
-                &ISteamUserStats013_GetAchievementAchievedPercent;
+        table[32] = GetLegacyForwardingThunk(32);
+        table[33] = GetLegacyForwardingThunk(33);
+        table[34] = GetLegacyForwardingThunk(34);
+        table[35] = GetLegacyForwardingThunk(35);
+        table[36] = GetLegacyForwardingThunk(36);
         table[37] = (nint)
             (delegate* unmanaged[Cdecl]<nint, int, ulong>)&ISteamUserStats013_RequestGlobalStats;
         table[38] = (nint)
@@ -2052,12 +2028,8 @@ public static unsafe partial class Native
         table[41] = (nint)
             (delegate* unmanaged[Cdecl]<nint, nint, nint, uint, int>)
                 &ISteamUserStats013_GetGlobalStatHistoryInt64;
-        table[42] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, nint, nint, nint, byte>)
-                &ISteamUserStats013_GetAchievementProgressLimitsFloat;
-        table[43] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, nint, nint, nint, byte>)
-                &ISteamUserStats013_GetAchievementProgressLimitsInt32;
+        table[42] = GetLegacyForwardingThunk(42);
+        table[43] = GetLegacyForwardingThunk(43);
         return (nint)table;
     }
 }

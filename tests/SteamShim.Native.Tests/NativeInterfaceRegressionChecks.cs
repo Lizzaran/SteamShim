@@ -50,6 +50,7 @@ unsafe partial class Program
     sealed class NativeRegistryScope : IDisposable
     {
         readonly object? slots;
+        readonly object? argumentSlots;
         readonly object? pins;
         readonly bool scanAttempted;
         readonly int scanInProgress;
@@ -61,10 +62,12 @@ unsafe partial class Program
 
         public NativeRegistryScope(
             Dictionary<string, Dictionary<string, int>>? liveSlots,
-            Dictionary<string, string>? livePins
+            Dictionary<string, string>? livePins,
+            Dictionary<string, Dictionary<string, int>>? liveArgumentSlots = null
         )
         {
             slots = NativePrivateField("liveSlots").GetValue(null);
+            argumentSlots = NativePrivateField("liveArgumentSlots").GetValue(null);
             pins = NativePrivateField("livePins").GetValue(null);
             scanAttempted = (bool)NativePrivateField("liveScanAttempted").GetValue(null)!;
             scanInProgress = (int)NativePrivateField("liveScanInProgress").GetValue(null)!;
@@ -75,6 +78,7 @@ unsafe partial class Program
             lastSteamUser = Native.LastSteamUser;
 
             NativePrivateField("liveSlots").SetValue(null, liveSlots);
+            NativePrivateField("liveArgumentSlots").SetValue(null, liveArgumentSlots);
             NativePrivateField("livePins").SetValue(null, livePins);
             NativePrivateField("liveScanAttempted").SetValue(null, true);
             NativePrivateField("liveScanInProgress").SetValue(null, 0);
@@ -88,6 +92,7 @@ unsafe partial class Program
         public void Dispose()
         {
             NativePrivateField("liveSlots").SetValue(null, slots);
+            NativePrivateField("liveArgumentSlots").SetValue(null, argumentSlots);
             NativePrivateField("livePins").SetValue(null, pins);
             NativePrivateField("liveScanAttempted").SetValue(null, scanAttempted);
             NativePrivateField("liveScanInProgress").SetValue(null, scanInProgress);

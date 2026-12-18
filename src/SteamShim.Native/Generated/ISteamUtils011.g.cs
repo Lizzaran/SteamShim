@@ -16,7 +16,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_GetSecondsSinceAppActive");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, uint>)GetOriginalMethod(self, 0))(
+            return ((delegate* unmanaged[Thiscall]<nint, uint>)GetOriginalMethodMapped(self, 0))(
                 GetOriginalInterface(self)
             );
         }
@@ -34,7 +34,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_GetSecondsSinceComputerActive");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, uint>)GetOriginalMethod(self, 1))(
+            return ((delegate* unmanaged[Thiscall]<nint, uint>)GetOriginalMethodMapped(self, 1))(
                 GetOriginalInterface(self)
             );
         }
@@ -52,7 +52,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_GetConnectedUniverse");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, int>)GetOriginalMethod(self, 2))(
+            return ((delegate* unmanaged[Thiscall]<nint, int>)GetOriginalMethodMapped(self, 2))(
                 GetOriginalInterface(self)
             );
         }
@@ -70,7 +70,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_GetServerRealTime");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, uint>)GetOriginalMethod(self, 3))(
+            return ((delegate* unmanaged[Thiscall]<nint, uint>)GetOriginalMethodMapped(self, 3))(
                 GetOriginalInterface(self)
             );
         }
@@ -88,7 +88,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_GetIPCountry");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, nint>)GetOriginalMethod(self, 4))(
+            return ((delegate* unmanaged[Thiscall]<nint, nint>)GetOriginalMethodMapped(self, 4))(
                 GetOriginalInterface(self)
             );
         }
@@ -106,12 +106,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_GetImageSize");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, int, nint, nint, byte>)GetOriginalMethod(self, 5))(
-                GetOriginalInterface(self),
-                iImage,
-                pnWidth,
-                pnHeight
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, int, nint, nint, byte>)GetOriginalMethodMapped(self, 5)
+            )(GetOriginalInterface(self), iImage, pnWidth, pnHeight);
         }
         catch (Exception error)
         {
@@ -127,12 +124,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_GetImageRGBA");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, int, nint, int, byte>)GetOriginalMethod(self, 6))(
-                GetOriginalInterface(self),
-                iImage,
-                dest,
-                nDestBufferSize
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, int, nint, int, byte>)GetOriginalMethodMapped(self, 6)
+            )(GetOriginalInterface(self), iImage, dest, nDestBufferSize);
         }
         catch (Exception error)
         {
@@ -148,7 +142,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_GetCurrentBatteryPower");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethod(self, 7))(
+            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethodMapped(self, 7))(
                 GetOriginalInterface(self)
             );
         }
@@ -184,7 +178,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_SetOverlayNotificationPosition");
         try
         {
-            ((delegate* unmanaged[Thiscall]<nint, int, void>)GetOriginalMethod(self, 9))(
+            ((delegate* unmanaged[Thiscall]<nint, int, void>)GetOriginalMethodMapped(self, 9))(
                 GetOriginalInterface(self),
                 notificationPosition
             );
@@ -212,11 +206,9 @@ public static unsafe partial class Native
                     *(byte*)pbFailed = ToNativeBool(failed);
                 return ToNativeBool(done);
             }
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)GetOriginalMethod(self, 10))(
-                GetOriginalInterface(self),
-                hSteamAPICall,
-                pbFailed
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 10)
+            )(GetOriginalInterface(self), hSteamAPICall, pbFailed);
         }
         catch (Exception error)
         {
@@ -232,7 +224,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_GetAPICallFailureReason");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, int>)GetOriginalMethod(self, 11))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, int>)GetOriginalMethodMapped(self, 11))(
                 GetOriginalInterface(self),
                 hSteamAPICall
             );
@@ -273,10 +265,14 @@ public static unsafe partial class Native
                 return ToNativeBool(done);
             }
             return (
-                (delegate* unmanaged[Thiscall]<nint, ulong, nint, int, int, nint, byte>)GetOriginalMethod(
-                    self,
-                    12
-                )
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    nint,
+                    int,
+                    int,
+                    nint,
+                    byte>)GetOriginalMethodMapped(self, 12)
             )(GetOriginalInterface(self), hSteamAPICall, callback, cubCallback, iCallbackExpected, pbFailed);
         }
         catch (Exception error)
@@ -293,7 +289,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_RunFrame");
         try
         {
-            ((delegate* unmanaged[Thiscall]<nint, void>)GetOriginalMethod(self, 13))(
+            ((delegate* unmanaged[Thiscall]<nint, void>)GetOriginalMethodMapped(self, 13))(
                 GetOriginalInterface(self)
             );
         }
@@ -311,7 +307,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_GetIPCCallCount");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, uint>)GetOriginalMethod(self, 14))(
+            return ((delegate* unmanaged[Thiscall]<nint, uint>)GetOriginalMethodMapped(self, 14))(
                 GetOriginalInterface(self)
             );
         }
@@ -329,7 +325,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_SetWarningMessageHook");
         try
         {
-            ((delegate* unmanaged[Thiscall]<nint, nint, void>)GetOriginalMethod(self, 15))(
+            ((delegate* unmanaged[Thiscall]<nint, nint, void>)GetOriginalMethodMapped(self, 15))(
                 GetOriginalInterface(self),
                 function
             );
@@ -348,7 +344,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_IsOverlayEnabled");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethod(self, 16))(
+            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethodMapped(self, 16))(
                 GetOriginalInterface(self)
             );
         }
@@ -366,7 +362,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_BOverlayNeedsPresent");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethod(self, 17))(
+            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethodMapped(self, 17))(
                 GetOriginalInterface(self)
             );
         }
@@ -384,7 +380,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_CheckFileSignature");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, ulong>)GetOriginalMethod(self, 18))(
+            return ((delegate* unmanaged[Thiscall]<nint, nint, ulong>)GetOriginalMethodMapped(self, 18))(
                 GetOriginalInterface(self),
                 szFileName
             );
@@ -411,10 +407,14 @@ public static unsafe partial class Native
         try
         {
             return (
-                (delegate* unmanaged[Thiscall]<nint, int, int, nint, uint, nint, byte>)GetOriginalMethod(
-                    self,
-                    19
-                )
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    int,
+                    int,
+                    nint,
+                    uint,
+                    nint,
+                    byte>)GetOriginalMethodMapped(self, 19)
             )(GetOriginalInterface(self), inputMode, lineInputMode, description, unCharMax, existingText);
         }
         catch (Exception error)
@@ -431,7 +431,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_GetEnteredGamepadTextLength");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, uint>)GetOriginalMethod(self, 20))(
+            return ((delegate* unmanaged[Thiscall]<nint, uint>)GetOriginalMethodMapped(self, 20))(
                 GetOriginalInterface(self)
             );
         }
@@ -449,7 +449,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_GetEnteredGamepadTextInput");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, uint, byte>)GetOriginalMethod(self, 21))(
+            return ((delegate* unmanaged[Thiscall]<nint, nint, uint, byte>)GetOriginalMethodMapped(self, 21))(
                 GetOriginalInterface(self),
                 text,
                 cchText
@@ -469,7 +469,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_GetSteamUILanguage");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, nint>)GetOriginalMethod(self, 22))(
+            return ((delegate* unmanaged[Thiscall]<nint, nint>)GetOriginalMethodMapped(self, 22))(
                 GetOriginalInterface(self)
             );
         }
@@ -487,7 +487,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_IsSteamRunningInVR");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethod(self, 23))(
+            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethodMapped(self, 23))(
                 GetOriginalInterface(self)
             );
         }
@@ -509,7 +509,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_SetOverlayNotificationInset");
         try
         {
-            ((delegate* unmanaged[Thiscall]<nint, int, int, void>)GetOriginalMethod(self, 24))(
+            ((delegate* unmanaged[Thiscall]<nint, int, int, void>)GetOriginalMethodMapped(self, 24))(
                 GetOriginalInterface(self),
                 nHorizontalInset,
                 nVerticalInset
@@ -529,7 +529,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_IsSteamInBigPictureMode");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethod(self, 25))(
+            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethodMapped(self, 25))(
                 GetOriginalInterface(self)
             );
         }
@@ -547,7 +547,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_StartVRDashboard");
         try
         {
-            ((delegate* unmanaged[Thiscall]<nint, void>)GetOriginalMethod(self, 26))(
+            ((delegate* unmanaged[Thiscall]<nint, void>)GetOriginalMethodMapped(self, 26))(
                 GetOriginalInterface(self)
             );
         }
@@ -565,7 +565,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_IsVRHeadsetStreamingEnabled");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethod(self, 27))(
+            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethodMapped(self, 27))(
                 GetOriginalInterface(self)
             );
         }
@@ -583,7 +583,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_SetVRHeadsetStreamingEnabled");
         try
         {
-            ((delegate* unmanaged[Thiscall]<nint, byte, void>)GetOriginalMethod(self, 28))(
+            ((delegate* unmanaged[Thiscall]<nint, byte, void>)GetOriginalMethodMapped(self, 28))(
                 GetOriginalInterface(self),
                 enabled
             );
@@ -602,7 +602,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_IsSteamChinaLauncher");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethod(self, 29))(
+            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethodMapped(self, 29))(
                 GetOriginalInterface(self)
             );
         }
@@ -620,7 +620,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_InitFilterText");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, uint, byte>)GetOriginalMethod(self, 30))(
+            return ((delegate* unmanaged[Thiscall]<nint, uint, byte>)GetOriginalMethodMapped(self, 30))(
                 GetOriginalInterface(self),
                 unFilterOptions
             );
@@ -647,10 +647,14 @@ public static unsafe partial class Native
         try
         {
             return (
-                (delegate* unmanaged[Thiscall]<nint, int, ulong, nint, nint, uint, int>)GetOriginalMethod(
-                    self,
-                    31
-                )
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    int,
+                    ulong,
+                    nint,
+                    nint,
+                    uint,
+                    int>)GetOriginalMethodMapped(self, 31)
             )(
                 GetOriginalInterface(self),
                 context,
@@ -674,7 +678,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_GetIPv6ConnectivityState");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, int, int>)GetOriginalMethod(self, 32))(
+            return ((delegate* unmanaged[Thiscall]<nint, int, int>)GetOriginalMethodMapped(self, 32))(
                 GetOriginalInterface(self),
                 protocol
             );
@@ -701,7 +705,7 @@ public static unsafe partial class Native
         try
         {
             return (
-                (delegate* unmanaged[Thiscall]<nint, int, int, int, int, int, byte>)GetOriginalMethod(
+                (delegate* unmanaged[Thiscall]<nint, int, int, int, int, int, byte>)GetOriginalMethodMapped(
                     self,
                     33
                 )
@@ -728,7 +732,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_SetGameLauncherMode");
         try
         {
-            ((delegate* unmanaged[Thiscall]<nint, byte, void>)GetOriginalMethod(self, 34))(
+            ((delegate* unmanaged[Thiscall]<nint, byte, void>)GetOriginalMethodMapped(self, 34))(
                 GetOriginalInterface(self),
                 launcherMode
             );
@@ -747,7 +751,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_DismissFloatingGamepadTextInput");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethod(self, 35))(
+            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethodMapped(self, 35))(
                 GetOriginalInterface(self)
             );
         }
@@ -765,7 +769,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_DismissGamepadTextInput");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethod(self, 36))(
+            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethodMapped(self, 36))(
                 GetOriginalInterface(self)
             );
         }
@@ -783,7 +787,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_IsRunningOnSteamHardware");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, int>)GetOriginalMethod(self, 37))(
+            return ((delegate* unmanaged[Thiscall]<nint, int>)GetOriginalMethodMapped(self, 37))(
                 GetOriginalInterface(self)
             );
         }
@@ -801,7 +805,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_GetSteamHardwareDefaultConfig");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, int>)GetOriginalMethod(self, 38))(
+            return ((delegate* unmanaged[Thiscall]<nint, int>)GetOriginalMethodMapped(self, 38))(
                 GetOriginalInterface(self)
             );
         }
@@ -819,7 +823,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_IsRunningUnderProton");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethod(self, 39))(
+            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethodMapped(self, 39))(
                 GetOriginalInterface(self)
             );
         }
@@ -835,71 +839,51 @@ public static unsafe partial class Native
     private static nint Create_ISteamUtils011()
     {
         var table = (nint*)NativeMemory.Alloc((nuint)(40 * sizeof(nint)));
-        table[0] = (nint)(delegate* unmanaged[Thiscall]<nint, uint>)&ISteamUtils011_GetSecondsSinceAppActive;
-        table[1] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, uint>)&ISteamUtils011_GetSecondsSinceComputerActive;
-        table[2] = (nint)(delegate* unmanaged[Thiscall]<nint, int>)&ISteamUtils011_GetConnectedUniverse;
-        table[3] = (nint)(delegate* unmanaged[Thiscall]<nint, uint>)&ISteamUtils011_GetServerRealTime;
-        table[4] = (nint)(delegate* unmanaged[Thiscall]<nint, nint>)&ISteamUtils011_GetIPCountry;
-        table[5] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, int, nint, nint, byte>)&ISteamUtils011_GetImageSize;
-        table[6] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, int, nint, int, byte>)&ISteamUtils011_GetImageRGBA;
-        table[7] = (nint)(delegate* unmanaged[Thiscall]<nint, byte>)&ISteamUtils011_GetCurrentBatteryPower;
+        table[0] = GetLegacyForwardingThunk(0);
+        table[1] = GetLegacyForwardingThunk(1);
+        table[2] = GetLegacyForwardingThunk(2);
+        table[3] = GetLegacyForwardingThunk(3);
+        table[4] = GetLegacyForwardingThunk(4);
+        table[5] = GetLegacyForwardingThunk(5);
+        table[6] = GetLegacyForwardingThunk(6);
+        table[7] = GetLegacyForwardingThunk(7);
         table[8] = (nint)(delegate* unmanaged[Thiscall]<nint, uint>)&ISteamUtils011_GetAppID;
-        table[9] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, int, void>)&ISteamUtils011_SetOverlayNotificationPosition;
+        table[9] = GetLegacyForwardingThunk(9);
         table[10] = (nint)
             (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)&ISteamUtils011_IsAPICallCompleted;
-        table[11] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, int>)&ISteamUtils011_GetAPICallFailureReason;
+        table[11] = GetLegacyForwardingThunk(11);
         table[12] = (nint)
             (delegate* unmanaged[Thiscall]<nint, ulong, nint, int, int, nint, byte>)
                 &ISteamUtils011_GetAPICallResult;
-        table[13] = (nint)(delegate* unmanaged[Thiscall]<nint, void>)&ISteamUtils011_RunFrame;
-        table[14] = (nint)(delegate* unmanaged[Thiscall]<nint, uint>)&ISteamUtils011_GetIPCCallCount;
-        table[15] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, nint, void>)&ISteamUtils011_SetWarningMessageHook;
-        table[16] = (nint)(delegate* unmanaged[Thiscall]<nint, byte>)&ISteamUtils011_IsOverlayEnabled;
-        table[17] = (nint)(delegate* unmanaged[Thiscall]<nint, byte>)&ISteamUtils011_BOverlayNeedsPresent;
-        table[18] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, nint, ulong>)&ISteamUtils011_CheckFileSignature;
-        table[19] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, int, int, nint, uint, nint, byte>)
-                &ISteamUtils011_ShowGamepadTextInput;
-        table[20] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, uint>)&ISteamUtils011_GetEnteredGamepadTextLength;
-        table[21] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, nint, uint, byte>)&ISteamUtils011_GetEnteredGamepadTextInput;
-        table[22] = (nint)(delegate* unmanaged[Thiscall]<nint, nint>)&ISteamUtils011_GetSteamUILanguage;
-        table[23] = (nint)(delegate* unmanaged[Thiscall]<nint, byte>)&ISteamUtils011_IsSteamRunningInVR;
-        table[24] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, int, int, void>)&ISteamUtils011_SetOverlayNotificationInset;
-        table[25] = (nint)(delegate* unmanaged[Thiscall]<nint, byte>)&ISteamUtils011_IsSteamInBigPictureMode;
-        table[26] = (nint)(delegate* unmanaged[Thiscall]<nint, void>)&ISteamUtils011_StartVRDashboard;
-        table[27] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, byte>)&ISteamUtils011_IsVRHeadsetStreamingEnabled;
-        table[28] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, byte, void>)&ISteamUtils011_SetVRHeadsetStreamingEnabled;
-        table[29] = (nint)(delegate* unmanaged[Thiscall]<nint, byte>)&ISteamUtils011_IsSteamChinaLauncher;
-        table[30] = (nint)(delegate* unmanaged[Thiscall]<nint, uint, byte>)&ISteamUtils011_InitFilterText;
-        table[31] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, int, ulong, nint, nint, uint, int>)
-                &ISteamUtils011_FilterText;
-        table[32] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, int, int>)&ISteamUtils011_GetIPv6ConnectivityState;
+        table[13] = GetLegacyForwardingThunk(13);
+        table[14] = GetLegacyForwardingThunk(14);
+        table[15] = GetLegacyForwardingThunk(15);
+        table[16] = GetLegacyForwardingThunk(16);
+        table[17] = GetLegacyForwardingThunk(17);
+        table[18] = GetLegacyForwardingThunk(18);
+        table[19] = GetLegacyForwardingThunk(19);
+        table[20] = GetLegacyForwardingThunk(20);
+        table[21] = GetLegacyForwardingThunk(21);
+        table[22] = GetLegacyForwardingThunk(22);
+        table[23] = GetLegacyForwardingThunk(23);
+        table[24] = GetLegacyForwardingThunk(24);
+        table[25] = GetLegacyForwardingThunk(25);
+        table[26] = GetLegacyForwardingThunk(26);
+        table[27] = GetLegacyForwardingThunk(27);
+        table[28] = GetLegacyForwardingThunk(28);
+        table[29] = GetLegacyForwardingThunk(29);
+        table[30] = GetLegacyForwardingThunk(30);
+        table[31] = GetLegacyForwardingThunk(31);
+        table[32] = GetLegacyForwardingThunk(32);
         table[33] = (nint)
             (delegate* unmanaged[Thiscall]<nint, int, int, int, int, int, byte>)
                 &ISteamUtils011_ShowFloatingGamepadTextInput;
-        table[34] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, byte, void>)&ISteamUtils011_SetGameLauncherMode;
-        table[35] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, byte>)&ISteamUtils011_DismissFloatingGamepadTextInput;
-        table[36] = (nint)(delegate* unmanaged[Thiscall]<nint, byte>)&ISteamUtils011_DismissGamepadTextInput;
-        table[37] = (nint)(delegate* unmanaged[Thiscall]<nint, int>)&ISteamUtils011_IsRunningOnSteamHardware;
-        table[38] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, int>)&ISteamUtils011_GetSteamHardwareDefaultConfig;
-        table[39] = (nint)(delegate* unmanaged[Thiscall]<nint, byte>)&ISteamUtils011_IsRunningUnderProton;
+        table[34] = GetLegacyForwardingThunk(34);
+        table[35] = GetLegacyForwardingThunk(35);
+        table[36] = GetLegacyForwardingThunk(36);
+        table[37] = GetLegacyForwardingThunk(37);
+        table[38] = GetLegacyForwardingThunk(38);
+        table[39] = GetLegacyForwardingThunk(39);
         return (nint)table;
     }
 }
@@ -921,7 +905,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_GetSecondsSinceAppActive");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, uint>)GetOriginalMethod(self, 0))(
+            return ((delegate* unmanaged[Cdecl]<nint, uint>)GetOriginalMethodMapped(self, 0))(
                 GetOriginalInterface(self)
             );
         }
@@ -939,7 +923,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_GetSecondsSinceComputerActive");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, uint>)GetOriginalMethod(self, 1))(
+            return ((delegate* unmanaged[Cdecl]<nint, uint>)GetOriginalMethodMapped(self, 1))(
                 GetOriginalInterface(self)
             );
         }
@@ -957,7 +941,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_GetConnectedUniverse");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, int>)GetOriginalMethod(self, 2))(
+            return ((delegate* unmanaged[Cdecl]<nint, int>)GetOriginalMethodMapped(self, 2))(
                 GetOriginalInterface(self)
             );
         }
@@ -975,7 +959,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_GetServerRealTime");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, uint>)GetOriginalMethod(self, 3))(
+            return ((delegate* unmanaged[Cdecl]<nint, uint>)GetOriginalMethodMapped(self, 3))(
                 GetOriginalInterface(self)
             );
         }
@@ -993,7 +977,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_GetIPCountry");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, nint>)GetOriginalMethod(self, 4))(
+            return ((delegate* unmanaged[Cdecl]<nint, nint>)GetOriginalMethodMapped(self, 4))(
                 GetOriginalInterface(self)
             );
         }
@@ -1011,12 +995,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_GetImageSize");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, int, nint, nint, byte>)GetOriginalMethod(self, 5))(
-                GetOriginalInterface(self),
-                iImage,
-                pnWidth,
-                pnHeight
-            );
+            return (
+                (delegate* unmanaged[Cdecl]<nint, int, nint, nint, byte>)GetOriginalMethodMapped(self, 5)
+            )(GetOriginalInterface(self), iImage, pnWidth, pnHeight);
         }
         catch (Exception error)
         {
@@ -1032,7 +1013,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_GetImageRGBA");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, int, nint, int, byte>)GetOriginalMethod(self, 6))(
+            return ((delegate* unmanaged[Cdecl]<nint, int, nint, int, byte>)GetOriginalMethodMapped(self, 6))(
                 GetOriginalInterface(self),
                 iImage,
                 dest,
@@ -1053,7 +1034,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_GetCurrentBatteryPower");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethod(self, 7))(
+            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethodMapped(self, 7))(
                 GetOriginalInterface(self)
             );
         }
@@ -1089,7 +1070,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_SetOverlayNotificationPosition");
         try
         {
-            ((delegate* unmanaged[Cdecl]<nint, int, void>)GetOriginalMethod(self, 9))(
+            ((delegate* unmanaged[Cdecl]<nint, int, void>)GetOriginalMethodMapped(self, 9))(
                 GetOriginalInterface(self),
                 notificationPosition
             );
@@ -1117,7 +1098,7 @@ public static unsafe partial class Native
                     *(byte*)pbFailed = ToNativeBool(failed);
                 return ToNativeBool(done);
             }
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)GetOriginalMethod(self, 10))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 10))(
                 GetOriginalInterface(self),
                 hSteamAPICall,
                 pbFailed
@@ -1137,7 +1118,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_GetAPICallFailureReason");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, int>)GetOriginalMethod(self, 11))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, int>)GetOriginalMethodMapped(self, 11))(
                 GetOriginalInterface(self),
                 hSteamAPICall
             );
@@ -1178,7 +1159,7 @@ public static unsafe partial class Native
                 return ToNativeBool(done);
             }
             return (
-                (delegate* unmanaged[Cdecl]<nint, ulong, nint, int, int, nint, byte>)GetOriginalMethod(
+                (delegate* unmanaged[Cdecl]<nint, ulong, nint, int, int, nint, byte>)GetOriginalMethodMapped(
                     self,
                     12
                 )
@@ -1198,7 +1179,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_RunFrame");
         try
         {
-            ((delegate* unmanaged[Cdecl]<nint, void>)GetOriginalMethod(self, 13))(GetOriginalInterface(self));
+            ((delegate* unmanaged[Cdecl]<nint, void>)GetOriginalMethodMapped(self, 13))(
+                GetOriginalInterface(self)
+            );
         }
         catch (Exception error)
         {
@@ -1214,7 +1197,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_GetIPCCallCount");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, uint>)GetOriginalMethod(self, 14))(
+            return ((delegate* unmanaged[Cdecl]<nint, uint>)GetOriginalMethodMapped(self, 14))(
                 GetOriginalInterface(self)
             );
         }
@@ -1232,7 +1215,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_SetWarningMessageHook");
         try
         {
-            ((delegate* unmanaged[Cdecl]<nint, nint, void>)GetOriginalMethod(self, 15))(
+            ((delegate* unmanaged[Cdecl]<nint, nint, void>)GetOriginalMethodMapped(self, 15))(
                 GetOriginalInterface(self),
                 function
             );
@@ -1251,7 +1234,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_IsOverlayEnabled");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethod(self, 16))(
+            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethodMapped(self, 16))(
                 GetOriginalInterface(self)
             );
         }
@@ -1269,7 +1252,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_BOverlayNeedsPresent");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethod(self, 17))(
+            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethodMapped(self, 17))(
                 GetOriginalInterface(self)
             );
         }
@@ -1287,7 +1270,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_CheckFileSignature");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, ulong>)GetOriginalMethod(self, 18))(
+            return ((delegate* unmanaged[Cdecl]<nint, nint, ulong>)GetOriginalMethodMapped(self, 18))(
                 GetOriginalInterface(self),
                 szFileName
             );
@@ -1314,7 +1297,7 @@ public static unsafe partial class Native
         try
         {
             return (
-                (delegate* unmanaged[Cdecl]<nint, int, int, nint, uint, nint, byte>)GetOriginalMethod(
+                (delegate* unmanaged[Cdecl]<nint, int, int, nint, uint, nint, byte>)GetOriginalMethodMapped(
                     self,
                     19
                 )
@@ -1334,7 +1317,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_GetEnteredGamepadTextLength");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, uint>)GetOriginalMethod(self, 20))(
+            return ((delegate* unmanaged[Cdecl]<nint, uint>)GetOriginalMethodMapped(self, 20))(
                 GetOriginalInterface(self)
             );
         }
@@ -1352,7 +1335,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_GetEnteredGamepadTextInput");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, uint, byte>)GetOriginalMethod(self, 21))(
+            return ((delegate* unmanaged[Cdecl]<nint, nint, uint, byte>)GetOriginalMethodMapped(self, 21))(
                 GetOriginalInterface(self),
                 text,
                 cchText
@@ -1372,7 +1355,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_GetSteamUILanguage");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, nint>)GetOriginalMethod(self, 22))(
+            return ((delegate* unmanaged[Cdecl]<nint, nint>)GetOriginalMethodMapped(self, 22))(
                 GetOriginalInterface(self)
             );
         }
@@ -1390,7 +1373,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_IsSteamRunningInVR");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethod(self, 23))(
+            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethodMapped(self, 23))(
                 GetOriginalInterface(self)
             );
         }
@@ -1412,7 +1395,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_SetOverlayNotificationInset");
         try
         {
-            ((delegate* unmanaged[Cdecl]<nint, int, int, void>)GetOriginalMethod(self, 24))(
+            ((delegate* unmanaged[Cdecl]<nint, int, int, void>)GetOriginalMethodMapped(self, 24))(
                 GetOriginalInterface(self),
                 nHorizontalInset,
                 nVerticalInset
@@ -1432,7 +1415,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_IsSteamInBigPictureMode");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethod(self, 25))(
+            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethodMapped(self, 25))(
                 GetOriginalInterface(self)
             );
         }
@@ -1450,7 +1433,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_StartVRDashboard");
         try
         {
-            ((delegate* unmanaged[Cdecl]<nint, void>)GetOriginalMethod(self, 26))(GetOriginalInterface(self));
+            ((delegate* unmanaged[Cdecl]<nint, void>)GetOriginalMethodMapped(self, 26))(
+                GetOriginalInterface(self)
+            );
         }
         catch (Exception error)
         {
@@ -1466,7 +1451,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_IsVRHeadsetStreamingEnabled");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethod(self, 27))(
+            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethodMapped(self, 27))(
                 GetOriginalInterface(self)
             );
         }
@@ -1484,7 +1469,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_SetVRHeadsetStreamingEnabled");
         try
         {
-            ((delegate* unmanaged[Cdecl]<nint, byte, void>)GetOriginalMethod(self, 28))(
+            ((delegate* unmanaged[Cdecl]<nint, byte, void>)GetOriginalMethodMapped(self, 28))(
                 GetOriginalInterface(self),
                 enabled
             );
@@ -1503,7 +1488,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_IsSteamChinaLauncher");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethod(self, 29))(
+            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethodMapped(self, 29))(
                 GetOriginalInterface(self)
             );
         }
@@ -1521,7 +1506,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_InitFilterText");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, uint, byte>)GetOriginalMethod(self, 30))(
+            return ((delegate* unmanaged[Cdecl]<nint, uint, byte>)GetOriginalMethodMapped(self, 30))(
                 GetOriginalInterface(self),
                 unFilterOptions
             );
@@ -1548,7 +1533,7 @@ public static unsafe partial class Native
         try
         {
             return (
-                (delegate* unmanaged[Cdecl]<nint, int, ulong, nint, nint, uint, int>)GetOriginalMethod(
+                (delegate* unmanaged[Cdecl]<nint, int, ulong, nint, nint, uint, int>)GetOriginalMethodMapped(
                     self,
                     31
                 )
@@ -1575,7 +1560,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_GetIPv6ConnectivityState");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, int, int>)GetOriginalMethod(self, 32))(
+            return ((delegate* unmanaged[Cdecl]<nint, int, int>)GetOriginalMethodMapped(self, 32))(
                 GetOriginalInterface(self),
                 protocol
             );
@@ -1602,7 +1587,10 @@ public static unsafe partial class Native
         try
         {
             return (
-                (delegate* unmanaged[Cdecl]<nint, int, int, int, int, int, byte>)GetOriginalMethod(self, 33)
+                (delegate* unmanaged[Cdecl]<nint, int, int, int, int, int, byte>)GetOriginalMethodMapped(
+                    self,
+                    33
+                )
             )(
                 GetOriginalInterface(self),
                 keyboardMode,
@@ -1626,7 +1614,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_SetGameLauncherMode");
         try
         {
-            ((delegate* unmanaged[Cdecl]<nint, byte, void>)GetOriginalMethod(self, 34))(
+            ((delegate* unmanaged[Cdecl]<nint, byte, void>)GetOriginalMethodMapped(self, 34))(
                 GetOriginalInterface(self),
                 launcherMode
             );
@@ -1645,7 +1633,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_DismissFloatingGamepadTextInput");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethod(self, 35))(
+            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethodMapped(self, 35))(
                 GetOriginalInterface(self)
             );
         }
@@ -1663,7 +1651,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_DismissGamepadTextInput");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethod(self, 36))(
+            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethodMapped(self, 36))(
                 GetOriginalInterface(self)
             );
         }
@@ -1681,7 +1669,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_IsRunningOnSteamHardware");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, int>)GetOriginalMethod(self, 37))(
+            return ((delegate* unmanaged[Cdecl]<nint, int>)GetOriginalMethodMapped(self, 37))(
                 GetOriginalInterface(self)
             );
         }
@@ -1699,7 +1687,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_GetSteamHardwareDefaultConfig");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, int>)GetOriginalMethod(self, 38))(
+            return ((delegate* unmanaged[Cdecl]<nint, int>)GetOriginalMethodMapped(self, 38))(
                 GetOriginalInterface(self)
             );
         }
@@ -1717,7 +1705,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_IsRunningUnderProton");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethod(self, 39))(
+            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethodMapped(self, 39))(
                 GetOriginalInterface(self)
             );
         }
@@ -1733,64 +1721,51 @@ public static unsafe partial class Native
     private static nint Create_ISteamUtils011()
     {
         var table = (nint*)NativeMemory.Alloc((nuint)(40 * sizeof(nint)));
-        table[0] = (nint)(delegate* unmanaged[Cdecl]<nint, uint>)&ISteamUtils011_GetSecondsSinceAppActive;
-        table[1] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, uint>)&ISteamUtils011_GetSecondsSinceComputerActive;
-        table[2] = (nint)(delegate* unmanaged[Cdecl]<nint, int>)&ISteamUtils011_GetConnectedUniverse;
-        table[3] = (nint)(delegate* unmanaged[Cdecl]<nint, uint>)&ISteamUtils011_GetServerRealTime;
-        table[4] = (nint)(delegate* unmanaged[Cdecl]<nint, nint>)&ISteamUtils011_GetIPCountry;
-        table[5] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, int, nint, nint, byte>)&ISteamUtils011_GetImageSize;
-        table[6] = (nint)(delegate* unmanaged[Cdecl]<nint, int, nint, int, byte>)&ISteamUtils011_GetImageRGBA;
-        table[7] = (nint)(delegate* unmanaged[Cdecl]<nint, byte>)&ISteamUtils011_GetCurrentBatteryPower;
+        table[0] = GetLegacyForwardingThunk(0);
+        table[1] = GetLegacyForwardingThunk(1);
+        table[2] = GetLegacyForwardingThunk(2);
+        table[3] = GetLegacyForwardingThunk(3);
+        table[4] = GetLegacyForwardingThunk(4);
+        table[5] = GetLegacyForwardingThunk(5);
+        table[6] = GetLegacyForwardingThunk(6);
+        table[7] = GetLegacyForwardingThunk(7);
         table[8] = (nint)(delegate* unmanaged[Cdecl]<nint, uint>)&ISteamUtils011_GetAppID;
-        table[9] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, int, void>)&ISteamUtils011_SetOverlayNotificationPosition;
+        table[9] = GetLegacyForwardingThunk(9);
         table[10] = (nint)
             (delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)&ISteamUtils011_IsAPICallCompleted;
-        table[11] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, int>)&ISteamUtils011_GetAPICallFailureReason;
+        table[11] = GetLegacyForwardingThunk(11);
         table[12] = (nint)
             (delegate* unmanaged[Cdecl]<nint, ulong, nint, int, int, nint, byte>)
                 &ISteamUtils011_GetAPICallResult;
-        table[13] = (nint)(delegate* unmanaged[Cdecl]<nint, void>)&ISteamUtils011_RunFrame;
-        table[14] = (nint)(delegate* unmanaged[Cdecl]<nint, uint>)&ISteamUtils011_GetIPCCallCount;
-        table[15] = (nint)(delegate* unmanaged[Cdecl]<nint, nint, void>)&ISteamUtils011_SetWarningMessageHook;
-        table[16] = (nint)(delegate* unmanaged[Cdecl]<nint, byte>)&ISteamUtils011_IsOverlayEnabled;
-        table[17] = (nint)(delegate* unmanaged[Cdecl]<nint, byte>)&ISteamUtils011_BOverlayNeedsPresent;
-        table[18] = (nint)(delegate* unmanaged[Cdecl]<nint, nint, ulong>)&ISteamUtils011_CheckFileSignature;
-        table[19] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, int, int, nint, uint, nint, byte>)
-                &ISteamUtils011_ShowGamepadTextInput;
-        table[20] = (nint)(delegate* unmanaged[Cdecl]<nint, uint>)&ISteamUtils011_GetEnteredGamepadTextLength;
-        table[21] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, nint, uint, byte>)&ISteamUtils011_GetEnteredGamepadTextInput;
-        table[22] = (nint)(delegate* unmanaged[Cdecl]<nint, nint>)&ISteamUtils011_GetSteamUILanguage;
-        table[23] = (nint)(delegate* unmanaged[Cdecl]<nint, byte>)&ISteamUtils011_IsSteamRunningInVR;
-        table[24] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, int, int, void>)&ISteamUtils011_SetOverlayNotificationInset;
-        table[25] = (nint)(delegate* unmanaged[Cdecl]<nint, byte>)&ISteamUtils011_IsSteamInBigPictureMode;
-        table[26] = (nint)(delegate* unmanaged[Cdecl]<nint, void>)&ISteamUtils011_StartVRDashboard;
-        table[27] = (nint)(delegate* unmanaged[Cdecl]<nint, byte>)&ISteamUtils011_IsVRHeadsetStreamingEnabled;
-        table[28] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, byte, void>)&ISteamUtils011_SetVRHeadsetStreamingEnabled;
-        table[29] = (nint)(delegate* unmanaged[Cdecl]<nint, byte>)&ISteamUtils011_IsSteamChinaLauncher;
-        table[30] = (nint)(delegate* unmanaged[Cdecl]<nint, uint, byte>)&ISteamUtils011_InitFilterText;
-        table[31] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, int, ulong, nint, nint, uint, int>)&ISteamUtils011_FilterText;
-        table[32] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, int, int>)&ISteamUtils011_GetIPv6ConnectivityState;
+        table[13] = GetLegacyForwardingThunk(13);
+        table[14] = GetLegacyForwardingThunk(14);
+        table[15] = GetLegacyForwardingThunk(15);
+        table[16] = GetLegacyForwardingThunk(16);
+        table[17] = GetLegacyForwardingThunk(17);
+        table[18] = GetLegacyForwardingThunk(18);
+        table[19] = GetLegacyForwardingThunk(19);
+        table[20] = GetLegacyForwardingThunk(20);
+        table[21] = GetLegacyForwardingThunk(21);
+        table[22] = GetLegacyForwardingThunk(22);
+        table[23] = GetLegacyForwardingThunk(23);
+        table[24] = GetLegacyForwardingThunk(24);
+        table[25] = GetLegacyForwardingThunk(25);
+        table[26] = GetLegacyForwardingThunk(26);
+        table[27] = GetLegacyForwardingThunk(27);
+        table[28] = GetLegacyForwardingThunk(28);
+        table[29] = GetLegacyForwardingThunk(29);
+        table[30] = GetLegacyForwardingThunk(30);
+        table[31] = GetLegacyForwardingThunk(31);
+        table[32] = GetLegacyForwardingThunk(32);
         table[33] = (nint)
             (delegate* unmanaged[Cdecl]<nint, int, int, int, int, int, byte>)
                 &ISteamUtils011_ShowFloatingGamepadTextInput;
-        table[34] = (nint)(delegate* unmanaged[Cdecl]<nint, byte, void>)&ISteamUtils011_SetGameLauncherMode;
-        table[35] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, byte>)&ISteamUtils011_DismissFloatingGamepadTextInput;
-        table[36] = (nint)(delegate* unmanaged[Cdecl]<nint, byte>)&ISteamUtils011_DismissGamepadTextInput;
-        table[37] = (nint)(delegate* unmanaged[Cdecl]<nint, int>)&ISteamUtils011_IsRunningOnSteamHardware;
-        table[38] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, int>)&ISteamUtils011_GetSteamHardwareDefaultConfig;
-        table[39] = (nint)(delegate* unmanaged[Cdecl]<nint, byte>)&ISteamUtils011_IsRunningUnderProton;
+        table[34] = GetLegacyForwardingThunk(34);
+        table[35] = GetLegacyForwardingThunk(35);
+        table[36] = GetLegacyForwardingThunk(36);
+        table[37] = GetLegacyForwardingThunk(37);
+        table[38] = GetLegacyForwardingThunk(38);
+        table[39] = GetLegacyForwardingThunk(39);
         return (nint)table;
     }
 }

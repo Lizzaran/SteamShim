@@ -496,11 +496,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_GetNumSupportedGameVersions");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, uint, uint>)GetOriginalMethod(self, 18))(
-                GetOriginalInterface(self),
-                handle,
-                index
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, uint>)GetOriginalMethodMapped(self, 18)
+            )(GetOriginalInterface(self), handle, index);
         }
         catch (Exception error)
         {
@@ -533,7 +531,7 @@ public static unsafe partial class Native
                     nint,
                     nint,
                     uint,
-                    byte>)GetOriginalMethod(self, 19)
+                    byte>)GetOriginalMethodMapped(self, 19)
             )(
                 GetOriginalInterface(self),
                 handle,
@@ -565,7 +563,7 @@ public static unsafe partial class Native
         try
         {
             return (
-                (delegate* unmanaged[Thiscall]<nint, ulong, uint, nint, uint, uint>)GetOriginalMethod(
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, nint, uint, uint>)GetOriginalMethodMapped(
                     self,
                     20
                 )
@@ -887,11 +885,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_SetAdminQuery");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, byte, byte>)GetOriginalMethod(self, 35))(
-                GetOriginalInterface(self),
-                handle,
-                adminQuery
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, byte, byte>)GetOriginalMethodMapped(self, 35)
+            )(GetOriginalInterface(self), handle, adminQuery);
         }
         catch (Exception error)
         {
@@ -1089,7 +1085,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_CreateItem");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, uint, int, ulong>)GetOriginalMethod(self, 44))(
+            return ((delegate* unmanaged[Thiscall]<nint, uint, int, ulong>)GetOriginalMethodMapped(self, 44))(
                 GetOriginalInterface(self),
                 nConsumerAppId,
                 fileType
@@ -1109,11 +1105,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_StartItemUpdate");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, uint, ulong, ulong>)GetOriginalMethod(self, 45))(
-                GetOriginalInterface(self),
-                nConsumerAppId,
-                nPublishedFileID
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, uint, ulong, ulong>)GetOriginalMethodMapped(self, 45)
+            )(GetOriginalInterface(self), nConsumerAppId, nPublishedFileID);
         }
         catch (Exception error)
         {
@@ -1129,11 +1123,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_SetItemTitle");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)GetOriginalMethod(self, 46))(
-                GetOriginalInterface(self),
-                handle,
-                title
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 46)
+            )(GetOriginalInterface(self), handle, title);
         }
         catch (Exception error)
         {
@@ -1149,11 +1141,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_SetItemDescription");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)GetOriginalMethod(self, 47))(
-                GetOriginalInterface(self),
-                handle,
-                description
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 47)
+            )(GetOriginalInterface(self), handle, description);
         }
         catch (Exception error)
         {
@@ -1169,11 +1159,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_SetItemUpdateLanguage");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)GetOriginalMethod(self, 48))(
-                GetOriginalInterface(self),
-                handle,
-                language
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 48)
+            )(GetOriginalInterface(self), handle, language);
         }
         catch (Exception error)
         {
@@ -1189,11 +1177,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_SetItemMetadata");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)GetOriginalMethod(self, 49))(
-                GetOriginalInterface(self),
-                handle,
-                metaData
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 49)
+            )(GetOriginalInterface(self), handle, metaData);
         }
         catch (Exception error)
         {
@@ -1209,7 +1195,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_SetItemVisibility");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, int, byte>)GetOriginalMethod(self, 50))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, int, byte>)GetOriginalMethodMapped(self, 50))(
                 GetOriginalInterface(self),
                 handle,
                 visibility
@@ -1235,7 +1221,10 @@ public static unsafe partial class Native
         try
         {
             return (
-                (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte, byte>)GetOriginalMethod(self, 51)
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte, byte>)GetOriginalMethodMapped(
+                    self,
+                    51
+                )
             )(GetOriginalInterface(self), updateHandle, tags, allowAdminTags);
         }
         catch (Exception error)
@@ -1252,11 +1241,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_SetItemContent");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)GetOriginalMethod(self, 52))(
-                GetOriginalInterface(self),
-                handle,
-                contentFolder
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 52)
+            )(GetOriginalInterface(self), handle, contentFolder);
         }
         catch (Exception error)
         {
@@ -1272,11 +1259,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_SetItemPreview");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)GetOriginalMethod(self, 53))(
-                GetOriginalInterface(self),
-                handle,
-                previewFile
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 53)
+            )(GetOriginalInterface(self), handle, previewFile);
         }
         catch (Exception error)
         {
@@ -1292,11 +1277,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_SetAllowLegacyUpload");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, byte, byte>)GetOriginalMethod(self, 54))(
-                GetOriginalInterface(self),
-                handle,
-                allowLegacyUpload
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, byte, byte>)GetOriginalMethodMapped(self, 54)
+            )(GetOriginalInterface(self), handle, allowLegacyUpload);
         }
         catch (Exception error)
         {
@@ -1312,7 +1295,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_RemoveAllItemKeyValueTags");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, byte>)GetOriginalMethod(self, 55))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, byte>)GetOriginalMethodMapped(self, 55))(
                 GetOriginalInterface(self),
                 handle
             );
@@ -1331,11 +1314,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_RemoveItemKeyValueTags");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)GetOriginalMethod(self, 56))(
-                GetOriginalInterface(self),
-                handle,
-                key
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 56)
+            )(GetOriginalInterface(self), handle, key);
         }
         catch (Exception error)
         {
@@ -1352,7 +1333,10 @@ public static unsafe partial class Native
         try
         {
             return (
-                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, byte>)GetOriginalMethod(self, 57)
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, byte>)GetOriginalMethodMapped(
+                    self,
+                    57
+                )
             )(GetOriginalInterface(self), handle, key, value);
         }
         catch (Exception error)
@@ -1369,12 +1353,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_AddItemPreviewFile");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, nint, int, byte>)GetOriginalMethod(self, 58))(
-                GetOriginalInterface(self),
-                handle,
-                previewFile,
-                type
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, int, byte>)GetOriginalMethodMapped(self, 58)
+            )(GetOriginalInterface(self), handle, previewFile, type);
         }
         catch (Exception error)
         {
@@ -1390,11 +1371,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_AddItemPreviewVideo");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)GetOriginalMethod(self, 59))(
-                GetOriginalInterface(self),
-                handle,
-                videoID
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 59)
+            )(GetOriginalInterface(self), handle, videoID);
         }
         catch (Exception error)
         {
@@ -1416,7 +1395,10 @@ public static unsafe partial class Native
         try
         {
             return (
-                (delegate* unmanaged[Thiscall]<nint, ulong, uint, nint, byte>)GetOriginalMethod(self, 60)
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, nint, byte>)GetOriginalMethodMapped(
+                    self,
+                    60
+                )
             )(GetOriginalInterface(self), handle, index, previewFile);
         }
         catch (Exception error)
@@ -1434,7 +1416,10 @@ public static unsafe partial class Native
         try
         {
             return (
-                (delegate* unmanaged[Thiscall]<nint, ulong, uint, nint, byte>)GetOriginalMethod(self, 61)
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, nint, byte>)GetOriginalMethodMapped(
+                    self,
+                    61
+                )
             )(GetOriginalInterface(self), handle, index, videoID);
         }
         catch (Exception error)
@@ -1451,11 +1436,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_RemoveItemPreview");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, uint, byte>)GetOriginalMethod(self, 62))(
-                GetOriginalInterface(self),
-                handle,
-                index
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, byte>)GetOriginalMethodMapped(self, 62)
+            )(GetOriginalInterface(self), handle, index);
         }
         catch (Exception error)
         {
@@ -1471,7 +1454,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_AddContentDescriptor");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, int, byte>)GetOriginalMethod(self, 63))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, int, byte>)GetOriginalMethodMapped(self, 63))(
                 GetOriginalInterface(self),
                 handle,
                 descid
@@ -1491,7 +1474,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_RemoveContentDescriptor");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, int, byte>)GetOriginalMethod(self, 64))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, int, byte>)GetOriginalMethodMapped(self, 64))(
                 GetOriginalInterface(self),
                 handle,
                 descid
@@ -1517,7 +1500,10 @@ public static unsafe partial class Native
         try
         {
             return (
-                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, byte>)GetOriginalMethod(self, 65)
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, byte>)GetOriginalMethodMapped(
+                    self,
+                    65
+                )
             )(GetOriginalInterface(self), handle, gameBranchMin, gameBranchMax);
         }
         catch (Exception error)
@@ -1534,11 +1520,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_SubmitItemUpdate");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, nint, ulong>)GetOriginalMethod(self, 66))(
-                GetOriginalInterface(self),
-                handle,
-                changeNote
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, ulong>)GetOriginalMethodMapped(self, 66)
+            )(GetOriginalInterface(self), handle, changeNote);
         }
         catch (Exception error)
         {
@@ -1580,11 +1564,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_SetUserItemVote");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, byte, ulong>)GetOriginalMethod(self, 68))(
-                GetOriginalInterface(self),
-                nPublishedFileID,
-                voteUp
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, byte, ulong>)GetOriginalMethodMapped(self, 68)
+            )(GetOriginalInterface(self), nPublishedFileID, voteUp);
         }
         catch (Exception error)
         {
@@ -1600,7 +1582,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_GetUserItemVote");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, ulong>)GetOriginalMethod(self, 69))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 69))(
                 GetOriginalInterface(self),
                 nPublishedFileID
             );
@@ -1619,11 +1601,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_AddItemToFavorites");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, uint, ulong, ulong>)GetOriginalMethod(self, 70))(
-                GetOriginalInterface(self),
-                nAppId,
-                nPublishedFileID
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, uint, ulong, ulong>)GetOriginalMethodMapped(self, 70)
+            )(GetOriginalInterface(self), nAppId, nPublishedFileID);
         }
         catch (Exception error)
         {
@@ -1639,11 +1619,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_RemoveItemFromFavorites");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, uint, ulong, ulong>)GetOriginalMethod(self, 71))(
-                GetOriginalInterface(self),
-                nAppId,
-                nPublishedFileID
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, uint, ulong, ulong>)GetOriginalMethodMapped(self, 71)
+            )(GetOriginalInterface(self), nAppId, nPublishedFileID);
         }
         catch (Exception error)
         {
@@ -1659,7 +1637,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_SubscribeItem");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, ulong>)GetOriginalMethod(self, 72))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 72))(
                 GetOriginalInterface(self),
                 nPublishedFileID
             );
@@ -1678,7 +1656,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_UnsubscribeItem");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, ulong>)GetOriginalMethod(self, 73))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 73))(
                 GetOriginalInterface(self),
                 nPublishedFileID
             );
@@ -1806,7 +1784,10 @@ public static unsafe partial class Native
         try
         {
             return (
-                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, byte>)GetOriginalMethod(self, 78)
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, byte>)GetOriginalMethodMapped(
+                    self,
+                    78
+                )
             )(GetOriginalInterface(self), nPublishedFileID, bytesDownloaded, bytesTotal);
         }
         catch (Exception error)
@@ -1823,11 +1804,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_DownloadItem");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, byte, byte>)GetOriginalMethod(self, 79))(
-                GetOriginalInterface(self),
-                nPublishedFileID,
-                highPriority
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, byte, byte>)GetOriginalMethodMapped(self, 79)
+            )(GetOriginalInterface(self), nPublishedFileID, highPriority);
         }
         catch (Exception error)
         {
@@ -1847,7 +1826,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_BInitWorkshopForGameServer");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, uint, nint, byte>)GetOriginalMethod(self, 80))(
+            return ((delegate* unmanaged[Thiscall]<nint, uint, nint, byte>)GetOriginalMethodMapped(self, 80))(
                 GetOriginalInterface(self),
                 unWorkshopDepotID,
                 folder
@@ -1867,7 +1846,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_SuspendDownloads");
         try
         {
-            ((delegate* unmanaged[Thiscall]<nint, byte, void>)GetOriginalMethod(self, 81))(
+            ((delegate* unmanaged[Thiscall]<nint, byte, void>)GetOriginalMethodMapped(self, 81))(
                 GetOriginalInterface(self),
                 suspend
             );
@@ -1890,11 +1869,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_StartPlaytimeTracking");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, uint, ulong>)GetOriginalMethod(self, 82))(
-                GetOriginalInterface(self),
-                pvecPublishedFileID,
-                unNumPublishedFileIDs
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, nint, uint, ulong>)GetOriginalMethodMapped(self, 82)
+            )(GetOriginalInterface(self), pvecPublishedFileID, unNumPublishedFileIDs);
         }
         catch (Exception error)
         {
@@ -1914,11 +1891,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_StopPlaytimeTracking");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, uint, ulong>)GetOriginalMethod(self, 83))(
-                GetOriginalInterface(self),
-                pvecPublishedFileID,
-                unNumPublishedFileIDs
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, nint, uint, ulong>)GetOriginalMethodMapped(self, 83)
+            )(GetOriginalInterface(self), pvecPublishedFileID, unNumPublishedFileIDs);
         }
         catch (Exception error)
         {
@@ -1934,7 +1909,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_StopPlaytimeTrackingForAllItems");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong>)GetOriginalMethod(self, 84))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong>)GetOriginalMethodMapped(self, 84))(
                 GetOriginalInterface(self)
             );
         }
@@ -1956,11 +1931,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_AddDependency");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, ulong, ulong>)GetOriginalMethod(self, 85))(
-                GetOriginalInterface(self),
-                nParentPublishedFileID,
-                nChildPublishedFileID
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, ulong, ulong>)GetOriginalMethodMapped(self, 85)
+            )(GetOriginalInterface(self), nParentPublishedFileID, nChildPublishedFileID);
         }
         catch (Exception error)
         {
@@ -1980,11 +1953,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_RemoveDependency");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, ulong, ulong>)GetOriginalMethod(self, 86))(
-                GetOriginalInterface(self),
-                nParentPublishedFileID,
-                nChildPublishedFileID
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, ulong, ulong>)GetOriginalMethodMapped(self, 86)
+            )(GetOriginalInterface(self), nParentPublishedFileID, nChildPublishedFileID);
         }
         catch (Exception error)
         {
@@ -2000,11 +1971,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_AddAppDependency");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, uint, ulong>)GetOriginalMethod(self, 87))(
-                GetOriginalInterface(self),
-                nPublishedFileID,
-                nAppID
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, ulong>)GetOriginalMethodMapped(self, 87)
+            )(GetOriginalInterface(self), nPublishedFileID, nAppID);
         }
         catch (Exception error)
         {
@@ -2020,11 +1989,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_RemoveAppDependency");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, uint, ulong>)GetOriginalMethod(self, 88))(
-                GetOriginalInterface(self),
-                nPublishedFileID,
-                nAppID
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, ulong>)GetOriginalMethodMapped(self, 88)
+            )(GetOriginalInterface(self), nPublishedFileID, nAppID);
         }
         catch (Exception error)
         {
@@ -2040,7 +2007,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_GetAppDependencies");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, ulong>)GetOriginalMethod(self, 89))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 89))(
                 GetOriginalInterface(self),
                 nPublishedFileID
             );
@@ -2059,7 +2026,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_DeleteItem");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, ulong>)GetOriginalMethod(self, 90))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 90))(
                 GetOriginalInterface(self),
                 nPublishedFileID
             );
@@ -2078,7 +2045,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_ShowWorkshopEULA");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethod(self, 91))(
+            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethodMapped(self, 91))(
                 GetOriginalInterface(self)
             );
         }
@@ -2096,7 +2063,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_GetWorkshopEULAStatus");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong>)GetOriginalMethod(self, 92))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong>)GetOriginalMethodMapped(self, 92))(
                 GetOriginalInterface(self)
             );
         }
@@ -2118,7 +2085,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_GetUserContentDescriptorPreferences");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, uint, uint>)GetOriginalMethod(self, 93))(
+            return ((delegate* unmanaged[Thiscall]<nint, nint, uint, uint>)GetOriginalMethodMapped(self, 93))(
                 GetOriginalInterface(self),
                 pvecDescriptors,
                 cMaxEntries
@@ -2143,12 +2110,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_SetItemsDisabledLocally");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, uint, byte, byte>)GetOriginalMethod(self, 94))(
-                GetOriginalInterface(self),
-                pvecPublishedFileIDs,
-                unNumPublishedFileIDs,
-                disabledLocally
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, nint, uint, byte, byte>)GetOriginalMethodMapped(self, 94)
+            )(GetOriginalInterface(self), pvecPublishedFileIDs, unNumPublishedFileIDs, disabledLocally);
         }
         catch (Exception error)
         {
@@ -2168,7 +2132,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_SetSubscriptionsLoadOrder");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, uint, byte>)GetOriginalMethod(self, 95))(
+            return ((delegate* unmanaged[Thiscall]<nint, nint, uint, byte>)GetOriginalMethodMapped(self, 95))(
                 GetOriginalInterface(self),
                 pvecPublishedFileIDs,
                 unNumPublishedFileIDs
@@ -2188,7 +2152,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_MarkDownloadedItemAsUnused");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, byte>)GetOriginalMethod(self, 96))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, byte>)GetOriginalMethodMapped(self, 96))(
                 GetOriginalInterface(self),
                 nPublishedFileID
             );
@@ -2207,7 +2171,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_GetNumDownloadedItems");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, uint>)GetOriginalMethod(self, 97))(
+            return ((delegate* unmanaged[Thiscall]<nint, uint>)GetOriginalMethodMapped(self, 97))(
                 GetOriginalInterface(self)
             );
         }
@@ -2229,7 +2193,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_GetDownloadedItems");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, uint, uint>)GetOriginalMethod(self, 98))(
+            return ((delegate* unmanaged[Thiscall]<nint, nint, uint, uint>)GetOriginalMethodMapped(self, 98))(
                 GetOriginalInterface(self),
                 pvecPublishedFileIDs,
                 cMaxEntries
@@ -2296,14 +2260,9 @@ public static unsafe partial class Native
         table[17] = (nint)
             (delegate* unmanaged[Thiscall]<nint, ulong, uint, uint, nint, uint, nint, uint, byte>)
                 &ISteamUGC021_GetQueryUGCKeyValueTagVariant17;
-        table[18] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, uint, uint>)&ISteamUGC021_GetNumSupportedGameVersions;
-        table[19] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, uint, uint, nint, nint, uint, byte>)
-                &ISteamUGC021_GetSupportedGameVersionData;
-        table[20] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, uint, nint, uint, uint>)
-                &ISteamUGC021_GetQueryUGCContentDescriptors;
+        table[18] = GetLegacyForwardingThunk(18);
+        table[19] = GetLegacyForwardingThunk(19);
+        table[20] = GetLegacyForwardingThunk(20);
         table[21] = (nint)
             (delegate* unmanaged[Thiscall]<nint, ulong, byte>)&ISteamUGC021_ReleaseQueryUGCRequest;
         table[22] = (nint)
@@ -2331,7 +2290,7 @@ public static unsafe partial class Native
         table[33] = (nint)(delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)&ISteamUGC021_SetLanguage;
         table[34] = (nint)
             (delegate* unmanaged[Thiscall]<nint, ulong, uint, byte>)&ISteamUGC021_SetAllowCachedResponse;
-        table[35] = (nint)(delegate* unmanaged[Thiscall]<nint, ulong, byte, byte>)&ISteamUGC021_SetAdminQuery;
+        table[35] = GetLegacyForwardingThunk(35);
         table[36] = (nint)
             (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)&ISteamUGC021_SetCloudFileNameFilter;
         table[37] = (nint)
@@ -2350,63 +2309,37 @@ public static unsafe partial class Native
                 &ISteamUGC021_AddRequiredKeyValueTag;
         table[43] = (nint)
             (delegate* unmanaged[Thiscall]<nint, ulong, uint, ulong>)&ISteamUGC021_RequestUGCDetails;
-        table[44] = (nint)(delegate* unmanaged[Thiscall]<nint, uint, int, ulong>)&ISteamUGC021_CreateItem;
-        table[45] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, uint, ulong, ulong>)&ISteamUGC021_StartItemUpdate;
-        table[46] = (nint)(delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)&ISteamUGC021_SetItemTitle;
-        table[47] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)&ISteamUGC021_SetItemDescription;
-        table[48] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)&ISteamUGC021_SetItemUpdateLanguage;
-        table[49] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)&ISteamUGC021_SetItemMetadata;
-        table[50] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, int, byte>)&ISteamUGC021_SetItemVisibility;
-        table[51] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte, byte>)&ISteamUGC021_SetItemTags;
-        table[52] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)&ISteamUGC021_SetItemContent;
-        table[53] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)&ISteamUGC021_SetItemPreview;
-        table[54] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, byte, byte>)&ISteamUGC021_SetAllowLegacyUpload;
-        table[55] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, byte>)&ISteamUGC021_RemoveAllItemKeyValueTags;
-        table[56] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)&ISteamUGC021_RemoveItemKeyValueTags;
-        table[57] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, byte>)&ISteamUGC021_AddItemKeyValueTag;
-        table[58] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, nint, int, byte>)&ISteamUGC021_AddItemPreviewFile;
-        table[59] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)&ISteamUGC021_AddItemPreviewVideo;
-        table[60] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, uint, nint, byte>)&ISteamUGC021_UpdateItemPreviewFile;
-        table[61] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, uint, nint, byte>)
-                &ISteamUGC021_UpdateItemPreviewVideo;
-        table[62] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, uint, byte>)&ISteamUGC021_RemoveItemPreview;
-        table[63] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, int, byte>)&ISteamUGC021_AddContentDescriptor;
-        table[64] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, int, byte>)&ISteamUGC021_RemoveContentDescriptor;
-        table[65] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, byte>)
-                &ISteamUGC021_SetRequiredGameVersions;
-        table[66] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, nint, ulong>)&ISteamUGC021_SubmitItemUpdate;
+        table[44] = GetLegacyForwardingThunk(44);
+        table[45] = GetLegacyForwardingThunk(45);
+        table[46] = GetLegacyForwardingThunk(46);
+        table[47] = GetLegacyForwardingThunk(47);
+        table[48] = GetLegacyForwardingThunk(48);
+        table[49] = GetLegacyForwardingThunk(49);
+        table[50] = GetLegacyForwardingThunk(50);
+        table[51] = GetLegacyForwardingThunk(51);
+        table[52] = GetLegacyForwardingThunk(52);
+        table[53] = GetLegacyForwardingThunk(53);
+        table[54] = GetLegacyForwardingThunk(54);
+        table[55] = GetLegacyForwardingThunk(55);
+        table[56] = GetLegacyForwardingThunk(56);
+        table[57] = GetLegacyForwardingThunk(57);
+        table[58] = GetLegacyForwardingThunk(58);
+        table[59] = GetLegacyForwardingThunk(59);
+        table[60] = GetLegacyForwardingThunk(60);
+        table[61] = GetLegacyForwardingThunk(61);
+        table[62] = GetLegacyForwardingThunk(62);
+        table[63] = GetLegacyForwardingThunk(63);
+        table[64] = GetLegacyForwardingThunk(64);
+        table[65] = GetLegacyForwardingThunk(65);
+        table[66] = GetLegacyForwardingThunk(66);
         table[67] = (nint)
             (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, int>)&ISteamUGC021_GetItemUpdateProgress;
-        table[68] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, byte, ulong>)&ISteamUGC021_SetUserItemVote;
-        table[69] = (nint)(delegate* unmanaged[Thiscall]<nint, ulong, ulong>)&ISteamUGC021_GetUserItemVote;
-        table[70] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, uint, ulong, ulong>)&ISteamUGC021_AddItemToFavorites;
-        table[71] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, uint, ulong, ulong>)&ISteamUGC021_RemoveItemFromFavorites;
-        table[72] = (nint)(delegate* unmanaged[Thiscall]<nint, ulong, ulong>)&ISteamUGC021_SubscribeItem;
-        table[73] = (nint)(delegate* unmanaged[Thiscall]<nint, ulong, ulong>)&ISteamUGC021_UnsubscribeItem;
+        table[68] = GetLegacyForwardingThunk(68);
+        table[69] = GetLegacyForwardingThunk(69);
+        table[70] = GetLegacyForwardingThunk(70);
+        table[71] = GetLegacyForwardingThunk(71);
+        table[72] = GetLegacyForwardingThunk(72);
+        table[73] = GetLegacyForwardingThunk(73);
         table[74] = (nint)
             (delegate* unmanaged[Thiscall]<nint, byte, uint>)&ISteamUGC021_GetNumSubscribedItems;
         table[75] = (nint)
@@ -2415,43 +2348,27 @@ public static unsafe partial class Native
         table[77] = (nint)
             (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, uint, nint, byte>)
                 &ISteamUGC021_GetItemInstallInfo;
-        table[78] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, byte>)&ISteamUGC021_GetItemDownloadInfo;
-        table[79] = (nint)(delegate* unmanaged[Thiscall]<nint, ulong, byte, byte>)&ISteamUGC021_DownloadItem;
-        table[80] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, uint, nint, byte>)&ISteamUGC021_BInitWorkshopForGameServer;
-        table[81] = (nint)(delegate* unmanaged[Thiscall]<nint, byte, void>)&ISteamUGC021_SuspendDownloads;
-        table[82] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, nint, uint, ulong>)&ISteamUGC021_StartPlaytimeTracking;
-        table[83] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, nint, uint, ulong>)&ISteamUGC021_StopPlaytimeTracking;
-        table[84] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong>)&ISteamUGC021_StopPlaytimeTrackingForAllItems;
-        table[85] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, ulong, ulong>)&ISteamUGC021_AddDependency;
-        table[86] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, ulong, ulong>)&ISteamUGC021_RemoveDependency;
-        table[87] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, uint, ulong>)&ISteamUGC021_AddAppDependency;
-        table[88] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, uint, ulong>)&ISteamUGC021_RemoveAppDependency;
-        table[89] = (nint)(delegate* unmanaged[Thiscall]<nint, ulong, ulong>)&ISteamUGC021_GetAppDependencies;
-        table[90] = (nint)(delegate* unmanaged[Thiscall]<nint, ulong, ulong>)&ISteamUGC021_DeleteItem;
-        table[91] = (nint)(delegate* unmanaged[Thiscall]<nint, byte>)&ISteamUGC021_ShowWorkshopEULA;
-        table[92] = (nint)(delegate* unmanaged[Thiscall]<nint, ulong>)&ISteamUGC021_GetWorkshopEULAStatus;
-        table[93] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, nint, uint, uint>)
-                &ISteamUGC021_GetUserContentDescriptorPreferences;
-        table[94] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, nint, uint, byte, byte>)
-                &ISteamUGC021_SetItemsDisabledLocally;
-        table[95] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, nint, uint, byte>)&ISteamUGC021_SetSubscriptionsLoadOrder;
-        table[96] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, byte>)&ISteamUGC021_MarkDownloadedItemAsUnused;
-        table[97] = (nint)(delegate* unmanaged[Thiscall]<nint, uint>)&ISteamUGC021_GetNumDownloadedItems;
-        table[98] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, nint, uint, uint>)&ISteamUGC021_GetDownloadedItems;
+        table[78] = GetLegacyForwardingThunk(78);
+        table[79] = GetLegacyForwardingThunk(79);
+        table[80] = GetLegacyForwardingThunk(80);
+        table[81] = GetLegacyForwardingThunk(81);
+        table[82] = GetLegacyForwardingThunk(82);
+        table[83] = GetLegacyForwardingThunk(83);
+        table[84] = GetLegacyForwardingThunk(84);
+        table[85] = GetLegacyForwardingThunk(85);
+        table[86] = GetLegacyForwardingThunk(86);
+        table[87] = GetLegacyForwardingThunk(87);
+        table[88] = GetLegacyForwardingThunk(88);
+        table[89] = GetLegacyForwardingThunk(89);
+        table[90] = GetLegacyForwardingThunk(90);
+        table[91] = GetLegacyForwardingThunk(91);
+        table[92] = GetLegacyForwardingThunk(92);
+        table[93] = GetLegacyForwardingThunk(93);
+        table[94] = GetLegacyForwardingThunk(94);
+        table[95] = GetLegacyForwardingThunk(95);
+        table[96] = GetLegacyForwardingThunk(96);
+        table[97] = GetLegacyForwardingThunk(97);
+        table[98] = GetLegacyForwardingThunk(98);
         return (nint)table;
     }
 }
@@ -2953,7 +2870,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_GetNumSupportedGameVersions");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, uint, uint>)GetOriginalMethod(self, 18))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, uint, uint>)GetOriginalMethodMapped(self, 18))(
                 GetOriginalInterface(self),
                 handle,
                 index
@@ -2990,7 +2907,7 @@ public static unsafe partial class Native
                     nint,
                     nint,
                     uint,
-                    byte>)GetOriginalMethod(self, 19)
+                    byte>)GetOriginalMethodMapped(self, 19)
             )(
                 GetOriginalInterface(self),
                 handle,
@@ -3022,7 +2939,10 @@ public static unsafe partial class Native
         try
         {
             return (
-                (delegate* unmanaged[Cdecl]<nint, ulong, uint, nint, uint, uint>)GetOriginalMethod(self, 20)
+                (delegate* unmanaged[Cdecl]<nint, ulong, uint, nint, uint, uint>)GetOriginalMethodMapped(
+                    self,
+                    20
+                )
             )(GetOriginalInterface(self), handle, index, pvecDescriptors, cMaxEntries);
         }
         catch (Exception error)
@@ -3341,7 +3261,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_SetAdminQuery");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, byte, byte>)GetOriginalMethod(self, 35))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, byte, byte>)GetOriginalMethodMapped(self, 35))(
                 GetOriginalInterface(self),
                 handle,
                 adminQuery
@@ -3543,7 +3463,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_CreateItem");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, uint, int, ulong>)GetOriginalMethod(self, 44))(
+            return ((delegate* unmanaged[Cdecl]<nint, uint, int, ulong>)GetOriginalMethodMapped(self, 44))(
                 GetOriginalInterface(self),
                 nConsumerAppId,
                 fileType
@@ -3563,7 +3483,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_StartItemUpdate");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, uint, ulong, ulong>)GetOriginalMethod(self, 45))(
+            return ((delegate* unmanaged[Cdecl]<nint, uint, ulong, ulong>)GetOriginalMethodMapped(self, 45))(
                 GetOriginalInterface(self),
                 nConsumerAppId,
                 nPublishedFileID
@@ -3583,7 +3503,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_SetItemTitle");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)GetOriginalMethod(self, 46))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 46))(
                 GetOriginalInterface(self),
                 handle,
                 title
@@ -3603,7 +3523,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_SetItemDescription");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)GetOriginalMethod(self, 47))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 47))(
                 GetOriginalInterface(self),
                 handle,
                 description
@@ -3623,7 +3543,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_SetItemUpdateLanguage");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)GetOriginalMethod(self, 48))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 48))(
                 GetOriginalInterface(self),
                 handle,
                 language
@@ -3643,7 +3563,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_SetItemMetadata");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)GetOriginalMethod(self, 49))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 49))(
                 GetOriginalInterface(self),
                 handle,
                 metaData
@@ -3663,7 +3583,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_SetItemVisibility");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, int, byte>)GetOriginalMethod(self, 50))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, int, byte>)GetOriginalMethodMapped(self, 50))(
                 GetOriginalInterface(self),
                 handle,
                 visibility
@@ -3688,12 +3608,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_SetItemTags");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte, byte>)GetOriginalMethod(self, 51))(
-                GetOriginalInterface(self),
-                updateHandle,
-                tags,
-                allowAdminTags
-            );
+            return (
+                (delegate* unmanaged[Cdecl]<nint, ulong, nint, byte, byte>)GetOriginalMethodMapped(self, 51)
+            )(GetOriginalInterface(self), updateHandle, tags, allowAdminTags);
         }
         catch (Exception error)
         {
@@ -3709,7 +3626,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_SetItemContent");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)GetOriginalMethod(self, 52))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 52))(
                 GetOriginalInterface(self),
                 handle,
                 contentFolder
@@ -3729,7 +3646,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_SetItemPreview");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)GetOriginalMethod(self, 53))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 53))(
                 GetOriginalInterface(self),
                 handle,
                 previewFile
@@ -3749,7 +3666,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_SetAllowLegacyUpload");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, byte, byte>)GetOriginalMethod(self, 54))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, byte, byte>)GetOriginalMethodMapped(self, 54))(
                 GetOriginalInterface(self),
                 handle,
                 allowLegacyUpload
@@ -3769,7 +3686,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_RemoveAllItemKeyValueTags");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, byte>)GetOriginalMethod(self, 55))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, byte>)GetOriginalMethodMapped(self, 55))(
                 GetOriginalInterface(self),
                 handle
             );
@@ -3788,7 +3705,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_RemoveItemKeyValueTags");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)GetOriginalMethod(self, 56))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 56))(
                 GetOriginalInterface(self),
                 handle,
                 key
@@ -3808,12 +3725,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_AddItemKeyValueTag");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, nint, byte>)GetOriginalMethod(self, 57))(
-                GetOriginalInterface(self),
-                handle,
-                key,
-                value
-            );
+            return (
+                (delegate* unmanaged[Cdecl]<nint, ulong, nint, nint, byte>)GetOriginalMethodMapped(self, 57)
+            )(GetOriginalInterface(self), handle, key, value);
         }
         catch (Exception error)
         {
@@ -3829,12 +3743,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_AddItemPreviewFile");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, int, byte>)GetOriginalMethod(self, 58))(
-                GetOriginalInterface(self),
-                handle,
-                previewFile,
-                type
-            );
+            return (
+                (delegate* unmanaged[Cdecl]<nint, ulong, nint, int, byte>)GetOriginalMethodMapped(self, 58)
+            )(GetOriginalInterface(self), handle, previewFile, type);
         }
         catch (Exception error)
         {
@@ -3850,7 +3761,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_AddItemPreviewVideo");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)GetOriginalMethod(self, 59))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 59))(
                 GetOriginalInterface(self),
                 handle,
                 videoID
@@ -3875,12 +3786,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_UpdateItemPreviewFile");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, uint, nint, byte>)GetOriginalMethod(self, 60))(
-                GetOriginalInterface(self),
-                handle,
-                index,
-                previewFile
-            );
+            return (
+                (delegate* unmanaged[Cdecl]<nint, ulong, uint, nint, byte>)GetOriginalMethodMapped(self, 60)
+            )(GetOriginalInterface(self), handle, index, previewFile);
         }
         catch (Exception error)
         {
@@ -3896,12 +3804,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_UpdateItemPreviewVideo");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, uint, nint, byte>)GetOriginalMethod(self, 61))(
-                GetOriginalInterface(self),
-                handle,
-                index,
-                videoID
-            );
+            return (
+                (delegate* unmanaged[Cdecl]<nint, ulong, uint, nint, byte>)GetOriginalMethodMapped(self, 61)
+            )(GetOriginalInterface(self), handle, index, videoID);
         }
         catch (Exception error)
         {
@@ -3917,7 +3822,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_RemoveItemPreview");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, uint, byte>)GetOriginalMethod(self, 62))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, uint, byte>)GetOriginalMethodMapped(self, 62))(
                 GetOriginalInterface(self),
                 handle,
                 index
@@ -3937,7 +3842,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_AddContentDescriptor");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, int, byte>)GetOriginalMethod(self, 63))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, int, byte>)GetOriginalMethodMapped(self, 63))(
                 GetOriginalInterface(self),
                 handle,
                 descid
@@ -3957,7 +3862,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_RemoveContentDescriptor");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, int, byte>)GetOriginalMethod(self, 64))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, int, byte>)GetOriginalMethodMapped(self, 64))(
                 GetOriginalInterface(self),
                 handle,
                 descid
@@ -3982,12 +3887,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_SetRequiredGameVersions");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, nint, byte>)GetOriginalMethod(self, 65))(
-                GetOriginalInterface(self),
-                handle,
-                gameBranchMin,
-                gameBranchMax
-            );
+            return (
+                (delegate* unmanaged[Cdecl]<nint, ulong, nint, nint, byte>)GetOriginalMethodMapped(self, 65)
+            )(GetOriginalInterface(self), handle, gameBranchMin, gameBranchMax);
         }
         catch (Exception error)
         {
@@ -4003,7 +3905,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_SubmitItemUpdate");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, ulong>)GetOriginalMethod(self, 66))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, ulong>)GetOriginalMethodMapped(self, 66))(
                 GetOriginalInterface(self),
                 handle,
                 changeNote
@@ -4049,7 +3951,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_SetUserItemVote");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, byte, ulong>)GetOriginalMethod(self, 68))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, byte, ulong>)GetOriginalMethodMapped(self, 68))(
                 GetOriginalInterface(self),
                 nPublishedFileID,
                 voteUp
@@ -4069,7 +3971,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_GetUserItemVote");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong>)GetOriginalMethod(self, 69))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 69))(
                 GetOriginalInterface(self),
                 nPublishedFileID
             );
@@ -4088,7 +3990,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_AddItemToFavorites");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, uint, ulong, ulong>)GetOriginalMethod(self, 70))(
+            return ((delegate* unmanaged[Cdecl]<nint, uint, ulong, ulong>)GetOriginalMethodMapped(self, 70))(
                 GetOriginalInterface(self),
                 nAppId,
                 nPublishedFileID
@@ -4108,7 +4010,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_RemoveItemFromFavorites");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, uint, ulong, ulong>)GetOriginalMethod(self, 71))(
+            return ((delegate* unmanaged[Cdecl]<nint, uint, ulong, ulong>)GetOriginalMethodMapped(self, 71))(
                 GetOriginalInterface(self),
                 nAppId,
                 nPublishedFileID
@@ -4128,7 +4030,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_SubscribeItem");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong>)GetOriginalMethod(self, 72))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 72))(
                 GetOriginalInterface(self),
                 nPublishedFileID
             );
@@ -4147,7 +4049,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_UnsubscribeItem");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong>)GetOriginalMethod(self, 73))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 73))(
                 GetOriginalInterface(self),
                 nPublishedFileID
             );
@@ -4274,12 +4176,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_GetItemDownloadInfo");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, nint, byte>)GetOriginalMethod(self, 78))(
-                GetOriginalInterface(self),
-                nPublishedFileID,
-                bytesDownloaded,
-                bytesTotal
-            );
+            return (
+                (delegate* unmanaged[Cdecl]<nint, ulong, nint, nint, byte>)GetOriginalMethodMapped(self, 78)
+            )(GetOriginalInterface(self), nPublishedFileID, bytesDownloaded, bytesTotal);
         }
         catch (Exception error)
         {
@@ -4295,7 +4194,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_DownloadItem");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, byte, byte>)GetOriginalMethod(self, 79))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, byte, byte>)GetOriginalMethodMapped(self, 79))(
                 GetOriginalInterface(self),
                 nPublishedFileID,
                 highPriority
@@ -4319,7 +4218,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_BInitWorkshopForGameServer");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, uint, nint, byte>)GetOriginalMethod(self, 80))(
+            return ((delegate* unmanaged[Cdecl]<nint, uint, nint, byte>)GetOriginalMethodMapped(self, 80))(
                 GetOriginalInterface(self),
                 unWorkshopDepotID,
                 folder
@@ -4339,7 +4238,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_SuspendDownloads");
         try
         {
-            ((delegate* unmanaged[Cdecl]<nint, byte, void>)GetOriginalMethod(self, 81))(
+            ((delegate* unmanaged[Cdecl]<nint, byte, void>)GetOriginalMethodMapped(self, 81))(
                 GetOriginalInterface(self),
                 suspend
             );
@@ -4362,7 +4261,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_StartPlaytimeTracking");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, uint, ulong>)GetOriginalMethod(self, 82))(
+            return ((delegate* unmanaged[Cdecl]<nint, nint, uint, ulong>)GetOriginalMethodMapped(self, 82))(
                 GetOriginalInterface(self),
                 pvecPublishedFileID,
                 unNumPublishedFileIDs
@@ -4386,7 +4285,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_StopPlaytimeTracking");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, uint, ulong>)GetOriginalMethod(self, 83))(
+            return ((delegate* unmanaged[Cdecl]<nint, nint, uint, ulong>)GetOriginalMethodMapped(self, 83))(
                 GetOriginalInterface(self),
                 pvecPublishedFileID,
                 unNumPublishedFileIDs
@@ -4406,7 +4305,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_StopPlaytimeTrackingForAllItems");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong>)GetOriginalMethod(self, 84))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong>)GetOriginalMethodMapped(self, 84))(
                 GetOriginalInterface(self)
             );
         }
@@ -4428,7 +4327,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_AddDependency");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong, ulong>)GetOriginalMethod(self, 85))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong, ulong>)GetOriginalMethodMapped(self, 85))(
                 GetOriginalInterface(self),
                 nParentPublishedFileID,
                 nChildPublishedFileID
@@ -4452,7 +4351,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_RemoveDependency");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong, ulong>)GetOriginalMethod(self, 86))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong, ulong>)GetOriginalMethodMapped(self, 86))(
                 GetOriginalInterface(self),
                 nParentPublishedFileID,
                 nChildPublishedFileID
@@ -4472,7 +4371,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_AddAppDependency");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, uint, ulong>)GetOriginalMethod(self, 87))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, uint, ulong>)GetOriginalMethodMapped(self, 87))(
                 GetOriginalInterface(self),
                 nPublishedFileID,
                 nAppID
@@ -4492,7 +4391,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_RemoveAppDependency");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, uint, ulong>)GetOriginalMethod(self, 88))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, uint, ulong>)GetOriginalMethodMapped(self, 88))(
                 GetOriginalInterface(self),
                 nPublishedFileID,
                 nAppID
@@ -4512,7 +4411,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_GetAppDependencies");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong>)GetOriginalMethod(self, 89))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 89))(
                 GetOriginalInterface(self),
                 nPublishedFileID
             );
@@ -4531,7 +4430,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_DeleteItem");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong>)GetOriginalMethod(self, 90))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 90))(
                 GetOriginalInterface(self),
                 nPublishedFileID
             );
@@ -4550,7 +4449,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_ShowWorkshopEULA");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethod(self, 91))(
+            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethodMapped(self, 91))(
                 GetOriginalInterface(self)
             );
         }
@@ -4568,7 +4467,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_GetWorkshopEULAStatus");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong>)GetOriginalMethod(self, 92))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong>)GetOriginalMethodMapped(self, 92))(
                 GetOriginalInterface(self)
             );
         }
@@ -4590,7 +4489,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_GetUserContentDescriptorPreferences");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, uint, uint>)GetOriginalMethod(self, 93))(
+            return ((delegate* unmanaged[Cdecl]<nint, nint, uint, uint>)GetOriginalMethodMapped(self, 93))(
                 GetOriginalInterface(self),
                 pvecDescriptors,
                 cMaxEntries
@@ -4615,12 +4514,9 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_SetItemsDisabledLocally");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, uint, byte, byte>)GetOriginalMethod(self, 94))(
-                GetOriginalInterface(self),
-                pvecPublishedFileIDs,
-                unNumPublishedFileIDs,
-                disabledLocally
-            );
+            return (
+                (delegate* unmanaged[Cdecl]<nint, nint, uint, byte, byte>)GetOriginalMethodMapped(self, 94)
+            )(GetOriginalInterface(self), pvecPublishedFileIDs, unNumPublishedFileIDs, disabledLocally);
         }
         catch (Exception error)
         {
@@ -4640,7 +4536,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_SetSubscriptionsLoadOrder");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, uint, byte>)GetOriginalMethod(self, 95))(
+            return ((delegate* unmanaged[Cdecl]<nint, nint, uint, byte>)GetOriginalMethodMapped(self, 95))(
                 GetOriginalInterface(self),
                 pvecPublishedFileIDs,
                 unNumPublishedFileIDs
@@ -4660,7 +4556,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_MarkDownloadedItemAsUnused");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, byte>)GetOriginalMethod(self, 96))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, byte>)GetOriginalMethodMapped(self, 96))(
                 GetOriginalInterface(self),
                 nPublishedFileID
             );
@@ -4679,7 +4575,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_GetNumDownloadedItems");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, uint>)GetOriginalMethod(self, 97))(
+            return ((delegate* unmanaged[Cdecl]<nint, uint>)GetOriginalMethodMapped(self, 97))(
                 GetOriginalInterface(self)
             );
         }
@@ -4701,7 +4597,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC021_GetDownloadedItems");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, uint, uint>)GetOriginalMethod(self, 98))(
+            return ((delegate* unmanaged[Cdecl]<nint, nint, uint, uint>)GetOriginalMethodMapped(self, 98))(
                 GetOriginalInterface(self),
                 pvecPublishedFileIDs,
                 cMaxEntries
@@ -4767,14 +4663,9 @@ public static unsafe partial class Native
         table[17] = (nint)
             (delegate* unmanaged[Cdecl]<nint, ulong, uint, uint, nint, uint, nint, uint, byte>)
                 &ISteamUGC021_GetQueryUGCKeyValueTagVariant17;
-        table[18] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, uint, uint>)&ISteamUGC021_GetNumSupportedGameVersions;
-        table[19] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, uint, uint, nint, nint, uint, byte>)
-                &ISteamUGC021_GetSupportedGameVersionData;
-        table[20] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, uint, nint, uint, uint>)
-                &ISteamUGC021_GetQueryUGCContentDescriptors;
+        table[18] = GetLegacyForwardingThunk(18);
+        table[19] = GetLegacyForwardingThunk(19);
+        table[20] = GetLegacyForwardingThunk(20);
         table[21] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong, byte>)&ISteamUGC021_ReleaseQueryUGCRequest;
         table[22] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)&ISteamUGC021_AddRequiredTag;
         table[23] = (nint)
@@ -4798,7 +4689,7 @@ public static unsafe partial class Native
         table[33] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)&ISteamUGC021_SetLanguage;
         table[34] = (nint)
             (delegate* unmanaged[Cdecl]<nint, ulong, uint, byte>)&ISteamUGC021_SetAllowCachedResponse;
-        table[35] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong, byte, byte>)&ISteamUGC021_SetAdminQuery;
+        table[35] = GetLegacyForwardingThunk(35);
         table[36] = (nint)
             (delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)&ISteamUGC021_SetCloudFileNameFilter;
         table[37] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong, byte, byte>)&ISteamUGC021_SetMatchAnyTag;
@@ -4813,55 +4704,37 @@ public static unsafe partial class Native
             (delegate* unmanaged[Cdecl]<nint, ulong, nint, nint, byte>)&ISteamUGC021_AddRequiredKeyValueTag;
         table[43] = (nint)
             (delegate* unmanaged[Cdecl]<nint, ulong, uint, ulong>)&ISteamUGC021_RequestUGCDetails;
-        table[44] = (nint)(delegate* unmanaged[Cdecl]<nint, uint, int, ulong>)&ISteamUGC021_CreateItem;
-        table[45] = (nint)(delegate* unmanaged[Cdecl]<nint, uint, ulong, ulong>)&ISteamUGC021_StartItemUpdate;
-        table[46] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)&ISteamUGC021_SetItemTitle;
-        table[47] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)&ISteamUGC021_SetItemDescription;
-        table[48] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)&ISteamUGC021_SetItemUpdateLanguage;
-        table[49] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)&ISteamUGC021_SetItemMetadata;
-        table[50] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong, int, byte>)&ISteamUGC021_SetItemVisibility;
-        table[51] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, nint, byte, byte>)&ISteamUGC021_SetItemTags;
-        table[52] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)&ISteamUGC021_SetItemContent;
-        table[53] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)&ISteamUGC021_SetItemPreview;
-        table[54] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, byte, byte>)&ISteamUGC021_SetAllowLegacyUpload;
-        table[55] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, byte>)&ISteamUGC021_RemoveAllItemKeyValueTags;
-        table[56] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)&ISteamUGC021_RemoveItemKeyValueTags;
-        table[57] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, nint, nint, byte>)&ISteamUGC021_AddItemKeyValueTag;
-        table[58] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, nint, int, byte>)&ISteamUGC021_AddItemPreviewFile;
-        table[59] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)&ISteamUGC021_AddItemPreviewVideo;
-        table[60] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, uint, nint, byte>)&ISteamUGC021_UpdateItemPreviewFile;
-        table[61] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, uint, nint, byte>)&ISteamUGC021_UpdateItemPreviewVideo;
-        table[62] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, uint, byte>)&ISteamUGC021_RemoveItemPreview;
-        table[63] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, int, byte>)&ISteamUGC021_AddContentDescriptor;
-        table[64] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, int, byte>)&ISteamUGC021_RemoveContentDescriptor;
-        table[65] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, nint, nint, byte>)&ISteamUGC021_SetRequiredGameVersions;
-        table[66] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, nint, ulong>)&ISteamUGC021_SubmitItemUpdate;
+        table[44] = GetLegacyForwardingThunk(44);
+        table[45] = GetLegacyForwardingThunk(45);
+        table[46] = GetLegacyForwardingThunk(46);
+        table[47] = GetLegacyForwardingThunk(47);
+        table[48] = GetLegacyForwardingThunk(48);
+        table[49] = GetLegacyForwardingThunk(49);
+        table[50] = GetLegacyForwardingThunk(50);
+        table[51] = GetLegacyForwardingThunk(51);
+        table[52] = GetLegacyForwardingThunk(52);
+        table[53] = GetLegacyForwardingThunk(53);
+        table[54] = GetLegacyForwardingThunk(54);
+        table[55] = GetLegacyForwardingThunk(55);
+        table[56] = GetLegacyForwardingThunk(56);
+        table[57] = GetLegacyForwardingThunk(57);
+        table[58] = GetLegacyForwardingThunk(58);
+        table[59] = GetLegacyForwardingThunk(59);
+        table[60] = GetLegacyForwardingThunk(60);
+        table[61] = GetLegacyForwardingThunk(61);
+        table[62] = GetLegacyForwardingThunk(62);
+        table[63] = GetLegacyForwardingThunk(63);
+        table[64] = GetLegacyForwardingThunk(64);
+        table[65] = GetLegacyForwardingThunk(65);
+        table[66] = GetLegacyForwardingThunk(66);
         table[67] = (nint)
             (delegate* unmanaged[Cdecl]<nint, ulong, nint, nint, int>)&ISteamUGC021_GetItemUpdateProgress;
-        table[68] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong, byte, ulong>)&ISteamUGC021_SetUserItemVote;
-        table[69] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong, ulong>)&ISteamUGC021_GetUserItemVote;
-        table[70] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, uint, ulong, ulong>)&ISteamUGC021_AddItemToFavorites;
-        table[71] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, uint, ulong, ulong>)&ISteamUGC021_RemoveItemFromFavorites;
-        table[72] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong, ulong>)&ISteamUGC021_SubscribeItem;
-        table[73] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong, ulong>)&ISteamUGC021_UnsubscribeItem;
+        table[68] = GetLegacyForwardingThunk(68);
+        table[69] = GetLegacyForwardingThunk(69);
+        table[70] = GetLegacyForwardingThunk(70);
+        table[71] = GetLegacyForwardingThunk(71);
+        table[72] = GetLegacyForwardingThunk(72);
+        table[73] = GetLegacyForwardingThunk(73);
         table[74] = (nint)(delegate* unmanaged[Cdecl]<nint, byte, uint>)&ISteamUGC021_GetNumSubscribedItems;
         table[75] = (nint)
             (delegate* unmanaged[Cdecl]<nint, nint, uint, byte, uint>)&ISteamUGC021_GetSubscribedItems;
@@ -4869,41 +4742,27 @@ public static unsafe partial class Native
         table[77] = (nint)
             (delegate* unmanaged[Cdecl]<nint, ulong, nint, nint, uint, nint, byte>)
                 &ISteamUGC021_GetItemInstallInfo;
-        table[78] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, nint, nint, byte>)&ISteamUGC021_GetItemDownloadInfo;
-        table[79] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong, byte, byte>)&ISteamUGC021_DownloadItem;
-        table[80] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, uint, nint, byte>)&ISteamUGC021_BInitWorkshopForGameServer;
-        table[81] = (nint)(delegate* unmanaged[Cdecl]<nint, byte, void>)&ISteamUGC021_SuspendDownloads;
-        table[82] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, nint, uint, ulong>)&ISteamUGC021_StartPlaytimeTracking;
-        table[83] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, nint, uint, ulong>)&ISteamUGC021_StopPlaytimeTracking;
-        table[84] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong>)&ISteamUGC021_StopPlaytimeTrackingForAllItems;
-        table[85] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong, ulong, ulong>)&ISteamUGC021_AddDependency;
-        table[86] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, ulong, ulong>)&ISteamUGC021_RemoveDependency;
-        table[87] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, uint, ulong>)&ISteamUGC021_AddAppDependency;
-        table[88] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, uint, ulong>)&ISteamUGC021_RemoveAppDependency;
-        table[89] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong, ulong>)&ISteamUGC021_GetAppDependencies;
-        table[90] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong, ulong>)&ISteamUGC021_DeleteItem;
-        table[91] = (nint)(delegate* unmanaged[Cdecl]<nint, byte>)&ISteamUGC021_ShowWorkshopEULA;
-        table[92] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong>)&ISteamUGC021_GetWorkshopEULAStatus;
-        table[93] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, nint, uint, uint>)
-                &ISteamUGC021_GetUserContentDescriptorPreferences;
-        table[94] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, nint, uint, byte, byte>)&ISteamUGC021_SetItemsDisabledLocally;
-        table[95] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, nint, uint, byte>)&ISteamUGC021_SetSubscriptionsLoadOrder;
-        table[96] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, byte>)&ISteamUGC021_MarkDownloadedItemAsUnused;
-        table[97] = (nint)(delegate* unmanaged[Cdecl]<nint, uint>)&ISteamUGC021_GetNumDownloadedItems;
-        table[98] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, nint, uint, uint>)&ISteamUGC021_GetDownloadedItems;
+        table[78] = GetLegacyForwardingThunk(78);
+        table[79] = GetLegacyForwardingThunk(79);
+        table[80] = GetLegacyForwardingThunk(80);
+        table[81] = GetLegacyForwardingThunk(81);
+        table[82] = GetLegacyForwardingThunk(82);
+        table[83] = GetLegacyForwardingThunk(83);
+        table[84] = GetLegacyForwardingThunk(84);
+        table[85] = GetLegacyForwardingThunk(85);
+        table[86] = GetLegacyForwardingThunk(86);
+        table[87] = GetLegacyForwardingThunk(87);
+        table[88] = GetLegacyForwardingThunk(88);
+        table[89] = GetLegacyForwardingThunk(89);
+        table[90] = GetLegacyForwardingThunk(90);
+        table[91] = GetLegacyForwardingThunk(91);
+        table[92] = GetLegacyForwardingThunk(92);
+        table[93] = GetLegacyForwardingThunk(93);
+        table[94] = GetLegacyForwardingThunk(94);
+        table[95] = GetLegacyForwardingThunk(95);
+        table[96] = GetLegacyForwardingThunk(96);
+        table[97] = GetLegacyForwardingThunk(97);
+        table[98] = GetLegacyForwardingThunk(98);
         return (nint)table;
     }
 }

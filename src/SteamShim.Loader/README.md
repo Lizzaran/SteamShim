@@ -119,7 +119,12 @@ barrier: it waits until the attach has completed and is a no-op returning
 success afterwards. To trace the emulation inside the game process:
 set `SHIM_DEBUG_LOG=<file>` as an environment variable - the DLL writes its
 bootstrap/registry/CreateInterface trace into it (the loader passes the
-variable on to the game). Multiple DLLs are allowed: `--dll "a.dll;b.dll"`
+variable on to the game). To write a machine-readable compatibility report,
+set `SHIM_COMPAT_REPORT_DIR=<directory>`; each game process writes
+`steamshim-compat-<pid>.json` with the live-registry state and, for every
+dynamically resolved interface version, which adapters were mounted and why
+others were skipped. Without the variable no report is written. Multiple DLLs
+are allowed: `--dll "a.dll;b.dll"`
 or INI `Dll=` with semicolons.
 
 **Steam overlay ([Misc] Overlay=true, enabled in the shipped SteamShim.ini):**
@@ -184,6 +189,27 @@ never opens a competing session during startup.
   ships along inside the game process. The checked-in registry remains
   only as a fallback ( e.g. 32-bit targets where the x64 patterns do not
   apply )
+- **Newer-version ABI tolerance**: on x64, adapted forwarders use generated
+  over-arity stubs and recovered locals without float arguments mount without
+  an anchor proof, including pointer arguments. On x86 the live registry also
+  reads the flat thunk's stack-argument word count and selects generated
+  variants with up to eight extra raw words; float/double signatures,
+  register saves after argument preparation and non-flat methods without
+  readable argument evidence remain anchor-gated. The TrackAppUsageEvent
+  register-save shape is decoded. A newly imported interface version has exact
+  static adapters for both architectures.
+  Strict mode is opt-in: `SHIM_STRICT_ABI=1` blocks adapter mounting above the
+  family's generated evidence upper bound ( highest version in header/catalog
+  evidence ) while still serving the pass-through table. Without it, unknown
+  newer versions remain optimistically tolerant.
+  Struct-layout changes are gated separately by the declaration-level
+  `structLayouts` evidence in `abi-history.json` ( schema `/2` ); the
+  stack-arity evidence above does not replace it.
+- **New catalog methods are visible**: the compatibility report lists every
+  live flat method that the catalog does not know (`unrecognizedLiveMethods`)
+  and counts all live methods per family (`liveMethodCount`), including for
+  unknown families. These methods stay pass-through until a curated handler
+  exists; the automatic catalog import can then adopt them by exact signature.
 - **`Steam_IsKnownInterface` is truthful**: for versions unknown to us, our
   flat API asks the REAL client ( its own export ), not the CreateInterface
   factory - the factory does not know sub-interfaces such as SteamInput006
@@ -526,6 +552,13 @@ must report `status=ready`, `integrity.passed=true` and `dllInjection=clear`.
 - **Debug trace**: `SHIM_DEBUG_LOG=<file>` is passed on to the game so that
   the injected DLL writes its complete trace (bootstrap, hooks, cloaking,
   overlay) into it - without the variable the environment stays untouched.
+- **Compatibility report**: set
+  `SHIM_COMPAT_REPORT_DIR=<directory>` to receive one
+  `steamshim-compat-<pid>.json` per game process. The report records the
+  live-registry status, discovery source and pinned interface versions, plus
+  every dynamically resolved interface version with its adapter decisions,
+  skip reasons, the evidence upper bound (`abiEvidenceUpperBound`), and the
+  live methods unknown to the catalog (`unrecognizedLiveMethods`).
 - The loader itself leaves nothing behind in the game folder and can vanish
   right after launch + bootstrap via `--no-wait`; the injected module stays
   active, cloaked.

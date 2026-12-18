@@ -8,6 +8,10 @@ Use [build-release.ps1](../build-release.ps1) for routine work. The [build guide
 | [generate.py](generate.py) and [generate_legacy.py](generate_legacy.py) | Generate C# sources from project metadata | Generate, Test |
 | [finalize_pe.py](finalize_pe.py) | Post-process the Windows build output | Build, Release, Test |
 | [generate_flat_registry.py](generate_flat_registry.py) | Standalone metadata utility | Manual only |
+| [derive_abi_history.py](derive_abi_history.py) | Derive ABI and struct-layout evidence from archived SDK headers | Import, manual only |
+| [import_catalog.py](import_catalog.py) | Import new interface versions from SDK headers into generated catalog data | Import, manual only |
+| [register_snapshot.py](register_snapshot.py) | Persist a local SDK snapshot in `sdk-sources.json` and the header cache | Import, manual only |
+| [steam_abi.py](steam_abi.py), [steam_sdk.py](steam_sdk.py), [steam_catalog.py](steam_catalog.py) | Shared signature, header and catalog evidence modules | Generator, manual tools |
 | [HookBench](HookBench/) | Performance measurements | Manual only |
 | [SteamApiHost](SteamApiHost/) | Diagnostic host | Manual only |
 
@@ -22,3 +26,140 @@ The reference files are [api-core.json](../tests/Shared/Contracts/api-core.json)
 - With no flag, the original three-argument command still honors `STEAMSHIM_CAPTURE_CONTRACTS=1`. Explicit flags take precedence. Invalid command lines return exit code 2.
 
 Run `dotnet run --project tools/ContractVerifier -- --help` for the argument order. Run `pwsh -File tests/Check-ContractVerifier.ps1` to test the verifier in a temporary directory without building the rest of the solution.
+
+## ABI history
+
+[derive_abi_history.py](derive_abi_history.py) parses the public interface
+headers and the layout-bearing public headers of the SDK snapshots listed in
+[sdk-sources.json](../build/metadata/sdk-sources.json) and writes
+[abi-history.json](../build/metadata/abi-history.json). The manifest tracks the
+ten interface headers plus `steam_api_common.h`, `steamclientpublic.h`,
+`steamnetworkingtypes.h` and `steamtypes.h`, so the history includes
+`CSteamID`, `CGameID` and `SteamNetworkingIdentity` as well as the callback
+and result structs declared by interface headers.
+
+Schema `steamshim.abi-history/2` records the method signatures of every
+interface version, a declaration-level layout fingerprint for the
+structs/classes referenced by catalog adapters, and per-method signature and
+layout lower bounds. A layout fingerprint contains the ordered data members,
+resolved array bounds, the active `#pragma pack` value and the recursive
+layout hashes of referenced declared types. Both preprocessor branches of a
+declaration are retained ( conservative ), so this is declaration evidence,
+not a compiled `sizeof`/`offsetof` measurement.
+[struct-targets.json](../build/metadata/struct-targets.json) names the
+methods whose handlers read or write a pointer-passed layout; by-value layout
+references are detected from the method signature automatically.
+The generator merges each archive-derived lower bound with the curated gate
+data in [abi-overrides.json](../build/metadata/abi-overrides.json) using
+`max()`: imported header evidence can tighten a gate, but it cannot weaken a
+curated gate. Direct forwarders remain ungated because they use the generic
+pass-through thunk.
+Moving the curated gates into data keeps evidence out of the handler code in
+`generate.py`. The evidence tools use `steam_abi.py`, `steam_sdk.py` and
+`steam_catalog.py`; they never import the generator.
+
+The `Import` task runs the whole chain ( see below ). For background use,
+`python tools/derive_abi_history.py --download` fetches the listed header
+files into the local artifacts cache; local manifest entries (`"local": true`,
+without a commit) are skipped by `--download` and read from the same cache.
+[register_snapshot.py](register_snapshot.py) validates every tracked SDK header,
+copies it to `artifacts/sdk-headers/<label>` and appends or replaces the local
+entry in `sdk-sources.json`. No local path is recorded.
+For an archive, pass
+`--headers-root <directory>` with one subdirectory per SDK label containing
+the public headers. For a one-off local snapshot that should not be persisted,
+pass `--snapshot <label>=<directory>` to the history tool. The generator
+validates the history file's schema and checks its ABI-stability and
+tolerance flags against the catalog signatures on every generation.
+
+## Automatic catalog import
+
+New interface versions come from SDK headers, not hand-edited tables:
+
+```powershell
+./build-release.ps1 Import -SdkDirectory <new-sdk-directory> -Label <snapshot>
+```
+
+`Import` validates the SDK directory, runs `register_snapshot.py --dry-run`,
+runs `import_catalog.py`, persists the local headers with
+`register_snapshot.py`, derives the history with `--download` and then runs
+`Verify.ps1`. Add `-SkipTest` to regenerate and format without the full test
+pipeline, or `-DryRun` to inspect and validate the import without writing
+anything. The same steps can be run by hand:
+
+```powershell
+python tools/import_catalog.py --sdk <new-sdk-directory> --label <snapshot>
+python tools/register_snapshot.py --sdk <new-sdk-directory> --label <snapshot>
+python tools/derive_abi_history.py --download
+pwsh -File build/Generate.ps1
+```
+
+The local snapshot is recorded in `sdk-sources.json` and its headers are
+copied to `artifacts/sdk-headers/<snapshot>`; later history runs include it
+automatically, without `--snapshot`. The cache is not versioned, so on another
+checkout provide the SDK and rerun `Import` ( or copy that cache directory )
+when regenerating the history. The checked-in history contains the header
+hashes and evidence, so normal builds do not need the SDK again.
+
+- Vtable slots are derived from the header declaration order, with MSVC's
+  reverse ordering of same-name overloads. The test suite validates that rule
+  against every method in the curated catalog (465/465 when the archived
+  headers are cached).
+- Methods whose normalized C++ signature exactly matches a curated handler
+  reuse that handler. The key includes the family, method name, return type
+  and parameter types, so overloads such as `GetStat(float*)` and
+  `GetStat(int32*)` cannot inherit each other's semantics. Methods without an
+  exact handler become direct forwarders. An unknown method never picks up a
+  handler merely because its name or family looks familiar.
+- New versions are written to
+  [imported-methods.json](../build/metadata/imported-methods.json), never into
+  the audited base catalog. Re-importing a label replaces that label's old
+  entries. Retracted imports and their generated tables are removed on the
+  next generation.
+- New interface families are recorded as observations but are not imported
+  into the static catalog by default, because the runtime already forwards
+  unknown families safely. Pass `--include-new-families` to opt in; their
+  methods are direct forwarders until audited.
+- The generator refuses to emit an imported interface before
+  `derive_abi_history.py` has produced matching evidence for it. This keeps
+  the import -> evidence -> generate order explicit.
+- New methods of an interface version that is already curated (same version
+  string) are not added to the static catalog; they are still discovered by
+  the runtime and shown in the compatibility report.
+
+Evidence flags in `abi-history.json` stay conservative for old ABI layouts.
+Runtime tolerance for newer versions is a separate policy documented below.
+
+## ABI tolerance
+
+- On x64, adapted forwarders use the fixed-arity tolerant stubs
+  (`TolerantInterfaces.g.cs`). `recovered_local` stubs are mounted for newer
+  versions without an anchor proof when their return type and arguments are
+  not floating point; pointer arguments (`nint`) are included. Float/double
+  locals remain proof-gated.
+- On x86 thiscall callees pop their own arguments, so a fixed catalog stub
+  cannot safely be handed a newer method that added tail arguments. The live
+  registry reads the stack-argument word count from the game's flat thunk
+  (`RuntimeSlotRegistry.ReadThunkArgumentSlots32`). For audited pointer/scalar
+  shapes, `X86TolerantInterfaces.g.cs` then supplies variants with 1-8 extra
+  raw `nint` stack words, preserving the tail in the original call and in the
+  wrapper epilogue. Float/double signatures, register saves *after* argument
+  preparation has started, and non-flat methods without readable argument
+  evidence stay on the anchor-proof path. Register saves before the first
+  argument push, and a compiler-reserved tail block after pushes ( the
+  `TrackAppUsageEvent` shape ), are decoded and covered by
+  `tests/Check-NativeX86.ps1` in a real 32-bit process.
+- This stack-shape evidence is about stack and register layout, not struct
+  layouts. Struct-layout changes are covered separately by the
+  declaration-level `structLayouts` evidence in `abi-history.json` ( schema
+  `/2` ); curated RVA/layout gates remain the authority for handler-accessed
+  pointer layouts listed in `struct-targets.json` and for declarations not
+  present in the archive.
+- **Strict mode is opt-in**: set `SHIM_STRICT_ABI=1` to refuse adapter
+  mounting for any interface version above the family's generated
+  `GetAbiEvidenceUpperBound` ( highest version in header/catalog evidence ).
+  The pass-through table still serves the game, so this is a conservative
+  policy rather than a compatibility failure. The default stays optimistic
+  for unknown newer versions. The generated bounds are also written to
+  `artifacts/reports/generation/abi-gates.json` and surfaced as
+  `abiEvidenceUpperBound` in the compatibility report.

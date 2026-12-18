@@ -1,0 +1,60 @@
+{
+  "schema": "steamshim.struct-targets/1",
+  "targets": [
+    {
+      "name": "FriendGameInfo_t",
+      "methods": [
+        {
+          "interface": "ISteamFriends018",
+          "slot": 7,
+          "method": "GetFriendGamePlayed"
+        }
+      ],
+      "reason": "GetFriendGamePlayed rewrites CGameID/CSteamID fields through the caller's FriendGameInfo_t buffer."
+    },
+    {
+      "name": "LeaderboardEntry_t",
+      "methods": [
+        {
+          "interface": "ISteamUserStats013",
+          "slot": 29,
+          "method": "GetDownloadedLeaderboardEntry"
+        }
+      ],
+      "reason": "GetDownloadedLeaderboardEntry copies a fixed 32-byte LeaderboardEntry_t payload."
+    },
+    {
+      "name": "SteamItemDetails_t",
+      "methods": [
+        {
+          "interface": "ISteamInventory003",
+          "slot": 1,
+          "method": "GetResultItems"
+        }
+      ],
+      "reason": "Inventory GetResultItems writes SteamItemDetails_t entries with fixed field offsets."
+    },
+    {
+      "name": "SteamParamStringArray_t",
+      "methods": [
+        {
+          "interface": "ISteamUGC021",
+          "slot": 23,
+          "method": "AddRequiredTagGroup"
+        }
+      ],
+      "reason": "UGC AddRequiredTagGroup reads the caller's SteamParamStringArray_t string array."
+    },
+    {
+      "name": "SteamUGCDetails_t",
+      "methods": [
+        {
+          "interface": "ISteamUGC021",
+          "slot": 5,
+          "method": "GetQueryUGCResult"
+        }
+      ],
+      "reason": "Workshop GetQueryUGCResult fills a caller-owned SteamUGCDetails_t via the fixed DetailsSize byte range."
+    }
+  ]
+}

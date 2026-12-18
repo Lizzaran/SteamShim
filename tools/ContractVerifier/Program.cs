@@ -88,7 +88,7 @@ static void VerifyLayouts(Assembly assembly)
     var native = assembly.GetType("SteamShim.Native", throwOnError: true)!;
     var expected = new Dictionary<string, (int Size, (string Field, int Offset)[] Fields)>
     {
-        ["InterfaceWrapper"] = (24, [("Vtable", 0), ("Original", 8), ("ContextHandle", 16)]),
+        ["InterfaceWrapper"] = (32, [("Vtable", 0), ("Original", 8), ("ContextHandle", 16), ("SlotMap", 24)]),
         ["NativeModuleRange"] = (24, [("Start", 0), ("End", 8), ("Protection", 16), ("Reserved", 20)]),
         ["NativeInventoryItem"] = (
             16,

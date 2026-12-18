@@ -1,0 +1,75 @@
+{
+  "schema": "steamshim.sdk-sources/1",
+  "repository": "https://github.com/rlabrecque/SteamworksSDK",
+  "headerDirectory": "public/steam",
+  "headers": [
+    "isteamappticket.h",
+    "isteamapps.h",
+    "isteamclient.h",
+    "isteamfriends.h",
+    "isteaminventory.h",
+    "isteamremotestorage.h",
+    "isteamugc.h",
+    "isteamuser.h",
+    "isteamuserstats.h",
+    "isteamutils.h",
+    "steam_api_common.h",
+    "steamclientpublic.h",
+    "steamnetworkingtypes.h",
+    "steamtypes.h"
+  ],
+  "snapshots": [
+    {
+      "label": "1.54",
+      "commit": "28ab7e1d4d73ffd2afef76a5c90f9551ae033bd7"
+    },
+    {
+      "label": "1.55",
+      "commit": "1263fbb403ca89f11cdf33860b565538e0836f6c"
+    },
+    {
+      "label": "1.56",
+      "commit": "009fa4e3c718b2a73f05d7f2f2a334e0019322ba"
+    },
+    {
+      "label": "1.57",
+      "commit": "3ed0ffc6f533cb006e5f8d0cd16cf6327fc0b198"
+    },
+    {
+      "label": "1.58",
+      "commit": "f5d5c5790ae2211adfbe7c2f5af5a1bdf07e93d0"
+    },
+    {
+      "label": "1.59",
+      "commit": "02c987399015ae82e71a17bb5d659d8f3425ee7e"
+    },
+    {
+      "label": "1.60",
+      "commit": "e7bb839178fc5a48aa380d85e2ad04cc97d9d11c"
+    },
+    {
+      "label": "1.61",
+      "commit": "1b9765621fddbaea0ab68cd4bbdaf9a99c207b72"
+    },
+    {
+      "label": "1.62",
+      "commit": "34d9338aa892213861bd9f84c4dd9c5b7fd23de7"
+    },
+    {
+      "label": "1.63",
+      "commit": "494c2d680b9e47bbc369496b57568f44ef2f6796"
+    },
+    {
+      "label": "1.64",
+      "commit": "e60a229cd69811462f467b43826e71b199901c32"
+    },
+    {
+      "label": "1.65",
+      "commit": "90130b9126ed2e8e2cfdc25005b44ba6b0ab6f52"
+    },
+    {
+      "label": "1.65a",
+      "commit": "df2baabf574a738ef1ea90a7e89339107fc0a279"
+    }
+  ]
+}

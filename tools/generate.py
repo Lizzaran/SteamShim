@@ -10,32 +10,17 @@ import os
 import re
 from pathlib import Path
 
+from steam_abi import TOLERANT_ARGUMENTS, U32, U64, annotations, csharp_type, parse
+from steam_catalog import flatten_imported, load_base_methods, load_imported_document
+
 ROOT = Path(__file__).resolve().parents[1]
 REPORTS = Path(os.environ.get("STEAMSHIM_GENERATION_REPORTS", ROOT / "artifacts/reports/generation"))
 REPORTS.mkdir(parents=True, exist_ok=True)
-METHODS = json.loads((ROOT / "build/metadata/steam-methods.json").read_text(encoding="utf-8-sig"))
-# MSVC groups same-name overloads in reverse header order.
-# Keep the recovered slot/RVA and correct only its signature.
-OVERLOAD_FIXES = []
-for _interface in dict.fromkeys((m["interface"] for m in METHODS)):
-    _methods = [m for m in METHODS if m["interface"] == _interface]
-    for _name in dict.fromkeys((m["method"] for m in _methods)):
-        _group = [m for m in _methods if m["method"] == _name]
-        if len(_group) <= 1:
-            continue
-        _signatures = [m["signature"] for m in _group][::-1]
-        for _method, _signature in zip(_group, _signatures):
-            if _method["signature"] != _signature:
-                OVERLOAD_FIXES.append(
-                    {
-                        "interface": _interface,
-                        "slot": _method["slot"],
-                        "rva": _method["rva"],
-                        "supplied_signature": _method["signature"],
-                        "msvc_signature": _signature,
-                    }
-                )
-            _method["signature"] = _signature
+# The base catalog keeps the curated RVA/overload evidence. Imported versions
+# are generated data from tools/import_catalog.py and deliberately carry no
+# historical RVA. Legacy RVA tables must never consume them.
+BASE_METHODS, OVERLOAD_FIXES = load_base_methods()
+METHODS = BASE_METHODS + flatten_imported(load_imported_document())
 NATIVE_SOURCE = ROOT / "src/SteamShim.Native"
 
 # These recovered operations only test whether the query exists. Their SDK
@@ -124,114 +109,38 @@ LOCAL_OPERATION_CONSTANTS = {
     "WorkshopGetItemUpdateProgress": "return 0;",
 }
 
-# Catalog adapters whose ABI is tied to the interface version they were
-# recovered from. The generated stub carries the CATALOG version's argument
-# list and calling convention ( and, for recovered adapters, the catalog
-# struct layouts ); mounting it for an older requested version with a
-# different signature is an ABI bug. The gate is keyed by the catalog
-# ( interface, slot ) pair because overloads share a method name but can have
-# different argument lists ( e.g. the two CreateQueryAllUGCRequest overloads ).
-# DynamicTables consults GetEmulatedSlotMinimumVersion before mounting or
-# remounting an adapter, and the additive fallback refuses a whole catalog
-# table if any gated adapter in it is newer than the requested version.
-#
-# ABI compatibility matrix: every generated recovered_local / recovered_constant /
-# adapted_forward adapter was checked against the repository's version
-# evidence: build/metadata/interface-tables.json ( per-version RVAs ),
-# tools/generate_legacy.py's special RVA map and Interfaces/Legacy/*.cs ( the
-# old ABI shapes ), and the tests that exercise them. A gate below means the
-# catalog stub's ABI first exists at that family version; older versions used
-# a different argument list/structure and must keep their own pass-through or
-# legacy table. The gate is a minimum, so newer dynamic versions still get it.
-#
-#   RemoteStorage016 GetQuota slot 20 -> 14
-#       RS001-013 slot 20 is RVA 0x5a8a0 ( LegacyGetQuotaUInt32, writes
-#       uint32* ); RS014/016 use 0x5ab00 ( the catalog uint64* function ).
-#       The 64-bit ABI therefore starts at 014, not at the catalog 016.
-#   User023 GetAuthSessionTicket slot 13 -> 23
-#       User015-021 slot 13 is the 3-argument legacy stub ( no
-#       SteamNetworkingIdentity ); 023 is the 4-argument catalog signature.
-#   User023 GetVoice slot 10 -> 13
-#       User009-012 use a different implementation; the catalog function RVA
-#       0x59460 first appears in User013.
-#   User023 InitiateGameConnection_DEPRECATED slot 3 -> 10
-#       User009 slot 3 is RVA 0x592e0 ( LegacyInitiateGameConnection, extra
-#       CGameID pointer ); User010+ use the catalog 0x59360 shape.
-#   Friends018 GetFriendGamePlayed slot 7 -> 5
-#       Friends003/004 use LegacyFriendSeparateOutputs ( ip/port/query port
-#       pointers ); Friends005+ use the two-argument FriendGameInfo_t form
-#       ( slots 9/8/7 depending on version ).
-#   Inventory003 GetItemsWithPrices slot 28 / GetItemPrice slot 29 -> 3
-#       Inventory002 has 0x54ba0 / 0x54bb0 legacy stubs with one price array
-#       / no base price; the catalog two-price and three-argument shapes start
-#       at 003.
-#   UserStats013 stat/achievement adapters -> 3 ( GetStat 0/1, SetStat 2/3,
-#       UpdateAvgRateStat 4, GetAchievement 5, SetAchievement 6,
-#       ClearAchievement 7, GetAchievementDisplayAttribute 11,
-#       IndicateAchievementProgress 12 )
-#       UserStats001/002 use the legacy CGameID-carrying stubs
-#       ( LegacyStatCount/StatName/AchievementName/SetStat*/SetAchievement/
-#       ClearAchievement/AchDisplayAttribute ); the catalog shapes first
-#       appear in 003. GetAchievementAndUnlockTime slot 8 -> 7 ( catalog RVA
-#       0x58940 first appears in 007 ). GetNumAchievements slot 13 and
-#       GetAchievementName slot 14 -> 11 ( the 001/002 CGameID-era entries
-#       differ and the no-CGameID catalog shapes reappear in 011 ).
-#       UploadLeaderboardScore slot 30 -> 6 ( UserStats005 has
-#       LegacyUploadLeaderboardScore without the upload-method enum; the
-#       catalog RVA 0x58930 first appears in 006 ).
-#   UGC021 GetItemInstallInfo slot 77 -> 4 ( UGC002/003 use the old install
-#       info / WithUpdate stubs with a different last argument ),
-#       GetItemUpdateProgress slot 67 -> 4 ( UGC002/003 use the old
-#       update-info stub with two extra bool outputs ),
-#       CreateQueryAllUGCRequest slot 2 -> 12 ( the cursor overload; the old
-#       page signature at slot 1 stays ABI-compatible and is not gated ),
-#       GetNumSubscribedItems slot 74 / GetSubscribedItems slot 75 -> 21
-#       ( UGC021 added the bIncludeLocallyDisabled bool ),
-#       GetQueryUGCResult slot 5 -> 21 ( the caller-owned SteamUGCDetails_t
-#       layout only matches the catalog from 021; UGC is already excluded
-#       from pin-based mounting for the same reason, this closes the
-#       additive-fallback path too ).
-#
-# Audited and intentionally NOT gated ( the catalog RVA/signature is present
-# from the earliest supported family version or the method only exists from
-# the catalog version on, so no older ABI exists to mismatch ):
-#   Apps009, AppTicket001, Client023, Utils011 ( all adapters ), Friends018
-#   other than GetFriendGamePlayed, User023 GetSteamID / TrackAppUsageEvent /
-#   UserHasLicenseForApp / GetAuthTicketForWebApi, RemoteStorage016 other
-#   than GetQuota, Inventory003 other than the two price adapters, UserStats013
-#   leaderboard/global-stat adapters other than UploadLeaderboardScore, and
-#   the remaining UGC021 adapters. Struct-layout-only risks that the RVA
-#   evidence cannot prove ( e.g. old Inventory item structs ) remain a
-#   documented residual risk.
-ABI_MINIMUM_VERSIONS = {
-    ("ISteamRemoteStorage016", 20): 14,  # GetQuota
-    ("ISteamUser023", 3): 10,  # InitiateGameConnection_DEPRECATED
-    ("ISteamUser023", 10): 13,  # GetVoice
-    ("ISteamUser023", 13): 23,  # GetAuthSessionTicket
-    ("ISteamFriends018", 7): 5,  # GetFriendGamePlayed
-    ("ISteamInventory003", 28): 3,  # GetItemsWithPrices
-    ("ISteamInventory003", 29): 3,  # GetItemPrice
-    ("ISteamUserStats013", 0): 3,  # GetStat ( int32 )
-    ("ISteamUserStats013", 1): 3,  # GetStat ( float )
-    ("ISteamUserStats013", 2): 3,  # SetStat ( int32 )
-    ("ISteamUserStats013", 3): 3,  # SetStat ( float )
-    ("ISteamUserStats013", 4): 3,  # UpdateAvgRateStat
-    ("ISteamUserStats013", 5): 3,  # GetAchievement
-    ("ISteamUserStats013", 6): 3,  # SetAchievement
-    ("ISteamUserStats013", 7): 3,  # ClearAchievement
-    ("ISteamUserStats013", 8): 7,  # GetAchievementAndUnlockTime
-    ("ISteamUserStats013", 11): 3,  # GetAchievementDisplayAttribute
-    ("ISteamUserStats013", 12): 3,  # IndicateAchievementProgress
-    ("ISteamUserStats013", 13): 11,  # GetNumAchievements
-    ("ISteamUserStats013", 14): 11,  # GetAchievementName
-    ("ISteamUserStats013", 30): 6,  # UploadLeaderboardScore
-    ("ISteamUGC021", 2): 12,  # CreateQueryAllUGCRequest ( cursor overload )
-    ("ISteamUGC021", 5): 21,  # GetQueryUGCResult ( SteamUGCDetails_t layout )
-    ("ISteamUGC021", 67): 4,  # GetItemUpdateProgress
-    ("ISteamUGC021", 74): 21,  # GetNumSubscribedItems ( bIncludeLocallyDisabled )
-    ("ISteamUGC021", 75): 21,  # GetSubscribedItems ( bIncludeLocallyDisabled )
-    ("ISteamUGC021", 77): 4,  # GetItemInstallInfo ( timestamp output )
-}
+# Curated lower bounds for catalog adapters whose RVA, legacy-table, or
+# struct-layout evidence proves an older ABI differed. This is evidence, not
+# handler logic, and therefore lives in data. The archive-derived lower bounds
+# in abi-history.json are merged with these values using max(): imports can
+# tighten a gate but never weaken an audited one.
+ABI_OVERRIDES_PATH = ROOT / "build/metadata/abi-overrides.json"
+ABI_MINIMUM_VERSIONS = {}
+if not ABI_OVERRIDES_PATH.exists():
+    raise FileNotFoundError(
+        f"{ABI_OVERRIDES_PATH}: curated ABI gate evidence is required"
+    )
+ABI_OVERRIDES = json.loads(ABI_OVERRIDES_PATH.read_text(encoding="utf-8-sig"))
+if ABI_OVERRIDES.get("schema") != "steamshim.abi-overrides/1":
+    raise ValueError(
+        f"{ABI_OVERRIDES_PATH}: unsupported schema {ABI_OVERRIDES.get('schema')!r}"
+    )
+for _override in ABI_OVERRIDES.get("gates", []):
+    _override_interface = _override.get("interface")
+    _override_slot = _override.get("slot")
+    _override_minimum = _override.get("minimumVersion")
+    _override_method = _override.get("method")
+    if (
+        not isinstance(_override_interface, str)
+        or not isinstance(_override_slot, int)
+        or not isinstance(_override_minimum, int)
+        or not isinstance(_override_method, str)
+    ):
+        raise ValueError(f"{ABI_OVERRIDES_PATH}: incomplete ABI override {_override!r}")
+    _override_key = (_override_interface, _override_slot)
+    if _override_key in ABI_MINIMUM_VERSIONS:
+        raise ValueError(f"{ABI_OVERRIDES_PATH}: duplicate ABI override {_override_key}")
+    ABI_MINIMUM_VERSIONS[_override_key] = _override_minimum
 
 for (_abi_interface, _abi_slot), _abi_minimum in ABI_MINIMUM_VERSIONS.items():
     _abi_matches = [
@@ -247,105 +156,114 @@ for (_abi_interface, _abi_slot), _abi_minimum in ABI_MINIMUM_VERSIONS.items():
             f"ABI-gated adapter {( _abi_interface, _abi_slot )} is a direct forwarder; "
             "the gate only applies to generated emulated/adapted adapters."
         )
+    _override_method = next(
+        (
+            gate.get("method")
+            for gate in ABI_OVERRIDES.get("gates", [])
+            if (gate.get("interface"), gate.get("slot"))
+            == (_abi_interface, _abi_slot)
+        ),
+        None,
+    )
+    if _override_method != _abi_matches[0]["method"]:
+        raise ValueError(
+            f"{ABI_OVERRIDES_PATH}: gate {(_abi_interface, _abi_slot)} names "
+            f"{_override_method!r}, but the catalog method is "
+            f"{_abi_matches[0]['method']!r}."
+        )
     if not isinstance(_abi_minimum, int) or _abi_minimum <= 0:
         raise ValueError(
             f"ABI-gated adapter {( _abi_interface, _abi_slot )} needs a positive minimum version."
         )
 
+# Archived SDK header history ( generated by tools/derive_abi_history.py ).
+# For every catalog method it records the archived interface versions that do
+# not expose the catalog ABI or the required struct/class layout. The highest
+# such version + 1 is a lower bound for the catalog adapter's minimum version.
+# We merge that lower bound with the curated gate using max(): header evidence
+# can tighten a gate but never weaken an audited one. Layout evidence is
+# declaration-level ( fields, array bounds, packing, nested types ); curated
+# gates remain the authority where no archived declaration is available.
+ABI_HISTORY_PATH = ROOT / "build/metadata/abi-history.json"
+ABI_HISTORY_GATES = {}
+ABI_HISTORY = None
+if ABI_HISTORY_PATH.exists():
+    ABI_HISTORY = json.loads(ABI_HISTORY_PATH.read_text(encoding="utf-8-sig"))
+    if ABI_HISTORY.get("schema") != "steamshim.abi-history/2":
+        raise ValueError(
+            f"{ABI_HISTORY_PATH}: unsupported schema {ABI_HISTORY.get('schema')!r}"
+        )
+    for _history_interface, _history_slots in ABI_HISTORY.get("catalogGates", {}).items():
+        for _history_slot, _history_entry in _history_slots.items():
+            try:
+                _history_slot_number = int(_history_slot)
+            except ValueError as error:
+                raise ValueError(
+                    f"{ABI_HISTORY_PATH}: invalid slot {_history_slot!r} "
+                    f"for {_history_interface}"
+                ) from error
+            _history_gate = _history_entry.get("derivedMinimumVersion", 0)
+            if not isinstance(_history_gate, int) or _history_gate < 0:
+                raise ValueError(
+                    f"{ABI_HISTORY_PATH}: invalid derived minimum version for "
+                    f"{( _history_interface, _history_slot_number )}"
+                )
+            ABI_HISTORY_GATES[(_history_interface, _history_slot_number)] = _history_entry
 
-def annotations(text):
-    while m := re.search("STEAM_[A-Z_]+\\s*\\(", text):
-        end, depth = (m.end(), 1)
-        while depth:
-            if text[end] == "(":
-                depth += 1
-            if text[end] == ")":
-                depth -= 1
-            end += 1
-        text = text[: m.start()] + text[end:]
-    return text
+# Interface versions covered by header evidence or the audited/imported
+# catalog. Strict ABI mode ( opt-in ) uses this as an upper bound: newer
+# versions still go through the pass-through table, but no catalog adapter is
+# mounted until evidence for them has been imported.
+ABI_EVIDENCE_UPPER_BOUNDS = {}
+if ABI_HISTORY is not None:
+    for _family, _versions in ABI_HISTORY.get("interfaces", {}).items():
+        for _entry in _versions.values():
+            _version_number = _entry.get("versionNumber")
+            if isinstance(_version_number, int):
+                ABI_EVIDENCE_UPPER_BOUNDS[_family] = max(
+                    ABI_EVIDENCE_UPPER_BOUNDS.get(_family, 0), _version_number
+                )
+for _method in METHODS:
+    _match = re.match(r"^(.*?)(\d+)$", _method["interface"])
+    if _match:
+        _family = _match.group(1)
+        _version_number = int(_match.group(2))
+        ABI_EVIDENCE_UPPER_BOUNDS[_family] = max(
+            ABI_EVIDENCE_UPPER_BOUNDS.get(_family, 0), _version_number
+        )
 
-
-U64 = {
-    "uint64",
-    "SteamAPICall_t",
-    "SteamLeaderboard_t",
-    "SteamLeaderboardEntries_t",
-    "UGCHandle_t",
-    "UGCFileWriteStreamHandle_t",
-    "UGCQueryHandle_t",
-    "UGCUpdateHandle_t",
-    "PublishedFileId_t",
-    "SteamItemInstanceID_t",
-    "SteamInventoryUpdateHandle_t",
-    "PublishedFileUpdateHandle_t",
-    "CSteamID",
-    "CGameID",
-}
-U32 = {"uint32", "AppId_t", "DepotId_t", "AccountID_t", "RTime32", "HAuthTicket"}
-
-
-def csharp_type(text):
-    text = text.strip()
-    if "*" in text or "&" in text or text.startswith("ISteam"):
-        return "nint"
-    text = text.replace("const ", "").strip()
-    types = {
-        "void": "void",
-        "bool": "byte",
-        "float": "float",
-        "double": "double",
-        "int64": "long",
-        "uint16": "ushort",
-        "int16": "short",
-        "uint8": "byte",
-        "int8": "sbyte",
-        "char": "byte",
-        "FriendsGroupID_t": "short",
-    }
-    if text in types:
-        return types[text]
-    if text in U64:
-        return "ulong"
-    if text in U32:
-        return "uint"
-    if text in {
-        "int",
-        "int32",
-        "HSteamPipe",
-        "HSteamUser",
-        "SteamInventoryResult_t",
-        "SteamItemDef_t",
-    } or text.startswith("E"):
-        return "int"
-    if text in {"SteamAPIWarningMessageHook_t", "SteamAPI_CheckCallbackRegistered_t"}:
-        return "nint"
-    raise ValueError(f"Unrecognized type: {text}")
-
-
-def parse(method):
-    signature = annotations(method["signature"])
-    match = re.fullmatch("(.+?)\\b" + re.escape(method["method"]) + "\\((.*)\\)", signature.strip())
-    if not match:
-        raise ValueError(signature)
-    result, arguments = match.groups()
-    args = []
-    for argument in arguments.split(",") if arguments.strip() else []:
-        argument = argument.split("=")[0].strip()
-        if "(*)" in argument.replace(" ", ""):
-            args.append("nint")
-            continue
-        argument = re.sub("\\b[A-Za-z_]\\w*\\s*$", "", argument).strip()
-        args.append(csharp_type(argument))
-    if result.strip() in {"CSteamID", "CGameID"}:
-        args.insert(0, "nint")
-        return ("nint", args, True)
-    return (csharp_type(result), args, False)
+# Imported versions are generated evidence, not hand-curated catalog entries.
+# They must flow through the ABI history derivation ( which also validates
+# their flags against the current catalog signatures ) before the generator
+# will trust any handler reused for them. This keeps the "import -> derive ->
+# generate" chain explicit and prevents an ungraded imported interface from
+# silently reaching a static table.
+for _imported_method in METHODS:
+    if not _imported_method.get("imported"):
+        continue
+    _imported_key = (_imported_method["interface"], _imported_method["slot"])
+    _imported_evidence = ABI_HISTORY_GATES.get(_imported_key)
+    if (
+        _imported_evidence is None
+        or _imported_evidence.get("method") != _imported_method["method"]
+        or _imported_evidence.get("signature")
+        != " ".join(_imported_method["signature"].split())
+    ):
+        raise ValueError(
+            f"imported catalog method {_imported_key} has no matching ABI history "
+            "entry; run tools/derive_abi_history.py after tools/import_catalog.py "
+            "and before tools/generate.py."
+        )
 
 
 def rule(m, cs_call):
     """Return the C# method body and its implementation category."""
     iface, name, rva = (m["interface"], m["method"], m["rva"])
+    if m.get("imported") and not m.get("handlerReuse"):
+        # An automatically imported method without an audited handler is a
+        # plain forwarder. Do not let a family/name heuristic in this function
+        # silently reinterpret a new overload.
+        return (cs_call + ";", "direct_forward")
     c = "Runtime.Configuration"
     if iface.startswith("ISteamInventory") or (
         iface.startswith("ISteamUGC") and m["classification"] != "direct_forwarder"
@@ -382,12 +300,26 @@ def rule(m, cs_call):
         if body is None:
             body = call + "; return;" if returns == "void" else "return " + call + ";"
         return ("lock (SynchronizationRoot) { " + context + body + " }", "recovered_local")
-    if rva == "0x54b10":
+    # Name-based versions of the historical RVA constants. The RVA checks
+    # below encoded the same behavior for the curated catalog, but RVAs do not
+    # exist for auto-imported interface versions. Keep the handlers portable.
+    if iface.startswith("ISteamApps") and name == "BIsSubscribed":
         return ("return 1;", "recovered_constant")
-    if rva in {"0x54980", "0x4a780"}:
+    if iface.startswith("ISteamApps") and name in {
+        "BIsSubscribedFromFamilySharing",
+        "BIsTimedTrial",
+        "GetBetaInfo",
+        "SetActiveBeta",
+        "GetNumBetas",
+    }:
         return ("return 0;", "recovered_constant")
-    if rva == "0x54a50":
-        return ("return;", "recovered_constant")
+    if iface.startswith("ISteamRemoteStorage") and name in {
+        "IsCloudEnabledForAccount",
+        "IsCloudEnabledForApp",
+    }:
+        return ("return 1;", "recovered_constant")
+    if iface.startswith("ISteamUserStats") and name == "UpdateAvgRateStat":
+        return ("return 1;", "recovered_constant")
     if iface.startswith("ISteamApps"):
         if name in {
             "BIsSubscribedApp",
@@ -439,27 +371,52 @@ def rule(m, cs_call):
         )
     if iface.startswith("ISteamUser0") and name == "UserHasLicenseForApp":
         return (f"return {c}.Owns(p1) ? 0 : 1;", "recovered_local")
-    if iface.startswith("ISteamUser0") and name == "TrackAppUsageEvent":
-        return (
-            "var gameId=*(ulong*)p0; ((delegate* unmanaged[Cdecl]<nint,nint,int,nint,void>)GetOriginalMethod(self,5))(GetOriginalInterface(self),(nint)(&gameId),p1,p2);",
-            "adapted_forward",
-        )
     if iface.startswith("ISteamUser0") and name == "GetSteamID":
         return (
             f"var result = {cs_call.removeprefix('return ')}; if (p0 != 0) Runtime.SteamId = *(ulong*)p0; return result;",
             "adapted_forward",
         )
+    if iface.startswith("ISteamUser0") and name == "TrackAppUsageEvent":
+        returns, arguments, _ = parse(m)
+        if returns != "void" or not arguments or arguments[0] != "ulong":
+            raise ValueError(
+                f"{iface} {name}: TrackAppUsageEvent needs the audited CGameID shape"
+            )
+        # CGameID has a user-defined copy constructor. On x64 MSVC therefore
+        # passes it by hidden pointer ( the game -> shim parameter is a pointer
+        # and the shim passes a pointer to an independent local copy ). On x86
+        # the vtable method receives the 8-byte value in the argument area.
+        # cs_call is the x86/value shape; the x64 branch keeps the pointer copy.
+        x64_types = ", ".join(["nint", "nint"] + arguments[1:] + [returns])
+        x64_values = ", ".join(
+            ["GetOriginalInterface(self)", "(nint)(&gameId)"]
+            + [f"p{index}" for index in range(1, len(arguments))]
+        )
+        x64_call = (
+            f"((delegate* unmanaged[Cdecl]<{x64_types}>)"
+            f"GetOriginalMethodMapped(self, {m['slot']}))({x64_values})"
+        )
+        return (
+            "\n#if STEAMSHIM_X86\n"
+            + cs_call
+            + ";\n#else\n"
+            + "var gameId = *(ulong*)p0; "
+            + x64_call
+            + ";\n#endif\n",
+            "adapted_forward",
+        )
     if iface.startswith("ISteamUser0") and name == "GetAuthSessionTicket":
-        # The generated body calls GetOriginalMethod(self, 13): the adapter is
-        # bound to its catalog slot and must never be remounted at a different
-        # slot of an older interface version.
+        # The generated body calls GetOriginalMethodMapped(self, 13): newer
+        # versions can remount it through the wrapper slot map, while the ABI
+        # gate still protects older interface versions.
         return (
             f"var result = {cs_call.removeprefix('return ')}; if(p0 != 0 && p2 != 0 && p1 >= 0) result=Runtime.Tickets.ProcessSession(new Span<byte>((void*)p0,p1),ref *(uint*)p2,result); return result;",
             "adapted_forward",
         )
-    # GetAuthTicketForWebApi previously routed into the server-backed ticket
-    # emulation ( removed - no server exists ); it now simply forwards to the
-    # real client through the default classification path.
+    # GetAuthTicketForWebApi still forwards to the real client: the ticket is
+    # delivered asynchronously in GetTicketForWebApiResponse_t ( callback 168 ),
+    # so the AppID rewrite happens when CallbackExports.GetCallback forwards
+    # that callback, not inside this stub.
     if iface.startswith("ISteamClient"):
         if name.startswith("GetISteam") and m["classification"] != "direct_forwarder":
             index = 1 if name == "GetISteamUtils" else 2
@@ -684,7 +641,9 @@ def rule(m, cs_call):
                 "adapted_forward",
             )
     if m["classification"] != "direct_forwarder" and (
-        parse(m)[2] or rva in {"0x59330", "0x59360", "0x59460", "0x573a0"}
+        parse(m)[2]
+        or rva in {"0x59330", "0x59360", "0x59460", "0x573a0"}
+        or m.get("imported", False)
     ):
         return (cs_call + ";", "adapted_forward")
     return (
@@ -702,7 +661,19 @@ def method_name(method):
     if len(siblings) > 1:
         signature = method["signature"].split("(", 1)[1]
         if name == "SetProperty":
-            name += {32: "Float", 33: "Int64", 34: "Bool", 35: "String"}[method["slot"]]
+            # Derive the overload suffix from the property value's type, not
+            # from the catalog slot: an imported newer interface version may
+            # move slots while keeping the same flat-export overload names.
+            if re.search(r"\bfloat\b", signature):
+                name += "Float"
+            elif re.search(r"\bint64\b", signature):
+                name += "Int64"
+            elif re.search(r"\bbool\b", signature):
+                name += "Bool"
+            elif "*" in signature:
+                name += "String"
+            else:
+                name += f"Variant{method['slot']}"
         elif name == "CreateQueryAllUGCRequest":
             name += "Page" if parse(method)[1][-1] == "uint" else "Cursor"
         else:
@@ -816,15 +787,328 @@ def write_vtable_source(path, lines):
     )
 
 
+def tolerant_call(method, returns, overrides=None):
+    """Call the original with all raw x64 arguments.
+
+    The catalog parameter list is deliberately not reproduced: extra arguments
+    from a newer interface version stay in their registers and stack slots and
+    reach the real implementation unchanged. On x64 a callee ignores arguments
+    it does not declare, so the fixed over-arity is safe for known and future
+    signatures alike.
+    """
+    values = [
+        (overrides or {}).get(index, f"a{index}") for index in range(TOLERANT_ARGUMENTS)
+    ]
+    types = ", ".join(["nint"] * (TOLERANT_ARGUMENTS + 1) + [returns])
+    return (
+        f"((delegate* unmanaged[Cdecl]<{types}>)GetOriginalMethodMapped(self, {method['slot']}))"
+        f"(GetOriginalInterface(self), {', '.join(values)})"
+    )
+
+
+def tolerant_body(method):
+    """Behaviour of an adapted_forward method with fixed x64 arity."""
+    returns, _, _ = parse(method)
+    iface, name = method["interface"], method["method"]
+    call = tolerant_call(method, returns)
+
+    if iface.startswith("ISteamAppTicket"):
+        return (
+            "return "
+            + tolerant_call(
+                method, returns, {0: "(nint)Runtime.Configuration.FakeAppId"}
+            )
+            + ";"
+        )
+    if iface.startswith("ISteamUser0") and name == "BLoggedOn":
+        return f'var result = {call}; DebugLog($"BLoggedOn -> {{result}}"); return result;'
+    if iface.startswith("ISteamUser0") and name == "TrackAppUsageEvent":
+        # x64 only: the tolerant file is the x64 over-arity adapter. CGameID
+        # arrives as a pointer ( non-trivial copy constructor ) and is copied
+        # before the original call so the caller's value stays independent.
+        return (
+            "var gameId = *(ulong*)a0; "
+            + tolerant_call(method, returns, {0: "(nint)(&gameId)"})
+            + ";"
+        )
+    if iface.startswith("ISteamUser0") and name == "GetSteamID":
+        return (
+            f"var result = {call}; if (a0 != 0) Runtime.SteamId = *(ulong*)a0; return result;"
+        )
+    if iface.startswith("ISteamUser0") and name == "GetAuthSessionTicket":
+        return (
+            f"var result = {call}; if (a0 != 0 && a2 != 0 && (int)a1 >= 0) "
+            "result = Runtime.Tickets.ProcessSession(new Span<byte>((void*)a0, (int)a1), "
+            "ref *(uint*)a2, result); return result;"
+        )
+    if iface.startswith("ISteamClient"):
+        if name.startswith("GetISteam"):
+            index = 1 if name == "GetISteamUtils" else 2
+            return (
+                f"var result = {call}; "
+                f'DebugLog($"GetISteam* {{ReadUtf8String((nint)a{index})}} -> 0x{{result:X}}"); '
+                f"return Wrap(result, ReadUtf8String((nint)a{index}));"
+            )
+        if name == "ConnectToGlobalUser":
+            return (
+                f'var result = {call}; DebugLog($"ConnectToGlobalUser -> {{result}}"); '
+                "LastSteamPipe = (int)a0; LastSteamUser = result; "
+                "FixConfiguration.ApplyEnvironment(Runtime.Configuration.ConnectedEnvironment()); "
+                "return result;"
+            )
+        if name == "CreateSteamPipe":
+            return f'var result = {call}; DebugLog($"CreateSteamPipe -> {{result}}"); return result;'
+    if iface.startswith("ISteamFriends") and name == "GetFriendGamePlayed":
+        return (
+            f"var result = {call}; if (result != 0 && a1 != 0) "
+            "*(ulong*)a1 = Runtime.Configuration.RewriteFriendGame(*(ulong*)a1); return result;"
+        )
+    if iface.startswith("ISteamUserStats") and name == "RequestUserStats":
+        return (
+            f"var local = RequestUserStats((ulong)a0); return local != 0 ? local : {call};"
+        )
+    if iface.startswith("ISteamUtils"):
+        if name == "IsAPICallCompleted":
+            return (
+                "if (CallbackDispatcher.IsLocal((ulong)a0)) { if (a1 == 0) return 0; "
+                "var done = Runtime.Callbacks.IsCompleted((ulong)a0, out var failed); "
+                "if (done) *(byte*)a1 = ToNativeBool(failed); return ToNativeBool(done); } "
+                f"return {call};"
+            )
+        if name == "GetAPICallResult":
+            return (
+                "if (CallbackDispatcher.IsLocal((ulong)a0)) { if ((int)a2 < 0 || a1 == 0 || a4 == 0) return 0; "
+                "var done = Runtime.Callbacks.TryGet((ulong)a0, (int)a3, "
+                "new Span<byte>((void*)a1, (int)a2), out var failed); "
+                "if (done) *(byte*)a4 = ToNativeBool(failed); return ToNativeBool(done); } "
+                f"return {call};"
+            )
+    return f"{call};" if returns == "void" else f"return {call};"
+
+
+def can_generate_tolerant(method):
+    returns, arguments, _ = parse(method)
+    if returns in {"float", "double"} or any(
+        argument in {"float", "double"} for argument in arguments
+    ):
+        return False
+    return len(arguments) <= TOLERANT_ARGUMENTS
+
+
+def write_tolerant_source(path, methods):
+    """Emit x64-only fixed-arity adapters for the adapted_forward methods."""
+    selected = [method for method in methods if can_generate_tolerant(method)]
+    lines = source_header(
+        imports=("System.Runtime.CompilerServices", "System.Runtime.InteropServices")
+    )
+    lines += [
+        "#if STEAMSHIM_X86",
+        "internal static nint GetTolerantEmulatedSlot(string interfaceName, int slot) => 0;",
+        "#else",
+        "internal static nint GetTolerantEmulatedSlot(string interfaceName, int slot) =>",
+        "    (interfaceName, slot) switch",
+        "    {",
+    ]
+    for method in selected:
+        returns, _, _ = parse(method)
+        types = ", ".join(["nint"] * (TOLERANT_ARGUMENTS + 1) + [returns])
+        lines.append(
+            f'        ("{method["interface"]}", {method["slot"]}) => '
+            f"(nint)(delegate* unmanaged[Cdecl]<{types}>)&{method_name(method)}_Tolerant,"
+        )
+    lines += ["        _ => 0,", "    };", ""]
+    for method in selected:
+        returns, _, _ = parse(method)
+        parameters = ", ".join(
+            ["nint self"] + [f"nint a{index}" for index in range(TOLERANT_ARGUMENTS)]
+        )
+        fallback = "" if returns == "void" else " 0"
+        body = tolerant_body(method)
+        lines += [
+            "[UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]",
+            f"private static {returns} {method_name(method)}_Tolerant({parameters})",
+            "{",
+            f'TraceCall("{method_name(method)}_Tolerant");',
+            f"try {{ {body} }} catch (Exception error) {{ RecordError(error); return{fallback}; }}",
+            "}",
+            "",
+        ]
+    lines += ["#endif", "}"]
+    write_source(path, lines)
+
+
+X86_MAX_EXTRA_SLOTS = 8
+
+
+def x86_variant_eligible(method):
+    """Whether an x86 stack-arity variant can be generated safely.
+
+    Float/double arguments may be passed in x87/SSE state or in a reserved
+    outgoing stack area, which the flat-thunk push count does not represent
+    reliably. Pointer/scalar signatures are the audited set.
+    """
+    returns, arguments, _ = parse(method)
+    return returns not in {"float", "double"} and not any(
+        argument in {"float", "double"} for argument in arguments
+    )
+
+
+def x86_stack_argument_slots(arguments):
+    """Number of 4-byte stack words used by the catalog C# thiscall shape."""
+    return sum(2 if argument in {"long", "ulong"} else 1 for argument in arguments)
+
+
+def write_x86_variant_source(path, coverage):
+    """Emit x86 stack-cleanup variants for every emulated catalog method.
+
+    The game's flat thunk tells us how many argument words the requested
+    implementation expects. The catalog stub is fixed at the catalog arity.
+    Each variant below has the catalog parameters plus E raw nint parameters,
+    so its own thiscall epilogue cleans exactly E additional stack words.
+
+    Local and constant bodies delegate to the unchanged primary stub. Adapted
+    bodies repeat the handler with the original call widened to forward all
+    raw tail arguments; the extra words are opaque to the shim and reach the
+    real implementation byte-for-byte. The primary stubs stay untouched for
+    exact catalog versions and x64.
+    """
+    emulated = [
+        entry
+        for entry in coverage
+        if entry["implementation"]
+        in {"recovered_constant", "recovered_local", "adapted_forward"}
+    ]
+    eligible = [entry for entry in emulated if x86_variant_eligible(entry)]
+    lines = source_header(
+        imports=("System.Runtime.CompilerServices", "System.Runtime.InteropServices")
+    )
+    lines += [
+        "internal static int GetEmulatedSlotX86ArgumentSlots(string interfaceName, int slot) =>",
+        "    (interfaceName, slot) switch",
+        "    {",
+    ]
+    for entry in eligible:
+        _, arguments, _ = parse(entry)
+        lines.append(
+            f'        ("{entry["interface"]}", {entry["slot"]}) => '
+            f"{x86_stack_argument_slots(arguments)},"
+        )
+    lines += [
+        "        _ => -1,",
+        "    };",
+        "",
+        "#if STEAMSHIM_X86",
+        f"internal const int X86MaxExtraArgumentSlots = {X86_MAX_EXTRA_SLOTS};",
+        "",
+        "internal static nint GetX86TolerantEmulatedSlot(",
+        "    string interfaceName, int slot, int extraArguments) =>",
+        "    (interfaceName, slot, extraArguments) switch",
+        "    {",
+    ]
+    for entry in eligible:
+        returns, arguments, _ = parse(entry)
+        for extra in range(1, X86_MAX_EXTRA_SLOTS + 1):
+            types = ", ".join(["nint"] + arguments + ["nint"] * extra + [returns])
+            lines.append(
+                f'        ("{entry["interface"]}", {entry["slot"]}, {extra}) => '
+                f"(nint)(delegate* unmanaged[Thiscall]<{types}>)"
+                f"&{method_name(entry)}_X86_{extra},"
+            )
+    lines += [
+        "        _ => 0,",
+        "    };",
+        "",
+    ]
+
+    for entry in eligible:
+        returns, arguments, _ = parse(entry)
+        names = argument_names(entry)
+        base_parameters = ["nint self"] + [
+            f"{argument_type} {name}"
+            for argument_type, name in zip(arguments, names)
+        ]
+        extra_names = [f"x86Extra{index}" for index in range(X86_MAX_EXTRA_SLOTS)]
+        primary_arguments = ", ".join(
+            ["self"] + [name for name in names]
+        )
+        primary_types = ", ".join(["nint"] + arguments + [returns])
+        fallback = "" if returns == "void" else " 0"
+        for extra in range(1, X86_MAX_EXTRA_SLOTS + 1):
+            variant_name = f"{method_name(entry)}_X86_{extra}"
+            parameters = ", ".join(
+                base_parameters + [f"nint {extra_names[index]}" for index in range(extra)]
+            )
+            if entry["implementation"] == "adapted_forward":
+                call_types = ", ".join(
+                    ["nint"] + arguments + ["nint"] * extra + [returns]
+                )
+                call_arguments = ", ".join(
+                    ["GetOriginalInterface(self)"]
+                    + [f"p{index}" for index in range(len(arguments))]
+                    + extra_names[:extra]
+                )
+                call = (
+                    f"((delegate* unmanaged[Thiscall]<{call_types}>)"
+                    f"GetOriginalMethodMapped(self, {entry['slot']}))"
+                    f"({call_arguments})"
+                )
+                call = ("return " if returns != "void" else "") + call
+                body, status = rule(entry, call)
+                if status != entry["implementation"]:
+                    raise ValueError(
+                        f"{entry['interface']} {entry['method']}: x86 variant "
+                        f"changed implementation from {entry['implementation']} to {status}"
+                    )
+                if extra_names[0] not in body:
+                    raise ValueError(
+                        f"{entry['interface']} {entry['method']}: adapted handler "
+                        "does not forward x86 tail arguments"
+                    )
+                body = readable_body(entry, body)
+            else:
+                call = (
+                    f"((delegate* unmanaged[Thiscall]<{primary_types}>)"
+                    f"&{method_name(entry)})({primary_arguments})"
+                )
+                body = (
+                    f"return {call};" if returns != "void" else f"{call};"
+                )
+            lines += [
+                "[UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]",
+                f"private static {returns} {variant_name}({parameters})",
+                "{",
+                f'TraceCall("{variant_name}");',
+                f"try {{ {body} }} catch (Exception error) {{ RecordError(error); return{fallback}; }}",
+                "}",
+                "",
+            ]
+    lines += [
+        "#else",
+        "internal static nint GetX86TolerantEmulatedSlot(",
+        "    string interfaceName, int slot, int extraArguments) => 0;",
+        "#endif",
+        "}",
+    ]
+    write_source(path, lines)
+
+
 def main():
     groups = {}
     coverage = []
+    tolerant_methods = []
     for method in METHODS:
         groups.setdefault(method["interface"], []).append(method)
+    # Catalog imports are replaceable evidence. Remove generated tables for
+    # interface versions that no longer exist so a deleted/retracted import
+    # cannot leave a stale static route in the build.
+    for stale in (NATIVE_SOURCE / "Generated").glob("ISteam*.g.cs"):
+        if stale.name[: -len(".g.cs")] not in groups:
+            stale.unlink()
     for interface, methods in groups.items():
         lines = source_header(
             imports=("System.Runtime.CompilerServices", "System.Runtime.InteropServices")
         )
+        direct_slots = set()
         for method in methods:
             returns, arguments, hidden = parse(method)
             names = argument_names(method)
@@ -832,18 +1116,27 @@ def main():
             forwarding_arguments = ", ".join(f"p{i}" for i in range(len(arguments)))
             comma = ", " if arguments else ""
             function_types = ", ".join(["nint"] + arguments + [returns])
-            forward = f"((delegate* unmanaged[Cdecl]<{function_types}>)GetOriginalMethod(self, {method['slot']}))(GetOriginalInterface(self){comma}{forwarding_arguments})"
+            forward = f"((delegate* unmanaged[Cdecl]<{function_types}>)GetOriginalMethodMapped(self, {method['slot']}))(GetOriginalInterface(self){comma}{forwarding_arguments})"
             forward = ("return " if returns != "void" else "") + forward
             body, status = rule(method, forward)
-            # A generated body that calls GetOriginalMethod(self, catalogSlot)
-            # is position-bound to the catalog layout. Never let it be
-            # remounted at a different verified slot of another version: that
-            # would call an unrelated original method.
+            # A body that resolves the original method is an adapted_forward
+            # adapter. It must use GetOriginalMethodMapped so a newer dynamic
+            # table can redirect catalog slots through the wrapper slot map;
+            # a raw GetOriginalMethod call would stay bound to the catalog
+            # layout and is therefore rejected below.
             if (
                 status in {"recovered_local", "recovered_constant"}
-                and "GetOriginalMethod(" in body
+                and (
+                    "GetOriginalMethod(" in body
+                    or "GetOriginalMethodMapped(" in body
+                )
             ):
                 status = "adapted_forward"
+            if status == "adapted_forward" and "GetOriginalMethod(" in body:
+                raise ValueError(
+                    f"{interface}/{method['name']} uses raw GetOriginalMethod; "
+                    "generated adapted_forward bodies must use GetOriginalMethodMapped."
+                )
             if returns == "void" and body == "return 0;":
                 body = "return;"
             fallback = "" if returns == "void" else " 0"
@@ -861,11 +1154,23 @@ def main():
                     "abi_minimum_version": ABI_MINIMUM_VERSIONS.get((interface, method["slot"])),
                 }
             )
+            if status == "adapted_forward":
+                tolerant_methods.append(method)
+            elif status in {"direct_forward", "forward_unreconstructed"}:
+                direct_slots.add(method["slot"])
         lines += [
             f"private static readonly nint Table_{interface} = Create_{interface}();",
             f"private static nint Create_{interface}() {{ var table = (nint*)NativeMemory.Alloc((nuint)({len(methods)} * sizeof(nint)));",
         ]
         for method in methods:
+            if method["slot"] in direct_slots:
+                # Direct forwarders need no generated signature: the generic
+                # thunk restores the original this pointer and jumps to the
+                # real slot with every argument preserved.
+                lines.append(
+                    f"table[{method['slot']}] = GetLegacyForwardingThunk({method['slot']});"
+                )
+                continue
             returns, arguments, _ = parse(method)
             types = ", ".join(["nint"] + arguments + [returns])
             lines.append(
@@ -874,7 +1179,81 @@ def main():
         lines += ["return (nint)table; }", "}"]
         write_vtable_source(NATIVE_SOURCE / "Generated" / f"{interface}.g.cs", lines)
 
-    for _abi_key in ABI_MINIMUM_VERSIONS:
+    write_tolerant_source(
+        NATIVE_SOURCE / "Generated" / "TolerantInterfaces.g.cs", tolerant_methods
+    )
+    write_x86_variant_source(
+        NATIVE_SOURCE / "Generated" / "X86TolerantInterfaces.g.cs", coverage
+    )
+
+    ABI_MINIMUM_VERSIONS_EFFECTIVE = dict(ABI_MINIMUM_VERSIONS)
+    ABI_GATE_REPORT = []
+    for _entry in coverage:
+        _key = (_entry["interface"], _entry["slot"])
+        _evidence = ABI_HISTORY_GATES.get(_key)
+        _manual = ABI_MINIMUM_VERSIONS.get(_key, 0)
+        _derived = _evidence.get("derivedMinimumVersion", 0) if _evidence else 0
+        _returns, _arguments, _ = parse(_entry)
+        _stable = _returns not in {"float", "double"} and all(
+            _argument not in {"nint", "float", "double"} for _argument in _arguments
+        )
+        _tolerant = (
+            _returns not in {"float", "double"}
+            and not any(_argument in {"float", "double"} for _argument in _arguments)
+            and len(_arguments) <= TOLERANT_ARGUMENTS
+        )
+        if _evidence is not None and (
+            bool(_evidence.get("abiStable")) != _stable
+            or bool(_evidence.get("tolerantEligible")) != _tolerant
+        ):
+            raise ValueError(
+                f"ABI history flags for {_key} disagree with the catalog signature."
+            )
+        if _derived > 0 and _entry["implementation"] in {
+            "recovered_constant",
+            "recovered_local",
+            "adapted_forward",
+        }:
+            ABI_MINIMUM_VERSIONS_EFFECTIVE[_key] = max(_manual, _derived)
+        _effective = ABI_MINIMUM_VERSIONS_EFFECTIVE.get(_key)
+        _entry["abi_minimum_version"] = _effective
+        ABI_GATE_REPORT.append(
+            {
+                "interface": _entry["interface"],
+                "slot": _entry["slot"],
+                "method": _entry["method"],
+                "implementation": _entry["implementation"],
+                "manualMinimumVersion": _manual,
+                "derivedMinimumVersion": _derived,
+                "effectiveMinimumVersion": _effective or 0,
+                "abiStable": _stable,
+                "tolerantEligible": _tolerant,
+                "incompatibleVersions": (
+                    _evidence.get("incompatibleVersions", []) if _evidence else []
+                ),
+                "signatureIncompatibleVersions": (
+                    _evidence.get("signatureIncompatibleVersions", [])
+                    if _evidence
+                    else []
+                ),
+                "layoutIncompatibleVersions": (
+                    _evidence.get("layoutIncompatibleVersions", [])
+                    if _evidence
+                    else []
+                ),
+                "layoutBaseline": (
+                    _evidence.get("layoutBaseline") if _evidence else None
+                ),
+                "layoutChanges": (
+                    _evidence.get("layoutChanges", []) if _evidence else []
+                ),
+                "structDependencies": (
+                    _evidence.get("structDependencies", []) if _evidence else []
+                ),
+            }
+        )
+
+    for _abi_key in ABI_MINIMUM_VERSIONS_EFFECTIVE:
         _covered = next(
             (c for c in coverage if (c["interface"], c["slot"]) == _abi_key), None
         )
@@ -971,14 +1350,19 @@ def main():
         index.append(f'"{alias_version}" => "{alias_interface}",')
     index += ["_ => null };"]
 
-    family_catalog = {}
+    family_catalog = []
     for interface, methods in groups.items():
-        family_catalog.setdefault(re.sub(r"\d+$", "", methods[0]["version_string"]), interface)
+        family = re.sub(r"\d+$", "", methods[0]["version_string"])
+        number_match = re.search(r"(\d+)$", interface)
+        family_catalog.append(
+            (family, interface, int(number_match.group(1)) if number_match else -1)
+        )
+    family_catalog.sort(key=lambda item: (item[0], item[2], item[1]))
     index += [
         "internal static readonly (string Family, string Interface)[] InterfaceFamilyCatalog =",
         "[",
     ]
-    for family, interface in family_catalog.items():
+    for family, interface, _ in family_catalog:
         index.append(f'("{family}", "{interface}"),')
     index += [
         "];",
@@ -1006,16 +1390,82 @@ def main():
         "    }",
         "",
         "    var family = version[..digitStart];",
+        "    var requestedVersion = InterfaceTrailingVersion(version);",
+        "    string? lower = null;",
+        "    string? upper = null;",
+        "    var lowerVersion = -1;",
+        "    var upperVersion = int.MaxValue;",
+        "    string? fallback = null;",
         "    foreach (var candidate in InterfaceFamilyCatalog)",
         "    {",
         "        if (candidate.Family.StartsWith(family, StringComparison.Ordinal))",
         "        {",
-        "            return candidate.Interface;",
+        "            fallback ??= candidate.Interface;",
+        "            if (requestedVersion is int requested)",
+        "            {",
+        "                var candidateVersion = InterfaceTrailingVersion(candidate.Interface);",
+        "                if (candidateVersion is int number)",
+        "                {",
+        "                    // Use the closest catalog version at or below the request.",
+        "                    // A newer requested version gets the newest table (tolerant",
+        "                    // upward ABI). An older request without its own table gets",
+        "                    // the oldest table above it, matching the additive fallback.",
+        "                    if (number <= requested)",
+        "                    {",
+        "                        if (number > lowerVersion)",
+        "                        {",
+        "                            lowerVersion = number;",
+        "                            lower = candidate.Interface;",
+        "                        }",
+        "                    }",
+        "                    else if (number < upperVersion)",
+        "                    {",
+        "                        upperVersion = number;",
+        "                        upper = candidate.Interface;",
+        "                    }",
+        "                }",
+        "            }",
         "        }",
         "    }",
         "",
-        "    return null;",
+        "    return lower ?? upper ?? fallback;",
         "}",
+        "",
+        "private static int? InterfaceTrailingVersion(string version)",
+        "{",
+        "    var digitStart = version.Length;",
+        "    while (digitStart > 0 && char.IsAsciiDigit(version[digitStart - 1]))",
+        "    {",
+        "        digitStart--;",
+        "    }",
+        "",
+        "    if (digitStart == 0 || digitStart == version.Length)",
+        "    {",
+        "        return null;",
+        "    }",
+        "",
+        "    return int.TryParse(version.AsSpan(digitStart), out var number) ? number : null;",
+        "}",
+        "",
+        "internal static bool IsCatalogMethod(string family, string method) => (family, method) switch {",
+    ]
+    known_catalog_methods = set()
+    for entry in coverage:
+        family = re.sub(r"\d+$", "", entry["interface"])
+        method = flat_method_name(entry)
+        if (family, method) in known_catalog_methods:
+            continue
+        known_catalog_methods.add((family, method))
+        index.append(f'("{family}", "{method}") => true,')
+    index += [
+        "_ => false };",
+        "",
+        "internal static int GetAbiEvidenceUpperBound(string family) => family switch {",
+    ]
+    for _family, _bound in sorted(ABI_EVIDENCE_UPPER_BOUNDS.items()):
+        index.append(f'"{_family}" => {_bound},')
+    index += [
+        "_ => 0 };",
         "",
         "internal static nint ResolveEmulatedSlot(string interfaceName, int slot) => (interfaceName, slot) switch {",
     ]
@@ -1056,12 +1506,10 @@ def main():
     index += ["_ => null };"]
 
     # Slot class for position-independent mounting: recovered_constant and
-    # recovered_local stubs never call the original, so their semantics are
-    # independent of the catalog position - the overlay may mount them at the
-    # registry-verified slot of the REQUESTED version even when the layout
-    # diverges from the catalog ( e.g. SteamUtils010 vs 011 GetAppID ).
-    # adapted_forward stubs call the original at the catalog slot and stay
-    # position-locked.
+    # recovered_local stubs never call the original. adapted_forward bodies
+    # resolve the original through the wrapper slot map, so newer versions may
+    # also remount them at their registry-verified slot ( older versions keep
+    # the catalog position for conservative compatibility ).
     index += [
         "internal static string? GetEmulatedSlotClass(string interfaceName, int slot) => (interfaceName, slot) switch {",
     ]
@@ -1070,6 +1518,25 @@ def main():
             continue
         index.append(f'("{entry["interface"]}", {entry["slot"]}) => "{entry["implementation"]}",')
     index += ["_ => null };"]
+    # Newer-version ABI classification: recovered_local stubs never call the
+    # original. On x64 an appended argument cannot change how a fixed-arity
+    # stub reads its inputs, including pointer arguments ( mapped to nint ).
+    # Float/double arguments stay conservative because their register/stack
+    # class is separate; the x86 runtime applies its own stack-arity gate in
+    # DynamicTables ( fixed-arity local stubs cannot clean unknown extra args ).
+    index += [
+        "internal static bool IsEmulatedSlotNewVersionAbiStable(string interfaceName, int slot) => (interfaceName, slot) switch {",
+    ]
+    for entry in coverage:
+        if entry["implementation"] != "recovered_local":
+            continue
+        returns, arguments, _ = parse(entry)
+        if any(argument in {"float", "double"} for argument in arguments):
+            continue
+        if returns in {"float", "double"}:
+            continue
+        index.append(f'("{entry["interface"]}", {entry["slot"]}) => true,')
+    index += ["_ => false };"]
     # ABI gate: a catalog adapter whose argument list/calling
     # convention only exists from a certain family interface version on must
     # never be mounted for an older requested version. 0 = no version gate
@@ -1096,6 +1563,23 @@ def main():
     )
     (REPORTS / "msvc-overload-corrections.json").write_text(
         json.dumps(OVERLOAD_FIXES, indent=2) + "\n", encoding="utf-8"
+    )
+    (REPORTS / "abi-gates.json").write_text(
+        json.dumps(
+            {
+                "schema": "steamshim.abi-gates/1",
+                "history": (
+                    str(ABI_HISTORY_PATH.relative_to(ROOT))
+                    if ABI_HISTORY_PATH.exists()
+                    else None
+                ),
+                "evidenceUpperBounds": dict(sorted(ABI_EVIDENCE_UPPER_BOUNDS.items())),
+                "gates": ABI_GATE_REPORT,
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
     )
     counts = {
         s: sum((c["implementation"] == s for c in coverage))

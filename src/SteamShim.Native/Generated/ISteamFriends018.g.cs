@@ -37,7 +37,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetPersonaState");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, int>)GetOriginalMethod(self, 1))(
+            return ((delegate* unmanaged[Thiscall]<nint, int>)GetOriginalMethodMapped(self, 1))(
                 GetOriginalInterface(self)
             );
         }
@@ -55,7 +55,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFriendCount");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, int, int>)GetOriginalMethod(self, 2))(
+            return ((delegate* unmanaged[Thiscall]<nint, int, int>)GetOriginalMethodMapped(self, 2))(
                 GetOriginalInterface(self),
                 iFriendFlags
             );
@@ -79,12 +79,9 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFriendByIndex");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, int, int, nint>)GetOriginalMethod(self, 3))(
-                GetOriginalInterface(self),
-                resultBuffer,
-                iFriend,
-                iFriendFlags
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, nint, int, int, nint>)GetOriginalMethodMapped(self, 3)
+            )(GetOriginalInterface(self), resultBuffer, iFriend, iFriendFlags);
         }
         catch (Exception error)
         {
@@ -100,7 +97,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFriendRelationship");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, int>)GetOriginalMethod(self, 4))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, int>)GetOriginalMethodMapped(self, 4))(
                 GetOriginalInterface(self),
                 steamIDFriend
             );
@@ -119,7 +116,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFriendPersonaState");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, int>)GetOriginalMethod(self, 5))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, int>)GetOriginalMethodMapped(self, 5))(
                 GetOriginalInterface(self),
                 steamIDFriend
             );
@@ -138,7 +135,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFriendPersonaName");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, nint>)GetOriginalMethod(self, 6))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, nint>)GetOriginalMethodMapped(self, 6))(
                 GetOriginalInterface(self),
                 steamIDFriend
             );
@@ -161,11 +158,9 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFriendGamePlayed");
         try
         {
-            var result = ((delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)GetOriginalMethod(self, 7))(
-                GetOriginalInterface(self),
-                steamIDFriend,
-                friendGameInfo
-            );
+            var result = (
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 7)
+            )(GetOriginalInterface(self), steamIDFriend, friendGameInfo);
             if (result != 0 && friendGameInfo != 0)
                 *(ulong*)friendGameInfo = Runtime.Configuration.RewriteFriendGame(*(ulong*)friendGameInfo);
             return result;
@@ -188,7 +183,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFriendPersonaNameHistory");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, int, nint>)GetOriginalMethod(self, 8))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, int, nint>)GetOriginalMethodMapped(self, 8))(
                 GetOriginalInterface(self),
                 steamIDFriend,
                 iPersonaName
@@ -208,7 +203,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFriendSteamLevel");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, int>)GetOriginalMethod(self, 9))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, int>)GetOriginalMethodMapped(self, 9))(
                 GetOriginalInterface(self),
                 steamIDFriend
             );
@@ -227,7 +222,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetPlayerNickname");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, nint>)GetOriginalMethod(self, 10))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, nint>)GetOriginalMethodMapped(self, 10))(
                 GetOriginalInterface(self),
                 steamIDPlayer
             );
@@ -246,7 +241,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFriendsGroupCount");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, int>)GetOriginalMethod(self, 11))(
+            return ((delegate* unmanaged[Thiscall]<nint, int>)GetOriginalMethodMapped(self, 11))(
                 GetOriginalInterface(self)
             );
         }
@@ -264,7 +259,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFriendsGroupIDByIndex");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, int, short>)GetOriginalMethod(self, 12))(
+            return ((delegate* unmanaged[Thiscall]<nint, int, short>)GetOriginalMethodMapped(self, 12))(
                 GetOriginalInterface(self),
                 iFG
             );
@@ -283,7 +278,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFriendsGroupName");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, short, nint>)GetOriginalMethod(self, 13))(
+            return ((delegate* unmanaged[Thiscall]<nint, short, nint>)GetOriginalMethodMapped(self, 13))(
                 GetOriginalInterface(self),
                 friendsGroupID
             );
@@ -302,7 +297,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFriendsGroupMembersCount");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, short, int>)GetOriginalMethod(self, 14))(
+            return ((delegate* unmanaged[Thiscall]<nint, short, int>)GetOriginalMethodMapped(self, 14))(
                 GetOriginalInterface(self),
                 friendsGroupID
             );
@@ -326,7 +321,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFriendsGroupMembersList");
         try
         {
-            ((delegate* unmanaged[Thiscall]<nint, short, nint, int, void>)GetOriginalMethod(self, 15))(
+            ((delegate* unmanaged[Thiscall]<nint, short, nint, int, void>)GetOriginalMethodMapped(self, 15))(
                 GetOriginalInterface(self),
                 friendsGroupID,
                 outSteamIDMembers,
@@ -347,7 +342,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_HasFriend");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, int, byte>)GetOriginalMethod(self, 16))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, int, byte>)GetOriginalMethodMapped(self, 16))(
                 GetOriginalInterface(self),
                 steamIDFriend,
                 iFriendFlags
@@ -367,7 +362,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetClanCount");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, int>)GetOriginalMethod(self, 17))(
+            return ((delegate* unmanaged[Thiscall]<nint, int>)GetOriginalMethodMapped(self, 17))(
                 GetOriginalInterface(self)
             );
         }
@@ -385,7 +380,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetClanByIndex");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, int, nint>)GetOriginalMethod(self, 18))(
+            return ((delegate* unmanaged[Thiscall]<nint, nint, int, nint>)GetOriginalMethodMapped(self, 18))(
                 GetOriginalInterface(self),
                 resultBuffer,
                 iClan
@@ -405,7 +400,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetClanName");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, nint>)GetOriginalMethod(self, 19))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, nint>)GetOriginalMethodMapped(self, 19))(
                 GetOriginalInterface(self),
                 steamIDClan
             );
@@ -424,7 +419,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetClanTag");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, nint>)GetOriginalMethod(self, 20))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, nint>)GetOriginalMethodMapped(self, 20))(
                 GetOriginalInterface(self),
                 steamIDClan
             );
@@ -450,7 +445,7 @@ public static unsafe partial class Native
         try
         {
             return (
-                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, nint, byte>)GetOriginalMethod(
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, nint, byte>)GetOriginalMethodMapped(
                     self,
                     21
                 )
@@ -474,7 +469,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_DownloadClanActivityCounts");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, int, ulong>)GetOriginalMethod(self, 22))(
+            return ((delegate* unmanaged[Thiscall]<nint, nint, int, ulong>)GetOriginalMethodMapped(self, 22))(
                 GetOriginalInterface(self),
                 psteamIDClans,
                 cClansToRequest
@@ -494,7 +489,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFriendCountFromSource");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, int>)GetOriginalMethod(self, 23))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, int>)GetOriginalMethodMapped(self, 23))(
                 GetOriginalInterface(self),
                 steamIDSource
             );
@@ -518,12 +513,9 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFriendFromSourceByIndex");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, ulong, int, nint>)GetOriginalMethod(self, 24))(
-                GetOriginalInterface(self),
-                resultBuffer,
-                steamIDSource,
-                iFriend
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, nint, ulong, int, nint>)GetOriginalMethodMapped(self, 24)
+            )(GetOriginalInterface(self), resultBuffer, steamIDSource, iFriend);
         }
         catch (Exception error)
         {
@@ -539,11 +531,9 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_IsUserInSource");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, ulong, byte>)GetOriginalMethod(self, 25))(
-                GetOriginalInterface(self),
-                steamIDUser,
-                steamIDSource
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, ulong, byte>)GetOriginalMethodMapped(self, 25)
+            )(GetOriginalInterface(self), steamIDUser, steamIDSource);
         }
         catch (Exception error)
         {
@@ -559,7 +549,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_SetInGameVoiceSpeaking");
         try
         {
-            ((delegate* unmanaged[Thiscall]<nint, ulong, byte, void>)GetOriginalMethod(self, 26))(
+            ((delegate* unmanaged[Thiscall]<nint, ulong, byte, void>)GetOriginalMethodMapped(self, 26))(
                 GetOriginalInterface(self),
                 steamIDUser,
                 speaking
@@ -579,7 +569,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_ActivateGameOverlay");
         try
         {
-            ((delegate* unmanaged[Thiscall]<nint, nint, void>)GetOriginalMethod(self, 27))(
+            ((delegate* unmanaged[Thiscall]<nint, nint, void>)GetOriginalMethodMapped(self, 27))(
                 GetOriginalInterface(self),
                 dialog
             );
@@ -598,7 +588,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_ActivateGameOverlayToUser");
         try
         {
-            ((delegate* unmanaged[Thiscall]<nint, nint, ulong, void>)GetOriginalMethod(self, 28))(
+            ((delegate* unmanaged[Thiscall]<nint, nint, ulong, void>)GetOriginalMethodMapped(self, 28))(
                 GetOriginalInterface(self),
                 dialog,
                 steamID
@@ -618,7 +608,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_ActivateGameOverlayToWebPage");
         try
         {
-            ((delegate* unmanaged[Thiscall]<nint, nint, int, void>)GetOriginalMethod(self, 29))(
+            ((delegate* unmanaged[Thiscall]<nint, nint, int, void>)GetOriginalMethodMapped(self, 29))(
                 GetOriginalInterface(self),
                 uRL,
                 mode
@@ -638,7 +628,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_ActivateGameOverlayToStore");
         try
         {
-            ((delegate* unmanaged[Thiscall]<nint, uint, int, void>)GetOriginalMethod(self, 30))(
+            ((delegate* unmanaged[Thiscall]<nint, uint, int, void>)GetOriginalMethodMapped(self, 30))(
                 GetOriginalInterface(self),
                 nAppID,
                 flag
@@ -658,7 +648,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_SetPlayedWith");
         try
         {
-            ((delegate* unmanaged[Thiscall]<nint, ulong, void>)GetOriginalMethod(self, 31))(
+            ((delegate* unmanaged[Thiscall]<nint, ulong, void>)GetOriginalMethodMapped(self, 31))(
                 GetOriginalInterface(self),
                 steamIDUserPlayedWith
             );
@@ -677,7 +667,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_ActivateGameOverlayInviteDialog");
         try
         {
-            ((delegate* unmanaged[Thiscall]<nint, ulong, void>)GetOriginalMethod(self, 32))(
+            ((delegate* unmanaged[Thiscall]<nint, ulong, void>)GetOriginalMethodMapped(self, 32))(
                 GetOriginalInterface(self),
                 steamIDLobby
             );
@@ -696,7 +686,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetSmallFriendAvatar");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, int>)GetOriginalMethod(self, 33))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, int>)GetOriginalMethodMapped(self, 33))(
                 GetOriginalInterface(self),
                 steamIDFriend
             );
@@ -715,7 +705,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetMediumFriendAvatar");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, int>)GetOriginalMethod(self, 34))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, int>)GetOriginalMethodMapped(self, 34))(
                 GetOriginalInterface(self),
                 steamIDFriend
             );
@@ -734,7 +724,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetLargeFriendAvatar");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, int>)GetOriginalMethod(self, 35))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, int>)GetOriginalMethodMapped(self, 35))(
                 GetOriginalInterface(self),
                 steamIDFriend
             );
@@ -757,11 +747,9 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_RequestUserInformation");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, byte, byte>)GetOriginalMethod(self, 36))(
-                GetOriginalInterface(self),
-                steamIDUser,
-                requireNameOnly
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, byte, byte>)GetOriginalMethodMapped(self, 36)
+            )(GetOriginalInterface(self), steamIDUser, requireNameOnly);
         }
         catch (Exception error)
         {
@@ -777,7 +765,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_RequestClanOfficerList");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, ulong>)GetOriginalMethod(self, 37))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 37))(
                 GetOriginalInterface(self),
                 steamIDClan
             );
@@ -796,11 +784,9 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetClanOwner");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, ulong, nint>)GetOriginalMethod(self, 38))(
-                GetOriginalInterface(self),
-                resultBuffer,
-                steamIDClan
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, nint, ulong, nint>)GetOriginalMethodMapped(self, 38)
+            )(GetOriginalInterface(self), resultBuffer, steamIDClan);
         }
         catch (Exception error)
         {
@@ -816,7 +802,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetClanOfficerCount");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, int>)GetOriginalMethod(self, 39))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, int>)GetOriginalMethodMapped(self, 39))(
                 GetOriginalInterface(self),
                 steamIDClan
             );
@@ -840,12 +826,9 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetClanOfficerByIndex");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, ulong, int, nint>)GetOriginalMethod(self, 40))(
-                GetOriginalInterface(self),
-                resultBuffer,
-                steamIDClan,
-                iOfficer
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, nint, ulong, int, nint>)GetOriginalMethodMapped(self, 40)
+            )(GetOriginalInterface(self), resultBuffer, steamIDClan, iOfficer);
         }
         catch (Exception error)
         {
@@ -861,7 +844,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_SetRichPresence");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, nint, byte>)GetOriginalMethod(self, 41))(
+            return ((delegate* unmanaged[Thiscall]<nint, nint, nint, byte>)GetOriginalMethodMapped(self, 41))(
                 GetOriginalInterface(self),
                 key,
                 value
@@ -881,7 +864,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_ClearRichPresence");
         try
         {
-            ((delegate* unmanaged[Thiscall]<nint, void>)GetOriginalMethod(self, 42))(
+            ((delegate* unmanaged[Thiscall]<nint, void>)GetOriginalMethodMapped(self, 42))(
                 GetOriginalInterface(self)
             );
         }
@@ -899,11 +882,9 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFriendRichPresence");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, nint, nint>)GetOriginalMethod(self, 43))(
-                GetOriginalInterface(self),
-                steamIDFriend,
-                key
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint>)GetOriginalMethodMapped(self, 43)
+            )(GetOriginalInterface(self), steamIDFriend, key);
         }
         catch (Exception error)
         {
@@ -919,7 +900,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFriendRichPresenceKeyCount");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, int>)GetOriginalMethod(self, 44))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, int>)GetOriginalMethodMapped(self, 44))(
                 GetOriginalInterface(self),
                 steamIDFriend
             );
@@ -942,7 +923,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFriendRichPresenceKeyByIndex");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, int, nint>)GetOriginalMethod(self, 45))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, int, nint>)GetOriginalMethodMapped(self, 45))(
                 GetOriginalInterface(self),
                 steamIDFriend,
                 iKey
@@ -962,7 +943,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_RequestFriendRichPresence");
         try
         {
-            ((delegate* unmanaged[Thiscall]<nint, ulong, void>)GetOriginalMethod(self, 46))(
+            ((delegate* unmanaged[Thiscall]<nint, ulong, void>)GetOriginalMethodMapped(self, 46))(
                 GetOriginalInterface(self),
                 steamIDFriend
             );
@@ -981,11 +962,9 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_InviteUserToGame");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)GetOriginalMethod(self, 47))(
-                GetOriginalInterface(self),
-                steamIDFriend,
-                connectString
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 47)
+            )(GetOriginalInterface(self), steamIDFriend, connectString);
         }
         catch (Exception error)
         {
@@ -1001,7 +980,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetCoplayFriendCount");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, int>)GetOriginalMethod(self, 48))(
+            return ((delegate* unmanaged[Thiscall]<nint, int>)GetOriginalMethodMapped(self, 48))(
                 GetOriginalInterface(self)
             );
         }
@@ -1019,7 +998,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetCoplayFriend");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, int, nint>)GetOriginalMethod(self, 49))(
+            return ((delegate* unmanaged[Thiscall]<nint, nint, int, nint>)GetOriginalMethodMapped(self, 49))(
                 GetOriginalInterface(self),
                 resultBuffer,
                 iCoplayFriend
@@ -1039,7 +1018,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFriendCoplayTime");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, int>)GetOriginalMethod(self, 50))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, int>)GetOriginalMethodMapped(self, 50))(
                 GetOriginalInterface(self),
                 steamIDFriend
             );
@@ -1058,7 +1037,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFriendCoplayGame");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, uint>)GetOriginalMethod(self, 51))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, uint>)GetOriginalMethodMapped(self, 51))(
                 GetOriginalInterface(self),
                 steamIDFriend
             );
@@ -1077,7 +1056,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_JoinClanChatRoom");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, ulong>)GetOriginalMethod(self, 52))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 52))(
                 GetOriginalInterface(self),
                 steamIDClan
             );
@@ -1096,7 +1075,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_LeaveClanChatRoom");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, byte>)GetOriginalMethod(self, 53))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, byte>)GetOriginalMethodMapped(self, 53))(
                 GetOriginalInterface(self),
                 steamIDClan
             );
@@ -1115,7 +1094,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetClanChatMemberCount");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, int>)GetOriginalMethod(self, 54))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, int>)GetOriginalMethodMapped(self, 54))(
                 GetOriginalInterface(self),
                 steamIDClan
             );
@@ -1139,12 +1118,9 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetChatMemberByIndex");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, ulong, int, nint>)GetOriginalMethod(self, 55))(
-                GetOriginalInterface(self),
-                resultBuffer,
-                steamIDClan,
-                iUser
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, nint, ulong, int, nint>)GetOriginalMethodMapped(self, 55)
+            )(GetOriginalInterface(self), resultBuffer, steamIDClan, iUser);
         }
         catch (Exception error)
         {
@@ -1160,11 +1136,9 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_SendClanChatMessage");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)GetOriginalMethod(self, 56))(
-                GetOriginalInterface(self),
-                steamIDClanChat,
-                text
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 56)
+            )(GetOriginalInterface(self), steamIDClanChat, text);
         }
         catch (Exception error)
         {
@@ -1197,7 +1171,7 @@ public static unsafe partial class Native
                     int,
                     nint,
                     nint,
-                    int>)GetOriginalMethod(self, 57)
+                    int>)GetOriginalMethodMapped(self, 57)
             )(
                 GetOriginalInterface(self),
                 steamIDClanChat,
@@ -1222,11 +1196,9 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_IsClanChatAdmin");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, ulong, byte>)GetOriginalMethod(self, 58))(
-                GetOriginalInterface(self),
-                steamIDClanChat,
-                steamIDUser
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, ulong, byte>)GetOriginalMethodMapped(self, 58)
+            )(GetOriginalInterface(self), steamIDClanChat, steamIDUser);
         }
         catch (Exception error)
         {
@@ -1242,7 +1214,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_IsClanChatWindowOpenInSteam");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, byte>)GetOriginalMethod(self, 59))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, byte>)GetOriginalMethodMapped(self, 59))(
                 GetOriginalInterface(self),
                 steamIDClanChat
             );
@@ -1261,7 +1233,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_OpenClanChatWindowInSteam");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, byte>)GetOriginalMethod(self, 60))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, byte>)GetOriginalMethodMapped(self, 60))(
                 GetOriginalInterface(self),
                 steamIDClanChat
             );
@@ -1280,7 +1252,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_CloseClanChatWindowInSteam");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, byte>)GetOriginalMethod(self, 61))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, byte>)GetOriginalMethodMapped(self, 61))(
                 GetOriginalInterface(self),
                 steamIDClanChat
             );
@@ -1299,7 +1271,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_SetListenForFriendsMessages");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, byte, byte>)GetOriginalMethod(self, 62))(
+            return ((delegate* unmanaged[Thiscall]<nint, byte, byte>)GetOriginalMethodMapped(self, 62))(
                 GetOriginalInterface(self),
                 interceptEnabled
             );
@@ -1318,11 +1290,9 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_ReplyToFriendMessage");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)GetOriginalMethod(self, 63))(
-                GetOriginalInterface(self),
-                steamIDFriend,
-                msgToSend
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 63)
+            )(GetOriginalInterface(self), steamIDFriend, msgToSend);
         }
         catch (Exception error)
         {
@@ -1346,10 +1316,14 @@ public static unsafe partial class Native
         try
         {
             return (
-                (delegate* unmanaged[Thiscall]<nint, ulong, int, nint, int, nint, int>)GetOriginalMethod(
-                    self,
-                    64
-                )
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    int,
+                    nint,
+                    int,
+                    nint,
+                    int>)GetOriginalMethodMapped(self, 64)
             )(GetOriginalInterface(self), steamIDFriend, iMessageID, pvData, cubData, peChatEntryType);
         }
         catch (Exception error)
@@ -1366,7 +1340,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFollowerCount");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, ulong>)GetOriginalMethod(self, 65))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 65))(
                 GetOriginalInterface(self),
                 steamID
             );
@@ -1385,7 +1359,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_IsFollowing");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, ulong>)GetOriginalMethod(self, 66))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 66))(
                 GetOriginalInterface(self),
                 steamID
             );
@@ -1404,7 +1378,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_EnumerateFollowingList");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, uint, ulong>)GetOriginalMethod(self, 67))(
+            return ((delegate* unmanaged[Thiscall]<nint, uint, ulong>)GetOriginalMethodMapped(self, 67))(
                 GetOriginalInterface(self),
                 unStartIndex
             );
@@ -1423,7 +1397,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_IsClanPublic");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, byte>)GetOriginalMethod(self, 68))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, byte>)GetOriginalMethodMapped(self, 68))(
                 GetOriginalInterface(self),
                 steamIDClan
             );
@@ -1442,7 +1416,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_IsClanOfficialGameGroup");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, byte>)GetOriginalMethod(self, 69))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, byte>)GetOriginalMethodMapped(self, 69))(
                 GetOriginalInterface(self),
                 steamIDClan
             );
@@ -1461,7 +1435,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetNumChatsWithUnreadPriorityMessages");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, int>)GetOriginalMethod(self, 70))(
+            return ((delegate* unmanaged[Thiscall]<nint, int>)GetOriginalMethodMapped(self, 70))(
                 GetOriginalInterface(self)
             );
         }
@@ -1482,7 +1456,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_ActivateGameOverlayRemotePlayTogetherInviteDialog");
         try
         {
-            ((delegate* unmanaged[Thiscall]<nint, ulong, void>)GetOriginalMethod(self, 71))(
+            ((delegate* unmanaged[Thiscall]<nint, ulong, void>)GetOriginalMethodMapped(self, 71))(
                 GetOriginalInterface(self),
                 steamIDLobby
             );
@@ -1501,7 +1475,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_RegisterProtocolInOverlayBrowser");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, byte>)GetOriginalMethod(self, 72))(
+            return ((delegate* unmanaged[Thiscall]<nint, nint, byte>)GetOriginalMethodMapped(self, 72))(
                 GetOriginalInterface(self),
                 protocol
             );
@@ -1523,7 +1497,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_ActivateGameOverlayInviteDialogConnectString");
         try
         {
-            ((delegate* unmanaged[Thiscall]<nint, nint, void>)GetOriginalMethod(self, 73))(
+            ((delegate* unmanaged[Thiscall]<nint, nint, void>)GetOriginalMethodMapped(self, 73))(
                 GetOriginalInterface(self),
                 connectString
             );
@@ -1542,7 +1516,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_RequestEquippedProfileItems");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, ulong>)GetOriginalMethod(self, 74))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 74))(
                 GetOriginalInterface(self),
                 steamID
             );
@@ -1561,7 +1535,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_BHasEquippedProfileItem");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, int, byte>)GetOriginalMethod(self, 75))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, int, byte>)GetOriginalMethodMapped(self, 75))(
                 GetOriginalInterface(self),
                 steamID,
                 itemType
@@ -1586,12 +1560,9 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetProfileItemPropertyString");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, int, int, nint>)GetOriginalMethod(self, 76))(
-                GetOriginalInterface(self),
-                steamID,
-                itemType,
-                prop
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, int, int, nint>)GetOriginalMethodMapped(self, 76)
+            )(GetOriginalInterface(self), steamID, itemType, prop);
         }
         catch (Exception error)
         {
@@ -1612,12 +1583,9 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetProfileItemPropertyUint");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, int, int, uint>)GetOriginalMethod(self, 77))(
-                GetOriginalInterface(self),
-                steamID,
-                itemType,
-                prop
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, int, int, uint>)GetOriginalMethodMapped(self, 77)
+            )(GetOriginalInterface(self), steamID, itemType, prop);
         }
         catch (Exception error)
         {
@@ -1632,167 +1600,94 @@ public static unsafe partial class Native
     {
         var table = (nint*)NativeMemory.Alloc((nuint)(78 * sizeof(nint)));
         table[0] = (nint)(delegate* unmanaged[Thiscall]<nint, nint>)&ISteamFriends018_GetPersonaName;
-        table[1] = (nint)(delegate* unmanaged[Thiscall]<nint, int>)&ISteamFriends018_GetPersonaState;
-        table[2] = (nint)(delegate* unmanaged[Thiscall]<nint, int, int>)&ISteamFriends018_GetFriendCount;
+        table[1] = GetLegacyForwardingThunk(1);
+        table[2] = GetLegacyForwardingThunk(2);
         table[3] = (nint)
             (delegate* unmanaged[Thiscall]<nint, nint, int, int, nint>)&ISteamFriends018_GetFriendByIndex;
-        table[4] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, int>)&ISteamFriends018_GetFriendRelationship;
-        table[5] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, int>)&ISteamFriends018_GetFriendPersonaState;
-        table[6] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, nint>)&ISteamFriends018_GetFriendPersonaName;
+        table[4] = GetLegacyForwardingThunk(4);
+        table[5] = GetLegacyForwardingThunk(5);
+        table[6] = GetLegacyForwardingThunk(6);
         table[7] = (nint)
             (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)&ISteamFriends018_GetFriendGamePlayed;
-        table[8] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, int, nint>)
-                &ISteamFriends018_GetFriendPersonaNameHistory;
-        table[9] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, int>)&ISteamFriends018_GetFriendSteamLevel;
-        table[10] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, nint>)&ISteamFriends018_GetPlayerNickname;
-        table[11] = (nint)(delegate* unmanaged[Thiscall]<nint, int>)&ISteamFriends018_GetFriendsGroupCount;
-        table[12] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, int, short>)&ISteamFriends018_GetFriendsGroupIDByIndex;
-        table[13] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, short, nint>)&ISteamFriends018_GetFriendsGroupName;
-        table[14] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, short, int>)&ISteamFriends018_GetFriendsGroupMembersCount;
-        table[15] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, short, nint, int, void>)
-                &ISteamFriends018_GetFriendsGroupMembersList;
-        table[16] = (nint)(delegate* unmanaged[Thiscall]<nint, ulong, int, byte>)&ISteamFriends018_HasFriend;
-        table[17] = (nint)(delegate* unmanaged[Thiscall]<nint, int>)&ISteamFriends018_GetClanCount;
+        table[8] = GetLegacyForwardingThunk(8);
+        table[9] = GetLegacyForwardingThunk(9);
+        table[10] = GetLegacyForwardingThunk(10);
+        table[11] = GetLegacyForwardingThunk(11);
+        table[12] = GetLegacyForwardingThunk(12);
+        table[13] = GetLegacyForwardingThunk(13);
+        table[14] = GetLegacyForwardingThunk(14);
+        table[15] = GetLegacyForwardingThunk(15);
+        table[16] = GetLegacyForwardingThunk(16);
+        table[17] = GetLegacyForwardingThunk(17);
         table[18] = (nint)
             (delegate* unmanaged[Thiscall]<nint, nint, int, nint>)&ISteamFriends018_GetClanByIndex;
-        table[19] = (nint)(delegate* unmanaged[Thiscall]<nint, ulong, nint>)&ISteamFriends018_GetClanName;
-        table[20] = (nint)(delegate* unmanaged[Thiscall]<nint, ulong, nint>)&ISteamFriends018_GetClanTag;
-        table[21] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, nint, byte>)
-                &ISteamFriends018_GetClanActivityCounts;
-        table[22] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, nint, int, ulong>)
-                &ISteamFriends018_DownloadClanActivityCounts;
-        table[23] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, int>)&ISteamFriends018_GetFriendCountFromSource;
+        table[19] = GetLegacyForwardingThunk(19);
+        table[20] = GetLegacyForwardingThunk(20);
+        table[21] = GetLegacyForwardingThunk(21);
+        table[22] = GetLegacyForwardingThunk(22);
+        table[23] = GetLegacyForwardingThunk(23);
         table[24] = (nint)
             (delegate* unmanaged[Thiscall]<nint, nint, ulong, int, nint>)
                 &ISteamFriends018_GetFriendFromSourceByIndex;
-        table[25] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, ulong, byte>)&ISteamFriends018_IsUserInSource;
-        table[26] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, byte, void>)&ISteamFriends018_SetInGameVoiceSpeaking;
-        table[27] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, nint, void>)&ISteamFriends018_ActivateGameOverlay;
-        table[28] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, nint, ulong, void>)
-                &ISteamFriends018_ActivateGameOverlayToUser;
-        table[29] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, nint, int, void>)
-                &ISteamFriends018_ActivateGameOverlayToWebPage;
-        table[30] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, uint, int, void>)
-                &ISteamFriends018_ActivateGameOverlayToStore;
-        table[31] = (nint)(delegate* unmanaged[Thiscall]<nint, ulong, void>)&ISteamFriends018_SetPlayedWith;
-        table[32] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, void>)
-                &ISteamFriends018_ActivateGameOverlayInviteDialog;
-        table[33] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, int>)&ISteamFriends018_GetSmallFriendAvatar;
-        table[34] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, int>)&ISteamFriends018_GetMediumFriendAvatar;
-        table[35] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, int>)&ISteamFriends018_GetLargeFriendAvatar;
-        table[36] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, byte, byte>)&ISteamFriends018_RequestUserInformation;
-        table[37] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, ulong>)&ISteamFriends018_RequestClanOfficerList;
+        table[25] = GetLegacyForwardingThunk(25);
+        table[26] = GetLegacyForwardingThunk(26);
+        table[27] = GetLegacyForwardingThunk(27);
+        table[28] = GetLegacyForwardingThunk(28);
+        table[29] = GetLegacyForwardingThunk(29);
+        table[30] = GetLegacyForwardingThunk(30);
+        table[31] = GetLegacyForwardingThunk(31);
+        table[32] = GetLegacyForwardingThunk(32);
+        table[33] = GetLegacyForwardingThunk(33);
+        table[34] = GetLegacyForwardingThunk(34);
+        table[35] = GetLegacyForwardingThunk(35);
+        table[36] = GetLegacyForwardingThunk(36);
+        table[37] = GetLegacyForwardingThunk(37);
         table[38] = (nint)
             (delegate* unmanaged[Thiscall]<nint, nint, ulong, nint>)&ISteamFriends018_GetClanOwner;
-        table[39] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, int>)&ISteamFriends018_GetClanOfficerCount;
+        table[39] = GetLegacyForwardingThunk(39);
         table[40] = (nint)
             (delegate* unmanaged[Thiscall]<nint, nint, ulong, int, nint>)
                 &ISteamFriends018_GetClanOfficerByIndex;
-        table[41] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, nint, nint, byte>)&ISteamFriends018_SetRichPresence;
-        table[42] = (nint)(delegate* unmanaged[Thiscall]<nint, void>)&ISteamFriends018_ClearRichPresence;
-        table[43] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint>)&ISteamFriends018_GetFriendRichPresence;
-        table[44] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, int>)&ISteamFriends018_GetFriendRichPresenceKeyCount;
-        table[45] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, int, nint>)
-                &ISteamFriends018_GetFriendRichPresenceKeyByIndex;
-        table[46] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, void>)&ISteamFriends018_RequestFriendRichPresence;
-        table[47] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)&ISteamFriends018_InviteUserToGame;
-        table[48] = (nint)(delegate* unmanaged[Thiscall]<nint, int>)&ISteamFriends018_GetCoplayFriendCount;
+        table[41] = GetLegacyForwardingThunk(41);
+        table[42] = GetLegacyForwardingThunk(42);
+        table[43] = GetLegacyForwardingThunk(43);
+        table[44] = GetLegacyForwardingThunk(44);
+        table[45] = GetLegacyForwardingThunk(45);
+        table[46] = GetLegacyForwardingThunk(46);
+        table[47] = GetLegacyForwardingThunk(47);
+        table[48] = GetLegacyForwardingThunk(48);
         table[49] = (nint)
             (delegate* unmanaged[Thiscall]<nint, nint, int, nint>)&ISteamFriends018_GetCoplayFriend;
-        table[50] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, int>)&ISteamFriends018_GetFriendCoplayTime;
-        table[51] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, uint>)&ISteamFriends018_GetFriendCoplayGame;
-        table[52] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, ulong>)&ISteamFriends018_JoinClanChatRoom;
-        table[53] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, byte>)&ISteamFriends018_LeaveClanChatRoom;
-        table[54] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, int>)&ISteamFriends018_GetClanChatMemberCount;
+        table[50] = GetLegacyForwardingThunk(50);
+        table[51] = GetLegacyForwardingThunk(51);
+        table[52] = GetLegacyForwardingThunk(52);
+        table[53] = GetLegacyForwardingThunk(53);
+        table[54] = GetLegacyForwardingThunk(54);
         table[55] = (nint)
             (delegate* unmanaged[Thiscall]<nint, nint, ulong, int, nint>)
                 &ISteamFriends018_GetChatMemberByIndex;
-        table[56] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)&ISteamFriends018_SendClanChatMessage;
-        table[57] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, int, nint, int, nint, nint, int>)
-                &ISteamFriends018_GetClanChatMessage;
-        table[58] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, ulong, byte>)&ISteamFriends018_IsClanChatAdmin;
-        table[59] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, byte>)&ISteamFriends018_IsClanChatWindowOpenInSteam;
-        table[60] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, byte>)&ISteamFriends018_OpenClanChatWindowInSteam;
-        table[61] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, byte>)&ISteamFriends018_CloseClanChatWindowInSteam;
-        table[62] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, byte, byte>)&ISteamFriends018_SetListenForFriendsMessages;
-        table[63] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)&ISteamFriends018_ReplyToFriendMessage;
-        table[64] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, int, nint, int, nint, int>)
-                &ISteamFriends018_GetFriendMessage;
-        table[65] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, ulong>)&ISteamFriends018_GetFollowerCount;
-        table[66] = (nint)(delegate* unmanaged[Thiscall]<nint, ulong, ulong>)&ISteamFriends018_IsFollowing;
-        table[67] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, uint, ulong>)&ISteamFriends018_EnumerateFollowingList;
-        table[68] = (nint)(delegate* unmanaged[Thiscall]<nint, ulong, byte>)&ISteamFriends018_IsClanPublic;
-        table[69] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, byte>)&ISteamFriends018_IsClanOfficialGameGroup;
-        table[70] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, int>)&ISteamFriends018_GetNumChatsWithUnreadPriorityMessages;
-        table[71] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, void>)
-                &ISteamFriends018_ActivateGameOverlayRemotePlayTogetherInviteDialog;
-        table[72] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, nint, byte>)
-                &ISteamFriends018_RegisterProtocolInOverlayBrowser;
-        table[73] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, nint, void>)
-                &ISteamFriends018_ActivateGameOverlayInviteDialogConnectString;
-        table[74] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, ulong>)&ISteamFriends018_RequestEquippedProfileItems;
-        table[75] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, int, byte>)&ISteamFriends018_BHasEquippedProfileItem;
-        table[76] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, int, int, nint>)
-                &ISteamFriends018_GetProfileItemPropertyString;
-        table[77] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, ulong, int, int, uint>)
-                &ISteamFriends018_GetProfileItemPropertyUint;
+        table[56] = GetLegacyForwardingThunk(56);
+        table[57] = GetLegacyForwardingThunk(57);
+        table[58] = GetLegacyForwardingThunk(58);
+        table[59] = GetLegacyForwardingThunk(59);
+        table[60] = GetLegacyForwardingThunk(60);
+        table[61] = GetLegacyForwardingThunk(61);
+        table[62] = GetLegacyForwardingThunk(62);
+        table[63] = GetLegacyForwardingThunk(63);
+        table[64] = GetLegacyForwardingThunk(64);
+        table[65] = GetLegacyForwardingThunk(65);
+        table[66] = GetLegacyForwardingThunk(66);
+        table[67] = GetLegacyForwardingThunk(67);
+        table[68] = GetLegacyForwardingThunk(68);
+        table[69] = GetLegacyForwardingThunk(69);
+        table[70] = GetLegacyForwardingThunk(70);
+        table[71] = GetLegacyForwardingThunk(71);
+        table[72] = GetLegacyForwardingThunk(72);
+        table[73] = GetLegacyForwardingThunk(73);
+        table[74] = GetLegacyForwardingThunk(74);
+        table[75] = GetLegacyForwardingThunk(75);
+        table[76] = GetLegacyForwardingThunk(76);
+        table[77] = GetLegacyForwardingThunk(77);
         return (nint)table;
     }
 }
@@ -1835,7 +1730,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetPersonaState");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, int>)GetOriginalMethod(self, 1))(
+            return ((delegate* unmanaged[Cdecl]<nint, int>)GetOriginalMethodMapped(self, 1))(
                 GetOriginalInterface(self)
             );
         }
@@ -1853,7 +1748,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFriendCount");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, int, int>)GetOriginalMethod(self, 2))(
+            return ((delegate* unmanaged[Cdecl]<nint, int, int>)GetOriginalMethodMapped(self, 2))(
                 GetOriginalInterface(self),
                 iFriendFlags
             );
@@ -1877,7 +1772,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFriendByIndex");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, int, int, nint>)GetOriginalMethod(self, 3))(
+            return ((delegate* unmanaged[Cdecl]<nint, nint, int, int, nint>)GetOriginalMethodMapped(self, 3))(
                 GetOriginalInterface(self),
                 resultBuffer,
                 iFriend,
@@ -1898,7 +1793,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFriendRelationship");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, int>)GetOriginalMethod(self, 4))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, int>)GetOriginalMethodMapped(self, 4))(
                 GetOriginalInterface(self),
                 steamIDFriend
             );
@@ -1917,7 +1812,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFriendPersonaState");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, int>)GetOriginalMethod(self, 5))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, int>)GetOriginalMethodMapped(self, 5))(
                 GetOriginalInterface(self),
                 steamIDFriend
             );
@@ -1936,7 +1831,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFriendPersonaName");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint>)GetOriginalMethod(self, 6))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint>)GetOriginalMethodMapped(self, 6))(
                 GetOriginalInterface(self),
                 steamIDFriend
             );
@@ -1959,11 +1854,9 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFriendGamePlayed");
         try
         {
-            var result = ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)GetOriginalMethod(self, 7))(
-                GetOriginalInterface(self),
-                steamIDFriend,
-                friendGameInfo
-            );
+            var result = (
+                (delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 7)
+            )(GetOriginalInterface(self), steamIDFriend, friendGameInfo);
             if (result != 0 && friendGameInfo != 0)
                 *(ulong*)friendGameInfo = Runtime.Configuration.RewriteFriendGame(*(ulong*)friendGameInfo);
             return result;
@@ -1986,7 +1879,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFriendPersonaNameHistory");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, int, nint>)GetOriginalMethod(self, 8))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, int, nint>)GetOriginalMethodMapped(self, 8))(
                 GetOriginalInterface(self),
                 steamIDFriend,
                 iPersonaName
@@ -2006,7 +1899,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFriendSteamLevel");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, int>)GetOriginalMethod(self, 9))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, int>)GetOriginalMethodMapped(self, 9))(
                 GetOriginalInterface(self),
                 steamIDFriend
             );
@@ -2025,7 +1918,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetPlayerNickname");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint>)GetOriginalMethod(self, 10))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint>)GetOriginalMethodMapped(self, 10))(
                 GetOriginalInterface(self),
                 steamIDPlayer
             );
@@ -2044,7 +1937,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFriendsGroupCount");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, int>)GetOriginalMethod(self, 11))(
+            return ((delegate* unmanaged[Cdecl]<nint, int>)GetOriginalMethodMapped(self, 11))(
                 GetOriginalInterface(self)
             );
         }
@@ -2062,7 +1955,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFriendsGroupIDByIndex");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, int, short>)GetOriginalMethod(self, 12))(
+            return ((delegate* unmanaged[Cdecl]<nint, int, short>)GetOriginalMethodMapped(self, 12))(
                 GetOriginalInterface(self),
                 iFG
             );
@@ -2081,7 +1974,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFriendsGroupName");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, short, nint>)GetOriginalMethod(self, 13))(
+            return ((delegate* unmanaged[Cdecl]<nint, short, nint>)GetOriginalMethodMapped(self, 13))(
                 GetOriginalInterface(self),
                 friendsGroupID
             );
@@ -2100,7 +1993,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFriendsGroupMembersCount");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, short, int>)GetOriginalMethod(self, 14))(
+            return ((delegate* unmanaged[Cdecl]<nint, short, int>)GetOriginalMethodMapped(self, 14))(
                 GetOriginalInterface(self),
                 friendsGroupID
             );
@@ -2124,7 +2017,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFriendsGroupMembersList");
         try
         {
-            ((delegate* unmanaged[Cdecl]<nint, short, nint, int, void>)GetOriginalMethod(self, 15))(
+            ((delegate* unmanaged[Cdecl]<nint, short, nint, int, void>)GetOriginalMethodMapped(self, 15))(
                 GetOriginalInterface(self),
                 friendsGroupID,
                 outSteamIDMembers,
@@ -2145,7 +2038,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_HasFriend");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, int, byte>)GetOriginalMethod(self, 16))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, int, byte>)GetOriginalMethodMapped(self, 16))(
                 GetOriginalInterface(self),
                 steamIDFriend,
                 iFriendFlags
@@ -2165,7 +2058,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetClanCount");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, int>)GetOriginalMethod(self, 17))(
+            return ((delegate* unmanaged[Cdecl]<nint, int>)GetOriginalMethodMapped(self, 17))(
                 GetOriginalInterface(self)
             );
         }
@@ -2183,7 +2076,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetClanByIndex");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, int, nint>)GetOriginalMethod(self, 18))(
+            return ((delegate* unmanaged[Cdecl]<nint, nint, int, nint>)GetOriginalMethodMapped(self, 18))(
                 GetOriginalInterface(self),
                 resultBuffer,
                 iClan
@@ -2203,7 +2096,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetClanName");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint>)GetOriginalMethod(self, 19))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint>)GetOriginalMethodMapped(self, 19))(
                 GetOriginalInterface(self),
                 steamIDClan
             );
@@ -2222,7 +2115,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetClanTag");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint>)GetOriginalMethod(self, 20))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint>)GetOriginalMethodMapped(self, 20))(
                 GetOriginalInterface(self),
                 steamIDClan
             );
@@ -2248,7 +2141,10 @@ public static unsafe partial class Native
         try
         {
             return (
-                (delegate* unmanaged[Cdecl]<nint, ulong, nint, nint, nint, byte>)GetOriginalMethod(self, 21)
+                (delegate* unmanaged[Cdecl]<nint, ulong, nint, nint, nint, byte>)GetOriginalMethodMapped(
+                    self,
+                    21
+                )
             )(GetOriginalInterface(self), steamIDClan, pnOnline, pnInGame, pnChatting);
         }
         catch (Exception error)
@@ -2269,7 +2165,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_DownloadClanActivityCounts");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, int, ulong>)GetOriginalMethod(self, 22))(
+            return ((delegate* unmanaged[Cdecl]<nint, nint, int, ulong>)GetOriginalMethodMapped(self, 22))(
                 GetOriginalInterface(self),
                 psteamIDClans,
                 cClansToRequest
@@ -2289,7 +2185,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFriendCountFromSource");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, int>)GetOriginalMethod(self, 23))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, int>)GetOriginalMethodMapped(self, 23))(
                 GetOriginalInterface(self),
                 steamIDSource
             );
@@ -2313,12 +2209,9 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFriendFromSourceByIndex");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, ulong, int, nint>)GetOriginalMethod(self, 24))(
-                GetOriginalInterface(self),
-                resultBuffer,
-                steamIDSource,
-                iFriend
-            );
+            return (
+                (delegate* unmanaged[Cdecl]<nint, nint, ulong, int, nint>)GetOriginalMethodMapped(self, 24)
+            )(GetOriginalInterface(self), resultBuffer, steamIDSource, iFriend);
         }
         catch (Exception error)
         {
@@ -2334,7 +2227,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_IsUserInSource");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong, byte>)GetOriginalMethod(self, 25))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong, byte>)GetOriginalMethodMapped(self, 25))(
                 GetOriginalInterface(self),
                 steamIDUser,
                 steamIDSource
@@ -2354,7 +2247,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_SetInGameVoiceSpeaking");
         try
         {
-            ((delegate* unmanaged[Cdecl]<nint, ulong, byte, void>)GetOriginalMethod(self, 26))(
+            ((delegate* unmanaged[Cdecl]<nint, ulong, byte, void>)GetOriginalMethodMapped(self, 26))(
                 GetOriginalInterface(self),
                 steamIDUser,
                 speaking
@@ -2374,7 +2267,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_ActivateGameOverlay");
         try
         {
-            ((delegate* unmanaged[Cdecl]<nint, nint, void>)GetOriginalMethod(self, 27))(
+            ((delegate* unmanaged[Cdecl]<nint, nint, void>)GetOriginalMethodMapped(self, 27))(
                 GetOriginalInterface(self),
                 dialog
             );
@@ -2393,7 +2286,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_ActivateGameOverlayToUser");
         try
         {
-            ((delegate* unmanaged[Cdecl]<nint, nint, ulong, void>)GetOriginalMethod(self, 28))(
+            ((delegate* unmanaged[Cdecl]<nint, nint, ulong, void>)GetOriginalMethodMapped(self, 28))(
                 GetOriginalInterface(self),
                 dialog,
                 steamID
@@ -2413,7 +2306,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_ActivateGameOverlayToWebPage");
         try
         {
-            ((delegate* unmanaged[Cdecl]<nint, nint, int, void>)GetOriginalMethod(self, 29))(
+            ((delegate* unmanaged[Cdecl]<nint, nint, int, void>)GetOriginalMethodMapped(self, 29))(
                 GetOriginalInterface(self),
                 uRL,
                 mode
@@ -2433,7 +2326,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_ActivateGameOverlayToStore");
         try
         {
-            ((delegate* unmanaged[Cdecl]<nint, uint, int, void>)GetOriginalMethod(self, 30))(
+            ((delegate* unmanaged[Cdecl]<nint, uint, int, void>)GetOriginalMethodMapped(self, 30))(
                 GetOriginalInterface(self),
                 nAppID,
                 flag
@@ -2453,7 +2346,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_SetPlayedWith");
         try
         {
-            ((delegate* unmanaged[Cdecl]<nint, ulong, void>)GetOriginalMethod(self, 31))(
+            ((delegate* unmanaged[Cdecl]<nint, ulong, void>)GetOriginalMethodMapped(self, 31))(
                 GetOriginalInterface(self),
                 steamIDUserPlayedWith
             );
@@ -2472,7 +2365,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_ActivateGameOverlayInviteDialog");
         try
         {
-            ((delegate* unmanaged[Cdecl]<nint, ulong, void>)GetOriginalMethod(self, 32))(
+            ((delegate* unmanaged[Cdecl]<nint, ulong, void>)GetOriginalMethodMapped(self, 32))(
                 GetOriginalInterface(self),
                 steamIDLobby
             );
@@ -2491,7 +2384,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetSmallFriendAvatar");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, int>)GetOriginalMethod(self, 33))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, int>)GetOriginalMethodMapped(self, 33))(
                 GetOriginalInterface(self),
                 steamIDFriend
             );
@@ -2510,7 +2403,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetMediumFriendAvatar");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, int>)GetOriginalMethod(self, 34))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, int>)GetOriginalMethodMapped(self, 34))(
                 GetOriginalInterface(self),
                 steamIDFriend
             );
@@ -2529,7 +2422,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetLargeFriendAvatar");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, int>)GetOriginalMethod(self, 35))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, int>)GetOriginalMethodMapped(self, 35))(
                 GetOriginalInterface(self),
                 steamIDFriend
             );
@@ -2552,7 +2445,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_RequestUserInformation");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, byte, byte>)GetOriginalMethod(self, 36))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, byte, byte>)GetOriginalMethodMapped(self, 36))(
                 GetOriginalInterface(self),
                 steamIDUser,
                 requireNameOnly
@@ -2572,7 +2465,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_RequestClanOfficerList");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong>)GetOriginalMethod(self, 37))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 37))(
                 GetOriginalInterface(self),
                 steamIDClan
             );
@@ -2591,7 +2484,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetClanOwner");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, ulong, nint>)GetOriginalMethod(self, 38))(
+            return ((delegate* unmanaged[Cdecl]<nint, nint, ulong, nint>)GetOriginalMethodMapped(self, 38))(
                 GetOriginalInterface(self),
                 resultBuffer,
                 steamIDClan
@@ -2611,7 +2504,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetClanOfficerCount");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, int>)GetOriginalMethod(self, 39))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, int>)GetOriginalMethodMapped(self, 39))(
                 GetOriginalInterface(self),
                 steamIDClan
             );
@@ -2635,12 +2528,9 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetClanOfficerByIndex");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, ulong, int, nint>)GetOriginalMethod(self, 40))(
-                GetOriginalInterface(self),
-                resultBuffer,
-                steamIDClan,
-                iOfficer
-            );
+            return (
+                (delegate* unmanaged[Cdecl]<nint, nint, ulong, int, nint>)GetOriginalMethodMapped(self, 40)
+            )(GetOriginalInterface(self), resultBuffer, steamIDClan, iOfficer);
         }
         catch (Exception error)
         {
@@ -2656,7 +2546,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_SetRichPresence");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, nint, byte>)GetOriginalMethod(self, 41))(
+            return ((delegate* unmanaged[Cdecl]<nint, nint, nint, byte>)GetOriginalMethodMapped(self, 41))(
                 GetOriginalInterface(self),
                 key,
                 value
@@ -2676,7 +2566,9 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_ClearRichPresence");
         try
         {
-            ((delegate* unmanaged[Cdecl]<nint, void>)GetOriginalMethod(self, 42))(GetOriginalInterface(self));
+            ((delegate* unmanaged[Cdecl]<nint, void>)GetOriginalMethodMapped(self, 42))(
+                GetOriginalInterface(self)
+            );
         }
         catch (Exception error)
         {
@@ -2692,7 +2584,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFriendRichPresence");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, nint>)GetOriginalMethod(self, 43))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, nint>)GetOriginalMethodMapped(self, 43))(
                 GetOriginalInterface(self),
                 steamIDFriend,
                 key
@@ -2712,7 +2604,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFriendRichPresenceKeyCount");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, int>)GetOriginalMethod(self, 44))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, int>)GetOriginalMethodMapped(self, 44))(
                 GetOriginalInterface(self),
                 steamIDFriend
             );
@@ -2735,7 +2627,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFriendRichPresenceKeyByIndex");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, int, nint>)GetOriginalMethod(self, 45))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, int, nint>)GetOriginalMethodMapped(self, 45))(
                 GetOriginalInterface(self),
                 steamIDFriend,
                 iKey
@@ -2755,7 +2647,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_RequestFriendRichPresence");
         try
         {
-            ((delegate* unmanaged[Cdecl]<nint, ulong, void>)GetOriginalMethod(self, 46))(
+            ((delegate* unmanaged[Cdecl]<nint, ulong, void>)GetOriginalMethodMapped(self, 46))(
                 GetOriginalInterface(self),
                 steamIDFriend
             );
@@ -2774,7 +2666,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_InviteUserToGame");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)GetOriginalMethod(self, 47))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 47))(
                 GetOriginalInterface(self),
                 steamIDFriend,
                 connectString
@@ -2794,7 +2686,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetCoplayFriendCount");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, int>)GetOriginalMethod(self, 48))(
+            return ((delegate* unmanaged[Cdecl]<nint, int>)GetOriginalMethodMapped(self, 48))(
                 GetOriginalInterface(self)
             );
         }
@@ -2812,7 +2704,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetCoplayFriend");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, int, nint>)GetOriginalMethod(self, 49))(
+            return ((delegate* unmanaged[Cdecl]<nint, nint, int, nint>)GetOriginalMethodMapped(self, 49))(
                 GetOriginalInterface(self),
                 resultBuffer,
                 iCoplayFriend
@@ -2832,7 +2724,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFriendCoplayTime");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, int>)GetOriginalMethod(self, 50))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, int>)GetOriginalMethodMapped(self, 50))(
                 GetOriginalInterface(self),
                 steamIDFriend
             );
@@ -2851,7 +2743,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFriendCoplayGame");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, uint>)GetOriginalMethod(self, 51))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, uint>)GetOriginalMethodMapped(self, 51))(
                 GetOriginalInterface(self),
                 steamIDFriend
             );
@@ -2870,7 +2762,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_JoinClanChatRoom");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong>)GetOriginalMethod(self, 52))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 52))(
                 GetOriginalInterface(self),
                 steamIDClan
             );
@@ -2889,7 +2781,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_LeaveClanChatRoom");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, byte>)GetOriginalMethod(self, 53))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, byte>)GetOriginalMethodMapped(self, 53))(
                 GetOriginalInterface(self),
                 steamIDClan
             );
@@ -2908,7 +2800,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetClanChatMemberCount");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, int>)GetOriginalMethod(self, 54))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, int>)GetOriginalMethodMapped(self, 54))(
                 GetOriginalInterface(self),
                 steamIDClan
             );
@@ -2932,12 +2824,9 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetChatMemberByIndex");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, ulong, int, nint>)GetOriginalMethod(self, 55))(
-                GetOriginalInterface(self),
-                resultBuffer,
-                steamIDClan,
-                iUser
-            );
+            return (
+                (delegate* unmanaged[Cdecl]<nint, nint, ulong, int, nint>)GetOriginalMethodMapped(self, 55)
+            )(GetOriginalInterface(self), resultBuffer, steamIDClan, iUser);
         }
         catch (Exception error)
         {
@@ -2953,7 +2842,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_SendClanChatMessage");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)GetOriginalMethod(self, 56))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 56))(
                 GetOriginalInterface(self),
                 steamIDClanChat,
                 text
@@ -2982,10 +2871,15 @@ public static unsafe partial class Native
         try
         {
             return (
-                (delegate* unmanaged[Cdecl]<nint, ulong, int, nint, int, nint, nint, int>)GetOriginalMethod(
-                    self,
-                    57
-                )
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    ulong,
+                    int,
+                    nint,
+                    int,
+                    nint,
+                    nint,
+                    int>)GetOriginalMethodMapped(self, 57)
             )(
                 GetOriginalInterface(self),
                 steamIDClanChat,
@@ -3010,7 +2904,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_IsClanChatAdmin");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong, byte>)GetOriginalMethod(self, 58))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong, byte>)GetOriginalMethodMapped(self, 58))(
                 GetOriginalInterface(self),
                 steamIDClanChat,
                 steamIDUser
@@ -3030,7 +2924,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_IsClanChatWindowOpenInSteam");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, byte>)GetOriginalMethod(self, 59))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, byte>)GetOriginalMethodMapped(self, 59))(
                 GetOriginalInterface(self),
                 steamIDClanChat
             );
@@ -3049,7 +2943,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_OpenClanChatWindowInSteam");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, byte>)GetOriginalMethod(self, 60))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, byte>)GetOriginalMethodMapped(self, 60))(
                 GetOriginalInterface(self),
                 steamIDClanChat
             );
@@ -3068,7 +2962,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_CloseClanChatWindowInSteam");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, byte>)GetOriginalMethod(self, 61))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, byte>)GetOriginalMethodMapped(self, 61))(
                 GetOriginalInterface(self),
                 steamIDClanChat
             );
@@ -3087,7 +2981,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_SetListenForFriendsMessages");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, byte, byte>)GetOriginalMethod(self, 62))(
+            return ((delegate* unmanaged[Cdecl]<nint, byte, byte>)GetOriginalMethodMapped(self, 62))(
                 GetOriginalInterface(self),
                 interceptEnabled
             );
@@ -3106,7 +3000,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_ReplyToFriendMessage");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)GetOriginalMethod(self, 63))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 63))(
                 GetOriginalInterface(self),
                 steamIDFriend,
                 msgToSend
@@ -3134,7 +3028,7 @@ public static unsafe partial class Native
         try
         {
             return (
-                (delegate* unmanaged[Cdecl]<nint, ulong, int, nint, int, nint, int>)GetOriginalMethod(
+                (delegate* unmanaged[Cdecl]<nint, ulong, int, nint, int, nint, int>)GetOriginalMethodMapped(
                     self,
                     64
                 )
@@ -3154,7 +3048,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetFollowerCount");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong>)GetOriginalMethod(self, 65))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 65))(
                 GetOriginalInterface(self),
                 steamID
             );
@@ -3173,7 +3067,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_IsFollowing");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong>)GetOriginalMethod(self, 66))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 66))(
                 GetOriginalInterface(self),
                 steamID
             );
@@ -3192,7 +3086,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_EnumerateFollowingList");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, uint, ulong>)GetOriginalMethod(self, 67))(
+            return ((delegate* unmanaged[Cdecl]<nint, uint, ulong>)GetOriginalMethodMapped(self, 67))(
                 GetOriginalInterface(self),
                 unStartIndex
             );
@@ -3211,7 +3105,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_IsClanPublic");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, byte>)GetOriginalMethod(self, 68))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, byte>)GetOriginalMethodMapped(self, 68))(
                 GetOriginalInterface(self),
                 steamIDClan
             );
@@ -3230,7 +3124,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_IsClanOfficialGameGroup");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, byte>)GetOriginalMethod(self, 69))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, byte>)GetOriginalMethodMapped(self, 69))(
                 GetOriginalInterface(self),
                 steamIDClan
             );
@@ -3249,7 +3143,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetNumChatsWithUnreadPriorityMessages");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, int>)GetOriginalMethod(self, 70))(
+            return ((delegate* unmanaged[Cdecl]<nint, int>)GetOriginalMethodMapped(self, 70))(
                 GetOriginalInterface(self)
             );
         }
@@ -3270,7 +3164,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_ActivateGameOverlayRemotePlayTogetherInviteDialog");
         try
         {
-            ((delegate* unmanaged[Cdecl]<nint, ulong, void>)GetOriginalMethod(self, 71))(
+            ((delegate* unmanaged[Cdecl]<nint, ulong, void>)GetOriginalMethodMapped(self, 71))(
                 GetOriginalInterface(self),
                 steamIDLobby
             );
@@ -3289,7 +3183,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_RegisterProtocolInOverlayBrowser");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, byte>)GetOriginalMethod(self, 72))(
+            return ((delegate* unmanaged[Cdecl]<nint, nint, byte>)GetOriginalMethodMapped(self, 72))(
                 GetOriginalInterface(self),
                 protocol
             );
@@ -3311,7 +3205,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_ActivateGameOverlayInviteDialogConnectString");
         try
         {
-            ((delegate* unmanaged[Cdecl]<nint, nint, void>)GetOriginalMethod(self, 73))(
+            ((delegate* unmanaged[Cdecl]<nint, nint, void>)GetOriginalMethodMapped(self, 73))(
                 GetOriginalInterface(self),
                 connectString
             );
@@ -3330,7 +3224,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_RequestEquippedProfileItems");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong>)GetOriginalMethod(self, 74))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 74))(
                 GetOriginalInterface(self),
                 steamID
             );
@@ -3349,7 +3243,7 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_BHasEquippedProfileItem");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, int, byte>)GetOriginalMethod(self, 75))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, int, byte>)GetOriginalMethodMapped(self, 75))(
                 GetOriginalInterface(self),
                 steamID,
                 itemType
@@ -3374,12 +3268,9 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetProfileItemPropertyString");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, int, int, nint>)GetOriginalMethod(self, 76))(
-                GetOriginalInterface(self),
-                steamID,
-                itemType,
-                prop
-            );
+            return (
+                (delegate* unmanaged[Cdecl]<nint, ulong, int, int, nint>)GetOriginalMethodMapped(self, 76)
+            )(GetOriginalInterface(self), steamID, itemType, prop);
         }
         catch (Exception error)
         {
@@ -3400,12 +3291,9 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends018_GetProfileItemPropertyUint");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, int, int, uint>)GetOriginalMethod(self, 77))(
-                GetOriginalInterface(self),
-                steamID,
-                itemType,
-                prop
-            );
+            return (
+                (delegate* unmanaged[Cdecl]<nint, ulong, int, int, uint>)GetOriginalMethodMapped(self, 77)
+            )(GetOriginalInterface(self), steamID, itemType, prop);
         }
         catch (Exception error)
         {
@@ -3420,148 +3308,90 @@ public static unsafe partial class Native
     {
         var table = (nint*)NativeMemory.Alloc((nuint)(78 * sizeof(nint)));
         table[0] = (nint)(delegate* unmanaged[Cdecl]<nint, nint>)&ISteamFriends018_GetPersonaName;
-        table[1] = (nint)(delegate* unmanaged[Cdecl]<nint, int>)&ISteamFriends018_GetPersonaState;
-        table[2] = (nint)(delegate* unmanaged[Cdecl]<nint, int, int>)&ISteamFriends018_GetFriendCount;
+        table[1] = GetLegacyForwardingThunk(1);
+        table[2] = GetLegacyForwardingThunk(2);
         table[3] = (nint)
             (delegate* unmanaged[Cdecl]<nint, nint, int, int, nint>)&ISteamFriends018_GetFriendByIndex;
-        table[4] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, int>)&ISteamFriends018_GetFriendRelationship;
-        table[5] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, int>)&ISteamFriends018_GetFriendPersonaState;
-        table[6] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, nint>)&ISteamFriends018_GetFriendPersonaName;
+        table[4] = GetLegacyForwardingThunk(4);
+        table[5] = GetLegacyForwardingThunk(5);
+        table[6] = GetLegacyForwardingThunk(6);
         table[7] = (nint)
             (delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)&ISteamFriends018_GetFriendGamePlayed;
-        table[8] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, int, nint>)&ISteamFriends018_GetFriendPersonaNameHistory;
-        table[9] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong, int>)&ISteamFriends018_GetFriendSteamLevel;
-        table[10] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong, nint>)&ISteamFriends018_GetPlayerNickname;
-        table[11] = (nint)(delegate* unmanaged[Cdecl]<nint, int>)&ISteamFriends018_GetFriendsGroupCount;
-        table[12] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, int, short>)&ISteamFriends018_GetFriendsGroupIDByIndex;
-        table[13] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, short, nint>)&ISteamFriends018_GetFriendsGroupName;
-        table[14] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, short, int>)&ISteamFriends018_GetFriendsGroupMembersCount;
-        table[15] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, short, nint, int, void>)
-                &ISteamFriends018_GetFriendsGroupMembersList;
-        table[16] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong, int, byte>)&ISteamFriends018_HasFriend;
-        table[17] = (nint)(delegate* unmanaged[Cdecl]<nint, int>)&ISteamFriends018_GetClanCount;
+        table[8] = GetLegacyForwardingThunk(8);
+        table[9] = GetLegacyForwardingThunk(9);
+        table[10] = GetLegacyForwardingThunk(10);
+        table[11] = GetLegacyForwardingThunk(11);
+        table[12] = GetLegacyForwardingThunk(12);
+        table[13] = GetLegacyForwardingThunk(13);
+        table[14] = GetLegacyForwardingThunk(14);
+        table[15] = GetLegacyForwardingThunk(15);
+        table[16] = GetLegacyForwardingThunk(16);
+        table[17] = GetLegacyForwardingThunk(17);
         table[18] = (nint)(delegate* unmanaged[Cdecl]<nint, nint, int, nint>)&ISteamFriends018_GetClanByIndex;
-        table[19] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong, nint>)&ISteamFriends018_GetClanName;
-        table[20] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong, nint>)&ISteamFriends018_GetClanTag;
-        table[21] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, nint, nint, nint, byte>)
-                &ISteamFriends018_GetClanActivityCounts;
-        table[22] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, nint, int, ulong>)&ISteamFriends018_DownloadClanActivityCounts;
-        table[23] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, int>)&ISteamFriends018_GetFriendCountFromSource;
+        table[19] = GetLegacyForwardingThunk(19);
+        table[20] = GetLegacyForwardingThunk(20);
+        table[21] = GetLegacyForwardingThunk(21);
+        table[22] = GetLegacyForwardingThunk(22);
+        table[23] = GetLegacyForwardingThunk(23);
         table[24] = (nint)
             (delegate* unmanaged[Cdecl]<nint, nint, ulong, int, nint>)
                 &ISteamFriends018_GetFriendFromSourceByIndex;
-        table[25] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, ulong, byte>)&ISteamFriends018_IsUserInSource;
-        table[26] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, byte, void>)&ISteamFriends018_SetInGameVoiceSpeaking;
-        table[27] = (nint)(delegate* unmanaged[Cdecl]<nint, nint, void>)&ISteamFriends018_ActivateGameOverlay;
-        table[28] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, nint, ulong, void>)&ISteamFriends018_ActivateGameOverlayToUser;
-        table[29] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, nint, int, void>)&ISteamFriends018_ActivateGameOverlayToWebPage;
-        table[30] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, uint, int, void>)&ISteamFriends018_ActivateGameOverlayToStore;
-        table[31] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong, void>)&ISteamFriends018_SetPlayedWith;
-        table[32] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, void>)&ISteamFriends018_ActivateGameOverlayInviteDialog;
-        table[33] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, int>)&ISteamFriends018_GetSmallFriendAvatar;
-        table[34] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, int>)&ISteamFriends018_GetMediumFriendAvatar;
-        table[35] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, int>)&ISteamFriends018_GetLargeFriendAvatar;
-        table[36] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, byte, byte>)&ISteamFriends018_RequestUserInformation;
-        table[37] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, ulong>)&ISteamFriends018_RequestClanOfficerList;
+        table[25] = GetLegacyForwardingThunk(25);
+        table[26] = GetLegacyForwardingThunk(26);
+        table[27] = GetLegacyForwardingThunk(27);
+        table[28] = GetLegacyForwardingThunk(28);
+        table[29] = GetLegacyForwardingThunk(29);
+        table[30] = GetLegacyForwardingThunk(30);
+        table[31] = GetLegacyForwardingThunk(31);
+        table[32] = GetLegacyForwardingThunk(32);
+        table[33] = GetLegacyForwardingThunk(33);
+        table[34] = GetLegacyForwardingThunk(34);
+        table[35] = GetLegacyForwardingThunk(35);
+        table[36] = GetLegacyForwardingThunk(36);
+        table[37] = GetLegacyForwardingThunk(37);
         table[38] = (nint)(delegate* unmanaged[Cdecl]<nint, nint, ulong, nint>)&ISteamFriends018_GetClanOwner;
-        table[39] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong, int>)&ISteamFriends018_GetClanOfficerCount;
+        table[39] = GetLegacyForwardingThunk(39);
         table[40] = (nint)
             (delegate* unmanaged[Cdecl]<nint, nint, ulong, int, nint>)&ISteamFriends018_GetClanOfficerByIndex;
-        table[41] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, nint, nint, byte>)&ISteamFriends018_SetRichPresence;
-        table[42] = (nint)(delegate* unmanaged[Cdecl]<nint, void>)&ISteamFriends018_ClearRichPresence;
-        table[43] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, nint, nint>)&ISteamFriends018_GetFriendRichPresence;
-        table[44] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, int>)&ISteamFriends018_GetFriendRichPresenceKeyCount;
-        table[45] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, int, nint>)
-                &ISteamFriends018_GetFriendRichPresenceKeyByIndex;
-        table[46] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, void>)&ISteamFriends018_RequestFriendRichPresence;
-        table[47] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)&ISteamFriends018_InviteUserToGame;
-        table[48] = (nint)(delegate* unmanaged[Cdecl]<nint, int>)&ISteamFriends018_GetCoplayFriendCount;
+        table[41] = GetLegacyForwardingThunk(41);
+        table[42] = GetLegacyForwardingThunk(42);
+        table[43] = GetLegacyForwardingThunk(43);
+        table[44] = GetLegacyForwardingThunk(44);
+        table[45] = GetLegacyForwardingThunk(45);
+        table[46] = GetLegacyForwardingThunk(46);
+        table[47] = GetLegacyForwardingThunk(47);
+        table[48] = GetLegacyForwardingThunk(48);
         table[49] = (nint)
             (delegate* unmanaged[Cdecl]<nint, nint, int, nint>)&ISteamFriends018_GetCoplayFriend;
-        table[50] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong, int>)&ISteamFriends018_GetFriendCoplayTime;
-        table[51] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, uint>)&ISteamFriends018_GetFriendCoplayGame;
-        table[52] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong, ulong>)&ISteamFriends018_JoinClanChatRoom;
-        table[53] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong, byte>)&ISteamFriends018_LeaveClanChatRoom;
-        table[54] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, int>)&ISteamFriends018_GetClanChatMemberCount;
+        table[50] = GetLegacyForwardingThunk(50);
+        table[51] = GetLegacyForwardingThunk(51);
+        table[52] = GetLegacyForwardingThunk(52);
+        table[53] = GetLegacyForwardingThunk(53);
+        table[54] = GetLegacyForwardingThunk(54);
         table[55] = (nint)
             (delegate* unmanaged[Cdecl]<nint, nint, ulong, int, nint>)&ISteamFriends018_GetChatMemberByIndex;
-        table[56] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)&ISteamFriends018_SendClanChatMessage;
-        table[57] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, int, nint, int, nint, nint, int>)
-                &ISteamFriends018_GetClanChatMessage;
-        table[58] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, ulong, byte>)&ISteamFriends018_IsClanChatAdmin;
-        table[59] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, byte>)&ISteamFriends018_IsClanChatWindowOpenInSteam;
-        table[60] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, byte>)&ISteamFriends018_OpenClanChatWindowInSteam;
-        table[61] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, byte>)&ISteamFriends018_CloseClanChatWindowInSteam;
-        table[62] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, byte, byte>)&ISteamFriends018_SetListenForFriendsMessages;
-        table[63] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)&ISteamFriends018_ReplyToFriendMessage;
-        table[64] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, int, nint, int, nint, int>)
-                &ISteamFriends018_GetFriendMessage;
-        table[65] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong, ulong>)&ISteamFriends018_GetFollowerCount;
-        table[66] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong, ulong>)&ISteamFriends018_IsFollowing;
-        table[67] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, uint, ulong>)&ISteamFriends018_EnumerateFollowingList;
-        table[68] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong, byte>)&ISteamFriends018_IsClanPublic;
-        table[69] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, byte>)&ISteamFriends018_IsClanOfficialGameGroup;
-        table[70] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, int>)&ISteamFriends018_GetNumChatsWithUnreadPriorityMessages;
-        table[71] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, void>)
-                &ISteamFriends018_ActivateGameOverlayRemotePlayTogetherInviteDialog;
-        table[72] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, nint, byte>)&ISteamFriends018_RegisterProtocolInOverlayBrowser;
-        table[73] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, nint, void>)
-                &ISteamFriends018_ActivateGameOverlayInviteDialogConnectString;
-        table[74] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, ulong>)&ISteamFriends018_RequestEquippedProfileItems;
-        table[75] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, int, byte>)&ISteamFriends018_BHasEquippedProfileItem;
-        table[76] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, int, int, nint>)
-                &ISteamFriends018_GetProfileItemPropertyString;
-        table[77] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, ulong, int, int, uint>)
-                &ISteamFriends018_GetProfileItemPropertyUint;
+        table[56] = GetLegacyForwardingThunk(56);
+        table[57] = GetLegacyForwardingThunk(57);
+        table[58] = GetLegacyForwardingThunk(58);
+        table[59] = GetLegacyForwardingThunk(59);
+        table[60] = GetLegacyForwardingThunk(60);
+        table[61] = GetLegacyForwardingThunk(61);
+        table[62] = GetLegacyForwardingThunk(62);
+        table[63] = GetLegacyForwardingThunk(63);
+        table[64] = GetLegacyForwardingThunk(64);
+        table[65] = GetLegacyForwardingThunk(65);
+        table[66] = GetLegacyForwardingThunk(66);
+        table[67] = GetLegacyForwardingThunk(67);
+        table[68] = GetLegacyForwardingThunk(68);
+        table[69] = GetLegacyForwardingThunk(69);
+        table[70] = GetLegacyForwardingThunk(70);
+        table[71] = GetLegacyForwardingThunk(71);
+        table[72] = GetLegacyForwardingThunk(72);
+        table[73] = GetLegacyForwardingThunk(73);
+        table[74] = GetLegacyForwardingThunk(74);
+        table[75] = GetLegacyForwardingThunk(75);
+        table[76] = GetLegacyForwardingThunk(76);
+        table[77] = GetLegacyForwardingThunk(77);
         return (nint)table;
     }
 }

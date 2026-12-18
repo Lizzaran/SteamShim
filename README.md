@@ -88,6 +88,7 @@ Run [build-release.ps1](build-release.ps1) from PowerShell 7 or later. Run
 | `./build-release.ps1 Test` | Run the full verification pipeline. This includes generation and formatting and can change source files. |
 | `./build-release.ps1 Format -Check` | Check formatting. Omit `-Check` to apply the changes. |
 | `./build-release.ps1 Generate` | Refresh generated sources and format the project. |
+| `./build-release.ps1 Import -SdkDirectory <dir> -Label <label>` | Import a local SDK snapshot into the catalog and ABI history, regenerate generated sources, then run the full verification pipeline. Add `-SkipTest` to skip verification or `-DryRun` to inspect the import without writing. |
 
 Keep personal files outside `release/`. The default task publishes in Release
 configuration, reuses up-to-date build intermediates and skips the development
@@ -157,15 +158,17 @@ The editor asks whether to save, discard or cancel before switching files or clo
 
 ## Verification chain
 
-- **Offline checks** (`./tests/Check-Offline.ps1`) cover the storage template, Core, both desktop suites and package assembly with disposable test data.
+- **Offline checks** (`./tests/Check-Offline.ps1`) cover the storage template, Core, both desktop suites and package assembly with disposable test data. Add `-CheckX86` to run the managed Core/Shell and Native x86 suites.
 - **Library and editor checks** (`tests/SteamShim.Launcher.Tests` and `tests/SteamShim.Shell.Tests`) use disposable directories. See [test notes](tests/QUALITY.md).
 - **Core checks** (`tests/SteamShim.Core.Tests`) cover callbacks, inventory, workshop and storage.
 - **Native checks** (`tests/SteamShim.Native.Tests`) cover the native interfaces, configuration and UTF-8 buffers.
+- **Native x86 checks** (`tests/Check-NativeX86.ps1`) run the generated Thiscall adapters and stack-arity variants in a real 32-bit process. The full pipeline and `Check-ManagedX86.ps1` include them.
 - **Overlay checks** (`tests/SteamShim.Overlay.Tests`) run offline with test doubles.
 - **Loader tests** are a separate suite. The offline checks do not run them.
-- **Full pipeline** (`./build-release.ps1 Test`) runs generation → build → contracts →
+- **Full pipeline** (`./build-release.ps1 Test`) runs evidence checks → generation → build → contracts →
   NativeAOT publish → PE finalization/verification → native smoke, the SDK
-  lifetime probe and the protocol snapshot against the frozen contract.
+  lifetime probe, the protocol snapshot against the frozen contract and the
+  Native x86 runtime checks.
 - **Live shim checks** (`tests/Check-Shim.ps1`) run the published x64/x86 demo through the
   loader and the explicitly injected Core/Native checks, covering all nine Core interface
   groups, the AppTicket ownership-ticket path and an AppTicket-disabled pass-through run. They

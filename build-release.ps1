@@ -9,7 +9,7 @@
 [CmdletBinding(PositionalBinding = $false)]
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('Release', 'Build', 'Test', 'Desktop', 'Demo', 'Format', 'Generate', 'Help')]
+    [ValidateSet('Release', 'Build', 'Test', 'Desktop', 'Demo', 'Format', 'Generate', 'Import', 'Help')]
     [string] $Task = 'Release',
     [switch] $Help,
     [switch] $Zip,
@@ -22,7 +22,11 @@ param(
     [switch] $NoRestore,
     [switch] $Quick,
     [switch] $SkipNativeSmoke,
-    [switch] $Check
+    [switch] $Check,
+    [string] $SdkDirectory,
+    [string] $Label,
+    [switch] $SkipTest,
+    [switch] $DryRun
 )
 
 $ErrorActionPreference = 'Stop'
@@ -38,6 +42,8 @@ Usage: .\build-release.ps1 [task] [options]
   Demo     Build and verify the standalone x86 and x64 NativeAOT demo. -Clean -Check -Zip
   Format   Format source files or only check them.                 -Check
   Generate Regenerate sources and format the project.
+  Import   Import a local SDK snapshot, derive ABI history and regenerate. -SdkDirectory <dir> -Label <label>
+           -SkipTest regenerates without running the full verification; -DryRun inspects only.
 
 Release -Clean uses a fresh compilation directory and leaves the normal cache intact.
 Release -Zip archives only the files and folders staged for release.
@@ -59,6 +65,7 @@ $scriptPath = switch ($Task) {
     Demo     { 'build/Publish-Demo.ps1' }
     Format   { 'build/Format.ps1' }
     Generate { 'build/Generate.ps1' }
+    Import   { 'build/Import.ps1' }
 }
 $null = $PSBoundParameters.Remove('Task')
 $null = $PSBoundParameters.Remove('Help')

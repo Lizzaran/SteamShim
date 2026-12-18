@@ -20,13 +20,19 @@ def pointer(method):
 
 
 known = {}
-for m in modern.METHODS:
+for m in modern.BASE_METHODS:
     known.setdefault(m["rva"], pointer(m))
 
 
 def latest(interface, name):
     return pointer(
-        next((m for m in modern.METHODS if m["interface"] == interface and m["method"] == name))
+        next(
+            (
+                m
+                for m in modern.BASE_METHODS
+                if m["interface"] == interface and m["method"] == name
+            )
+        )
     )
 
 

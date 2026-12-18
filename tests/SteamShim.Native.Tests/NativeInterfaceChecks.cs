@@ -45,12 +45,23 @@ unsafe partial class Program
             "native DLC override"
         );
         TestNativeUtf8DlcNames(apps);
+        TestTrackAppUsageEventCopiesCGameId();
         ulong steamId = 0;
         ((delegate* unmanaged[Cdecl]<nint, nint, nint>)v[20])(apps, (nint)(&steamId));
         Check(steamId == 0x0110000100001234, "CSteamID hidden return ABI");
         Check(
             Native.Wrap((nint)original, "SteamClient999") == (nint)original,
             "unknown interface passes through"
+        );
+        Check(
+            Native.ResolveInterfaceCategory("STEAMUSERSTATS_INTERFACE_VERSION014") == "UserStats"
+                && Native.ResolveInterfaceCategory("SteamUser024") == "User"
+                && Native.ResolveInterfaceCategory("STEAMUGC_INTERFACE_VERSION022") == "UGC"
+                && Native.ResolveInterfaceCategory("STEAMREMOTESTORAGE_INTERFACE_VERSION017") == "Storage"
+                && Native.ResolveInterfaceCategory("SteamUtils012") == "Utils"
+                && Native.ResolveInterfaceCategory("SteamUnknown001") == null
+                && Native.GetInterfaceCategory("STEAMUSERSTATS_INTERFACE_VERSION014") == null,
+            "new interface versions inherit the category of their family"
         );
         var nativeStats = Native.Wrap((nint)original, "STEAMUSERSTATS_INTERFACE_VERSION013");
         v = *(nint**)nativeStats;
@@ -287,6 +298,45 @@ unsafe partial class Program
         Check(
             Native.InternedStringCount <= Native.MaximumInternedStrings,
             "interned string table is bounded"
+        );
+    }
+
+    static void TestTrackAppUsageEventCopiesCGameId()
+    {
+        var originalTable = (nint*)NativeMemory.AllocZeroed(64, (nuint)sizeof(nint));
+        var original = (nint*)NativeMemory.AllocZeroed(2, (nuint)sizeof(nint));
+        original[0] = (nint)originalTable;
+        originalTable[5] = (nint)(delegate* unmanaged[Cdecl]<nint, nint, int, nint, void>)&OriginalTrackUsage;
+        expectedTrackSelf = (nint)original;
+        observedTrackSelf = 0;
+        observedTrackGameIdPointer = 0;
+        observedTrackGameIdValue = 0;
+        observedTrackEventCode = 0;
+
+        var wrappedUser = Native.Wrap((nint)original, "SteamUser023");
+        Check(wrappedUser != 0 && wrappedUser != (nint)original, "TrackAppUsageEvent x64 wrapper is emitted");
+        var wrappedTable = *(nint**)wrappedUser;
+        const ulong gameIdValue = 0x00000123456789ABUL;
+        ulong gameId = gameIdValue;
+        ((delegate* unmanaged[Cdecl]<nint, nint, int, nint, void>)wrappedTable[5])(
+            wrappedUser,
+            (nint)(&gameId),
+            7,
+            (nint)0
+        );
+        Check(
+            observedTrackSelf == expectedTrackSelf
+                && observedTrackEventCode == 7
+                && observedTrackGameIdValue == gameIdValue,
+            "TrackAppUsageEvent passes this pointer, CGameID value and event code"
+        );
+        Check(
+            observedTrackGameIdPointer != 0 && observedTrackGameIdPointer != (nint)(&gameId),
+            "TrackAppUsageEvent passes an independent CGameID copy on x64"
+        );
+        Check(
+            gameId == gameIdValue,
+            "TrackAppUsageEvent original mutation does not reach the caller CGameID"
         );
     }
 }

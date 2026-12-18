@@ -36,6 +36,7 @@ try {
             throw "$name did not complete successfully in a 32-bit x86 process."
         }
     }
+    & (Join-Path $PSScriptRoot 'Check-NativeX86.ps1') -Configuration $Configuration
 } finally {
     Pop-Location
 }

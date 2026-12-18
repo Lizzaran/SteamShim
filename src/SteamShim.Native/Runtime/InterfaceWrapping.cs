@@ -16,6 +16,46 @@ public static unsafe partial class Native
     internal static nint GetOriginalMethod(nint self, int slot) =>
         (*(nint**)GetOriginalInterface(self))[slot];
 
+    // Generated adapted_forward stubs use this lookup. A dynamic table for a
+    // newer interface version may have moved a catalog method to a different
+    // live-verified slot. The wrapper's slot map then redirects the catalog
+    // slot used by the generated body to that verified slot, while the
+    // original method still receives the real original interface pointer.
+    // Static wrappers and older versions leave SlotMap zero ( identity ).
+    internal static nint GetOriginalMethodMapped(nint self, int slot)
+    {
+        var wrapper = (InterfaceWrapper*)self;
+        var slotMap = (int*)wrapper->SlotMap;
+        if (slotMap != null)
+        {
+            var mapped = slotMap[slot];
+            if (mapped >= 0)
+            {
+                slot = mapped;
+            }
+        }
+        return (*(nint**)wrapper->Original)[slot];
+    }
+
+    /// <summary>
+    /// Category used for emulation decisions. New interface versions inherit
+    /// the category of their implemented family so the [Interfaces] switches
+    /// and the Inventory availability check apply before a version-specific
+    /// entry exists. Exact-only callers ( the legacy IsKnownInterface export )
+    /// must keep using GetInterfaceCategory.
+    /// </summary>
+    internal static string? ResolveInterfaceCategory(string version)
+    {
+        var category = GetInterfaceCategory(version);
+        if (category != null)
+        {
+            return category;
+        }
+
+        var family = GetInterfaceFamilyName(version);
+        return family == null ? null : GetInterfaceCategory(family);
+    }
+
     public static nint Wrap(nint original, string version)
     {
         if (original == 0)
@@ -60,7 +100,7 @@ public static unsafe partial class Native
             return 0;
         }
 
-        var category = GetInterfaceCategory(version);
+        var category = ResolveInterfaceCategory(version);
         if (category == null)
         {
             // Unknown family: first build a dynamic table from the real vtable
@@ -70,16 +110,18 @@ public static unsafe partial class Native
             // original passed through directly.
             lock (SynchronizationRoot)
             {
-                var dynamicTable = ResolveDynamicTable(version, original);
-                if (dynamicTable == 0)
+                var resolution = ResolveDynamicTable(version, original);
+                if (resolution.Table == 0)
                 {
+                    RecordUnknownFamilyPassThrough(version);
                     DebugLog($"Interface not implemented, passing through: '{version}'.");
                     return original;
                 }
 
                 var dynamicInstance = (InterfaceWrapper*)NativeMemory.Alloc((nuint)sizeof(InterfaceWrapper));
-                dynamicInstance->Vtable = dynamicTable;
+                dynamicInstance->Vtable = resolution.Table;
                 dynamicInstance->Original = original;
+                dynamicInstance->SlotMap = resolution.SlotMap;
                 var dynamicContext = GCHandle.Alloc(new InterfaceContext(Runtime));
                 dynamicInstance->ContextHandle = GCHandle.ToIntPtr(dynamicContext);
                 return (nint)dynamicInstance;
@@ -99,12 +141,15 @@ public static unsafe partial class Native
         lock (SynchronizationRoot)
         {
             var table = GetInterfaceVtable(version);
+            nint slotMap = 0;
             if (table == 0)
             {
                 // Dynamic table ( the standard since the registry era ): exact
                 // slot semantics from the real vtable, intercept overlay only on
                 // registry-verified positions.
-                table = ResolveDynamicTable(version, original);
+                var resolution = ResolveDynamicTable(version, original);
+                table = resolution.Table;
+                slotMap = resolution.SlotMap;
             }
 
             if (table == 0)
@@ -160,6 +205,7 @@ public static unsafe partial class Native
             var instance = (InterfaceWrapper*)NativeMemory.Alloc((nuint)sizeof(InterfaceWrapper));
             instance->Vtable = table;
             instance->Original = original;
+            instance->SlotMap = slotMap;
             var context = GCHandle.Alloc(new InterfaceContext(Runtime));
             instance->ContextHandle = GCHandle.ToIntPtr(context);
             return (nint)instance;

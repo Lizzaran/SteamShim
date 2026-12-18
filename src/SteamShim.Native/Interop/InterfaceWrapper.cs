@@ -10,5 +10,9 @@ public static unsafe partial class Native
         public nint Vtable;
         public nint Original;
         public nint ContextHandle;
+
+        // Optional dynamic-table slot map ( int[DynamicTableSlots], -1 =
+        // identity ). Vtable/Original/ContextHandle keep their positions.
+        public nint SlotMap;
     }
 }

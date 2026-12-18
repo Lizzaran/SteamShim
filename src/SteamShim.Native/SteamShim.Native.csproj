@@ -15,6 +15,10 @@
         <UseSystemResourceKeys>true</UseSystemResourceKeys>
         <NativeLib>Shared</NativeLib>
         <AssemblyName>SteamShim</AssemblyName>
+        <!-- The generated calling convention and define depend on the target
+             RID. Let RuntimeIdentifier flow through ProjectReferences so the
+             win-x86 test host compiles the matching Native assembly. -->
+        <IsRidAgnostic>false</IsRidAgnostic>
         <MinHookDirectory>$(MSBuildProjectDirectory)/../../dependencies/MinHook</MinHookDirectory>
         <MinHookVersion>1.3.4</MinHookVersion>
         <MinHookStaticSha256>635A592E78E9FAD51142702E5AB60046A8E3C0072F98D62D54E0030EA28839DF</MinHookStaticSha256>
@@ -36,6 +40,10 @@
              test suite drives it directly to pin the post-shutdown contract
              ( flat calls fail cleanly, wrapping registers again ). -->
         <InternalsVisibleTo Include="SteamShim.Native.Tests" />
+        <!-- The win-x86 console suite compiles the same Native assembly with
+             STEAMSHIM_X86 and exercises the generated thiscall variants in a
+             real 32-bit process. -->
+        <InternalsVisibleTo Include="SteamShim.Native.X86.Tests" />
     </ItemGroup>
     <ItemGroup>
         <!-- MinHook is linked STATICALLY: the pinned v1.3.4 source compiled

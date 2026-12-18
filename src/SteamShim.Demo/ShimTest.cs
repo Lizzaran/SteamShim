@@ -824,6 +824,10 @@ internal static unsafe class ShimTest
             }
 
             nint range = (nint)NativeMemory.AllocZeroed((nuint)(2 * IntPtr.Size + 8));
+            // FillMemory/CopyMemory only write inside the caller-supplied
+            // NativeModuleRange. Point it at the scratch VirtualAlloc buffer.
+            Marshal.WriteIntPtr(range, 0, target);
+            Marshal.WriteIntPtr(range, IntPtr.Size, target + 4096);
             byte[] source = [0x10, 0x20, 0x30, 0x40];
             try
             {

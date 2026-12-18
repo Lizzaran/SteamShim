@@ -26,19 +26,31 @@ try {
     $inputs = @(
         'build\Generate.ps1','build\BuildSupport.ps1','build\Format.ps1','Directory.Build.props','global.json',
         'tools\generate.py','tools\generate_legacy.py','tools\generate_flat_registry.py',
+        'tools\steam_abi.py','tools\steam_catalog.py',
         '.editorconfig','.csharpierignore','.csharpierrc.json',
         '.config\dotnet-tools.json'
     ) | ForEach-Object { Join-Path $taskRoot $_ }
     $inputs += @(Get-ChildItem -LiteralPath (Join-Path $taskRoot 'build\metadata') -File -Filter '*.json' | ForEach-Object FullName)
     $inputs += @(Get-ChildItem -LiteralPath (Join-Path $taskRoot 'src\SteamShim.Native\Interfaces\Legacy') -File -Filter '*.cs' | ForEach-Object FullName)
-    $names = Get-Content -LiteralPath (Join-Path $taskRoot 'build\metadata\steam-methods.json') -Raw | ConvertFrom-Json | Select-Object -ExpandProperty interface -Unique
+    $names = @()
+    $baseCatalog = Get-Content -LiteralPath (Join-Path $taskRoot 'build\metadata\steam-methods.json') -Raw | ConvertFrom-Json
+    $names += @($baseCatalog | Select-Object -ExpandProperty interface -Unique)
+    $importedCatalogPath = Join-Path $taskRoot 'build\metadata\imported-methods.json'
+    if (Test-Path -LiteralPath $importedCatalogPath) {
+        $importedCatalog = Get-Content -LiteralPath $importedCatalogPath -Raw | ConvertFrom-Json
+        $names += @($importedCatalog.interfaces.PSObject.Properties.Name)
+    }
+    $names = @($names | Sort-Object -Unique)
     $outputs = @($names | ForEach-Object { Join-Path $taskRoot "src\SteamShim.Native\Generated\$_.g.cs" }) + @(
         (Join-Path $taskRoot 'src\SteamShim.Native\Generated\InterfaceRouting.g.cs'),
         (Join-Path $taskRoot 'src\SteamShim.Native\Generated\InterfaceIndex.g.cs'),
+        (Join-Path $taskRoot 'src\SteamShim.Native\Generated\TolerantInterfaces.g.cs'),
+        (Join-Path $taskRoot 'src\SteamShim.Native\Generated\X86TolerantInterfaces.g.cs'),
         (Join-Path $taskRoot 'src\SteamShim.Native\Generated\FlatSlotRegistry.g.cs'),
         (Join-Path $taskRoot 'src\SteamShim.Native\Generated\LegacyInterfaces.g.cs'),
         (Join-Path $reportDirectory 'implementation-coverage.json'),
         (Join-Path $reportDirectory 'msvc-overload-corrections.json'),
+        (Join-Path $reportDirectory 'abi-gates.json'),
         (Join-Path $reportDirectory 'legacy-coverage.json')
     )
     $cached = $false

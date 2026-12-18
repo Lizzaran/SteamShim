@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.Json;
 using SteamShim;
 
 unsafe partial class Program
@@ -11,6 +12,11 @@ unsafe partial class Program
         TestLiveRegistryRetryReachesCachedDynamicTable();
         TestLiveRegistryScanDoesNotNeedSynchronizationRoot();
         TestAbiGatedAuthSessionTicketAdapter();
+        TestNewerVersionTolerantSteamId();
+        TestNewerVersionAdaptedSlotMap();
+        TestLiveRegistryRenamedModuleFallback();
+        TestDynamicTableKeepsSlotsBeyondOldLimit();
+        TestCompatibilityReport();
         TestAchievementStringsSurviveSiblingApi();
         TestAttachLoaderOperationsOutsideSynchronizationRoot();
     }
@@ -84,6 +90,7 @@ unsafe partial class Program
     sealed class LiveRegistryTestScope : IDisposable
     {
         readonly object? slots;
+        readonly object? argumentSlots;
         readonly object? pins;
         readonly bool scanAttempted;
         readonly int scanInProgress;
@@ -94,11 +101,16 @@ unsafe partial class Program
         readonly int lastSteamUser;
         readonly bool overrideEnabled;
         readonly nint overrideModule;
+        readonly nint renamedOverride;
+        readonly bool liveScanFoundModule;
+        readonly nint liveScanModule;
+        readonly string liveScanDiscoverySource;
         readonly Action<string>? probe;
 
         public LiveRegistryTestScope(bool enableModuleOverride, nint overrideModule)
         {
             slots = NativePrivateField("liveSlots").GetValue(null);
+            argumentSlots = NativePrivateField("liveArgumentSlots").GetValue(null);
             pins = NativePrivateField("livePins").GetValue(null);
             scanAttempted = (bool)NativePrivateField("liveScanAttempted").GetValue(null)!;
             scanInProgress = (int)NativePrivateField("liveScanInProgress").GetValue(null)!;
@@ -109,9 +121,14 @@ unsafe partial class Program
             lastSteamUser = Native.LastSteamUser;
             overrideEnabled = Native.LiveRegistryModuleOverrideEnabled;
             this.overrideModule = Native.LiveRegistryModuleOverride;
+            renamedOverride = Native.LiveRegistryRenamedModuleOverride;
+            liveScanFoundModule = (bool)NativePrivateField("liveScanFoundModule").GetValue(null)!;
+            liveScanModule = (nint)NativePrivateField("liveScanModule").GetValue(null)!;
+            liveScanDiscoverySource = (string)NativePrivateField("liveScanDiscoverySource").GetValue(null)!;
             probe = Native.LoaderLockProbe;
 
             NativePrivateField("liveSlots").SetValue(null, null);
+            NativePrivateField("liveArgumentSlots").SetValue(null, null);
             NativePrivateField("livePins").SetValue(null, null);
             NativePrivateField("liveScanAttempted").SetValue(null, false);
             NativePrivateField("liveScanInProgress").SetValue(null, 0);
@@ -122,14 +139,23 @@ unsafe partial class Program
             Native.LastSteamUser = 0;
             Native.LiveRegistryModuleOverrideEnabled = enableModuleOverride;
             Native.LiveRegistryModuleOverride = overrideModule;
+            Native.LiveRegistryRenamedModuleOverride = 0;
+            NativePrivateField("liveScanFoundModule").SetValue(null, false);
+            NativePrivateField("liveScanModule").SetValue(null, (nint)0);
+            NativePrivateField("liveScanDiscoverySource").SetValue(null, "none");
         }
 
         public void Dispose()
         {
             Native.LiveRegistryModuleOverrideEnabled = overrideEnabled;
             Native.LiveRegistryModuleOverride = overrideModule;
+            Native.LiveRegistryRenamedModuleOverride = renamedOverride;
+            NativePrivateField("liveScanFoundModule").SetValue(null, liveScanFoundModule);
+            NativePrivateField("liveScanModule").SetValue(null, liveScanModule);
+            NativePrivateField("liveScanDiscoverySource").SetValue(null, liveScanDiscoverySource);
             Native.LoaderLockProbe = probe;
             NativePrivateField("liveSlots").SetValue(null, slots);
+            NativePrivateField("liveArgumentSlots").SetValue(null, argumentSlots);
             NativePrivateField("livePins").SetValue(null, pins);
             NativePrivateField("liveScanAttempted").SetValue(null, scanAttempted);
             NativePrivateField("liveScanInProgress").SetValue(null, scanInProgress);
@@ -317,6 +343,281 @@ unsafe partial class Program
         return 13;
     }
 
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static uint OriginalTicketAt13FiveArgs(
+        nint self,
+        nint ticket,
+        int cbMaxTicket,
+        nint pcbTicket,
+        nint identity,
+        int extra
+    )
+    {
+        if (extra != 0x51A7)
+        {
+            return 0;
+        }
+        if (ticket != 0 && cbMaxTicket >= 0x4c)
+        {
+            new Span<byte>((void*)ticket, 0x4c).Clear();
+            *(uint*)ticket = 0x51515151;
+        }
+        if (pcbTicket != 0)
+        {
+            *(uint*)pcbTicket = 0x80;
+        }
+        return 14;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static nint OriginalGetSteamIdWithExtraArg(nint self, nint resultBuffer, int extra)
+    {
+        if (extra != 0x51D)
+        {
+            return 0;
+        }
+        *(ulong*)resultBuffer = 0x1122334455667788;
+        return resultBuffer;
+    }
+
+    static void TestNewerVersionAdaptedSlotMap()
+    {
+        var previousSteamId = Native.Runtime!.SteamId;
+        try
+        {
+            var slots = new Dictionary<string, Dictionary<string, int>>
+            {
+                ["ISteamUser"] = new() { ["GetSteamID"] = 7 },
+            };
+            var pins = new Dictionary<string, string> { ["ISteamUser"] = "SteamUser024" };
+            using var scope = new NativeRegistryScope(slots, pins);
+            var vtable = AllocateTestVtable(128);
+            *(nint*)(vtable + 7 * sizeof(nint)) = (nint)
+                (delegate* unmanaged[Cdecl]<nint, nint, nint>)&OriginalGetSteamId;
+            var wrapper = Native.Wrap(AllocateTestInstance(vtable), "SteamUser024");
+            var table = *(nint**)wrapper;
+            Native.Runtime.SteamId = 0;
+            ulong result = 0;
+            var returned = ((delegate* unmanaged[Cdecl]<nint, nint, nint>)table[7])(wrapper, (nint)(&result));
+            Check(
+                returned == (nint)(&result)
+                    && result == 0x1122334455667788
+                    && Native.Runtime.SteamId == 0x1122334455667788,
+                "a moved adapted method remounts at the verified slot and maps its original lookup"
+            );
+        }
+        finally
+        {
+            Native.Runtime!.SteamId = previousSteamId;
+        }
+    }
+
+    static void TestLiveRegistryRenamedModuleFallback()
+    {
+        var synthetic = AllocateSyntheticSteamApiModule();
+        using var scope = new LiveRegistryTestScope(enableModuleOverride: false, overrideModule: 0);
+        Native.LiveRegistryRenamedModuleOverride = synthetic;
+        var vtable = AllocateTestVtable(128);
+        *(nint*)(vtable + 2 * sizeof(nint)) = (nint)
+            (delegate* unmanaged[Cdecl]<nint, nint, nint>)&OriginalGetSteamId;
+        var original = AllocateTestInstance(vtable);
+
+        _ = Native.Wrap(original, "SteamUser021");
+
+        Check(
+            Native.GetLivePinnedVersion("ISteamUser") == "SteamUser021",
+            "renamed steam_api fallback discovers the synthetic SDK image"
+        );
+    }
+
+    static void TestDynamicTableKeepsSlotsBeyondOldLimit()
+    {
+        using var scope = new NativeRegistryScope(
+            new Dictionary<string, Dictionary<string, int>>(),
+            new Dictionary<string, string>()
+        );
+        var vtable = AllocateTestVtable(256);
+        *(nint*)(vtable + 200 * sizeof(nint)) = (nint)
+            (delegate* unmanaged[Cdecl]<nint, nint>)&OriginalSentinel5A5A;
+        var wrapper = Native.Wrap(AllocateTestInstance(vtable), "SteamFutureInterface001");
+        var table = *(nint**)wrapper;
+        var result = ((delegate* unmanaged[Cdecl]<nint, nint>)table[200])(wrapper);
+        Check(result == 0x5A5A, "dynamic tables still forward slots beyond the old 128-slot cap");
+    }
+
+    static void TestCompatibilityReport()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "steamshim-compat-" + Guid.NewGuid().ToString("N"));
+        var previous = Environment.GetEnvironmentVariable("SHIM_COMPAT_REPORT_DIR");
+        Environment.SetEnvironmentVariable("SHIM_COMPAT_REPORT_DIR", directory);
+        Native.ResetCompatibilityReportForTests();
+        try
+        {
+            using (
+                var scope = new NativeRegistryScope(
+                    new Dictionary<string, Dictionary<string, int>>
+                    {
+                        ["ISteamUserStats"] = new()
+                        {
+                            ["GetNumAchievements"] = 13,
+                            ["GetAchievement"] = 5,
+                            ["SetStatFloat"] = 2,
+                            ["SomeFutureMethod"] = 99,
+                        },
+                        ["ISteamFutureInterface"] = new() { ["MysteryMethod"] = 0 },
+                    },
+                    new Dictionary<string, string> { ["ISteamUserStats"] = "SteamUserStats014" }
+                )
+            )
+            {
+                var statsVtable = AllocateTestVtable(128);
+                _ = Native.Wrap(AllocateTestInstance(statsVtable), "STEAMUSERSTATS_INTERFACE_VERSION014");
+                var futureVtable = AllocateTestVtable(128);
+                _ = Native.Wrap(AllocateTestInstance(futureVtable), "SteamFutureInterface001");
+            }
+
+            var reportPath = Path.Combine(directory, $"steamshim-compat-{Environment.ProcessId}.json");
+            using var document = JsonDocument.Parse(File.ReadAllBytes(reportPath));
+            var root = document.RootElement;
+            Check(
+                root.GetProperty("schema").GetString() == "steamshim.compatibility/1",
+                "compatibility report has a versioned schema"
+            );
+
+            static JsonElement? FindInterface(JsonElement root, string version)
+            {
+                foreach (var item in root.GetProperty("interfaces").EnumerateArray())
+                {
+                    if (item.GetProperty("version").GetString() == version)
+                    {
+                        return item;
+                    }
+                }
+                return null;
+            }
+
+            static JsonElement? FindSlot(JsonElement item, string method)
+            {
+                foreach (var slot in item.GetProperty("slots").EnumerateArray())
+                {
+                    if (slot.GetProperty("method").GetString() == method)
+                    {
+                        return slot;
+                    }
+                }
+                return null;
+            }
+
+            var stats = FindInterface(root, "STEAMUSERSTATS_INTERFACE_VERSION014");
+            Check(
+                stats is { } statsEntry && statsEntry.GetProperty("newerThanCatalog").GetBoolean(),
+                "compatibility report records newer interface versions"
+            );
+            if (stats is { } reportStats)
+            {
+                Check(
+                    reportStats.GetProperty("abiEvidenceUpperBound").GetInt32() == 13,
+                    "compatibility report exposes the evidence upper bound for the family"
+                );
+                var stableSlot = FindSlot(reportStats, "GetNumAchievements");
+                Check(
+                    stableSlot is { } mounted
+                        && mounted.GetProperty("outcome").GetString() == "mounted"
+                        && mounted.GetProperty("destinationSlot").GetInt32() == 13,
+                    "compatibility report records mounted ABI-stable adapters"
+                );
+                var pointerSlot = FindSlot(reportStats, "GetAchievement");
+                Check(
+                    pointerSlot is { } pointerMounted
+                        && pointerMounted.GetProperty("outcome").GetString() == "mounted"
+                        && pointerMounted.GetProperty("destinationSlot").GetInt32() == 5,
+                    "pointer-argument locals now mount on newer versions without an anchor"
+                );
+                var floatSlot = FindSlot(reportStats, "SetStatFloat");
+                Check(
+                    floatSlot is { } skipped
+                        && skipped.GetProperty("outcome").GetString() == "skipped"
+                        && skipped.GetProperty("reason").GetString()
+                            == "runtime_proof_anchor_missing_or_mismatch",
+                    "compatibility report still records why a float-gated adapter was not mounted"
+                );
+                Check(
+                    reportStats
+                        .GetProperty("unrecognizedLiveMethods")
+                        .EnumerateArray()
+                        .Any(item => item.GetString() == "SomeFutureMethod"),
+                    "compatibility report lists live methods unknown to the catalog"
+                );
+            }
+
+            var unknown = FindInterface(root, "SteamFutureInterface001");
+            Check(
+                unknown is { } unknownEntry
+                    && unknownEntry.GetProperty("mode").GetString() == "unknown-family"
+                    && unknownEntry.GetProperty("adapterBlockReason").GetString() == "unknown_family",
+                "compatibility report exposes unknown interface families"
+            );
+            if (unknown is { } reportUnknown)
+            {
+                Check(
+                    reportUnknown
+                        .GetProperty("unrecognizedLiveMethods")
+                        .EnumerateArray()
+                        .Any(item => item.GetString() == "MysteryMethod"),
+                    "compatibility report lists live methods of an unknown family"
+                );
+            }
+        }
+        finally
+        {
+            Native.ResetCompatibilityReportForTests();
+            Environment.SetEnvironmentVariable("SHIM_COMPAT_REPORT_DIR", previous);
+            try
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+            catch
+            {
+                // Test cleanup is best-effort.
+            }
+        }
+    }
+
+    static void TestNewerVersionTolerantSteamId()
+    {
+        var previousSteamId = Native.Runtime!.SteamId;
+        try
+        {
+            var slots = new Dictionary<string, Dictionary<string, int>>
+            {
+                ["ISteamUser"] = new() { ["GetSteamID"] = 2 },
+            };
+            var pins = new Dictionary<string, string> { ["ISteamUser"] = "SteamUser024" };
+            using var scope = new NativeRegistryScope(slots, pins);
+            var vtable = AllocateTestVtable(128);
+            *(nint*)(vtable + 2 * sizeof(nint)) = (nint)
+                (delegate* unmanaged[Cdecl]<nint, nint, int, nint>)&OriginalGetSteamIdWithExtraArg;
+            var wrapper = Native.Wrap(AllocateTestInstance(vtable), "SteamUser024");
+            var table = *(nint**)wrapper;
+            ulong result = 0;
+            var returned = ((delegate* unmanaged[Cdecl]<nint, nint, int, nint>)table[2])(
+                wrapper,
+                (nint)(&result),
+                0x51D
+            );
+            Check(
+                returned == (nint)(&result)
+                    && result == 0x1122334455667788
+                    && Native.Runtime.SteamId == 0x1122334455667788,
+                "a newer sret method forwards appended arguments and keeps its post-processing"
+            );
+        }
+        finally
+        {
+            Native.Runtime!.SteamId = previousSteamId;
+        }
+    }
+
     static void TestAbiGatedAuthSessionTicketAdapter()
     {
         Check(
@@ -433,6 +734,35 @@ unsafe partial class Program
                     && length == 128
                     && *(uint*)(ticket + 0x48) == Native.Runtime!.Configuration.RealAppId,
                 "a newer pinned version still mounts the 4-argument ticket adapter"
+            );
+        }
+
+        // A newer version may append arguments to an adapted method. The
+        // tolerant adapter must forward the unknown tail argument unchanged.
+        using (var scope = new NativeRegistryScope(newerSlots, newerPins))
+        {
+            var vtable = AllocateTestVtable(128);
+            *(nint*)(vtable + 13 * sizeof(nint)) = (nint)
+                (delegate* unmanaged[Cdecl]<nint, nint, int, nint, nint, int, uint>)
+                    &OriginalTicketAt13FiveArgs;
+            var wrapper = Native.Wrap(AllocateTestInstance(vtable), "SteamUser024");
+            var table = *(nint**)wrapper;
+            var ticket = stackalloc byte[128];
+            uint length = 0;
+            var handle = ((delegate* unmanaged[Cdecl]<nint, nint, int, nint, nint, int, uint>)table[13])(
+                wrapper,
+                (nint)ticket,
+                128,
+                (nint)(&length),
+                0,
+                0x51A7
+            );
+            Check(
+                handle == 14
+                    && length == 0x80
+                    && *(uint*)ticket == 0x51515151
+                    && *(uint*)(ticket + 0x48) == Native.Runtime!.Configuration.RealAppId,
+                "a newer version forwards appended arguments through the tolerant ticket adapter"
             );
         }
     }

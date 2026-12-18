@@ -7,8 +7,8 @@ Run these commands from the repository root in PowerShell 7.
 | Command | Coverage |
 | --- | --- |
 | `./tests/Check-Offline.ps1 -NoRestore` | Check the storage example, Core, demo, both desktop suites, desktop staging and package assembly with temporary text files. Restore dependencies first or omit `-NoRestore`. |
-| `./tests/Check-Offline.ps1 -NoRestore -CheckX86` | Also build and run self-contained x86 versions of Core and Shell. Both must report X86 and pass. |
-| `./tests/Check-ManagedX86.ps1` | Restore locked dependencies and run just the two managed x86 suites. The x64 SDK builds both test hosts with the x86 runtime included. |
+| `./tests/Check-Offline.ps1 -NoRestore -CheckX86` | Also build and run self-contained x86 versions of Core and Shell plus the Native x86 runtime suite. All must report X86 and pass. |
+| `./tests/Check-ManagedX86.ps1` | Restore locked dependencies and run the managed x86 Core, Shell and Native suites. The x64 SDK builds the test hosts with the x86 runtime included. |
 | `dotnet test tests/SteamShim.Demo.Tests -c Release` | Test the standalone demo offline. See the [demo instructions](../src/SteamShim.Demo/README.md#automated-tests) for NativeAOT and live overlay checks. |
 | `pwsh -File tests/Check-Shim.ps1` | Live x64/x86 checks of the published demo through `SteamShim.Loader.exe` plus the explicit Core/Native checks, including all nine Core interface groups, the AppTicket ownership-ticket path and the AppTicket-disabled pass-through scenario. Needs the `Build` and `Demo` artifacts and a running, signed-in Steam client; see the [demo instructions](../src/SteamShim.Demo/README.md). |
 | `pwsh -File tests/Check-Stealth.ps1` | Live stealth checks of the published demo in normal mode with the demo's anti-injection, anti-tamper and anti-debug protection active: every injection method on x64/x86, cloaking on/off, overlay, bootstrap, verify, no-wait, parent spoofing, an INI-only start, and the functional `--shim-test`/`--attach`/watch paths. Same Steam and artifact requirements. |
@@ -30,6 +30,7 @@ Run `dotnet build tests/Quality.slnx -c Release` from the repository root to bui
 | `SteamShim.Launcher.Tests` | Library, profile integration, artwork and launcher smoke tests | MSTest and console |
 | `SteamShim.Loader.Tests` | Loader fixtures | PowerShell |
 | `SteamShim.Native.Tests` | Native interfaces and protocol checks | Console and native fixtures |
+| `SteamShim.Native.X86.Tests` | Generated Thiscall adapters and stack-arity variants in a 32-bit process | Console (win-x86) |
 | `SteamShim.Overlay.Tests` | Overlay lifecycle and rendering | MSTest, console and native fixtures |
 | `SteamShim.Shell.Tests` | Shared editor, profiles, store search and persistence | MSTest and console |
 
@@ -43,7 +44,7 @@ After changing package versions, update the affected lock files, including the r
 
 The [Windows workflow](../.github/workflows/offline.yml) uses this script on pushes, pull requests and manual runs in GitHub Actions. It restores [Offline.slnf](Offline.slnf) in locked mode. The script builds the x64 test graph once, then runs the Core console checks and MSTest with `--no-build`. Separate steps run the overlay tests with test doubles, the ContractVerifier self-test and CSharpier. The workflow has read-only repository access. It does not publish any files.
 
-The offline script runs on Windows x64 with the SDK selected by [global.json](../global.json). It stops at a failed check and needs no published desktop applications. It leaves out native integration, the loader, live games and release publishing. The package checks use substitute input files. CI requires `-CheckX86` for managed Core and Shell tests. The local offline command also accepts that switch. It reuses the already built shared libraries and builds two x86 test hosts, each with its own runtime. Launcher targets win-x64; Demo ships and verifies NativeAOT packages for win-x64 and win-x86.
+The offline script runs on Windows x64 with the SDK selected by [global.json](../global.json). It stops at a failed check and needs no published desktop applications. It leaves out native integration, the loader, live games and release publishing. The package checks use substitute input files. CI requires `-CheckX86` for managed Core, Shell and Native x86 tests. The local offline command also accepts that switch. It reuses the already built shared libraries and builds three x86 test hosts, each with its own runtime. Launcher targets win-x64; Demo ships and verifies NativeAOT packages for win-x64 and win-x86.
 
 Core covers both transfer completion orders, polling and cancellation across a full handle range, and failed inventory writes followed by retries. Two storage instances compete for the last free megabyte. A separate copy of the Core test host measures the remaining quota while a flushed stream is still open. An over-quota first chunk and an empty stream leave an existing save intact. Statistics with ambiguous entries remain readable and require repair and a reload before they can be stored again. The editor tests compare the same INI text through both data models. They also check that clearing a storage override restores the per-user default. Further cases cover a failed encoding transition and reopening edited Windows-1252 files.
 
@@ -88,7 +89,7 @@ The assertions target UGC021. No client, linker or game is required.
 
 ## Build scripts
 
-Run `pwsh -File tests/Check-Build.ps1` to check the entry point, argument handling, desktop publish count, ZIP output and replacement of a previous release. It also checks that `-Clean` restores the caller's environment on success and failure and that `-Strict` preserves the old release when a requested component is missing. The checks run in a temporary directory with text fixtures and leave the working release folder alone.
+Run `pwsh -File tests/Check-Build.ps1` to check the entry point, argument handling, desktop publish count, ZIP output and replacement of a previous release. It also checks that `-Clean` restores the caller's environment on success and failure and that `-Strict` preserves the old release when a requested component is missing. The checks run in a temporary directory with text fixtures and leave the working release folder alone. The same script verifies that `Import` forwards the SDK directory, label, configuration and dry-run switches.
 
 ## Desktop applications
 

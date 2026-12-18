@@ -51,6 +51,11 @@ try {
     Invoke-BuildStep 'Generate and format' {
         & (Join-Path $PSScriptRoot 'Generate.ps1') -DotNetExecutable $DotNetExecutable -ArtifactsDirectory $ArtifactsDirectory -NoRestore
     }
+    Invoke-BuildStep 'Evidence tool checks' {
+        Invoke-Checked python @((Join-Path $taskRoot 'tests\SteamShim.Native.Tests\catalog_import_checks.py'))
+        Invoke-Checked python @((Join-Path $taskRoot 'tests\SteamShim.Native.Tests\struct_layout_checks.py'))
+        Invoke-Checked python @((Join-Path $taskRoot 'tests\SteamShim.Native.Tests\snapshot_register_checks.py'))
+    }
     Invoke-BuildStep 'Solution build and managed checks' {
         Invoke-Checked $DotNetExecutable (@('build',$solution,'-c',$Configuration,'--no-restore','--nologo','-m') + $buildProperties)
         Invoke-Checked $DotNetExecutable @((Join-Path $managedRoot "bin\SteamShim.Native.Tests\$Configuration\$framework\SteamShim.Native.Tests.dll"),(Join-Path $workRoot 'tests'))
@@ -122,6 +127,11 @@ try {
                 Invoke-Checked cl @('/nologo','/O2','/MT','/EHsc',('/I' + $header),'/Fe:NativeSdkCheck.exe',(Join-Path $taskRoot 'tests\SteamShim.Overlay.Tests\NativeSdkCheck.cpp'),'/link',$overlayLibrary,'d3d11.lib','dxgi.lib','user32.lib','/Brepro')
             } finally { Pop-Location }
         }
+    }
+    Invoke-BuildStep 'Native x86 runtime checks' {
+        # Keep this after all x64 restore/build/publish consumers: restoring
+        # the Native project for win-x86 rewrites its assets for that RID.
+        & (Join-Path $taskRoot 'tests/Check-NativeX86.ps1') -Configuration $Configuration
     }
     $totalTimer.Stop()
     $summary = [ordered]@{

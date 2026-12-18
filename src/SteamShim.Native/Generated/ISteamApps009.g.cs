@@ -32,7 +32,7 @@ public static unsafe partial class Native
         TraceCall("ISteamApps009_BIsLowViolence");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethod(self, 1))(
+            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethodMapped(self, 1))(
                 GetOriginalInterface(self)
             );
         }
@@ -50,7 +50,7 @@ public static unsafe partial class Native
         TraceCall("ISteamApps009_BIsCybercafe");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethod(self, 2))(
+            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethodMapped(self, 2))(
                 GetOriginalInterface(self)
             );
         }
@@ -68,7 +68,7 @@ public static unsafe partial class Native
         TraceCall("ISteamApps009_BIsVACBanned");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethod(self, 3))(
+            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethodMapped(self, 3))(
                 GetOriginalInterface(self)
             );
         }
@@ -102,7 +102,7 @@ public static unsafe partial class Native
         TraceCall("ISteamApps009_GetAvailableGameLanguages");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, nint>)GetOriginalMethod(self, 5))(
+            return ((delegate* unmanaged[Thiscall]<nint, nint>)GetOriginalMethodMapped(self, 5))(
                 GetOriginalInterface(self)
             );
         }
@@ -168,7 +168,7 @@ public static unsafe partial class Native
         TraceCall("ISteamApps009_BIsSubscribedFromFreeWeekend");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethod(self, 9))(
+            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethodMapped(self, 9))(
                 GetOriginalInterface(self)
             );
         }
@@ -231,7 +231,7 @@ public static unsafe partial class Native
         TraceCall("ISteamApps009_InstallDLC");
         try
         {
-            ((delegate* unmanaged[Thiscall]<nint, uint, void>)GetOriginalMethod(self, 12))(
+            ((delegate* unmanaged[Thiscall]<nint, uint, void>)GetOriginalMethodMapped(self, 12))(
                 GetOriginalInterface(self),
                 nAppID
             );
@@ -250,7 +250,7 @@ public static unsafe partial class Native
         TraceCall("ISteamApps009_UninstallDLC");
         try
         {
-            ((delegate* unmanaged[Thiscall]<nint, uint, void>)GetOriginalMethod(self, 13))(
+            ((delegate* unmanaged[Thiscall]<nint, uint, void>)GetOriginalMethodMapped(self, 13))(
                 GetOriginalInterface(self),
                 nAppID
             );
@@ -285,7 +285,7 @@ public static unsafe partial class Native
         TraceCall("ISteamApps009_GetCurrentBetaName");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, int, byte>)GetOriginalMethod(self, 15))(
+            return ((delegate* unmanaged[Thiscall]<nint, nint, int, byte>)GetOriginalMethodMapped(self, 15))(
                 GetOriginalInterface(self),
                 name,
                 cchNameBufferSize
@@ -382,7 +382,7 @@ public static unsafe partial class Native
         TraceCall("ISteamApps009_GetAppOwner");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, nint>)GetOriginalMethod(self, 20))(
+            return ((delegate* unmanaged[Thiscall]<nint, nint, nint>)GetOriginalMethodMapped(self, 20))(
                 GetOriginalInterface(self),
                 resultBuffer
             );
@@ -401,7 +401,7 @@ public static unsafe partial class Native
         TraceCall("ISteamApps009_GetLaunchQueryParam");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, nint>)GetOriginalMethod(self, 21))(
+            return ((delegate* unmanaged[Thiscall]<nint, nint, nint>)GetOriginalMethodMapped(self, 21))(
                 GetOriginalInterface(self),
                 key
             );
@@ -425,12 +425,9 @@ public static unsafe partial class Native
         TraceCall("ISteamApps009_GetDlcDownloadProgress");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, uint, nint, nint, byte>)GetOriginalMethod(self, 22))(
-                GetOriginalInterface(self),
-                nAppID,
-                bytesDownloaded,
-                bytesTotal
-            );
+            return (
+                (delegate* unmanaged[Thiscall]<nint, uint, nint, nint, byte>)GetOriginalMethodMapped(self, 22)
+            )(GetOriginalInterface(self), nAppID, bytesDownloaded, bytesTotal);
         }
         catch (Exception error)
         {
@@ -462,7 +459,7 @@ public static unsafe partial class Native
         TraceCall("ISteamApps009_RequestAllProofOfPurchaseKeys");
         try
         {
-            ((delegate* unmanaged[Thiscall]<nint, void>)GetOriginalMethod(self, 24))(
+            ((delegate* unmanaged[Thiscall]<nint, void>)GetOriginalMethodMapped(self, 24))(
                 GetOriginalInterface(self)
             );
         }
@@ -480,7 +477,7 @@ public static unsafe partial class Native
         TraceCall("ISteamApps009_GetFileDetails");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, ulong>)GetOriginalMethod(self, 25))(
+            return ((delegate* unmanaged[Thiscall]<nint, nint, ulong>)GetOriginalMethodMapped(self, 25))(
                 GetOriginalInterface(self),
                 fileName
             );
@@ -499,7 +496,7 @@ public static unsafe partial class Native
         TraceCall("ISteamApps009_GetLaunchCommandLine");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, int, int>)GetOriginalMethod(self, 26))(
+            return ((delegate* unmanaged[Thiscall]<nint, nint, int, int>)GetOriginalMethodMapped(self, 26))(
                 GetOriginalInterface(self),
                 commandLine,
                 cubCommandLine
@@ -625,7 +622,7 @@ public static unsafe partial class Native
         TraceCall("ISteamApps009_SetGamePerformanceSetting");
         try
         {
-            ((delegate* unmanaged[Thiscall]<nint, int, void>)GetOriginalMethod(self, 33))(
+            ((delegate* unmanaged[Thiscall]<nint, int, void>)GetOriginalMethodMapped(self, 33))(
                 GetOriginalInterface(self),
                 setting
             );
@@ -644,7 +641,7 @@ public static unsafe partial class Native
         TraceCall("ISteamApps009_SetGameRenderResolution");
         try
         {
-            ((delegate* unmanaged[Thiscall]<nint, uint, uint, void>)GetOriginalMethod(self, 34))(
+            ((delegate* unmanaged[Thiscall]<nint, uint, uint, void>)GetOriginalMethodMapped(self, 34))(
                 GetOriginalInterface(self),
                 unWidth,
                 unHeight
@@ -663,27 +660,25 @@ public static unsafe partial class Native
     {
         var table = (nint*)NativeMemory.Alloc((nuint)(35 * sizeof(nint)));
         table[0] = (nint)(delegate* unmanaged[Thiscall]<nint, byte>)&ISteamApps009_BIsSubscribed;
-        table[1] = (nint)(delegate* unmanaged[Thiscall]<nint, byte>)&ISteamApps009_BIsLowViolence;
-        table[2] = (nint)(delegate* unmanaged[Thiscall]<nint, byte>)&ISteamApps009_BIsCybercafe;
-        table[3] = (nint)(delegate* unmanaged[Thiscall]<nint, byte>)&ISteamApps009_BIsVACBanned;
+        table[1] = GetLegacyForwardingThunk(1);
+        table[2] = GetLegacyForwardingThunk(2);
+        table[3] = GetLegacyForwardingThunk(3);
         table[4] = (nint)(delegate* unmanaged[Thiscall]<nint, nint>)&ISteamApps009_GetCurrentGameLanguage;
-        table[5] = (nint)(delegate* unmanaged[Thiscall]<nint, nint>)&ISteamApps009_GetAvailableGameLanguages;
+        table[5] = GetLegacyForwardingThunk(5);
         table[6] = (nint)(delegate* unmanaged[Thiscall]<nint, uint, byte>)&ISteamApps009_BIsSubscribedApp;
         table[7] = (nint)(delegate* unmanaged[Thiscall]<nint, uint, byte>)&ISteamApps009_BIsDlcInstalled;
         table[8] = (nint)
             (delegate* unmanaged[Thiscall]<nint, uint, uint>)&ISteamApps009_GetEarliestPurchaseUnixTime;
-        table[9] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, byte>)&ISteamApps009_BIsSubscribedFromFreeWeekend;
+        table[9] = GetLegacyForwardingThunk(9);
         table[10] = (nint)(delegate* unmanaged[Thiscall]<nint, int>)&ISteamApps009_GetDLCCount;
         table[11] = (nint)
             (delegate* unmanaged[Thiscall]<nint, int, nint, nint, nint, int, byte>)
                 &ISteamApps009_BGetDLCDataByIndex;
-        table[12] = (nint)(delegate* unmanaged[Thiscall]<nint, uint, void>)&ISteamApps009_InstallDLC;
-        table[13] = (nint)(delegate* unmanaged[Thiscall]<nint, uint, void>)&ISteamApps009_UninstallDLC;
+        table[12] = GetLegacyForwardingThunk(12);
+        table[13] = GetLegacyForwardingThunk(13);
         table[14] = (nint)
             (delegate* unmanaged[Thiscall]<nint, uint, void>)&ISteamApps009_RequestAppProofOfPurchaseKey;
-        table[15] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, nint, int, byte>)&ISteamApps009_GetCurrentBetaName;
+        table[15] = GetLegacyForwardingThunk(15);
         table[16] = (nint)(delegate* unmanaged[Thiscall]<nint, byte, byte>)&ISteamApps009_MarkContentCorrupt;
         table[17] = (nint)
             (delegate* unmanaged[Thiscall]<nint, uint, nint, uint, uint>)&ISteamApps009_GetInstalledDepots;
@@ -691,16 +686,12 @@ public static unsafe partial class Native
             (delegate* unmanaged[Thiscall]<nint, uint, nint, uint, uint>)&ISteamApps009_GetAppInstallDir;
         table[19] = (nint)(delegate* unmanaged[Thiscall]<nint, uint, byte>)&ISteamApps009_BIsAppInstalled;
         table[20] = (nint)(delegate* unmanaged[Thiscall]<nint, nint, nint>)&ISteamApps009_GetAppOwner;
-        table[21] = (nint)(delegate* unmanaged[Thiscall]<nint, nint, nint>)&ISteamApps009_GetLaunchQueryParam;
-        table[22] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, uint, nint, nint, byte>)
-                &ISteamApps009_GetDlcDownloadProgress;
+        table[21] = GetLegacyForwardingThunk(21);
+        table[22] = GetLegacyForwardingThunk(22);
         table[23] = (nint)(delegate* unmanaged[Thiscall]<nint, int>)&ISteamApps009_GetAppBuildId;
-        table[24] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, void>)&ISteamApps009_RequestAllProofOfPurchaseKeys;
-        table[25] = (nint)(delegate* unmanaged[Thiscall]<nint, nint, ulong>)&ISteamApps009_GetFileDetails;
-        table[26] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, nint, int, int>)&ISteamApps009_GetLaunchCommandLine;
+        table[24] = GetLegacyForwardingThunk(24);
+        table[25] = GetLegacyForwardingThunk(25);
+        table[26] = GetLegacyForwardingThunk(26);
         table[27] = (nint)
             (delegate* unmanaged[Thiscall]<nint, byte>)&ISteamApps009_BIsSubscribedFromFamilySharing;
         table[28] = (nint)(delegate* unmanaged[Thiscall]<nint, nint, nint, byte>)&ISteamApps009_BIsTimedTrial;
@@ -710,10 +701,8 @@ public static unsafe partial class Native
             (delegate* unmanaged[Thiscall]<nint, int, nint, nint, nint, int, nint, int, nint, byte>)
                 &ISteamApps009_GetBetaInfo;
         table[32] = (nint)(delegate* unmanaged[Thiscall]<nint, nint, byte>)&ISteamApps009_SetActiveBeta;
-        table[33] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, int, void>)&ISteamApps009_SetGamePerformanceSetting;
-        table[34] = (nint)
-            (delegate* unmanaged[Thiscall]<nint, uint, uint, void>)&ISteamApps009_SetGameRenderResolution;
+        table[33] = GetLegacyForwardingThunk(33);
+        table[34] = GetLegacyForwardingThunk(34);
         return (nint)table;
     }
 }
@@ -751,7 +740,7 @@ public static unsafe partial class Native
         TraceCall("ISteamApps009_BIsLowViolence");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethod(self, 1))(
+            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethodMapped(self, 1))(
                 GetOriginalInterface(self)
             );
         }
@@ -769,7 +758,7 @@ public static unsafe partial class Native
         TraceCall("ISteamApps009_BIsCybercafe");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethod(self, 2))(
+            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethodMapped(self, 2))(
                 GetOriginalInterface(self)
             );
         }
@@ -787,7 +776,7 @@ public static unsafe partial class Native
         TraceCall("ISteamApps009_BIsVACBanned");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethod(self, 3))(
+            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethodMapped(self, 3))(
                 GetOriginalInterface(self)
             );
         }
@@ -821,7 +810,7 @@ public static unsafe partial class Native
         TraceCall("ISteamApps009_GetAvailableGameLanguages");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, nint>)GetOriginalMethod(self, 5))(
+            return ((delegate* unmanaged[Cdecl]<nint, nint>)GetOriginalMethodMapped(self, 5))(
                 GetOriginalInterface(self)
             );
         }
@@ -887,7 +876,7 @@ public static unsafe partial class Native
         TraceCall("ISteamApps009_BIsSubscribedFromFreeWeekend");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethod(self, 9))(
+            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethodMapped(self, 9))(
                 GetOriginalInterface(self)
             );
         }
@@ -950,7 +939,7 @@ public static unsafe partial class Native
         TraceCall("ISteamApps009_InstallDLC");
         try
         {
-            ((delegate* unmanaged[Cdecl]<nint, uint, void>)GetOriginalMethod(self, 12))(
+            ((delegate* unmanaged[Cdecl]<nint, uint, void>)GetOriginalMethodMapped(self, 12))(
                 GetOriginalInterface(self),
                 nAppID
             );
@@ -969,7 +958,7 @@ public static unsafe partial class Native
         TraceCall("ISteamApps009_UninstallDLC");
         try
         {
-            ((delegate* unmanaged[Cdecl]<nint, uint, void>)GetOriginalMethod(self, 13))(
+            ((delegate* unmanaged[Cdecl]<nint, uint, void>)GetOriginalMethodMapped(self, 13))(
                 GetOriginalInterface(self),
                 nAppID
             );
@@ -1004,7 +993,7 @@ public static unsafe partial class Native
         TraceCall("ISteamApps009_GetCurrentBetaName");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, int, byte>)GetOriginalMethod(self, 15))(
+            return ((delegate* unmanaged[Cdecl]<nint, nint, int, byte>)GetOriginalMethodMapped(self, 15))(
                 GetOriginalInterface(self),
                 name,
                 cchNameBufferSize
@@ -1101,7 +1090,7 @@ public static unsafe partial class Native
         TraceCall("ISteamApps009_GetAppOwner");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, nint>)GetOriginalMethod(self, 20))(
+            return ((delegate* unmanaged[Cdecl]<nint, nint, nint>)GetOriginalMethodMapped(self, 20))(
                 GetOriginalInterface(self),
                 resultBuffer
             );
@@ -1120,7 +1109,7 @@ public static unsafe partial class Native
         TraceCall("ISteamApps009_GetLaunchQueryParam");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, nint>)GetOriginalMethod(self, 21))(
+            return ((delegate* unmanaged[Cdecl]<nint, nint, nint>)GetOriginalMethodMapped(self, 21))(
                 GetOriginalInterface(self),
                 key
             );
@@ -1144,12 +1133,9 @@ public static unsafe partial class Native
         TraceCall("ISteamApps009_GetDlcDownloadProgress");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, uint, nint, nint, byte>)GetOriginalMethod(self, 22))(
-                GetOriginalInterface(self),
-                nAppID,
-                bytesDownloaded,
-                bytesTotal
-            );
+            return (
+                (delegate* unmanaged[Cdecl]<nint, uint, nint, nint, byte>)GetOriginalMethodMapped(self, 22)
+            )(GetOriginalInterface(self), nAppID, bytesDownloaded, bytesTotal);
         }
         catch (Exception error)
         {
@@ -1181,7 +1167,9 @@ public static unsafe partial class Native
         TraceCall("ISteamApps009_RequestAllProofOfPurchaseKeys");
         try
         {
-            ((delegate* unmanaged[Cdecl]<nint, void>)GetOriginalMethod(self, 24))(GetOriginalInterface(self));
+            ((delegate* unmanaged[Cdecl]<nint, void>)GetOriginalMethodMapped(self, 24))(
+                GetOriginalInterface(self)
+            );
         }
         catch (Exception error)
         {
@@ -1197,7 +1185,7 @@ public static unsafe partial class Native
         TraceCall("ISteamApps009_GetFileDetails");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, ulong>)GetOriginalMethod(self, 25))(
+            return ((delegate* unmanaged[Cdecl]<nint, nint, ulong>)GetOriginalMethodMapped(self, 25))(
                 GetOriginalInterface(self),
                 fileName
             );
@@ -1216,7 +1204,7 @@ public static unsafe partial class Native
         TraceCall("ISteamApps009_GetLaunchCommandLine");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, int, int>)GetOriginalMethod(self, 26))(
+            return ((delegate* unmanaged[Cdecl]<nint, nint, int, int>)GetOriginalMethodMapped(self, 26))(
                 GetOriginalInterface(self),
                 commandLine,
                 cubCommandLine
@@ -1342,7 +1330,7 @@ public static unsafe partial class Native
         TraceCall("ISteamApps009_SetGamePerformanceSetting");
         try
         {
-            ((delegate* unmanaged[Cdecl]<nint, int, void>)GetOriginalMethod(self, 33))(
+            ((delegate* unmanaged[Cdecl]<nint, int, void>)GetOriginalMethodMapped(self, 33))(
                 GetOriginalInterface(self),
                 setting
             );
@@ -1361,7 +1349,7 @@ public static unsafe partial class Native
         TraceCall("ISteamApps009_SetGameRenderResolution");
         try
         {
-            ((delegate* unmanaged[Cdecl]<nint, uint, uint, void>)GetOriginalMethod(self, 34))(
+            ((delegate* unmanaged[Cdecl]<nint, uint, uint, void>)GetOriginalMethodMapped(self, 34))(
                 GetOriginalInterface(self),
                 unWidth,
                 unHeight
@@ -1380,26 +1368,25 @@ public static unsafe partial class Native
     {
         var table = (nint*)NativeMemory.Alloc((nuint)(35 * sizeof(nint)));
         table[0] = (nint)(delegate* unmanaged[Cdecl]<nint, byte>)&ISteamApps009_BIsSubscribed;
-        table[1] = (nint)(delegate* unmanaged[Cdecl]<nint, byte>)&ISteamApps009_BIsLowViolence;
-        table[2] = (nint)(delegate* unmanaged[Cdecl]<nint, byte>)&ISteamApps009_BIsCybercafe;
-        table[3] = (nint)(delegate* unmanaged[Cdecl]<nint, byte>)&ISteamApps009_BIsVACBanned;
+        table[1] = GetLegacyForwardingThunk(1);
+        table[2] = GetLegacyForwardingThunk(2);
+        table[3] = GetLegacyForwardingThunk(3);
         table[4] = (nint)(delegate* unmanaged[Cdecl]<nint, nint>)&ISteamApps009_GetCurrentGameLanguage;
-        table[5] = (nint)(delegate* unmanaged[Cdecl]<nint, nint>)&ISteamApps009_GetAvailableGameLanguages;
+        table[5] = GetLegacyForwardingThunk(5);
         table[6] = (nint)(delegate* unmanaged[Cdecl]<nint, uint, byte>)&ISteamApps009_BIsSubscribedApp;
         table[7] = (nint)(delegate* unmanaged[Cdecl]<nint, uint, byte>)&ISteamApps009_BIsDlcInstalled;
         table[8] = (nint)
             (delegate* unmanaged[Cdecl]<nint, uint, uint>)&ISteamApps009_GetEarliestPurchaseUnixTime;
-        table[9] = (nint)(delegate* unmanaged[Cdecl]<nint, byte>)&ISteamApps009_BIsSubscribedFromFreeWeekend;
+        table[9] = GetLegacyForwardingThunk(9);
         table[10] = (nint)(delegate* unmanaged[Cdecl]<nint, int>)&ISteamApps009_GetDLCCount;
         table[11] = (nint)
             (delegate* unmanaged[Cdecl]<nint, int, nint, nint, nint, int, byte>)
                 &ISteamApps009_BGetDLCDataByIndex;
-        table[12] = (nint)(delegate* unmanaged[Cdecl]<nint, uint, void>)&ISteamApps009_InstallDLC;
-        table[13] = (nint)(delegate* unmanaged[Cdecl]<nint, uint, void>)&ISteamApps009_UninstallDLC;
+        table[12] = GetLegacyForwardingThunk(12);
+        table[13] = GetLegacyForwardingThunk(13);
         table[14] = (nint)
             (delegate* unmanaged[Cdecl]<nint, uint, void>)&ISteamApps009_RequestAppProofOfPurchaseKey;
-        table[15] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, nint, int, byte>)&ISteamApps009_GetCurrentBetaName;
+        table[15] = GetLegacyForwardingThunk(15);
         table[16] = (nint)(delegate* unmanaged[Cdecl]<nint, byte, byte>)&ISteamApps009_MarkContentCorrupt;
         table[17] = (nint)
             (delegate* unmanaged[Cdecl]<nint, uint, nint, uint, uint>)&ISteamApps009_GetInstalledDepots;
@@ -1407,15 +1394,12 @@ public static unsafe partial class Native
             (delegate* unmanaged[Cdecl]<nint, uint, nint, uint, uint>)&ISteamApps009_GetAppInstallDir;
         table[19] = (nint)(delegate* unmanaged[Cdecl]<nint, uint, byte>)&ISteamApps009_BIsAppInstalled;
         table[20] = (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint>)&ISteamApps009_GetAppOwner;
-        table[21] = (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint>)&ISteamApps009_GetLaunchQueryParam;
-        table[22] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, uint, nint, nint, byte>)&ISteamApps009_GetDlcDownloadProgress;
+        table[21] = GetLegacyForwardingThunk(21);
+        table[22] = GetLegacyForwardingThunk(22);
         table[23] = (nint)(delegate* unmanaged[Cdecl]<nint, int>)&ISteamApps009_GetAppBuildId;
-        table[24] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, void>)&ISteamApps009_RequestAllProofOfPurchaseKeys;
-        table[25] = (nint)(delegate* unmanaged[Cdecl]<nint, nint, ulong>)&ISteamApps009_GetFileDetails;
-        table[26] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, nint, int, int>)&ISteamApps009_GetLaunchCommandLine;
+        table[24] = GetLegacyForwardingThunk(24);
+        table[25] = GetLegacyForwardingThunk(25);
+        table[26] = GetLegacyForwardingThunk(26);
         table[27] = (nint)
             (delegate* unmanaged[Cdecl]<nint, byte>)&ISteamApps009_BIsSubscribedFromFamilySharing;
         table[28] = (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint, byte>)&ISteamApps009_BIsTimedTrial;
@@ -1425,10 +1409,8 @@ public static unsafe partial class Native
             (delegate* unmanaged[Cdecl]<nint, int, nint, nint, nint, int, nint, int, nint, byte>)
                 &ISteamApps009_GetBetaInfo;
         table[32] = (nint)(delegate* unmanaged[Cdecl]<nint, nint, byte>)&ISteamApps009_SetActiveBeta;
-        table[33] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, int, void>)&ISteamApps009_SetGamePerformanceSetting;
-        table[34] = (nint)
-            (delegate* unmanaged[Cdecl]<nint, uint, uint, void>)&ISteamApps009_SetGameRenderResolution;
+        table[33] = GetLegacyForwardingThunk(33);
+        table[34] = GetLegacyForwardingThunk(34);
         return (nint)table;
     }
 }

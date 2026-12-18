@@ -1,0 +1,199 @@
+{
+  "schema": "steamshim.abi-overrides/1",
+  "notes": [
+    "Curated minimum interface versions for catalog adapters whose RVA, legacy-table, or struct-layout evidence proves an older ABI differed. Header-derived lower bounds in abi-history.json are merged with these values using max(); an import can tighten a gate but never weaken an audited one.",
+    "Struct-layout-only risks that neither headers nor RVAs can prove (for example old Inventory item structs) remain documented residual risk.",
+    "Families and adapters intentionally not listed here were audited as compatible from the earliest supported version (see tools/README.md)."
+  ],
+  "gates": [
+    {
+      "interface": "ISteamRemoteStorage016",
+      "slot": 20,
+      "method": "GetQuota",
+      "minimumVersion": 14,
+      "reason": "RemoteStorage001-013 slot 20 is the legacy uint32* function (RVA 0x5a8a0); the catalog uint64* ABI (RVA 0x5ab00) starts at 014."
+    },
+    {
+      "interface": "ISteamUser023",
+      "slot": 3,
+      "method": "InitiateGameConnection_DEPRECATED",
+      "minimumVersion": 10,
+      "reason": "User009 slot 3 is the legacy CGameID-pointer shape (RVA 0x592e0); the catalog shape (RVA 0x59360) starts at User010."
+    },
+    {
+      "interface": "ISteamUser023",
+      "slot": 10,
+      "method": "GetVoice",
+      "minimumVersion": 13,
+      "reason": "User009-012 use a different implementation; the catalog implementation (RVA 0x59460) first appears in User013."
+    },
+    {
+      "interface": "ISteamUser023",
+      "slot": 13,
+      "method": "GetAuthSessionTicket",
+      "minimumVersion": 23,
+      "reason": "User015-021 slot 13 is the three-argument legacy stub without SteamNetworkingIdentity; the catalog four-argument signature starts at 023."
+    },
+    {
+      "interface": "ISteamFriends018",
+      "slot": 7,
+      "method": "GetFriendGamePlayed",
+      "minimumVersion": 5,
+      "reason": "Friends003/004 use the LegacyFriendSeparateOutputs shape (ip/port/query-port pointers); the two-argument FriendGameInfo_t form starts at Friends005."
+    },
+    {
+      "interface": "ISteamInventory003",
+      "slot": 28,
+      "method": "GetItemsWithPrices",
+      "minimumVersion": 3,
+      "reason": "Inventory002 slot 28 is the legacy single-price-array stub (RVA 0x54ba0); the catalog two-price shape starts at Inventory003."
+    },
+    {
+      "interface": "ISteamInventory003",
+      "slot": 29,
+      "method": "GetItemPrice",
+      "minimumVersion": 3,
+      "reason": "Inventory002 slot 29 is the legacy stub without base price (RVA 0x54bb0); the catalog three-argument shape starts at Inventory003."
+    },
+    {
+      "interface": "ISteamUserStats013",
+      "slot": 0,
+      "method": "GetStat",
+      "minimumVersion": 3,
+      "reason": "UserStats001/002 use legacy CGameID-carrying stat/achievement stubs (LegacyStatCount/StatName/SetStat/SetAchievement); the catalog GetStat int32 shape starts at 003."
+    },
+    {
+      "interface": "ISteamUserStats013",
+      "slot": 1,
+      "method": "GetStat",
+      "minimumVersion": 3,
+      "reason": "UserStats001/002 use legacy CGameID-carrying stubs; the catalog GetStat float shape starts at 003."
+    },
+    {
+      "interface": "ISteamUserStats013",
+      "slot": 2,
+      "method": "SetStat",
+      "minimumVersion": 3,
+      "reason": "UserStats001/002 use legacy CGameID-carrying stubs; the catalog SetStat int32 shape starts at 003."
+    },
+    {
+      "interface": "ISteamUserStats013",
+      "slot": 3,
+      "method": "SetStat",
+      "minimumVersion": 3,
+      "reason": "UserStats001/002 use legacy CGameID-carrying stubs; the catalog SetStat float shape starts at 003."
+    },
+    {
+      "interface": "ISteamUserStats013",
+      "slot": 4,
+      "method": "UpdateAvgRateStat",
+      "minimumVersion": 3,
+      "reason": "UserStats001/002 use legacy CGameID-carrying stubs; the catalog shape starts at 003."
+    },
+    {
+      "interface": "ISteamUserStats013",
+      "slot": 5,
+      "method": "GetAchievement",
+      "minimumVersion": 3,
+      "reason": "UserStats001/002 use the legacy CGameID-era achievement stub; the catalog shape starts at 003."
+    },
+    {
+      "interface": "ISteamUserStats013",
+      "slot": 6,
+      "method": "SetAchievement",
+      "minimumVersion": 3,
+      "reason": "UserStats001/002 use legacy CGameID-carrying stubs; the catalog shape starts at 003."
+    },
+    {
+      "interface": "ISteamUserStats013",
+      "slot": 7,
+      "method": "ClearAchievement",
+      "minimumVersion": 3,
+      "reason": "UserStats001/002 use legacy CGameID-carrying stubs; the catalog shape starts at 003."
+    },
+    {
+      "interface": "ISteamUserStats013",
+      "slot": 8,
+      "method": "GetAchievementAndUnlockTime",
+      "minimumVersion": 7,
+      "reason": "The catalog RVA 0x58940 first appears in UserStats007."
+    },
+    {
+      "interface": "ISteamUserStats013",
+      "slot": 11,
+      "method": "GetAchievementDisplayAttribute",
+      "minimumVersion": 3,
+      "reason": "UserStats001/002 use LegacyAchDisplayAttribute; the catalog shape starts at 003."
+    },
+    {
+      "interface": "ISteamUserStats013",
+      "slot": 12,
+      "method": "IndicateAchievementProgress",
+      "minimumVersion": 3,
+      "reason": "The catalog shape starts at UserStats003; the 001/002 layout differs."
+    },
+    {
+      "interface": "ISteamUserStats013",
+      "slot": 13,
+      "method": "GetNumAchievements",
+      "minimumVersion": 11,
+      "reason": "UserStats001/002 use CGameID-era entries; the no-CGameID catalog shape reappears in 011."
+    },
+    {
+      "interface": "ISteamUserStats013",
+      "slot": 14,
+      "method": "GetAchievementName",
+      "minimumVersion": 11,
+      "reason": "UserStats001/002 use CGameID-era entries; the no-CGameID catalog shape reappears in 011."
+    },
+    {
+      "interface": "ISteamUserStats013",
+      "slot": 30,
+      "method": "UploadLeaderboardScore",
+      "minimumVersion": 6,
+      "reason": "UserStats005 has LegacyUploadLeaderboardScore without the upload-method enum; the catalog RVA 0x58930 first appears in 006."
+    },
+    {
+      "interface": "ISteamUGC021",
+      "slot": 2,
+      "method": "CreateQueryAllUGCRequest",
+      "minimumVersion": 12,
+      "reason": "The cursor overload starts at UGC012; the page overload at slot 1 remains ABI-compatible and is intentionally ungated."
+    },
+    {
+      "interface": "ISteamUGC021",
+      "slot": 5,
+      "method": "GetQueryUGCResult",
+      "minimumVersion": 21,
+      "reason": "The caller-owned SteamUGCDetails_t layout in the catalog only matches from UGC021; UGC is also excluded from pin-based mounting for the same struct-layout reason."
+    },
+    {
+      "interface": "ISteamUGC021",
+      "slot": 67,
+      "method": "GetItemUpdateProgress",
+      "minimumVersion": 4,
+      "reason": "UGC002/003 use the old update-info stub with two extra bool outputs."
+    },
+    {
+      "interface": "ISteamUGC021",
+      "slot": 74,
+      "method": "GetNumSubscribedItems",
+      "minimumVersion": 21,
+      "reason": "UGC021 added the bIncludeLocallyDisabled bool argument."
+    },
+    {
+      "interface": "ISteamUGC021",
+      "slot": 75,
+      "method": "GetSubscribedItems",
+      "minimumVersion": 21,
+      "reason": "UGC021 added the bIncludeLocallyDisabled bool argument."
+    },
+    {
+      "interface": "ISteamUGC021",
+      "slot": 77,
+      "method": "GetItemInstallInfo",
+      "minimumVersion": 4,
+      "reason": "UGC002/003 use old install-info / WithUpdate stubs with a different last argument."
+    }
+  ]
+}
