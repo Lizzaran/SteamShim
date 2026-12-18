@@ -10,6 +10,7 @@ import os
 import re
 from pathlib import Path
 
+import steam_abi
 from steam_abi import TOLERANT_ARGUMENTS, U32, U64, annotations, csharp_type, parse
 from steam_catalog import flatten_imported, load_base_methods, load_imported_document
 
@@ -232,27 +233,207 @@ for _method in METHODS:
             ABI_EVIDENCE_UPPER_BOUNDS.get(_family, 0), _version_number
         )
 
-# Imported versions are generated evidence, not hand-curated catalog entries.
-# They must flow through the ABI history derivation ( which also validates
-# their flags against the current catalog signatures ) before the generator
-# will trust any handler reused for them. This keeps the "import -> derive ->
-# generate" chain explicit and prevents an ungraded imported interface from
-# silently reaching a static table.
-for _imported_method in METHODS:
-    if not _imported_method.get("imported"):
-        continue
-    _imported_key = (_imported_method["interface"], _imported_method["slot"])
-    _imported_evidence = ABI_HISTORY_GATES.get(_imported_key)
-    if (
-        _imported_evidence is None
-        or _imported_evidence.get("method") != _imported_method["method"]
-        or _imported_evidence.get("signature")
-        != " ".join(_imported_method["signature"].split())
+def _normalized_signature(signature):
+    return " ".join(signature.split())
+
+
+def _history_evidence_error(key, detail):
+    raise ValueError(
+        f"ABI history evidence for catalog method {key} is stale or inconsistent "
+        f"({detail}); rerun tools/derive_abi_history.py after changing the catalog "
+        "and before tools/generate.py."
+    )
+
+
+def _sorted_unique_nonnegative_ints(value):
+    return (
+        isinstance(value, list)
+        and all(
+            isinstance(item, int) and not isinstance(item, bool) and item >= 0
+            for item in value
+        )
+        and value == sorted(set(value))
+    )
+
+
+def validate_catalog_history_evidence(method, evidence):
+    """Bind one catalog method to the header-derived ABI history entry.
+
+    A history file that was derived from a different catalog signature,
+    method name, ABI flag or layout summary must never feed gates into the
+    generated tables. The curated overrides in abi-overrides.json stay
+    separate and are merged with max() after this validation.
+    """
+    key = (method["interface"], method["slot"])
+    if not isinstance(evidence, dict):
+        _history_evidence_error(key, "missing history entry")
+    if evidence.get("method") != method["method"]:
+        _history_evidence_error(
+            key,
+            f"method name {evidence.get('method')!r} does not match {method['method']!r}",
+        )
+    if evidence.get("signature") != _normalized_signature(method["signature"]):
+        _history_evidence_error(key, "signature differs from the catalog signature")
+    returns, arguments, _ = parse(method)
+    expected_stable, expected_tolerant = steam_abi.abi_flags(returns, arguments)
+    for flag, expected in (
+        ("abiStable", expected_stable),
+        ("tolerantEligible", expected_tolerant),
     ):
-        raise ValueError(
-            f"imported catalog method {_imported_key} has no matching ABI history "
-            "entry; run tools/derive_abi_history.py after tools/import_catalog.py "
-            "and before tools/generate.py."
+        value = evidence.get(flag)
+        if not isinstance(value, bool) or value != expected:
+            _history_evidence_error(key, f"{flag} is {value!r}, expected {expected}")
+
+    signature_incompatible = evidence.get("signatureIncompatibleVersions")
+    layout_incompatible = evidence.get("layoutIncompatibleVersions")
+    incompatible = evidence.get("incompatibleVersions")
+    if not (
+        _sorted_unique_nonnegative_ints(signature_incompatible)
+        and _sorted_unique_nonnegative_ints(layout_incompatible)
+        and _sorted_unique_nonnegative_ints(incompatible)
+    ):
+        _history_evidence_error(key, "version lists are not sorted unique integers")
+    if incompatible != sorted(set(signature_incompatible) | set(layout_incompatible)):
+        _history_evidence_error(
+            key, "incompatibleVersions does not match the signature/layout union"
+        )
+    derived = evidence.get("derivedMinimumVersion")
+    expected_derived = (incompatible[-1] + 1) if incompatible else 0
+    if (
+        not isinstance(derived, int)
+        or isinstance(derived, bool)
+        or derived != expected_derived
+    ):
+        _history_evidence_error(
+            key, "derivedMinimumVersion does not match incompatibleVersions"
+        )
+    version_match = re.match(r"^(.*?)(\d+)$", method["interface"])
+    if version_match:
+        catalog_version = int(version_match.group(2))
+        if any(
+            version >= catalog_version
+            for version in signature_incompatible + layout_incompatible
+        ):
+            _history_evidence_error(
+                key, "incompatible versions are not older than the catalog version"
+            )
+
+    dependencies = evidence.get("structDependencies")
+    if not isinstance(dependencies, list):
+        _history_evidence_error(key, "structDependencies is not a list")
+    dependency_names = []
+    for dependency in dependencies:
+        if (
+            not isinstance(dependency, dict)
+            or not isinstance(dependency.get("name"), str)
+            or not dependency["name"]
+            or any(
+                not isinstance(dependency.get(field), bool)
+                for field in ("byValue", "layoutSensitive", "manual")
+            )
+        ):
+            _history_evidence_error(key, "struct dependency record is malformed")
+        name = dependency["name"]
+        if name in dependency_names:
+            _history_evidence_error(key, f"duplicate struct dependency {name!r}")
+        if not re.search(r"\b" + re.escape(name) + r"\b", method["signature"]):
+            _history_evidence_error(
+                key, f"struct dependency {name!r} is not referenced by the signature"
+            )
+        dependency_names.append(name)
+    if dependency_names != sorted(dependency_names):
+        _history_evidence_error(key, "struct dependencies are not sorted by name")
+    if method.get("classification") == "direct_forwarder" and dependencies:
+        _history_evidence_error(key, "direct forwarders must not carry layout dependencies")
+
+    layout_sensitive_names = {
+        dependency["name"]
+        for dependency in dependencies
+        if dependency["layoutSensitive"]
+    }
+    layout_baseline = evidence.get("layoutBaseline")
+    layout_changes = evidence.get("layoutChanges")
+    if not isinstance(layout_changes, list):
+        _history_evidence_error(key, "layoutChanges is not a list")
+    if layout_sensitive_names:
+        if not isinstance(layout_baseline, str) or not layout_baseline:
+            _history_evidence_error(
+                key, "layout-sensitive dependencies need a layout baseline snapshot"
+            )
+    else:
+        if layout_baseline is not None:
+            _history_evidence_error(
+                key, "layout baseline exists without a layout-sensitive dependency"
+            )
+        if layout_incompatible or layout_changes:
+            _history_evidence_error(
+                key, "layout evidence exists without a layout-sensitive dependency"
+            )
+    change_versions = set()
+    for change in layout_changes:
+        if (
+            not isinstance(change, dict)
+            or not isinstance(change.get("struct"), str)
+            or not isinstance(change.get("version"), int)
+            or isinstance(change.get("version"), bool)
+            or not all(
+                isinstance(change.get(field), str) and change[field]
+                for field in (
+                    "baselineSnapshot",
+                    "olderSnapshot",
+                    "baselineHash",
+                    "olderHash",
+                )
+            )
+        ):
+            _history_evidence_error(key, "layout change record is malformed")
+        if change["struct"] not in layout_sensitive_names:
+            _history_evidence_error(
+                key,
+                f"layout change names untracked struct {change['struct']!r}",
+            )
+        if change["baselineSnapshot"] != layout_baseline:
+            _history_evidence_error(
+                key, "layout change baseline does not match the layout baseline"
+            )
+        if change["version"] not in layout_incompatible:
+            _history_evidence_error(
+                key, "layout change version is not listed as layout-incompatible"
+            )
+        change_versions.add(change["version"])
+    if change_versions != set(layout_incompatible):
+        _history_evidence_error(
+            key, "layoutChanges do not cover layoutIncompatibleVersions exactly"
+        )
+
+
+# Every catalog method ( base and imported ) must bind to the history entry
+# derived from its current name/signature, and the history must not carry
+# entries for methods the catalog no longer has. Imported versions still
+# require an entry even when no history file was supplied.
+_CATALOG_METHOD_KEYS = set()
+for _catalog_method in METHODS:
+    _catalog_key = (_catalog_method["interface"], _catalog_method["slot"])
+    if _catalog_key in _CATALOG_METHOD_KEYS:
+        raise ValueError(f"duplicate catalog method slot {_catalog_key}")
+    _CATALOG_METHOD_KEYS.add(_catalog_key)
+    if ABI_HISTORY is not None:
+        validate_catalog_history_evidence(
+            _catalog_method, ABI_HISTORY_GATES.get(_catalog_key)
+        )
+    elif _catalog_method.get("imported"):
+        _history_evidence_error(_catalog_key, "missing history entry")
+if ABI_HISTORY is not None:
+    _stale_history_keys = sorted(set(ABI_HISTORY_GATES) - _CATALOG_METHOD_KEYS)
+    if _stale_history_keys:
+        _history_evidence_error(
+            _stale_history_keys[0],
+            "history entry matches no current catalog method"
+            + (
+                f" ({len(_stale_history_keys)} stale entries)"
+                if len(_stale_history_keys) > 1
+                else ""
+            ),
         )
 
 
@@ -807,83 +988,129 @@ def tolerant_call(method, returns, overrides=None):
 
 
 def tolerant_body(method):
-    """Behaviour of an adapted_forward method with fixed x64 arity."""
+    """Behaviour of an adapted_forward method with fixed x64 arity.
+
+    Returns ( body, reads_catalog_arguments ). Only the plain generic
+    forwarder branch leaves catalogs-positional arguments untouched; every
+    special handler inspects or dereferences them and is therefore not safe
+    for an unproven newer interface version.
+    """
     returns, _, _ = parse(method)
     iface, name = method["interface"], method["method"]
     call = tolerant_call(method, returns)
 
     if iface.startswith("ISteamAppTicket"):
         return (
-            "return "
-            + tolerant_call(
-                method, returns, {0: "(nint)Runtime.Configuration.FakeAppId"}
-            )
-            + ";"
+            (
+                "return "
+                + tolerant_call(
+                    method, returns, {0: "(nint)Runtime.Configuration.FakeAppId"}
+                )
+                + ";"
+            ),
+            True,
         )
     if iface.startswith("ISteamUser0") and name == "BLoggedOn":
-        return f'var result = {call}; DebugLog($"BLoggedOn -> {{result}}"); return result;'
+        return (
+            f'var result = {call}; DebugLog($"BLoggedOn -> {{result}}"); return result;',
+            True,
+        )
     if iface.startswith("ISteamUser0") and name == "TrackAppUsageEvent":
         # x64 only: the tolerant file is the x64 over-arity adapter. CGameID
         # arrives as a pointer ( non-trivial copy constructor ) and is copied
         # before the original call so the caller's value stays independent.
         return (
-            "var gameId = *(ulong*)a0; "
-            + tolerant_call(method, returns, {0: "(nint)(&gameId)"})
-            + ";"
+            (
+                "var gameId = *(ulong*)a0; "
+                + tolerant_call(method, returns, {0: "(nint)(&gameId)"})
+                + ";"
+            ),
+            True,
         )
     if iface.startswith("ISteamUser0") and name == "GetSteamID":
         return (
-            f"var result = {call}; if (a0 != 0) Runtime.SteamId = *(ulong*)a0; return result;"
+            f"var result = {call}; if (a0 != 0) Runtime.SteamId = *(ulong*)a0; return result;",
+            True,
         )
     if iface.startswith("ISteamUser0") and name == "GetAuthSessionTicket":
         return (
-            f"var result = {call}; if (a0 != 0 && a2 != 0 && (int)a1 >= 0) "
-            "result = Runtime.Tickets.ProcessSession(new Span<byte>((void*)a0, (int)a1), "
-            "ref *(uint*)a2, result); return result;"
+            (
+                f"var result = {call}; if (a0 != 0 && a2 != 0 && (int)a1 >= 0) "
+                "result = Runtime.Tickets.ProcessSession(new Span<byte>((void*)a0, (int)a1), "
+                "ref *(uint*)a2, result); return result;"
+            ),
+            True,
         )
     if iface.startswith("ISteamClient"):
         if name.startswith("GetISteam"):
             index = 1 if name == "GetISteamUtils" else 2
             return (
-                f"var result = {call}; "
-                f'DebugLog($"GetISteam* {{ReadUtf8String((nint)a{index})}} -> 0x{{result:X}}"); '
-                f"return Wrap(result, ReadUtf8String((nint)a{index}));"
+                (
+                    f"var result = {call}; "
+                    f'DebugLog($"GetISteam* {{ReadUtf8String((nint)a{index})}} -> 0x{{result:X}}"); '
+                    f"return Wrap(result, ReadUtf8String((nint)a{index}));"
+                ),
+                True,
             )
         if name == "ConnectToGlobalUser":
             return (
-                f'var result = {call}; DebugLog($"ConnectToGlobalUser -> {{result}}"); '
-                "LastSteamPipe = (int)a0; LastSteamUser = result; "
-                "FixConfiguration.ApplyEnvironment(Runtime.Configuration.ConnectedEnvironment()); "
-                "return result;"
+                (
+                    f'var result = {call}; DebugLog($"ConnectToGlobalUser -> {{result}}"); '
+                    "LastSteamPipe = (int)a0; LastSteamUser = result; "
+                    "FixConfiguration.ApplyEnvironment(Runtime.Configuration.ConnectedEnvironment()); "
+                    "return result;"
+                ),
+                True,
             )
         if name == "CreateSteamPipe":
-            return f'var result = {call}; DebugLog($"CreateSteamPipe -> {{result}}"); return result;'
+            return (
+                f'var result = {call}; DebugLog($"CreateSteamPipe -> {{result}}"); return result;',
+                True,
+            )
     if iface.startswith("ISteamFriends") and name == "GetFriendGamePlayed":
         return (
-            f"var result = {call}; if (result != 0 && a1 != 0) "
-            "*(ulong*)a1 = Runtime.Configuration.RewriteFriendGame(*(ulong*)a1); return result;"
+            (
+                f"var result = {call}; if (result != 0 && a1 != 0) "
+                "*(ulong*)a1 = Runtime.Configuration.RewriteFriendGame(*(ulong*)a1); return result;"
+            ),
+            True,
         )
     if iface.startswith("ISteamUserStats") and name == "RequestUserStats":
         return (
-            f"var local = RequestUserStats((ulong)a0); return local != 0 ? local : {call};"
+            (
+                f"var local = RequestUserStats((ulong)a0); return local != 0 ? local : {call};"
+            ),
+            True,
         )
     if iface.startswith("ISteamUtils"):
         if name == "IsAPICallCompleted":
             return (
-                "if (CallbackDispatcher.IsLocal((ulong)a0)) { if (a1 == 0) return 0; "
-                "var done = Runtime.Callbacks.IsCompleted((ulong)a0, out var failed); "
-                "if (done) *(byte*)a1 = ToNativeBool(failed); return ToNativeBool(done); } "
-                f"return {call};"
+                (
+                    "if (CallbackDispatcher.IsLocal((ulong)a0)) { if (a1 == 0) return 0; "
+                    "var done = Runtime.Callbacks.IsCompleted((ulong)a0, out var failed); "
+                    "if (done) *(byte*)a1 = ToNativeBool(failed); return ToNativeBool(done); } "
+                    f"return {call};"
+                ),
+                True,
             )
         if name == "GetAPICallResult":
             return (
-                "if (CallbackDispatcher.IsLocal((ulong)a0)) { if ((int)a2 < 0 || a1 == 0 || a4 == 0) return 0; "
-                "var done = Runtime.Callbacks.TryGet((ulong)a0, (int)a3, "
-                "new Span<byte>((void*)a1, (int)a2), out var failed); "
-                "if (done) *(byte*)a4 = ToNativeBool(failed); return ToNativeBool(done); } "
-                f"return {call};"
+                (
+                    "if (CallbackDispatcher.IsLocal((ulong)a0)) { if ((int)a2 < 0 || a1 == 0 || a4 == 0) return 0; "
+                    "var done = Runtime.Callbacks.TryGet((ulong)a0, (int)a3, "
+                    "new Span<byte>((void*)a1, (int)a2), out var failed); "
+                    "if (done) *(byte*)a4 = ToNativeBool(failed); return ToNativeBool(done); } "
+                    f"return {call};"
+                ),
+                True,
             )
-    return f"{call};" if returns == "void" else f"return {call};"
+    return (f"{call};" if returns == "void" else f"return {call};"), False
+
+
+def tolerant_handler_is_argument_independent(method):
+    """True for generic forwarders that never inspect catalog-positional arguments."""
+    _, reads_catalog_arguments = tolerant_body(method)
+    return not reads_catalog_arguments
 
 
 def can_generate_tolerant(method):
@@ -896,11 +1123,30 @@ def can_generate_tolerant(method):
 
 
 def write_tolerant_source(path, methods):
-    """Emit x64-only fixed-arity adapters for the adapted_forward methods."""
-    selected = [method for method in methods if can_generate_tolerant(method)]
+    """Emit x64-only fixed-arity adapters for generic-forwarder adapted methods.
+
+    Handlers that dereference catalog-positional arguments ( strings, output
+    pointers, caller structs ) are deliberately excluded: they must only be
+    mounted after a runtime slot proof, never through the tolerant fast path.
+    """
+    selected = [
+        method
+        for method in methods
+        if can_generate_tolerant(method) and tolerant_handler_is_argument_independent(method)
+    ]
     lines = source_header(
         imports=("System.Runtime.CompilerServices", "System.Runtime.InteropServices")
     )
+    lines += [
+        "// Generic-forwarder classification: these handlers never read or write",
+        "// catalog-positional arguments and may use the tolerant fast path.",
+        "internal static bool IsEmulatedSlotTolerantForwarder(string interfaceName, int slot) =>",
+        "    (interfaceName, slot) switch",
+        "    {",
+    ]
+    for method in selected:
+        lines.append(f'        ("{method["interface"]}", {method["slot"]}) => true,')
+    lines += ["        _ => false,", "    };", ""]
     lines += [
         "#if STEAMSHIM_X86",
         "internal static nint GetTolerantEmulatedSlot(string interfaceName, int slot) => 0;",
@@ -923,7 +1169,7 @@ def write_tolerant_source(path, methods):
             ["nint self"] + [f"nint a{index}" for index in range(TOLERANT_ARGUMENTS)]
         )
         fallback = "" if returns == "void" else " 0"
-        body = tolerant_body(method)
+        body, _ = tolerant_body(method)
         lines += [
             "[UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]",
             f"private static {returns} {method_name(method)}_Tolerant({parameters})",
@@ -1139,6 +1385,21 @@ def main():
                 )
             if returns == "void" and body == "return 0;":
                 body = "return;"
+            # Newer-version adapters may only skip the runtime slot proof when
+            # the handler never reads catalog-positional arguments. Constants
+            # ignore their inputs; recovered locals must not mention pN;
+            # adapted handlers must be plain generic forwarders.
+            argument_independent = False
+            if status == "recovered_constant":
+                argument_independent = True
+            elif status == "recovered_local":
+                argument_independent = (
+                    returns not in {"float", "double"}
+                    and not any(argument in {"float", "double"} for argument in arguments)
+                    and re.search(r"\bp\d+\b", body) is None
+                )
+            elif status == "adapted_forward":
+                argument_independent = tolerant_handler_is_argument_independent(method)
             fallback = "" if returns == "void" else " 0"
             body = readable_body(method, body)
             lines += [
@@ -1152,6 +1413,7 @@ def main():
                     "implementation": status,
                     "msvc_hidden_return": hidden,
                     "abi_minimum_version": ABI_MINIMUM_VERSIONS.get((interface, method["slot"])),
+                    "new_version_argument_independent": argument_independent,
                 }
             )
             if status == "adapted_forward":
@@ -1518,9 +1780,10 @@ def main():
             continue
         index.append(f'("{entry["interface"]}", {entry["slot"]}) => "{entry["implementation"]}",')
     index += ["_ => null };"]
-    # Newer-version ABI classification: recovered_local stubs never call the
-    # original. On x64 an appended argument cannot change how a fixed-arity
-    # stub reads its inputs, including pointer arguments ( mapped to nint ).
+    # Newer-version ABI classification: a recovered_local stub never calls
+    # the original, so it is safe for an unproven newer version only when its
+    # body does not read catalog-positional arguments at all. Handlers that
+    # dereference pointers/strings/structs need the runtime slot proof.
     # Float/double arguments stay conservative because their register/stack
     # class is separate; the x86 runtime applies its own stack-arity gate in
     # DynamicTables ( fixed-arity local stubs cannot clean unknown extra args ).
@@ -1530,10 +1793,7 @@ def main():
     for entry in coverage:
         if entry["implementation"] != "recovered_local":
             continue
-        returns, arguments, _ = parse(entry)
-        if any(argument in {"float", "double"} for argument in arguments):
-            continue
-        if returns in {"float", "double"}:
+        if not entry.get("new_version_argument_independent"):
             continue
         index.append(f'("{entry["interface"]}", {entry["slot"]}) => true,')
     index += ["_ => false };"]

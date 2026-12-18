@@ -48,6 +48,21 @@ of the environment entry, product-named sections and the PID-derived
 mapping while it is on).
 Standalone launches keep using the file and do not create a mapping.
 
+An explicit `--ini-map` is authoritative for the loader's decisions: its
+`[Misc] HideModule` decides the hidden-map transport, the early-cloak handshake
+and the `--verify` exception, and it wins over a contradictory sidecar next to
+the shim DLL (`HideModule=true` there while the map says `HideModule=false` never
+enables cloaking or the hidden-module verification exception). For a game the
+loader starts, the map reaches the shim (through the target's environment, or
+the opaque per-PID map when `HideModule` is on), so the shim reads it instead
+of the sidecar. An already-running `--attach` target (or a
+watched process the loader did not start itself) can only be reached through
+its existing environment: with `HideModule=true` the loader creates the opaque
+per-process map the shim opens by PID, while a non-hidden map can still leave
+the target's shim reading its sidecar — an elevated loader therefore validates
+that sidecar as described under
+[Elevated runs](#elevated-runs-administrator-trust-policy).
+
 The readiness handshake is cleaned up as well: the loader closes its ready-event handle
 before resuming a direct self-bootstrap launch once the shim has signaled; deferred
 APC/hijack launches close it as soon as the deferred bootstrap completes. The shim captures
@@ -396,7 +411,13 @@ verifies the load while the module is still visible; when
 parent treats the successful, creation-time-bound sibling result as
 authoritative instead of re-enumerating the now hidden module. Non-hidden
 modules are still verified by the exact injected path, and a sibling failure
-or a missing module still reports exit code 4.
+or a missing module still reports exit code 4. The exception is derived only
+from the effective configuration: the hidden configuration map, or a
+`SteamShim.ini` next to the DLL that an elevated loader has validated and
+locked. A sidecar that is not trusted (for example a user-writable file in an
+administrator-owned directory) never enables the exception; an elevated loader
+refuses it before injecting, and a map without `HideModule` always wins over the
+sidecar.
 
 ## Elevated runs (administrator): trust policy
 
@@ -418,6 +439,17 @@ token is elevated (UAC):
   generic write/all) to any untrusted principal. Reparse points
   (junctions/symlinks) are rejected, as are network paths and paths whose
   security descriptor cannot be read. A NULL DACL is rejected.
+- **Shim sidecar configuration.** `SteamShim.dll` reads its own
+  `SteamShim.ini` next to the DLL. In an elevated run that sidecar is validated
+  with the same trust check and locked with a read handle before the loader
+  derives `HideModule` from it for the early-cloak handshake or the
+  cross-bitness `--verify` exception. An existing untrusted (for example
+  user-writable) or unlockable sidecar is refused with exit code 2 before
+  anything starts. With `--ini-map` the mapping is authoritative for the
+  loader's decisions and wins over the sidecar; a game the loader starts
+  receives the map. An elevated `--attach` target or watched process with a
+  non-hidden map can still fall back to its sidecar, so the loader validates
+  that file as well.
 - **Working directory.** The started game inherits the elevated token and the
   working directory as its CWD, so `--workdir` / INI `WorkDir` is validated
   with the same directory trust check. The default (the target exe's
@@ -496,6 +528,19 @@ Test-only hooks: `STEAMSHIM_LOADER_TEST_ELEVATED=1` forces the elevated policy
 on (never off), and `STEAMSHIM_LOADER_TEST_HIDDEN_MAP_NAME=<name>` redirects
 the per-process mapping name so the E2E suite can deterministically collide it
 with a pre-created mapping.
+`STEAMSHIM_LOADER_TEST_TRUSTED_USER=1` is the companion for elevated fixture
+tests: **only** while elevation is simulated on a token that is not actually
+elevated, it accepts the invoking user's SID as a trusted owner and ACE
+principal, so a private user-owned fixture directory can stand in for an
+administrator-owned install location. A real elevated token (or an unknown
+token state) never honors it. The suite uses this to run a trusted
+`SteamShim.dll` with an actually user-writable `SteamShim.ini` (explicit write
+ACE for `BUILTIN\Users`) under simulated elevation: the untrusted sidecar must
+be refused; a trusted sidecar must keep the hidden-module sibling
+verification working; and a contradictory `--ini-map` (`HideModule=false`)
+against an untrusted sidecar (`HideModule=true`) must not enable the
+hidden-module verification exception. A non-elevated `--ini-map` variant
+verifies that an explicit map overrides a `HideModule=true` sidecar.
 
 For a live integration run against the signed Solar Run demo, use
 `tests\Check-Shim.ps1`. It starts the x64/x86 demo through this loader and covers the four

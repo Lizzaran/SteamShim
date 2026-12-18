@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Text;
 
 namespace SteamShim;
 
@@ -35,7 +36,10 @@ public static unsafe partial class Native
         if (start)
         {
             LoaderLockProbe?.Invoke("start-overlay");
-            var thread = new Thread(OverlayWorker) { IsBackground = true, Name = "SteamShim overlay host" };
+            // Long-lived poller ( up to 2 minutes ) with its own stack: keep a
+            // dedicated background thread instead of occupying a ThreadPool
+            // worker. Do not give it a managed name/description.
+            var thread = new Thread(OverlayWorker) { IsBackground = true };
             try
             {
                 thread.Start();
@@ -122,6 +126,63 @@ public static unsafe partial class Native
                 NativeLibrary.GetExport(overlayModule, "SteamShimOverlay_Initialize");
             var isEnabled = (delegate* unmanaged[Cdecl]<int>)
                 NativeLibrary.GetExport(overlayModule, "SteamShimOverlay_IsEnabled");
+            nint setAuthenticatedClient = 0;
+            if (
+                !NativeLibrary.TryGetExport(
+                    overlayModule,
+                    "SteamShimOverlay_SetAuthenticatedClient",
+                    out setAuthenticatedClient
+                )
+            )
+            {
+                setAuthenticatedClient = 0;
+                DebugLog(
+                    "Overlay: library does not export SteamShimOverlay_SetAuthenticatedClient - "
+                        + "using the loaded-client fallback."
+                );
+            }
+
+            // Native publishes the resolved original-client path in-process.
+            // Push it explicitly before any Overlay export can authenticate
+            // the loaded client; a direct Overlay consumer that never calls
+            // the setter keeps the existing loaded-client/registry fallback.
+            string pushedClientPath = "";
+            void PublishAuthenticatedClientPath()
+            {
+                if (setAuthenticatedClient == 0)
+                {
+                    return;
+                }
+
+                var path = PublishedSteamClientPath;
+                if (string.Equals(path, pushedClientPath, StringComparison.Ordinal))
+                {
+                    return;
+                }
+
+                pushedClientPath = path;
+                int status;
+                if (path.Length == 0)
+                {
+                    status = ((delegate* unmanaged[Cdecl]<nint, int, int>)setAuthenticatedClient)(0, 0);
+                }
+                else
+                {
+                    var bytes = Encoding.UTF8.GetBytes(path);
+                    fixed (byte* text = bytes)
+                    {
+                        status = ((delegate* unmanaged[Cdecl]<nint, int, int>)setAuthenticatedClient)(
+                            (nint)text,
+                            bytes.Length
+                        );
+                    }
+                }
+
+                if (status != 0)
+                {
+                    DebugLog($"Overlay: authenticated client path was rejected ({status}).");
+                }
+            }
 
             // Hide the overlay library immediately after load. Only the PEB
             // entry is removed: its NativeAOT runtime ( and the game's module
@@ -144,6 +205,7 @@ public static unsafe partial class Native
             // installed ) is not fatal. The overlay locates Steam through the
             // registry; let that lookup see the real client, not the shim's
             // own redirect.
+            PublishAuthenticatedClientPath();
             bool previousBypass = bypassRegistryHooks;
             bypassRegistryHooks = true;
             int renderer;
@@ -164,6 +226,7 @@ public static unsafe partial class Native
             // and race the game's own initialization.
             for (int attempt = 0; attempt < 240; attempt++)
             {
+                PublishAuthenticatedClientPath();
                 int probe = isEnabled();
                 if (probe == -9 || probe == -6)
                 {
@@ -173,6 +236,7 @@ public static unsafe partial class Native
                     continue;
                 }
 
+                PublishAuthenticatedClientPath();
                 var result = initialize();
                 if (result >= 0)
                 {

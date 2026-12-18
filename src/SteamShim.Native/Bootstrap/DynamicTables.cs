@@ -36,21 +36,28 @@ public static unsafe partial class Native
     private const string StrictAbiEnvironmentVariable = "SHIM_STRICT_ABI";
 
     /// <summary>
-    /// Opt-in strict policy: do not mount catalog adapters for interface
-    /// versions beyond the highest version covered by header/catalog evidence.
-    /// The default stays optimistic ( tolerant pass-through for unknown newer
-    /// versions ), because Steam almost always appends slots and because a
-    /// missing SDK import must not disable a game. Set SHIM_STRICT_ABI=1 to
-    /// require imported evidence first.
+    /// Strict policy ( the default ): do not mount catalog adapters for
+    /// interface versions beyond the highest version covered by header/catalog
+    /// evidence. Unknown newer versions stay on the pass-through table until
+    /// evidence for them has been imported. SHIM_STRICT_ABI=0 ( or false )
+    /// is the explicit opt-out; even then only handlers that never read
+    /// catalog-positional arguments ( constants and generic forwarders ) may
+    /// mount without a runtime slot proof.
     /// </summary>
     private static bool StrictAbiPolicyEnabled()
     {
         var value = Environment.GetEnvironmentVariable(StrictAbiEnvironmentVariable);
-        return value != null
-            && (
-                value.Trim().Equals("1", StringComparison.Ordinal)
-                || value.Trim().Equals("true", StringComparison.OrdinalIgnoreCase)
-            );
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return true;
+        }
+
+        var normalized = value.Trim();
+        return !(
+            normalized.Equals("0", StringComparison.Ordinal)
+            || normalized.Equals("false", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals("no", StringComparison.OrdinalIgnoreCase)
+        );
     }
 
     /// <summary>
@@ -463,15 +470,25 @@ public static unsafe partial class Native
                             }
                         }
 #endif
+                        // A newer version may prepend arguments or change a
+                        // pointer/struct/output position. Only handlers that
+                        // never read catalog-positional arguments ( constants,
+                        // argument-independent locals and generic forwarders )
+                        // may skip the slot-function proof. Everything else
+                        // must prove the live slot points at the catalog
+                        // implementation before its adapter can be mounted.
+                        var handlerArgumentIndependent =
+                            slotClass == "recovered_constant"
+                            || IsEmulatedSlotNewVersionAbiStable(interfaceName, slot)
+                            || IsEmulatedSlotTolerantForwarder(interfaceName, slot);
                         var requiresRuntimeProof =
-                            newerThanCatalog && tolerant == 0
+                            newerThanCatalog
+                            && slotClass is ("recovered_constant" or "recovered_local" or "adapted_forward")
+                            && (!handlerArgumentIndependent
 #if STEAMSHIM_X86
-                            && !x86ArgumentSlotsKnown
-#else
-                            && slotClass is ("recovered_local" or "adapted_forward")
-                            && !IsEmulatedSlotNewVersionAbiStable(interfaceName, slot)
+                                || !x86ArgumentSlotsKnown
 #endif
-                        ;
+                            );
                         if (
                             requiresRuntimeProof
                             && (

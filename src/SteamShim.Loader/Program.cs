@@ -142,6 +142,10 @@ internal static unsafe partial class Program
             {
                 return ExitUsage;
             }
+            if (!ValidateShimSidecars(o, attachDlls, log))
+            {
+                return ExitUsage;
+            }
             using var svc = new InjectionService(
                 log,
                 attachDlls,
@@ -231,6 +235,10 @@ internal static unsafe partial class Program
         }
         List<string>? dlls = ResolveDll(o, workDir, Path.GetDirectoryName(exe)!, log);
         if (dlls is null)
+        {
+            return ExitUsage;
+        }
+        if (!ValidateShimSidecars(o, dlls, log))
         {
             return ExitUsage;
         }
@@ -503,11 +511,21 @@ internal static unsafe partial class Program
                 string? shimDll = dlls.FirstOrDefault(d =>
                     string.Equals(Path.GetFileName(d), "SteamShim.dll", StringComparison.OrdinalIgnoreCase)
                 );
-                if (shimDll is not null && (o.HideModule || ShimConfigHidesModule(shimDll)))
+                if (shimDll is not null)
                 {
-                    // The shim then hides itself from the module initializer,
-                    // before the first game instruction.
-                    Environment.SetEnvironmentVariable("STEAMSHIM_EARLY_CLOAK", "1");
+                    // The effective configuration source decides: an explicit
+                    // map is the shim's complete configuration and wins over any
+                    // sidecar next to the DLL; without a map the shim reads its
+                    // sidecar (trust-validated when elevated).
+                    bool hides = o.IniMapName is not null
+                        ? o.HideModule
+                        : ShimConfigHidesModule(shimDll, log);
+                    if (hides)
+                    {
+                        // The shim then hides itself from the module initializer,
+                        // before the first game instruction.
+                        Environment.SetEnvironmentVariable("STEAMSHIM_EARLY_CLOAK", "1");
+                    }
                 }
             }
             else
@@ -1059,23 +1077,98 @@ internal static unsafe partial class Program
         log.Info("Console window hidden - the loader keeps running in the background.");
     }
 
+    private static string? ShimConfigPath(string dllAbsolutePath)
+    {
+        string? directory = Path.GetDirectoryName(dllAbsolutePath);
+        return directory is null ? null : Path.Combine(directory, "SteamShim.ini");
+    }
+
+    /// <summary>
+    /// Elevated launch preflight for the shim's own sidecar SteamShim.ini.
+    /// Without a configuration map the shim reads that file next to its DLL;
+    /// an elevated loader therefore refuses an existing sidecar that is not
+    /// trusted (or cannot be locked) before it launches or injects. An
+    /// explicit --ini-map reaches a self-started game through its environment
+    /// and every hidden-map target through a per-PID map, so only those cases
+    /// are covered without the sidecar. An --attach target or a watched
+    /// process may not carry the map environment (the loader cannot set it),
+    /// so a non-hidden map validates the sidecar as well.
+    /// </summary>
+    private static bool ValidateShimSidecars(Options o, IReadOnlyList<string> dlls, Logger log)
+    {
+        if (!TrustPolicy.Elevated)
+        {
+            return true;
+        }
+        bool mapAuthoritative =
+            o.IniMapName is not null && (o.HideModule || (o.AttachPid <= 0 && o.InjectNames.Count == 0));
+        if (mapAuthoritative)
+        {
+            return true;
+        }
+        foreach (string dllAbs in dlls)
+        {
+            if (!string.Equals(Path.GetFileName(dllAbs), "SteamShim.dll", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            string? sidecar = ShimConfigPath(dllAbs);
+            if (sidecar is null || !File.Exists(sidecar))
+            {
+                continue;
+            }
+            if (!TrustPolicy.IsTrustedFile(sidecar, out string trustReason))
+            {
+                log.Error(
+                    $"Refusing to use shim configuration '{sidecar}' while running elevated: "
+                        + $"{trustReason}. {TrustPolicy.ElevatedGuidance}"
+                );
+                return false;
+            }
+            if (!TrustPolicy.TryProtectFile(sidecar, out string? protectError))
+            {
+                log.Error(
+                    $"Refusing to use shim configuration '{sidecar}' while running elevated: the file could "
+                        + $"not be held open without write/delete sharing ({protectError})."
+                );
+                return false;
+            }
+            log.Detail($"Elevated trust policy: verified and locked shim configuration '{sidecar}'.");
+        }
+        return true;
+    }
+
     // Also used by InjectionService after a cross-bitness sibling injection:
     // with [Misc] HideModule=true the shim removes itself from the PEB loader
-    // lists, so the parent must not re-enumerate the module by path.
-    internal static bool ShimConfigHidesModule(string dllAbsolutePath)
+    // lists, so the parent must not re-enumerate the module by path. An
+    // elevated loader only derives that opt-in from a trusted, locked sidecar.
+    internal static bool ShimConfigHidesModule(string dllAbsolutePath, Logger? log = null)
     {
         try
         {
-            string? directory = Path.GetDirectoryName(dllAbsolutePath);
-            if (directory is null)
+            string? ini = ShimConfigPath(dllAbsolutePath);
+            if (ini is null || !File.Exists(ini))
             {
                 return false;
             }
-
-            string ini = Path.Combine(directory, "SteamShim.ini");
-            if (!File.Exists(ini))
+            if (TrustPolicy.Elevated)
             {
-                return false;
+                if (!TrustPolicy.IsTrustedFile(ini, out string trustReason))
+                {
+                    log?.Warn(
+                        $"Ignoring untrusted shim configuration '{ini}' while running elevated: "
+                            + $"{trustReason}. The loader does not derive HideModule from it."
+                    );
+                    return false;
+                }
+                if (!TrustPolicy.TryProtectFile(ini, out string? protectError))
+                {
+                    log?.Warn(
+                        $"Ignoring shim configuration '{ini}' while running elevated: the file could not be "
+                            + $"held open without write/delete sharing ({protectError})."
+                    );
+                    return false;
+                }
             }
 
             var sections = LoaderIni.Load(ini);

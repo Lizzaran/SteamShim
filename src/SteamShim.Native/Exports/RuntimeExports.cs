@@ -36,8 +36,14 @@ public static unsafe partial class Native
             // One-time welcome per game BUILD: the marker stores the
             // running executable's fingerprint ( size + mtime ), so game
             // updates make the dialog reappear exactly once ( the dialog
-            // closes itself and never blocks ).
-            WelcomeGuard.RunOnce(runtime.DataDirectory, Environment.ProcessPath ?? "", new WelcomePopup());
+            // closes itself and never blocks ). HideModule suppresses both
+            // the dialog and the marker via the shared policy helper.
+            RunWelcomeForConfiguration(
+                config,
+                runtime.DataDirectory,
+                Environment.ProcessPath ?? "",
+                new WelcomePopup()
+            );
             if (steamClientPath != 0 && ReadUtf8String(steamClientPath).Length > 0)
             {
                 var path = ReadUtf8String(steamClientPath);

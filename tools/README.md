@@ -11,7 +11,7 @@ Use [build-release.ps1](../build-release.ps1) for routine work. The [build guide
 | [derive_abi_history.py](derive_abi_history.py) | Derive ABI and struct-layout evidence from archived SDK headers | Import, manual only |
 | [import_catalog.py](import_catalog.py) | Import new interface versions from SDK headers into generated catalog data | Import, manual only |
 | [register_snapshot.py](register_snapshot.py) | Persist a local SDK snapshot in `sdk-sources.json` and the header cache | Import, manual only |
-| [steam_abi.py](steam_abi.py), [steam_sdk.py](steam_sdk.py), [steam_catalog.py](steam_catalog.py) | Shared signature, header and catalog evidence modules | Generator, manual tools |
+| [steam_abi.py](steam_abi.py), [steam_sdk.py](steam_sdk.py), [steam_catalog.py](steam_catalog.py), [steam_sources.py](steam_sources.py) | Shared signature, header, manifest/cache and catalog evidence modules | Generator, manual tools |
 | [HookBench](HookBench/) | Performance measurements | Manual only |
 | [SteamApiHost](SteamApiHost/) | Diagnostic host | Manual only |
 
@@ -36,7 +36,10 @@ headers and the layout-bearing public headers of the SDK snapshots listed in
 ten interface headers plus `steam_api_common.h`, `steamclientpublic.h`,
 `steamnetworkingtypes.h` and `steamtypes.h`, so the history includes
 `CSteamID`, `CGameID` and `SteamNetworkingIdentity` as well as the callback
-and result structs declared by interface headers.
+and result structs declared by interface headers. Each snapshot also records
+its own header names, every `isteam*.h` found in the snapshot directory is
+parsed in addition to the manifest headers, and each header's parsed UTF-8
+text SHA-256 is stored in the manifest.
 
 Schema `steamshim.abi-history/2` records the method signatures of every
 interface version, a declaration-level layout fingerprint for the
@@ -55,16 +58,33 @@ data in [abi-overrides.json](../build/metadata/abi-overrides.json) using
 curated gate. Direct forwarders remain ungated because they use the generic
 pass-through thunk.
 Moving the curated gates into data keeps evidence out of the handler code in
-`generate.py`. The evidence tools use `steam_abi.py`, `steam_sdk.py` and
-`steam_catalog.py`; they never import the generator.
+`generate.py`. The evidence tools use `steam_abi.py`, `steam_sdk.py`,
+`steam_catalog.py` and `steam_sources.py`; they never import the generator.
+Layout fingerprints retain function-pointer members, brace-initialized members
+and nested aggregates; only inline method bodies and method declarations are
+excluded.
 
 The `Import` task runs the whole chain ( see below ). For background use,
 `python tools/derive_abi_history.py --download` fetches the listed header
-files into the local artifacts cache; local manifest entries (`"local": true`,
-without a commit) are skipped by `--download` and read from the same cache.
+files into the local artifacts cache, writes each file through a temporary
+sibling and verifies the manifest hash before replacing anything. Local
+manifest entries (`"local": true`, without a commit) are skipped by
+`--download` and read from the same cache. A cache directory carries a
+provenance record with its label, commit and header hashes; reuse is refused
+when the manifest hash, commit or provenance record differs, and a missing
+required header or download `404` is an error. Different copies of the same
+header under one snapshot directory are rejected instead of choosing one.
+`python tools/derive_abi_history.py --download-only` fetches and verifies the
+manifest snapshot headers without writing history; `build/Verify.ps1` runs it
+before the tool checks so the archive slot validation is always available.
 [register_snapshot.py](register_snapshot.py) validates every tracked SDK header,
 copies it to `artifacts/sdk-headers/<label>` and appends or replaces the local
-entry in `sdk-sources.json`. No local path is recorded.
+entry in `sdk-sources.json`. Every discovered `isteam*.h` is copied and
+recorded alongside the tracked headers; the manifest `headers` list and the
+per-snapshot header/hash lists are updated together. The cache is written to a
+staging directory and swapped into place atomically, and the manifest is
+replaced atomically; a failure preserves the previous snapshot and manifest.
+No local path is recorded.
 For an archive, pass
 `--headers-root <directory>` with one subdirectory per SDK label containing
 the public headers. For a one-off local snapshot that should not be persisted,
@@ -85,7 +105,10 @@ runs `import_catalog.py`, persists the local headers with
 `register_snapshot.py`, derives the history with `--download` and then runs
 `Verify.ps1`. Add `-SkipTest` to regenerate and format without the full test
 pipeline, or `-DryRun` to inspect and validate the import without writing
-anything. The same steps can be run by hand:
+anything. Before the first write it records the previous `imported-methods.json`,
+`abi-history.json`, `sdk-sources.json` and snapshot cache; if any step fails,
+those files and the cache are restored and the error is rethrown. The same
+steps can be run by hand:
 
 ```powershell
 python tools/import_catalog.py --sdk <new-sdk-directory> --label <snapshot>
@@ -97,14 +120,18 @@ pwsh -File build/Generate.ps1
 The local snapshot is recorded in `sdk-sources.json` and its headers are
 copied to `artifacts/sdk-headers/<snapshot>`; later history runs include it
 automatically, without `--snapshot`. The cache is not versioned, so on another
-checkout provide the SDK and rerun `Import` ( or copy that cache directory )
-when regenerating the history. The checked-in history contains the header
-hashes and evidence, so normal builds do not need the SDK again.
+checkout provide the SDK and rerun `Import` ( or copy that cache directory
+with its provenance record ) when regenerating the history. The checked-in
+history contains the header hashes and evidence, so normal builds do not need
+the SDK again; `build/Verify.ps1` downloads the archive headers into the cache
+before running the evidence checks.
 
 - Vtable slots are derived from the header declaration order, with MSVC's
-  reverse ordering of same-name overloads. The test suite validates that rule
-  against every method in the curated catalog (465/465 when the archived
-  headers are cached).
+  reverse ordering of same-name overloads, placing each overload group at the
+  first declaration of that name even when other methods intervene. The test
+  suite validates that rule against every method in the curated catalog
+  (465/465); a missing archive header cache fails the check with the command
+  that restores it.
 - Methods whose normalized C++ signature exactly matches a curated handler
   reuse that handler. The key includes the family, method name, return type
   and parameter types, so overloads such as `GetStat(float*)` and

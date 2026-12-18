@@ -59,6 +59,14 @@ internal static unsafe partial class Injector
     /// 'usedMethod' reports the method that actually succeeded: with a fixed
     /// method that very method, with auto the stage that last had success (if all
     /// fail, the initial value Auto remains).
+    /// The target's hard-error mode is suppressed and restored by the caller
+    /// (InjectionService) around the whole per-process injection pass, so the
+    /// previous mode is captured once even when several DLLs are injected and
+    /// asynchronous ( APC / hijack ) loads are involved. <paramref name="targetErrorMode"/>
+    /// carries that captured state; <paramref name="targetRestoresErrorMode"/> is
+    /// true when the exact method that succeeded restores the mode inside the
+    /// target itself ( the running-thread APC stub does this right after its
+    /// LoadLibraryW returned ), so the caller must not restore it earlier.
     /// </summary>
     public static bool TryInjectRemote(
         IntPtr hProcess,
@@ -66,6 +74,7 @@ internal static unsafe partial class Injector
         uint knownThreadId,
         string dllAbsPath,
         InjectionMethod method,
+        TargetErrorMode targetErrorMode,
         Logger log,
         out IntPtr moduleBase,
         out InjectionMethod usedMethod,
@@ -74,7 +83,8 @@ internal static unsafe partial class Injector
         out HijackCleanup? hijackCleanup,
         out IntPtr startupGateLoader,
         out IntPtr apcPathBlock,
-        out ApcCleanup? apcCleanup
+        out ApcCleanup? apcCleanup,
+        out bool targetRestoresErrorMode
     )
     {
         moduleBase = IntPtr.Zero;
@@ -85,6 +95,7 @@ internal static unsafe partial class Injector
         startupGateLoader = IntPtr.Zero;
         apcPathBlock = IntPtr.Zero;
         apcCleanup = null;
+        targetRestoresErrorMode = false;
 
         byte[] payload = Encoding.Unicode.GetBytes(dllAbsPath + "\0");
 
@@ -96,18 +107,13 @@ internal static unsafe partial class Injector
             return false;
         }
 
-        // Silence Windows' modal 'Bad Image' hard-error dialog in the target
-        // BEFORE anything is loaded remotely: otherwise a bad DLL blocks the
-        // remote LoadLibraryW thread ( and every later attempt, and the
-        // target's own threads ) until a human clicks the dialog.
-        QuietTargetHardErrors(hProcess);
-
         IntPtr baseLocal = IntPtr.Zero;
         InjectionMethod usedLocal = InjectionMethod.Auto;
         string? labelLocal = null;
         string? lastError = null;
         HijackCleanup? hijackLocal = null;
         ApcCleanup? apcLocal = null;
+        bool targetRestoresLocal = false;
         IntPtr successfulPathBlock = IntPtr.Zero;
 
         // The startup gate is only created when the APC/hijack stage is
@@ -155,6 +161,7 @@ internal static unsafe partial class Injector
             labelLocal = null;
             hijackLocal = null;
             apcLocal = null;
+            targetRestoresLocal = false;
             string? err = null;
 
             // A fresh remote block per attempt: a failed stage already frees its
@@ -233,10 +240,17 @@ internal static unsafe partial class Injector
                         remote,
                         waitFunction,
                         targetGate,
+                        targetErrorMode,
+                        log,
                         out labelLocal,
                         out err,
-                        out apcLocal
+                        out apcLocal,
+                        out bool apcRestoresErrorMode
                     );
+                    if (ok && apcRestoresErrorMode)
+                    {
+                        targetRestoresLocal = true;
+                    }
                     break;
                 case InjectionMethod.Hijack:
                     if (knownThreadId != 0)
@@ -329,6 +343,7 @@ internal static unsafe partial class Injector
         error = success ? null : lastError;
         hijackCleanup = hijackLocal;
         apcCleanup = success ? apcLocal : null;
+        targetRestoresErrorMode = success && targetRestoresLocal;
         if (success)
         {
             startupGateLoader =

@@ -1,6 +1,5 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Text;
 
 namespace SteamShim;
 
@@ -58,10 +57,10 @@ public static unsafe partial class Native
         }
     }
 
-    // Shared hook guards: the redirect only applies to SteamClientDll value
-    // queries from the game's steam_api. The raw-byte prefix check keeps the
-    // filter allocation-free - the string is only marshalled when the prefix
-    // actually matched ( the rare Steam case ).
+    // Shared hook guards: the client-load side effect only applies to
+    // SteamClientDll value queries from the game's steam_api. The raw-byte
+    // prefix check keeps the filter allocation-free - the string is only
+    // marshalled when the prefix actually matched ( the rare Steam case ).
     private static bool ShouldBypassWide(nint name, nint size) =>
         bypassRegistryHooks
         || name == 0
@@ -77,7 +76,8 @@ public static unsafe partial class Native
         || !IsSteamClientValueName(ReadUtf8String(name));
 
     // Only the two exact value names the commercial client queries are
-    // redirected; unrelated values that merely contain the prefix stay intact.
+    // observed ( their answers stay untouched ); unrelated values that merely
+    // contain the prefix stay intact.
     private static bool IsSteamClientValueName(string? name) =>
         name is "SteamClientDll" or "SteamClientDll64";
 
@@ -85,9 +85,9 @@ public static unsafe partial class Native
     /// A 64-bit process can never load the 32-bit steamclient and vice versa.
     /// The game's steam_api typically probes BOTH value names; only the one
     /// matching the process bitness can become the wrapped original client.
-    /// The wrong-bitness query is still answered with our redirect, but it
-    /// never triggers a client load - attempting it would only produce a
-    /// caught ERROR_BAD_EXE_FORMAT exception and error-log noise.
+    /// The wrong-bitness query answer stays untouched and it never triggers a
+    /// client load - attempting it would only produce a caught
+    /// ERROR_BAD_EXE_FORMAT exception and error-log noise.
     /// </summary>
     private static bool ValueNameMatchesProcessBitness(string valueName) =>
         Environment.Is64BitProcess
@@ -95,8 +95,8 @@ public static unsafe partial class Native
             : !valueName.EndsWith("64", StringComparison.Ordinal);
 
     /// <summary>
-    /// Bounded REG_SZ readers for the hook answers: a registry string is
-    /// only valid up to the caller-supplied capacity, and
+    /// Bounded REG_SZ readers for the client-load side effect: a registry
+    /// string is only valid up to the caller-supplied capacity, and
     /// Marshal.PtrToStringUni/Ansi would scan past the buffer whenever a
     /// value is not NUL-terminated inside it.
     /// </summary>
@@ -185,50 +185,12 @@ public static unsafe partial class Native
         return true;
     }
 
-    /// <summary>
-    /// Shared answer writer for all four registry hooks: reports our own module
-    /// path in the queried encoding and returns the Win32 result code
-    /// ( 0 = success, 234 = ERROR_MORE_DATA ). The log prefix keeps the
-    /// per-hook debug output byte-identical where it existed.
-    /// </summary>
-    private static int WriteModulePathAnswer(
-        nint data,
-        uint capacity,
-        nint size,
-        nint type,
-        byte[] bytes,
-        string? logPrefix
-    )
-    {
-        // The synthesized answer is a REG_SZ string ( type out parameter of
-        // RegQueryValueEx / pvType of RegGetValue ).
-        if (type != 0)
-            *(uint*)type = 1;
-        *(uint*)size = (uint)bytes.Length;
-        if (capacity < bytes.Length)
-        {
-            if (logPrefix != null)
-            {
-                DebugLog($"{logPrefix}: buffer too small -> ERROR_MORE_DATA (234)");
-            }
-
-            return 234;
-        }
-
-        bytes.CopyTo(new Span<byte>((void*)data, bytes.Length));
-        if (logPrefix != null)
-        {
-            DebugLog($"{logPrefix}: redirecting to '{moduleFilePath}'");
-        }
-
-        return 0;
-    }
-
-    // Responses for SteamClientDll64 are always synthesized with our own module
-    // path - even when the registry value is missing ( result != 0 ) or empty.
-    // Without this synthesis the game's steam_api would load the original
-    // steamclient and the emulation would never take effect.
-    [UnmanagedCallersOnly(EntryPoint = "SHIM_RegQueryValueExW", CallConvs = [typeof(CallConvStdcall)])]
+    // The registry answer is the original registry value, untouched. Querying
+    // the real client value still loads the original steamclient as a side
+    // effect ( and switches the connected environment ); the later
+    // LoadLibrary* call with the resolved original-client path is redirected
+    // to our module by LibraryRedirectHooks instead.
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
     public static int RegQueryWide(nint key, nint name, nint reserved, nint type, nint data, nint size)
     {
         var capacity = size == 0 ? 0 : *(uint*)size;
@@ -244,12 +206,9 @@ public static unsafe partial class Native
 
             if (data == 0)
             {
-                // Size query: answer with our own module path.
+                // Size query: let the caller retry and return the real value.
                 DebugLog($"RegQueryW SteamClientDll64 (size query): result={result}");
-                if (type != 0)
-                    *(uint*)type = 1;
-                *(uint*)size = (uint)((moduleFilePath.Length + 1) * 2);
-                return 0;
+                return result;
             }
 
             // The queried original path is only valid when the original call
@@ -269,10 +228,10 @@ public static unsafe partial class Native
             else if (!ValueNameMatchesProcessBitness(Marshal.PtrToStringUni(name) ?? ""))
             {
                 // The queried value belongs to the OTHER bitness' client
-                // ( e.g. SteamClientDll in an x64 process ): answer with our
-                // redirect, but let the matching-bitness query load the
+                // ( e.g. SteamClientDll in an x64 process ): leave the answer
+                // untouched, but let the matching-bitness query load the
                 // original client - it always follows.
-                DebugLog("RegQueryW: wrong-bitness client value - redirect only.");
+                DebugLog("RegQueryW: wrong-bitness client value - original answer only.");
             }
             else
             {
@@ -281,14 +240,7 @@ public static unsafe partial class Native
                 DebugLog($"RegQueryW: resolved original steamclient: '{resolved}'");
                 LoadSteamClient(resolved);
             }
-            return WriteModulePathAnswer(
-                data,
-                capacity,
-                size,
-                type,
-                Encoding.Unicode.GetBytes(moduleFilePath + "\0"),
-                "RegQueryW"
-            );
+            return result;
         }
         catch (Exception error)
         {
@@ -297,7 +249,7 @@ public static unsafe partial class Native
         }
     }
 
-    [UnmanagedCallersOnly(EntryPoint = "SHIM_RegQueryValueExA", CallConvs = [typeof(CallConvStdcall)])]
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
     public static int RegQueryAnsi(nint key, nint name, nint reserved, nint type, nint data, nint size)
     {
         var capacity = size == 0 ? 0 : *(uint*)size;
@@ -314,10 +266,7 @@ public static unsafe partial class Native
             if (data == 0)
             {
                 DebugLog($"RegQueryA SteamClientDll64 (size query): result={result}");
-                if (type != 0)
-                    *(uint*)type = 1;
-                *(uint*)size = (uint)(AnsiEncoding().GetByteCount(moduleFilePath) + 1);
-                return 0;
+                return result;
             }
 
             var path = result == 0 && capacity > 0 ? ReadBoundedRegistryAnsi(data, capacity) : null;
@@ -330,7 +279,7 @@ public static unsafe partial class Native
             }
             else if (!ValueNameMatchesProcessBitness(ReadUtf8String(name)))
             {
-                DebugLog("RegQueryA: wrong-bitness client value - redirect only.");
+                DebugLog("RegQueryA: wrong-bitness client value - original answer only.");
             }
             else
             {
@@ -339,14 +288,7 @@ public static unsafe partial class Native
                 DebugLog($"RegQueryA: resolved original steamclient: '{resolved}'");
                 LoadSteamClient(resolved);
             }
-            return WriteModulePathAnswer(
-                data,
-                capacity,
-                size,
-                type,
-                AnsiEncoding().GetBytes(moduleFilePath + "\0"),
-                null
-            );
+            return result;
         }
         catch (Exception error)
         {

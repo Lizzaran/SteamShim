@@ -241,12 +241,15 @@ public static unsafe partial class Native
     /// steam_api is not latched forever; a module that was present but
     /// unextractable ( e.g. x86 thunks ) is not rescanned.
     ///
-    /// Returns false only when the caller owns the Windows loader lock and
-    /// another thread's scan is in flight. The caller must then defer ( Wrap
-    /// returns 0 ) instead of waiting or building a table from the pre-scan
-    /// state: games cache interface pointers for the process lifetime, so a
-    /// conservative wrapper handed out here can never be upgraded.
-    /// Normal callers still wait for the in-flight scan to publish.
+    /// Returns false when the caller owns the Windows loader lock and either
+    /// another thread's scan is in flight or this caller's own scan cannot
+    /// enumerate modules ( a renamed steam_api would otherwise be missed and
+    /// the caller would receive an un-upgradable conservative wrapper ). The
+    /// caller must then defer ( Wrap returns 0 ) instead of waiting or
+    /// building a table from the pre-scan state: games cache interface
+    /// pointers for the process lifetime, so a conservative wrapper handed
+    /// out here can never be upgraded. Normal callers still wait for the
+    /// in-flight scan to publish and enumerate renamed modules themselves.
     /// </summary>
     internal static bool EnsureLiveRegistry()
     {
@@ -275,6 +278,7 @@ public static unsafe partial class Native
 
             if (Interlocked.CompareExchange(ref liveScanInProgress, 1, 0) == 0)
             {
+                var deferForEnumerationUnavailable = false;
                 try
                 {
                     Volatile.Write(ref liveScanAttempted, true);
@@ -305,6 +309,16 @@ public static unsafe partial class Native
                     {
                         // Allow a later retry as soon as the game's steam_api is loaded.
                         Volatile.Write(ref liveScanAttempted, false);
+                        if (!loaderLockSafe)
+                        {
+                            // A loader-lock owner cannot enumerate modules, so
+                            // a missing standard-name module might still be a
+                            // renamed steam_api. Report the registry as
+                            // unavailable so Wrap defers ( 0 ) instead of
+                            // publishing a table that can never be upgraded;
+                            // a later normal caller can enumerate and scan.
+                            deferForEnumerationUnavailable = true;
+                        }
                     }
                 }
                 finally
@@ -316,7 +330,7 @@ public static unsafe partial class Native
                     }
                 }
 
-                return true;
+                return !deferForEnumerationUnavailable;
             }
 
             if (!loaderLockSafe)
@@ -684,7 +698,8 @@ public static unsafe partial class Native
 
             if (opcode == 0xC7)
             {
-                cursor += 4 + ThunkModRmLength32(function, cursor + 1);
+                // C7 /0 id: opcode + ModRM/SIB/displacement + imm32.
+                cursor += 5 + ThunkModRmLength32(function, cursor + 1);
                 continue;
             }
 

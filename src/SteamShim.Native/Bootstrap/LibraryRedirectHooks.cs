@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Text;
 
 namespace SteamShim;
 
@@ -14,13 +15,17 @@ public static unsafe partial class Native
     private const uint LoadLibraryAsDataFile = 0x2;
     private const uint LoadLibraryAsImageResource = 0x20;
 
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern uint GetLongPathNameW(string shortPath, StringBuilder longPath, uint bufferLength);
+
     /// <summary>
     /// Games that load 'steamclient.dll'/'steamclient64.dll' by bare name
-    /// (without going through the registry) get our module instead of the
-    /// original client. Bare names only: path arguments - including our own
-    /// original load - remain untouched so no recursion can occur. The
-    /// reference count still rises cleanly because the redirect itself
-    /// performs a LoadLibraryExW on our own module path.
+    /// (without going through the registry), or that load the resolved real
+    /// original-client path ( normalized, including 8.3 and \\?\ spellings ),
+    /// get our module instead of the original client. Unrelated path arguments
+    /// remain untouched. The thread-static bypass keeps the internal load of
+    /// the original client ( and its renderer preload ) from being redirected;
+    /// the redirect itself performs a LoadLibraryExW on our own module path.
     /// </summary>
     private static void InstallLibraryRedirectHooks()
     {
@@ -231,7 +236,134 @@ public static unsafe partial class Native
             || path.Equals("\\\\?\\" + moduleFilePath, StringComparison.OrdinalIgnoreCase)
         );
 
-    [UnmanagedCallersOnly(EntryPoint = "SHIM_LoadLibraryW", CallConvs = [typeof(CallConvStdcall)])]
+    private static string StripExtendedPathPrefix(string path)
+    {
+        if (path.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase))
+        {
+            return @"\\" + path[8..];
+        }
+        if (
+            path.StartsWith(@"\\?\", StringComparison.Ordinal)
+            || path.StartsWith(@"\\.\", StringComparison.Ordinal)
+        )
+        {
+            return path[4..];
+        }
+        return path;
+    }
+
+    private static string? NormalizePathForComparison(string path)
+    {
+        try
+        {
+            var full = StripExtendedPathPrefix(Path.GetFullPath(path));
+            try
+            {
+                var buffer = new StringBuilder(ModulePathCapacity);
+                var length = GetLongPathNameW(full, buffer, (uint)buffer.Capacity);
+                if (length > 0 && length < buffer.Capacity)
+                {
+                    full = StripExtendedPathPrefix(buffer.ToString(0, (int)length));
+                }
+            }
+            catch
+            {
+                // A path without a resolvable long name can still match verbatim.
+            }
+            return full;
+        }
+        catch (Exception error)
+            when (error is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null;
+        }
+    }
+
+    private static bool IsResolvedSteamClientPath(string? fileName)
+    {
+        if (string.IsNullOrEmpty(fileName))
+        {
+            return false;
+        }
+
+        var published = PublishedSteamClientPath;
+        if (published.Length == 0)
+        {
+            return false;
+        }
+
+        var candidate = NormalizePathForComparison(fileName);
+        var client = NormalizePathForComparison(published);
+        return candidate is not null
+            && client is not null
+            && string.Equals(candidate, client, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // The resolved client path normally contains "steamclient"; an 8.3 short
+    // alias may not, so any short-name component ( "~" ) also passes this
+    // allocation-free prefilter. Only candidates are normalized/decoded.
+    private static bool MentionsSteamClientOrShortPath(char* fileName)
+    {
+        for (int i = 0; fileName[i] != '\0'; i++)
+        {
+            var c = fileName[i];
+            if (c == '~')
+            {
+                return true;
+            }
+            if ((c | 0x20) == 's' && PrefiltersSteamClient(fileName + i))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool MentionsSteamClientOrShortPath(byte* fileName)
+    {
+        for (int i = 0; fileName[i] != 0; i++)
+        {
+            var c = fileName[i];
+            if (c == (byte)'~')
+            {
+                return true;
+            }
+            if ((c | 0x20) == (byte)'s' && PrefiltersSteamClient(fileName + i))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static string? ReadAnsiLoadPath(nint fileName)
+    {
+        if (fileName == 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            var bytes = (byte*)fileName;
+            int length = 0;
+            while (length < ModulePathCapacity && bytes[length] != 0)
+            {
+                length++;
+            }
+            if (length == 0 || length >= ModulePathCapacity)
+            {
+                return null;
+            }
+            return AnsiEncoding().GetString(bytes, length);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
     public static nint LoadLibraryWideHook(nint fileName)
     {
         var original = (delegate* unmanaged[Stdcall]<nint, nint>)originalLoadLibraryWide;
@@ -248,14 +380,26 @@ public static unsafe partial class Native
                 return moduleHandle != 0 ? moduleHandle : original(fileName);
             }
 
-            if (!PrefiltersSteamClient((char*)fileName))
+            string? fileNameText = null;
+            bool resolvedClientPath = false;
+            if (MentionsSteamClientOrShortPath((char*)fileName))
             {
-                return original(fileName);
+                fileNameText = Marshal.PtrToStringUni(fileName);
+                resolvedClientPath = IsResolvedSteamClientPath(fileNameText);
             }
 
-            if (!IsBareSteamClientName(Marshal.PtrToStringUni(fileName)))
+            if (!resolvedClientPath)
             {
-                return original(fileName);
+                if (!PrefiltersSteamClient((char*)fileName))
+                {
+                    return original(fileName);
+                }
+
+                fileNameText ??= Marshal.PtrToStringUni(fileName);
+                if (!IsBareSteamClientName(fileNameText))
+                {
+                    return original(fileName);
+                }
             }
 
             var previous = bypassRegistryHooks;
@@ -263,7 +407,11 @@ public static unsafe partial class Native
             try
             {
                 var module = RedirectToSelf();
-                DebugLog($"LoadLibraryW('steamclient...') -> own module (0x{module:X}).");
+                DebugLog(
+                    resolvedClientPath
+                        ? $"LoadLibraryW(resolved steamclient path) -> own module (0x{module:X})."
+                        : $"LoadLibraryW('steamclient...') -> own module (0x{module:X})."
+                );
                 return module;
             }
             finally
@@ -278,7 +426,7 @@ public static unsafe partial class Native
         }
     }
 
-    [UnmanagedCallersOnly(EntryPoint = "SHIM_LoadLibraryExW", CallConvs = [typeof(CallConvStdcall)])]
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
     public static nint LoadLibraryExWideHook(nint fileName, nint file, uint flags)
     {
         var original = (delegate* unmanaged[Stdcall]<nint, nint, uint, nint>)originalLoadLibraryExWide;
@@ -299,14 +447,26 @@ public static unsafe partial class Native
                 return moduleHandle != 0 ? moduleHandle : original(fileName, file, flags);
             }
 
-            if (!PrefiltersSteamClient((char*)fileName))
+            string? fileNameText = null;
+            bool resolvedClientPath = false;
+            if (MentionsSteamClientOrShortPath((char*)fileName))
             {
-                return original(fileName, file, flags);
+                fileNameText = Marshal.PtrToStringUni(fileName);
+                resolvedClientPath = IsResolvedSteamClientPath(fileNameText);
             }
 
-            if (!IsBareSteamClientName(Marshal.PtrToStringUni(fileName)))
+            if (!resolvedClientPath)
             {
-                return original(fileName, file, flags);
+                if (!PrefiltersSteamClient((char*)fileName))
+                {
+                    return original(fileName, file, flags);
+                }
+
+                fileNameText ??= Marshal.PtrToStringUni(fileName);
+                if (!IsBareSteamClientName(fileNameText))
+                {
+                    return original(fileName, file, flags);
+                }
             }
 
             var previous = bypassRegistryHooks;
@@ -314,7 +474,11 @@ public static unsafe partial class Native
             try
             {
                 var module = RedirectToSelf();
-                DebugLog($"LoadLibraryExW('steamclient...') -> own module (0x{module:X}).");
+                DebugLog(
+                    resolvedClientPath
+                        ? $"LoadLibraryExW(resolved steamclient path) -> own module (0x{module:X})."
+                        : $"LoadLibraryExW('steamclient...') -> own module (0x{module:X})."
+                );
                 return module;
             }
             finally
@@ -329,7 +493,7 @@ public static unsafe partial class Native
         }
     }
 
-    [UnmanagedCallersOnly(EntryPoint = "SHIM_LoadLibraryA", CallConvs = [typeof(CallConvStdcall)])]
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
     public static nint LoadLibraryAnsiHook(nint fileName)
     {
         var original = (delegate* unmanaged[Stdcall]<nint, nint>)originalLoadLibraryAnsi;
@@ -346,14 +510,26 @@ public static unsafe partial class Native
                 return moduleHandle != 0 ? moduleHandle : original(fileName);
             }
 
-            if (!PrefiltersSteamClient((byte*)fileName))
+            string? fileNameText = null;
+            bool resolvedClientPath = false;
+            if (MentionsSteamClientOrShortPath((byte*)fileName))
             {
-                return original(fileName);
+                fileNameText = ReadAnsiLoadPath(fileName);
+                resolvedClientPath = IsResolvedSteamClientPath(fileNameText);
             }
 
-            if (!IsBareSteamClientName(ReadUtf8String(fileName)))
+            if (!resolvedClientPath)
             {
-                return original(fileName);
+                if (!PrefiltersSteamClient((byte*)fileName))
+                {
+                    return original(fileName);
+                }
+
+                fileNameText ??= ReadAnsiLoadPath(fileName);
+                if (!IsBareSteamClientName(fileNameText ?? ReadUtf8String(fileName)))
+                {
+                    return original(fileName);
+                }
             }
 
             var previous = bypassRegistryHooks;
@@ -361,7 +537,11 @@ public static unsafe partial class Native
             try
             {
                 var module = RedirectToSelf();
-                DebugLog($"LoadLibraryA('steamclient...') -> own module (0x{module:X}).");
+                DebugLog(
+                    resolvedClientPath
+                        ? $"LoadLibraryA(resolved steamclient path) -> own module (0x{module:X})."
+                        : $"LoadLibraryA('steamclient...') -> own module (0x{module:X})."
+                );
                 return module;
             }
             finally
@@ -376,7 +556,7 @@ public static unsafe partial class Native
         }
     }
 
-    [UnmanagedCallersOnly(EntryPoint = "SHIM_LoadLibraryExA", CallConvs = [typeof(CallConvStdcall)])]
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
     public static nint LoadLibraryExAnsiHook(nint fileName, nint file, uint flags)
     {
         var original = (delegate* unmanaged[Stdcall]<nint, nint, uint, nint>)originalLoadLibraryExAnsi;
@@ -397,14 +577,26 @@ public static unsafe partial class Native
                 return moduleHandle != 0 ? moduleHandle : original(fileName, file, flags);
             }
 
-            if (!PrefiltersSteamClient((byte*)fileName))
+            string? fileNameText = null;
+            bool resolvedClientPath = false;
+            if (MentionsSteamClientOrShortPath((byte*)fileName))
             {
-                return original(fileName, file, flags);
+                fileNameText = ReadAnsiLoadPath(fileName);
+                resolvedClientPath = IsResolvedSteamClientPath(fileNameText);
             }
 
-            if (!IsBareSteamClientName(ReadUtf8String(fileName)))
+            if (!resolvedClientPath)
             {
-                return original(fileName, file, flags);
+                if (!PrefiltersSteamClient((byte*)fileName))
+                {
+                    return original(fileName, file, flags);
+                }
+
+                fileNameText ??= ReadAnsiLoadPath(fileName);
+                if (!IsBareSteamClientName(fileNameText ?? ReadUtf8String(fileName)))
+                {
+                    return original(fileName, file, flags);
+                }
             }
 
             var previous = bypassRegistryHooks;
@@ -412,7 +604,11 @@ public static unsafe partial class Native
             try
             {
                 var module = RedirectToSelf();
-                DebugLog($"LoadLibraryExA('steamclient...') -> own module (0x{module:X}).");
+                DebugLog(
+                    resolvedClientPath
+                        ? $"LoadLibraryExA(resolved steamclient path) -> own module (0x{module:X})."
+                        : $"LoadLibraryExA('steamclient...') -> own module (0x{module:X})."
+                );
                 return module;
             }
             finally

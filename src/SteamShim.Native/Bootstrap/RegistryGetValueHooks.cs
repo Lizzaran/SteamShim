@@ -1,6 +1,5 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Text;
 
 namespace SteamShim;
 
@@ -11,7 +10,8 @@ public static unsafe partial class Native
 
     /// <summary>
     /// Newer Steamworks SDKs read SteamClientDll64 via RegGetValueW/A instead of
-    /// RegQueryValueEx. Both variants are routed to the same redirect.
+    /// RegQueryValueEx. Both variants trigger the same original-client load as
+    /// a side effect; the registry answer stays untouched.
     /// </summary>
     private static void InstallRegistryGetValueHooks()
     {
@@ -42,10 +42,10 @@ public static unsafe partial class Native
         }
 
         originalGetValueAnsi = originalAnsi;
-        DebugLog("RegGetValueW/A hooked (SteamClientDll64 redirect).");
+        DebugLog("RegGetValueW/A hooked (SteamClientDll64 load side effect).");
     }
 
-    [UnmanagedCallersOnly(EntryPoint = "SHIM_RegGetValueW", CallConvs = [typeof(CallConvStdcall)])]
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
     public static int RegGetValueWide(
         nint key,
         nint subKey,
@@ -77,10 +77,8 @@ public static unsafe partial class Native
 
             if (data == 0)
             {
-                if (type != 0)
-                    *(uint*)type = 1;
-                *(uint*)size = (uint)((moduleFilePath.Length + 1) * 2);
-                return 0;
+                // Size query: return the real registry data size/code.
+                return result;
             }
 
             var path = result == 0 && capacity > 0 ? ReadBoundedRegistryUnicode(data, capacity) : null;
@@ -92,21 +90,14 @@ public static unsafe partial class Native
             }
             else if (!ValueNameMatchesProcessBitness(Marshal.PtrToStringUni(value) ?? ""))
             {
-                DebugLog("RegGetValueW: wrong-bitness client value - redirect only.");
+                DebugLog("RegGetValueW: wrong-bitness client value - original answer only.");
             }
             else
             {
                 FixConfiguration.ApplyEnvironment(Runtime.Configuration.ConnectedEnvironment());
                 LoadSteamClient(ResolveSteamClientPath(path));
             }
-            return WriteModulePathAnswer(
-                data,
-                capacity,
-                size,
-                type,
-                Encoding.Unicode.GetBytes(moduleFilePath + "\0"),
-                null
-            );
+            return result;
         }
         catch (Exception error)
         {
@@ -115,7 +106,7 @@ public static unsafe partial class Native
         }
     }
 
-    [UnmanagedCallersOnly(EntryPoint = "SHIM_RegGetValueA", CallConvs = [typeof(CallConvStdcall)])]
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
     public static int RegGetValueAnsi(
         nint key,
         nint subKey,
@@ -145,10 +136,8 @@ public static unsafe partial class Native
 
             if (data == 0)
             {
-                if (type != 0)
-                    *(uint*)type = 1;
-                *(uint*)size = (uint)(AnsiEncoding().GetByteCount(moduleFilePath) + 1);
-                return 0;
+                // Size query: return the real registry data size/code.
+                return result;
             }
 
             var path = result == 0 && capacity > 0 ? ReadBoundedRegistryAnsi(data, capacity) : null;
@@ -158,21 +147,14 @@ public static unsafe partial class Native
             }
             else if (!ValueNameMatchesProcessBitness(ReadUtf8String(value)))
             {
-                DebugLog("RegGetValueA: wrong-bitness client value - redirect only.");
+                DebugLog("RegGetValueA: wrong-bitness client value - original answer only.");
             }
             else
             {
                 FixConfiguration.ApplyEnvironment(Runtime.Configuration.ConnectedEnvironment());
                 LoadSteamClient(ResolveSteamClientPath(path));
             }
-            return WriteModulePathAnswer(
-                data,
-                capacity,
-                size,
-                type,
-                AnsiEncoding().GetBytes(moduleFilePath + "\0"),
-                null
-            );
+            return result;
         }
         catch (Exception error)
         {

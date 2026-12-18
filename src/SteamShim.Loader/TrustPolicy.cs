@@ -14,6 +14,8 @@ namespace SteamShim.Loader;
 ///     must be owned by SYSTEM / Administrators / TrustedInstaller ( or a
 ///     service SID ) and its DACL must not grant write-like access to any
 ///     untrusted principal. Reparse points are rejected;
+///   * covers the shim's own SteamShim.ini sidecar next to SteamShim.dll
+///     before the loader derives [Misc] HideModule from it;
 ///   * holds a read handle without FILE_SHARE_WRITE / FILE_SHARE_DELETE from
 ///     before the injection/launch until the loader exits, so the file cannot
 ///     be replaced between validation and LoadLibraryW/CreateProcessW.
@@ -23,6 +25,13 @@ namespace SteamShim.Loader;
 internal static unsafe class TrustPolicy
 {
     private const string TestElevatedVariable = "STEAMSHIM_LOADER_TEST_ELEVATED";
+
+    // Test-only companion to the elevation simulation: a simulated-elevated
+    // run on a token that is NOT actually elevated accepts the invoking user's
+    // SID as a trusted owner/ACE, so a private, user-owned fixture directory
+    // can stand in for an administrator-owned install location. A real
+    // elevated token (or an unknown token state) never honors this hook.
+    private const string TestTrustedUserVariable = "STEAMSHIM_LOADER_TEST_TRUSTED_USER";
 
     // File access rights that allow replacing or modifying code/configuration.
     private const uint FileWriteData = 0x00000002; // also FILE_ADD_FILE on a directory
@@ -76,7 +85,10 @@ internal static unsafe class TrustPolicy
         + "(owner SYSTEM/Administrators/TrustedInstaller, no write access for other principals). "
         + "Run the loader without administrator rights or move the files to a trusted directory.";
 
-    private static readonly Lazy<bool> ElevatedState = new(DetectElevated);
+    private static readonly Lazy<bool> RealElevatedState = new(DetectRealElevated);
+    private static readonly Lazy<bool> SimulatedElevatedState = new(DetectSimulatedElevated);
+    private static readonly Lazy<bool> TestTrustedUserState = new(DetectTestTrustedUser);
+    private static readonly Lazy<string?> TestUserSidState = new(DetectCurrentUserSid);
     private static readonly object HandlesSync = new();
     private static readonly List<FileStream> ProtectedHandles = new();
 
@@ -115,15 +127,16 @@ internal static unsafe class TrustPolicy
     /// determined the loader fails CLOSED (treated as elevated). The test-only
     /// environment hook can only force the policy ON, never off.
     /// </summary>
-    internal static bool Elevated => ElevatedState.Value;
+    internal static bool Elevated => RealElevatedState.Value || SimulatedElevatedState.Value;
 
-    private static bool DetectElevated()
+    private static bool DetectSimulatedElevated()
     {
         string? simulated = Environment.GetEnvironmentVariable(TestElevatedVariable);
-        if (simulated == "1" || string.Equals(simulated, "true", StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
+        return simulated == "1" || string.Equals(simulated, "true", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool DetectRealElevated()
+    {
         if (!OperatingSystem.IsWindows())
         {
             return false;
@@ -140,8 +153,8 @@ internal static unsafe class TrustPolicy
             try
             {
                 uint elevation = 0;
-                return GetTokenInformation(token, TokenElevation, &elevation, sizeof(uint), out _)
-                    && elevation != 0;
+                return !GetTokenInformation(token, TokenElevation, &elevation, sizeof(uint), out _)
+                    || elevation != 0;
             }
             finally
             {
@@ -151,6 +164,64 @@ internal static unsafe class TrustPolicy
         catch
         {
             return true;
+        }
+    }
+
+    private static bool DetectTestTrustedUser()
+    {
+        if (RealElevatedState.Value || !SimulatedElevatedState.Value)
+        {
+            return false;
+        }
+        string? flag = Environment.GetEnvironmentVariable(TestTrustedUserVariable);
+        return flag == "1" || string.Equals(flag, "true", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string? DetectCurrentUserSid()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return null;
+        }
+        try
+        {
+            if (
+                !OpenProcessToken(Native.GetCurrentProcess(), TokenQuery, out IntPtr token)
+                || token == IntPtr.Zero
+            )
+            {
+                return null;
+            }
+            try
+            {
+                // TokenOwner is the SID new objects created by this process get
+                // as owner (the invoking user for a non-elevated token).
+                const int TokenOwner = 4;
+                int length = 0;
+                GetTokenInformation(token, TokenOwner, null, 0, out length);
+                if (length <= 0)
+                {
+                    return null;
+                }
+                byte[] buffer = new byte[length];
+                fixed (byte* info = buffer)
+                {
+                    if (!GetTokenInformation(token, TokenOwner, info, length, out _))
+                    {
+                        return null;
+                    }
+                    // TOKEN_OWNER starts with the owner PSID.
+                    return SidToString(*(IntPtr*)info);
+                }
+            }
+            finally
+            {
+                Native.CloseHandle(token);
+            }
+        }
+        catch
+        {
+            return null;
         }
     }
 
@@ -378,14 +449,27 @@ internal static unsafe class TrustPolicy
         }
     }
 
-    private static bool IsTrustedSid(string sid) =>
-        sid == SystemSid
-        || sid == AdministratorsSid
-        || sid == TrustedInstallerSid
-        || sid == LocalServiceSid
-        || sid == NetworkServiceSid
-        // Service SIDs (NT SERVICE\*) are not usable by interactive users.
-        || sid.StartsWith("S-1-5-80-", StringComparison.Ordinal);
+    private static bool IsTrustedSid(string sid)
+    {
+        if (
+            sid == SystemSid
+            || sid == AdministratorsSid
+            || sid == TrustedInstallerSid
+            || sid == LocalServiceSid
+            || sid == NetworkServiceSid
+            // Service SIDs (NT SERVICE\*) are not usable by interactive users.
+            || sid.StartsWith("S-1-5-80-", StringComparison.Ordinal)
+        )
+        {
+            return true;
+        }
+        if (!TestTrustedUserState.Value)
+        {
+            return false;
+        }
+        string? testUser = TestUserSidState.Value;
+        return testUser is not null && string.Equals(testUser, sid, StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <summary>
     /// Holds a read handle with FileShare.Read (no write/delete sharing) for an

@@ -459,7 +459,28 @@ public static unsafe partial class Native
             // are the explicit attach/bootstrap threads; a DllMain-time
             // caller must never wait for a concurrent cloaker.
             RunAttachStep("cloak", () => MaybeCloakModule(waitForCompletion: waitForLoaderSafeCompletion));
-            if (waitForLoaderSafeCompletion || CloakCompleteOrNotRequired())
+            bool cloakReady = CloakCompleteOrNotRequired();
+            if (waitForLoaderSafeCompletion && !cloakReady)
+            {
+                // HideModule is active but the module could not be cloaked.
+                // An explicit attach is the loader's synchronization barrier;
+                // reporting success here would let the loader resume a game
+                // while the shim remains visible. Fail closed instead of
+                // silently running uncloaked.
+                lock (SynchronizationRoot)
+                {
+                    // AttachPrepared commits this flag before the cloak runs.
+                    // Roll the commit back so a later Wrap/EnsureAttached call
+                    // cannot observe attached=true and report success without
+                    // retrying the cloak.
+                    attached = false;
+                }
+                DebugLog(
+                    "AttachCore: HideModule requested but module cloaking did not complete - failing closed."
+                );
+                return AttachResult.Failed;
+            }
+            if (waitForLoaderSafeCompletion || cloakReady)
             {
                 // Signal only after the optional cloak finished, as before:
                 // the loader resumes the game when the module is ready.

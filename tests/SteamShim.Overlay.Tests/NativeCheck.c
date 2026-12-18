@@ -14,7 +14,9 @@ int main(void)
     HMODULE overlay = GetModuleHandleW(L"SteamShim.Overlay.dll");
     const char *names[] = {"SteamShimOverlay_CheckInstallation", "SteamShimOverlay_Initialize",
                            "SteamShimOverlay_IsEnabled", "SteamShimOverlay_Shutdown",
-                           "SteamShimOverlay_StartRenderer", "SteamShimOverlay_GetLastError"};
+                           "SteamShimOverlay_StartRenderer",
+                           "SteamShimOverlay_SetAuthenticatedClient",
+                           "SteamShimOverlay_GetLastError"};
     if (!overlay)
         return 5;
     for (WORD i = 0; i < ARRAYSIZE(names); ++i)
@@ -22,6 +24,15 @@ int main(void)
         if (!GetProcAddress(overlay, names[i]))
             return 6;
     }
+
+    static const char probeClientPath[] = "C:\\Steam\\steamclient64.dll";
+    if (SteamShimOverlay_SetAuthenticatedClient(
+            probeClientPath, (int32_t)(sizeof(probeClientPath) - 1)) != SteamShimOverlay_Ok)
+        return 12;
+    if (SteamShimOverlay_SetAuthenticatedClient(NULL, 1) != SteamShimOverlay_ClientPathInvalid)
+        return 13;
+    if (SteamShimOverlay_SetAuthenticatedClient(NULL, 0) != SteamShimOverlay_Ok)
+        return 14;
 
     const int initial = SteamShimOverlay_IsEnabled();
     const int installation = SteamShimOverlay_CheckInstallation();

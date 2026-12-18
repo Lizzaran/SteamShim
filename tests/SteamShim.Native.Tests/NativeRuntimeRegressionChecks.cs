@@ -14,7 +14,10 @@ unsafe partial class Program
         TestAbiGatedAuthSessionTicketAdapter();
         TestNewerVersionTolerantSteamId();
         TestNewerVersionAdaptedSlotMap();
+        TestNewerVersionAppendOnlyGenericForwarder();
+        TestNewerVersionNonAppendChangesStayUnmounted();
         TestLiveRegistryRenamedModuleFallback();
+        TestLoaderLockRenamedModuleDefers();
         TestDynamicTableKeepsSlotsBeyondOldLimit();
         TestCompatibilityReport();
         TestAchievementStringsSurviveSiblingApi();
@@ -80,6 +83,49 @@ unsafe partial class Program
         Marshal.Copy(thunk, 0, (nint)module + FlatThunkRva, thunk.Length);
         return (nint)module;
     }
+
+    static nint ForwardingThunk(int slot)
+    {
+        var method = typeof(Native).GetMethod(
+            "GetLegacyForwardingThunk",
+            BindingFlags.Static | BindingFlags.NonPublic
+        ) ?? throw new MissingMethodException("GetLegacyForwardingThunk");
+        return (nint)method.Invoke(null, new object[] { slot, false })!;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static int OriginalVoiceAppended(
+        nint self,
+        nint wantCompressed,
+        nint destBuffer,
+        nint size,
+        nint written,
+        nint appended
+    ) => wantCompressed == 1 && size == 64 && appended == 0x6162 ? 0x1234 : 0;
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static byte OriginalAchievementPrepended(nint self, nint extra, nint name, nint achieved)
+    {
+        if (achieved != 0)
+        {
+            *(byte*)achieved = 0x5A;
+        }
+        return 0x66;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static byte OriginalFriendGamePlayedChangedLayout(nint self, ulong friend, nint info)
+    {
+        if (info != 0)
+        {
+            *(ulong*)info = 0x1122334455667788UL;
+        }
+        return 1;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static byte OriginalFriendGamePlayedMovedPointer(nint self, ulong friend, nint extra, nint info) =>
+        friend == 1 ? (byte)0x77 : (byte)0;
 
     /// <summary>
     /// Saves and restores the live-registry / dynamic-context state plus the
@@ -390,25 +436,314 @@ unsafe partial class Program
                 ["ISteamUser"] = new() { ["GetSteamID"] = 7 },
             };
             var pins = new Dictionary<string, string> { ["ISteamUser"] = "SteamUser024" };
-            using var scope = new NativeRegistryScope(slots, pins);
-            var vtable = AllocateTestVtable(128);
-            *(nint*)(vtable + 7 * sizeof(nint)) = (nint)
-                (delegate* unmanaged[Cdecl]<nint, nint, nint>)&OriginalGetSteamId;
-            var wrapper = Native.Wrap(AllocateTestInstance(vtable), "SteamUser024");
-            var table = *(nint**)wrapper;
-            Native.Runtime.SteamId = 0;
-            ulong result = 0;
-            var returned = ((delegate* unmanaged[Cdecl]<nint, nint, nint>)table[7])(wrapper, (nint)(&result));
-            Check(
-                returned == (nint)(&result)
-                    && result == 0x1122334455667788
-                    && Native.Runtime.SteamId == 0x1122334455667788,
-                "a moved adapted method remounts at the verified slot and maps its original lookup"
-            );
+            using (new StrictAbiEnvironmentScope("0"))
+            using (var scope = new NativeRegistryScope(slots, pins))
+            {
+                var vtable = AllocateTestVtable(128);
+                *(nint*)(vtable + 7 * sizeof(nint)) = (nint)
+                    (delegate* unmanaged[Cdecl]<nint, nint, nint>)&OriginalGetSteamId;
+                var wrapper = Native.Wrap(AllocateTestInstance(vtable), "SteamUser024");
+                var table = *(nint**)wrapper;
+                Native.Runtime.SteamId = 0;
+                ulong result = 0;
+                var returned = ((delegate* unmanaged[Cdecl]<nint, nint, nint>)table[7])(
+                    wrapper,
+                    (nint)(&result)
+                );
+                Check(
+                    returned == (nint)(&result)
+                        && result == 0x1122334455667788
+                        && Native.Runtime.SteamId == 0,
+                    "a moved adapted method without a slot proof stays pass-through"
+                );
+            }
+
+            using (new StrictAbiEnvironmentScope("0"))
+            using (var scope = new NativeRegistryScope(slots, pins))
+            {
+                var previousAnchor = fakeAnchorInstance;
+                try
+                {
+                    var anchorTable = AllocateTestVtable(128);
+                    *(nint*)(anchorTable + 2 * sizeof(nint)) = (nint)
+                        (delegate* unmanaged[Cdecl]<nint, nint, nint>)&OriginalGetSteamId;
+                    fakeAnchorInstance = AllocateTestInstance(anchorTable);
+                    var clientTable = AllocateTestVtable(16);
+                    *(nint*)(clientTable + 12 * sizeof(nint)) = (nint)
+                        (delegate* unmanaged[Cdecl]<nint, int, int, nint, nint>)&ResolveFakeCatalogAnchor;
+                    var realClient = AllocateTestInstance(clientTable);
+                    var clientWrapper = (nint*)NativeMemory.AllocZeroed(3, (nuint)sizeof(nint));
+                    clientWrapper[1] = realClient;
+                    Native.LastWrappedClient = (nint)clientWrapper;
+                    Native.LastSteamPipe = 7;
+                    Native.LastSteamUser = 8;
+
+                    var vtable = AllocateTestVtable(128);
+                    *(nint*)(vtable + 7 * sizeof(nint)) = (nint)
+                        (delegate* unmanaged[Cdecl]<nint, nint, nint>)&OriginalGetSteamId;
+                    var wrapper = Native.Wrap(AllocateTestInstance(vtable), "SteamUser024");
+                    var table = *(nint**)wrapper;
+                    Native.Runtime.SteamId = 0;
+                    ulong result = 0;
+                    var returned = ((delegate* unmanaged[Cdecl]<nint, nint, nint>)table[7])(
+                        wrapper,
+                        (nint)(&result)
+                    );
+                    Check(
+                        returned == (nint)(&result)
+                            && result == 0x1122334455667788
+                            && Native.Runtime.SteamId == 0x1122334455667788,
+                        "a proven moved adapted method remounts at the verified slot and maps its original lookup"
+                    );
+                }
+                finally
+                {
+                    fakeAnchorInstance = previousAnchor;
+                    Native.InvalidateCatalogAnchors();
+                }
+            }
         }
         finally
         {
             Native.Runtime!.SteamId = previousSteamId;
+        }
+    }
+
+    static void TestNewerVersionAppendOnlyGenericForwarder()
+    {
+        var slots = new Dictionary<string, Dictionary<string, int>>
+        {
+            ["ISteamUser"] = new() { ["GetVoice"] = 10 },
+        };
+        var pins = new Dictionary<string, string> { ["ISteamUser"] = "SteamUser024" };
+        using (new StrictAbiEnvironmentScope(null))
+        using (var scope = new NativeRegistryScope(slots, pins))
+        {
+            var vtable = AllocateTestVtable(128);
+            *(nint*)(vtable + 10 * sizeof(nint)) = (nint)
+                (delegate* unmanaged[Cdecl]<nint, nint, nint, nint, nint, nint, int>)&OriginalVoiceAppended;
+            var wrapper = Native.Wrap(AllocateTestInstance(vtable), "SteamUser024");
+            var table = *(nint**)wrapper;
+            Check(
+                table[10] == ForwardingThunk(10),
+                "the strict default keeps a generic forwarder on pass-through above the evidence ceiling"
+            );
+        }
+
+        using (new StrictAbiEnvironmentScope("0"))
+        using (var scope = new NativeRegistryScope(slots, pins))
+        {
+            var vtable = AllocateTestVtable(128);
+            *(nint*)(vtable + 10 * sizeof(nint)) = (nint)
+                (delegate* unmanaged[Cdecl]<nint, nint, nint, nint, nint, nint, int>)&OriginalVoiceAppended;
+            var wrapper = Native.Wrap(AllocateTestInstance(vtable), "SteamUser024");
+            var table = *(nint**)wrapper;
+            Check(
+                table[10] != ForwardingThunk(10),
+                "a generic forwarder mounts its tolerant adapter for appended arguments after explicit opt-out"
+            );
+            var returned = (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    int>)
+                    table[10]
+            )(wrapper, 1, 0, 64, 0, 0x6162, 0, 0, 0, 0, 0, 0, 0);
+            Check(
+                returned == 0x1234,
+                "the generic forwarder adapter forwards catalog and appended arguments unchanged"
+            );
+        }
+    }
+
+    static void TestNewerVersionNonAppendChangesStayUnmounted()
+    {
+        using var strict = new StrictAbiEnvironmentScope("0");
+
+        // A newer version that prepends an argument shifts every catalog
+        // position. A pointer-reading local must not mount or dereference the
+        // shifted argument; the pass-through original runs instead.
+        var statsSlots = new Dictionary<string, Dictionary<string, int>>
+        {
+            ["ISteamUserStats"] = new() { ["GetAchievement"] = 5 },
+        };
+        var statsPins = new Dictionary<string, string> { ["ISteamUserStats"] = "SteamUserStats014" };
+        using (var scope = new NativeRegistryScope(statsSlots, statsPins))
+        {
+            var vtable = AllocateTestVtable(128);
+            *(nint*)(vtable + 5 * sizeof(nint)) = (nint)
+                (delegate* unmanaged[Cdecl]<nint, nint, nint, nint, byte>)&OriginalAchievementPrepended;
+            var wrapper = Native.Wrap(AllocateTestInstance(vtable), "STEAMUSERSTATS_INTERFACE_VERSION014");
+            var table = *(nint**)wrapper;
+            Check(
+                table[5] == ForwardingThunk(5),
+                "a prepended argument does not mount the pointer-reading local"
+            );
+            var extra = Utf8("extra_probe");
+            var name = Utf8("newer_check");
+            byte achieved = 0;
+            var returned = ((delegate* unmanaged[Cdecl]<nint, nint, nint, nint, byte>)table[5])(
+                wrapper,
+                extra,
+                name,
+                (nint)(&achieved)
+            );
+            Check(
+                returned == 0x66 && achieved == 0x5A,
+                "the prepended-argument call reaches the original with all raw arguments"
+            );
+            Check(
+                Marshal.PtrToStringUTF8(name) == "newer_check",
+                "the unmounted pointer-reading local never dereferences the shifted name argument"
+            );
+        }
+
+        // Changed struct layout: the old adapter would rewrite the caller's
+        // struct at the catalog field offset. Without a slot proof it must not
+        // mount, so the original's new-layout value survives.
+        var friendSlots = new Dictionary<string, Dictionary<string, int>>
+        {
+            ["ISteamFriends"] = new() { ["GetFriendGamePlayed"] = 7 },
+        };
+        var friendPins = new Dictionary<string, string> { ["ISteamFriends"] = "SteamFriends019" };
+        using (var scope = new NativeRegistryScope(friendSlots, friendPins))
+        {
+            var vtable = AllocateTestVtable(128);
+            *(nint*)(vtable + 7 * sizeof(nint)) = (nint)
+                (delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)&OriginalFriendGamePlayedChangedLayout;
+            var wrapper = Native.Wrap(AllocateTestInstance(vtable), "SteamFriends019");
+            var table = *(nint**)wrapper;
+            Check(
+                table[7] == ForwardingThunk(7),
+                "a changed struct layout does not mount the friend-game adapter"
+            );
+            ulong info = 0xAAAAAAAAAAAAAAAAUL;
+            var returned = ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)table[7])(
+                wrapper,
+                1,
+                (nint)(&info)
+            );
+            Check(
+                returned == 1 && info == 0x1122334455667788UL,
+                "the changed-layout struct keeps the original value without an old-layout rewrite"
+            );
+        }
+
+        // Moved pointer position: an extra argument before the struct pointer
+        // means the catalog handler would rewrite the wrong argument. The
+        // original receives all raw arguments and the old position stays
+        // untouched.
+        using (var scope = new NativeRegistryScope(friendSlots, friendPins))
+        {
+            var vtable = AllocateTestVtable(128);
+            *(nint*)(vtable + 7 * sizeof(nint)) = (nint)
+                (delegate* unmanaged[Cdecl]<nint, ulong, nint, nint, byte>)
+                    &OriginalFriendGamePlayedMovedPointer;
+            var wrapper = Native.Wrap(AllocateTestInstance(vtable), "SteamFriends019");
+            var table = *(nint**)wrapper;
+            Check(
+                table[7] == ForwardingThunk(7),
+                "a moved pointer position does not mount the friend-game adapter"
+            );
+            ulong oldPosition = 0xBBBBBBBBBBBBBBBBUL;
+            ulong newPosition = 0xCCCCCCCCCCCCCCCCUL;
+            var returned = ((delegate* unmanaged[Cdecl]<nint, ulong, nint, nint, byte>)table[7])(
+                wrapper,
+                1,
+                (nint)(&oldPosition),
+                (nint)(&newPosition)
+            );
+            Check(
+                returned == 0x77
+                    && oldPosition == 0xBBBBBBBBBBBBBBBBUL
+                    && newPosition == 0xCCCCCCCCCCCCCCCCUL,
+                "the moved-pointer call reaches the original without rewriting the old position"
+            );
+        }
+    }
+
+    static void TestLoaderLockRenamedModuleDefers()
+    {
+        var synthetic = AllocateSyntheticSteamApiModule();
+        using var scope = new LiveRegistryTestScope(enableModuleOverride: false, overrideModule: 0);
+        Native.LiveRegistryRenamedModuleOverride = synthetic;
+        var vtable = AllocateTestVtable(128);
+        *(nint*)(vtable + 2 * sizeof(nint)) = (nint)
+            (delegate* unmanaged[Cdecl]<nint, nint, nint>)&OriginalGetSteamId;
+        var original = AllocateTestInstance(vtable);
+
+        nint deferredWrap = -1;
+        bool held = false;
+        bool acquired = false;
+        var caller = new Thread(() =>
+        {
+            var status = LdrLockLoaderLock(0, out _, out var cookie);
+            acquired = status == 0;
+            try
+            {
+                held = Native.IsLoaderLockHeldByCurrentThread();
+                deferredWrap = Native.Wrap(original, "SteamUser021");
+            }
+            finally
+            {
+                if (status == 0)
+                {
+                    LdrUnlockLoaderLock(0, cookie);
+                }
+            }
+        });
+        caller.Start();
+        Check(caller.Join(3000) && acquired && held, "the loader-lock caller really held the lock");
+        Check(
+            deferredWrap == 0,
+            "a loader-lock scan without a standard steam_api defers instead of publishing a conservative wrapper"
+        );
+        Check(
+            Native.GetLivePinnedVersion("ISteamUser") == null
+                && NativePrivateField("liveScanAttempted").GetValue(null) is false,
+            "the deferred scan leaves no conservative table latched and stays retryable"
+        );
+
+        var previousSteamId = Native.Runtime!.SteamId;
+        try
+        {
+            Native.Runtime.SteamId = 0;
+            var wrapped = Native.Wrap(original, "SteamUser021");
+            Check(
+                wrapped != 0 && wrapped != original,
+                "a normal caller after the deferred scan enumerates and wraps the renamed module"
+            );
+            Check(
+                Native.GetLivePinnedVersion("ISteamUser") == "SteamUser021",
+                "the later enumerating scan discovers the renamed steam_api"
+            );
+            var table = *(nint**)wrapped;
+            ulong steamId = 0;
+            var returned = ((delegate* unmanaged[Cdecl]<nint, nint, nint>)table[2])(
+                wrapped,
+                (nint)(&steamId)
+            );
+            Check(
+                returned != 0
+                    && steamId == 0x1122334455667788
+                    && Native.Runtime.SteamId == 0x1122334455667788,
+                "the wrapper built after the later scan mounts the verified adapter"
+            );
+        }
+        finally
+        {
+            Native.Runtime.SteamId = previousSteamId;
         }
     }
 
@@ -447,6 +782,7 @@ unsafe partial class Program
 
     static void TestCompatibilityReport()
     {
+        using var strict = new StrictAbiEnvironmentScope("0");
         var directory = Path.Combine(Path.GetTempPath(), "steamshim-compat-" + Guid.NewGuid().ToString("N"));
         var previous = Environment.GetEnvironmentVariable("SHIM_COMPAT_REPORT_DIR");
         Environment.SetEnvironmentVariable("SHIM_COMPAT_REPORT_DIR", directory);
@@ -529,9 +865,10 @@ unsafe partial class Program
                 var pointerSlot = FindSlot(reportStats, "GetAchievement");
                 Check(
                     pointerSlot is { } pointerMounted
-                        && pointerMounted.GetProperty("outcome").GetString() == "mounted"
-                        && pointerMounted.GetProperty("destinationSlot").GetInt32() == 5,
-                    "pointer-argument locals now mount on newer versions without an anchor"
+                        && pointerMounted.GetProperty("outcome").GetString() == "skipped"
+                        && pointerMounted.GetProperty("reason").GetString()
+                            == "runtime_proof_anchor_missing_or_mismatch",
+                    "pointer-argument locals need a runtime proof on newer versions"
                 );
                 var floatSlot = FindSlot(reportStats, "SetStatFloat");
                 Check(
@@ -593,12 +930,14 @@ unsafe partial class Program
                 ["ISteamUser"] = new() { ["GetSteamID"] = 2 },
             };
             var pins = new Dictionary<string, string> { ["ISteamUser"] = "SteamUser024" };
+            using var strict = new StrictAbiEnvironmentScope("0");
             using var scope = new NativeRegistryScope(slots, pins);
             var vtable = AllocateTestVtable(128);
             *(nint*)(vtable + 2 * sizeof(nint)) = (nint)
                 (delegate* unmanaged[Cdecl]<nint, nint, int, nint>)&OriginalGetSteamIdWithExtraArg;
             var wrapper = Native.Wrap(AllocateTestInstance(vtable), "SteamUser024");
             var table = *(nint**)wrapper;
+            Native.Runtime.SteamId = 0;
             ulong result = 0;
             var returned = ((delegate* unmanaged[Cdecl]<nint, nint, int, nint>)table[2])(
                 wrapper,
@@ -606,10 +945,13 @@ unsafe partial class Program
                 0x51D
             );
             Check(
-                returned == (nint)(&result)
-                    && result == 0x1122334455667788
-                    && Native.Runtime.SteamId == 0x1122334455667788,
-                "a newer sret method forwards appended arguments and keeps its post-processing"
+                returned == (nint)(&result) && result == 0x1122334455667788 && Native.Runtime.SteamId == 0,
+                "a newer dereferencing sret method stays pass-through without a slot proof"
+            );
+            Check(
+                Native.GetTolerantEmulatedSlot("ISteamUser023", 2) == 0
+                    && Native.GetTolerantEmulatedSlot("ISteamUser023", 13) == 0,
+                "dereferencing handlers no longer expose a tolerant fast-path adapter"
             );
         }
         finally
@@ -708,6 +1050,7 @@ unsafe partial class Program
         // A newer pinned version ( dynamic table, no static catalog entry )
         // whose live registry reports the catalog slot 13 is allowed: the ABI
         // gate is a minimum version, not an exact-version check.
+        using var strict = new StrictAbiEnvironmentScope("0");
         var newerSlots = new Dictionary<string, Dictionary<string, int>>
         {
             ["ISteamUser"] = new() { ["GetAuthSessionTicket"] = 13 },
@@ -730,15 +1073,14 @@ unsafe partial class Program
                 0
             );
             Check(
-                handle == 13
-                    && length == 128
-                    && *(uint*)(ticket + 0x48) == Native.Runtime!.Configuration.RealAppId,
-                "a newer pinned version still mounts the 4-argument ticket adapter"
+                handle == 13 && length == 128 && *(uint*)ticket == 0 && *(uint*)(ticket + 0x48) == 0,
+                "a newer pinned version keeps the argument-reading ticket handler pass-through"
             );
         }
 
         // A newer version may append arguments to an adapted method. The
-        // tolerant adapter must forward the unknown tail argument unchanged.
+        // argument-reading handler has no tolerant fast path, so the
+        // pass-through original receives the appended tail argument unchanged.
         using (var scope = new NativeRegistryScope(newerSlots, newerPins))
         {
             var vtable = AllocateTestVtable(128);
@@ -761,8 +1103,8 @@ unsafe partial class Program
                 handle == 14
                     && length == 0x80
                     && *(uint*)ticket == 0x51515151
-                    && *(uint*)(ticket + 0x48) == Native.Runtime!.Configuration.RealAppId,
-                "a newer version forwards appended arguments through the tolerant ticket adapter"
+                    && *(uint*)(ticket + 0x48) == 0,
+                "a newer version forwards appended arguments through the pass-through original"
             );
         }
     }

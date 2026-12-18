@@ -57,16 +57,61 @@ try {
     }
 
     Invoke-Checked python $registerDryRun
-    Invoke-Checked python $importArguments
-    Invoke-Checked python $registerArguments
-    Invoke-Checked python @(
-        (Join-Path $taskRoot 'tools/derive_abi_history.py'),
-        '--download'
+    $metadataPaths = @(
+        (Join-Path $taskRoot 'build/metadata/imported-methods.json'),
+        (Join-Path $taskRoot 'build/metadata/abi-history.json'),
+        (Join-Path $taskRoot 'build/metadata/sdk-sources.json')
     )
-    if ($SkipTest) {
-        & (Join-Path $PSScriptRoot 'Generate.ps1')
-    } else {
-        & (Join-Path $PSScriptRoot 'Verify.ps1') -Configuration $Configuration
+    $cacheRoot = Join-Path $taskRoot 'artifacts/sdk-headers'
+    $cacheTarget = Join-Path $cacheRoot $label
+    $backupRoot = Join-Path ([IO.Path]::GetTempPath()) ("SteamShim import backup " + [guid]::NewGuid().ToString('N'))
+    try {
+        $null = New-Item -ItemType Directory -Path $backupRoot
+        $saved = @{}
+        foreach ($path in $metadataPaths) {
+            $name = Split-Path -Leaf $path
+            $saved[$path] = Test-Path -LiteralPath $path -PathType Leaf
+            if ($saved[$path]) {
+                Copy-Item -LiteralPath $path -Destination (Join-Path $backupRoot $name) -Force
+            }
+        }
+        $cacheExisted = Test-Path -LiteralPath $cacheTarget -PathType Container
+        if ($cacheExisted) {
+            Copy-Item -LiteralPath $cacheTarget -Destination (Join-Path $backupRoot 'cache') -Recurse -Force
+        }
+        try {
+            Invoke-Checked python $importArguments
+            Invoke-Checked python $registerArguments
+            Invoke-Checked python @(
+                (Join-Path $taskRoot 'tools/derive_abi_history.py'),
+                '--download'
+            )
+            if ($SkipTest) {
+                & (Join-Path $PSScriptRoot 'Generate.ps1')
+            } else {
+                & (Join-Path $PSScriptRoot 'Verify.ps1') -Configuration $Configuration
+            }
+        } catch {
+            foreach ($path in $metadataPaths) {
+                $name = Split-Path -Leaf $path
+                if ($saved[$path]) {
+                    Copy-Item -LiteralPath (Join-Path $backupRoot $name) -Destination $path -Force
+                } elseif (Test-Path -LiteralPath $path) {
+                    Remove-Item -LiteralPath $path -Force
+                }
+            }
+            if (Test-Path -LiteralPath $cacheTarget) {
+                Remove-Item -LiteralPath $cacheTarget -Recurse -Force
+            }
+            if ($cacheExisted) {
+                Copy-Item -LiteralPath (Join-Path $backupRoot 'cache') -Destination $cacheTarget -Recurse -Force
+            }
+            throw
+        }
+    } finally {
+        if (Test-Path -LiteralPath $backupRoot) {
+            Remove-Item -LiteralPath $backupRoot -Recurse -Force
+        }
     }
 } finally {
     Pop-Location

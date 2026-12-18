@@ -8,8 +8,33 @@ import ast
 import hashlib
 import json
 import re
+from pathlib import Path
 
 import steam_abi
+
+
+def discover_headers(directory):
+    """Return the sorted unique names of every isteam*.h file under a directory."""
+    directory = Path(directory)
+    if not directory.is_dir():
+        return []
+    return sorted(
+        {
+            path.name
+            for path in directory.rglob("isteam*.h")
+            if path.is_file()
+        }
+    )
+
+
+def header_digest(data):
+    """Hash a header the same way parse_headers reports its content."""
+    if isinstance(data, str):
+        text = data
+    else:
+        text = bytes(data).decode("utf-8-sig", errors="replace")
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def clean_whitespace(text):
@@ -253,22 +278,174 @@ def _layout_integer_constants(texts):
     return substitute
 
 
+_DECLARATION_KEYWORDS = re.compile(
+    r"^(enum|typedef|using|friend|static_assert|template|static|virtual|"
+    r"inline|explicit|constexpr|consteval|thread_local)\b"
+)
+_NESTED_TYPE = re.compile(r"^(enum|struct|class|union)\b")
+_FUNCTION_POINTER_HEAD = re.compile(
+    r"\(\s*(?:(?:__\w+\s+)|(?:[A-Za-z_]\w*\s*::\s*))*\*+\s*"
+    r"(?:const\s+)?[A-Za-z_]\w*\s*(?:\[[^\]]*\])?\s*\)"
+)
+
+
+def _top_level_initializer_equals(text):
+    """Return whether text has an assignment outside nested delimiters."""
+    parens = brackets = braces = 0
+    angle = 0
+    index = 0
+    while index < len(text):
+        character = text[index]
+        following = text[index : index + 2]
+        if character == "(":
+            parens += 1
+        elif character == ")" and parens:
+            parens -= 1
+        elif character == "[":
+            brackets += 1
+        elif character == "]" and brackets:
+            brackets -= 1
+        elif character == "{":
+            braces += 1
+        elif character == "}" and braces:
+            braces -= 1
+        elif character == "<" and following not in {"<=", "<<"}:
+            before = text[:index].rstrip()
+            if (
+                before
+                and re.search(r"(?:[A-Za-z_]\w*|::|>)$", before)
+                and not re.search(r"\boperator\s*$", before)
+            ):
+                angle += 1
+        elif character == ">" and angle and text[index - 1 : index] != "-":
+            if following != ">=":
+                angle -= 1
+        elif character == "=":
+            if (
+                parens == 0
+                and brackets == 0
+                and braces == 0
+                and angle == 0
+                and following != "=="
+                and text[index - 1 : index] not in {"=", "!", "<", ">"}
+                and not re.search(r"\boperator\s*$", text[:index])
+            ):
+                return True
+        index += 1
+    return False
+
+
+def _first_declarator_paren(text):
+    """Find the first parenthesis that belongs to a declarator, not a type."""
+    index = 0
+    angle = 0
+    while index < len(text):
+        character = text[index]
+        following = text[index : index + 2]
+        if character == "<" and following not in {"<=", "<<"}:
+            before = text[:index].rstrip()
+            if (
+                before
+                and re.search(r"(?:[A-Za-z_]\w*|::|>)$", before)
+                and not re.search(r"\boperator\s*$", before)
+            ):
+                angle += 1
+        elif character == ">" and angle and text[index - 1 : index] != "-":
+            if following != ">=":
+                angle -= 1
+        elif character == "(" and angle == 0:
+            before = text[:index].rstrip()
+            if re.search(
+                r"\b(?:decltype|alignas|__declspec|__attribute__|noexcept|"
+                r"sizeof|alignof)\s*$",
+                before,
+            ):
+                try:
+                    index = matching_paren(text, index) + 1
+                except ValueError:
+                    return None
+                continue
+            return index
+        index += 1
+    return None
+
+
+def _function_pointer_declaration(text):
+    opening = _first_declarator_paren(text)
+    if opening is None:
+        return False
+    return bool(_FUNCTION_POINTER_HEAD.match(text[opening:]))
+
+
+def _method_declaration(text):
+    if _function_pointer_declaration(text):
+        return False
+    opening = _first_declarator_paren(text)
+    if opening is None:
+        return False
+    return not _top_level_initializer_equals(text[:opening])
+
+
 def _skip_layout_declaration(statement):
     stripped = statement.lstrip()
-    return bool(
-        re.match(
-            r"^(enum|typedef|using|friend|static_assert|template|static)\b", stripped
-        )
-    ) or "(" in stripped
+    if _DECLARATION_KEYWORDS.match(stripped):
+        return True
+    return _method_declaration(stripped)
+
+
+def _find_declaration_end(text, start):
+    """Find the semicolon ending a declaration after a nested brace block."""
+    parens = brackets = braces = 0
+    for index in range(start, len(text)):
+        character = text[index]
+        if character == "(":
+            parens += 1
+        elif character == ")" and parens:
+            parens -= 1
+        elif character == "[":
+            brackets += 1
+        elif character == "]" and brackets:
+            brackets -= 1
+        elif character == "{":
+            braces += 1
+        elif character == "}":
+            if braces == 0:
+                return None
+            braces -= 1
+        elif character == ";" and parens == 0 and brackets == 0 and braces == 0:
+            return index
+    return None
+
+
+def _inline_method_prefix(prefix):
+    text = prefix.strip()
+    if not text or _NESTED_TYPE.match(text):
+        return False
+    if re.match(r"^(typedef|using|friend|static_assert|template)\b", text):
+        return False
+    text = re.sub(
+        r"^(?:(?:virtual|inline|explicit|constexpr|consteval|static|"
+        r"__forceinline|__inline|extern)\s+)+",
+        "",
+        text,
+    )
+    if not text:
+        return False
+    if _top_level_initializer_equals(text):
+        return False
+    if _function_pointer_declaration(text):
+        return False
+    return _first_declarator_paren(text) is not None
 
 
 def extract_layout_members(body):
     """Extract data members from a class/struct body.
 
-    Inline method bodies are skipped; nested anonymous unions/aggregates are
-    kept because they contribute to the layout. Both preprocessor branches of
-    a declaration are retained ( the fingerprint is conservative and does not
-    claim to evaluate endianness or platform macros ).
+    Inline method bodies and method declarations are skipped; function-pointer
+    members, brace-initialized members and nested anonymous
+    unions/aggregates are kept because they contribute to the layout. Both
+    preprocessor branches of a declaration are retained ( the fingerprint is
+    conservative and does not claim to evaluate endianness or platform macros ).
     """
     body = re.sub(r"\b(?:public|private|protected)\s*:", " ", body)
     members = []
@@ -287,7 +464,7 @@ def extract_layout_members(body):
         if character == "{":
             prefix = clean_whitespace(body[start:index])
             closing = matching_brace(body, index)
-            if "(" in prefix:
+            if _inline_method_prefix(prefix):
                 # An inline method body ends at the closing brace. Unlike a
                 # nested type declaration it is not normally followed by ';',
                 # so never scan forward to the next member's semicolon.
@@ -299,31 +476,34 @@ def extract_layout_members(body):
                 index = following
                 start = index
                 continue
-            semicolon = body.find(";", closing + 1)
-            next_opening = body.find("{", closing + 1)
-            if semicolon == -1 or 0 <= next_opening < semicolon:
-                index = closing + 1
-                start = index
-                continue
+            semicolon = _find_declaration_end(body, closing + 1)
+            if semicolon is None:
+                raise ValueError("unterminated member declaration")
             trailing = clean_whitespace(body[closing + 1 : semicolon])
-            if re.search(r"\benum\b", prefix) or re.match(
-                r"^(typedef|using|friend|static)\b", prefix
+            stripped = prefix.lstrip()
+            if re.search(r"\benum\b", stripped) or re.match(
+                r"^(typedef|using|friend|static|template)\b", stripped
             ):
                 index = semicolon + 1
                 start = index
                 continue
-            named = re.match(r"^(struct|class|union)\s+(\w+)", prefix)
+            named = re.match(r"^(struct|class|union)\s+(\w+)", stripped)
             if named and not trailing:
                 index = semicolon + 1
                 start = index
                 continue
-            if re.match(r"^(struct|class|union)\b", prefix):
+            if re.match(r"^(struct|class|union)\b", stripped):
                 statement = clean_whitespace(body[start:semicolon])
-                if statement and not _skip_layout_declaration(statement):
+                if statement:
                     members.append(statement)
                 index = semicolon + 1
                 start = index
                 continue
+            # A data member with a brace initializer, including brace
+            # initializers of function-pointer members.
+            statement = clean_whitespace(body[start:semicolon])
+            if statement and not _skip_layout_declaration(statement):
+                members.append(statement)
             index = semicolon + 1
             start = index
             continue
@@ -438,20 +618,29 @@ def interface_version_macro(class_name):
 
 def parse_headers(label, directory, header_names, warnings):
     """Parse one SDK header directory into interface/method records."""
-    files = []
-    for name in sorted(set(header_names)):
-        path = directory / name
-        if not path.exists():
-            matches = sorted(directory.rglob(name))
-            if not matches:
-                warnings.append(f"{label}: header {name} is missing")
-                continue
-            path = matches[0]
-        files.append(path)
-
+    directory = Path(directory)
     raw = {}
-    for path in files:
-        raw[path.name] = path.read_text(encoding="utf-8-sig", errors="replace")
+    for name in sorted(set(header_names)):
+        matches = sorted(
+            {
+                path.resolve()
+                for path in directory.rglob(name)
+                if path.is_file()
+            }
+        )
+        if not matches:
+            raise ValueError(
+                f"{label}: required header {name} is missing from {directory}"
+            )
+        contents = [path.read_bytes() for path in matches]
+        if any(content != contents[0] for content in contents[1:]):
+            raise ValueError(
+                f"{label}: header {name} has multiple different copies: "
+                + ", ".join(str(path) for path in matches)
+            )
+        raw[name] = matches[0].read_text(
+            encoding="utf-8-sig", errors="replace"
+        )
 
     macros = {}
     for text in raw.values():
@@ -501,7 +690,7 @@ def parse_headers(label, directory, header_names, warnings):
     return {
         "label": label,
         "files": {
-            name: hashlib.sha256(text.encode("utf-8")).hexdigest()
+            name: header_digest(text)
             for name, text in raw.items()
         },
         "interfaces": found,
@@ -512,20 +701,21 @@ def parse_headers(label, directory, header_names, warnings):
 def assign_vtable_slots(methods):
     """Assign MSVC x86/x64 vtable slots from header declaration order.
 
-    MSVC reverses the order of same-name overloads inside each overload group.
-    All other methods keep their declaration position. This was validated
-    against every method in the checked-in catalog: 465/465 slots match.
+    MSVC places every same-name overload group at the position of that name's
+    first declaration and reverses the group there. All other methods keep
+    their declaration order.
     """
-    ordered = [dict(method) for method in methods]
-    positions = {}
-    for index, method in enumerate(ordered):
-        positions.setdefault(method["name"], []).append(index)
-    for group in positions.values():
-        if len(group) < 2:
+    declared = [dict(method) for method in methods]
+    ordered = []
+    emitted = set()
+    for method in declared:
+        name = method["name"]
+        if name in emitted:
             continue
-        entries = [ordered[index] for index in group]
-        for index, entry in zip(group, reversed(entries)):
-            ordered[index] = entry
+        emitted.add(name)
+        ordered.extend(
+            reversed([entry for entry in declared if entry["name"] == name])
+        )
     for slot, method in enumerate(ordered):
         method["slot"] = slot
     return ordered

@@ -1,4 +1,4 @@
-﻿
+
 Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 18
 VisualStudioVersion = 18.14.12504.191
@@ -87,6 +87,10 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "dependencies", "dependencie
 		dependencies\MinHook\LICENSE.txt = dependencies\MinHook\LICENSE.txt
 		dependencies\MinHook\MinHook.x64s.lib = dependencies\MinHook\MinHook.x64s.lib
 		dependencies\MinHook\MinHook.x86s.lib = dependencies\MinHook\MinHook.x86s.lib
+		dependencies\UPX\COPYING = dependencies\UPX\COPYING
+		dependencies\UPX\dependency.json = dependencies\UPX\dependency.json
+		dependencies\UPX\LICENSE = dependencies\UPX\LICENSE
+		dependencies\UPX\win-x64\upx.exe = dependencies\UPX\win-x64\upx.exe
 	EndProjectSection
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SteamShim.Shell", "src\SteamShim.Shell\SteamShim.Shell.csproj", "{27B84706-D17F-48D8-B304-5C41F28BD6F0}"

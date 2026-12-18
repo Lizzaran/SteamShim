@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -9,7 +8,7 @@ unsafe partial class Program
     static void TestNativeLoaderLockChecks()
     {
         TestLoaderLockDetectionFailSafe();
-        TestSteamClientPathEnvironmentChannel();
+        TestSteamClientPathChannel();
     }
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
@@ -231,14 +230,18 @@ unsafe partial class Program
 
     // ---- client path channel coordination ----
 
-    static void TestSteamClientPathEnvironmentChannel()
+    static void TestSteamClientPathChannel()
     {
         nint loadedHandle = 0;
+        var previousPath = (string?)NativePrivateField("publishedSteamClientPath").GetValue(null);
+        var previousEnvironment = Environment.GetEnvironmentVariable("STEAMSHIM_CLIENT_PATH");
         try
         {
+            // The old environment channel must stay untouched and unset.
+            Environment.SetEnvironmentVariable("STEAMSHIM_CLIENT_PATH", null);
             using (var scope = new NativeIsolationScope(forceClientHandle: true, newClientHandle: 0))
             {
-                Environment.SetEnvironmentVariable(Native.SteamClientPathEnvironmentVariable, null);
+                NativePrivateField("publishedSteamClientPath").SetValue(null, "");
                 var loadSteamClient = typeof(Native).GetMethod(
                     "LoadSteamClient",
                     BindingFlags.Static | BindingFlags.NonPublic
@@ -259,9 +262,9 @@ unsafe partial class Program
                 }
                 Check(
                     loadError is IOException
-                        && Environment.GetEnvironmentVariable(Native.SteamClientPathEnvironmentVariable)
-                            is null,
-                    "a failed client load does not publish STEAMSHIM_CLIENT_PATH"
+                        && Environment.GetEnvironmentVariable("STEAMSHIM_CLIENT_PATH") is null
+                        && Native.PublishedSteamClientPath.Length == 0,
+                    "a failed client load publishes neither the environment variable nor the in-process path"
                 );
 
                 loadSteamClient.Invoke(
@@ -269,10 +272,7 @@ unsafe partial class Program
                     new object[] { Path.Combine(Environment.SystemDirectory, "ntdll.dll") }
                 );
                 loadedHandle = (nint)NativePrivateField("steamClientHandle").GetValue(null)!;
-                Check(
-                    loadedHandle != 0,
-                    "LoadSteamClient publishes the loaded original client under the test fixture"
-                );
+                Check(loadedHandle != 0, "LoadSteamClient loads the original client under the test fixture");
 
                 var buffer = new StringBuilder(1024);
                 var length = GetModuleFileNameW(loadedHandle, buffer, buffer.Capacity);
@@ -280,18 +280,22 @@ unsafe partial class Program
                     length > 0 && length < buffer.Capacity
                         ? Path.GetFullPath(buffer.ToString(0, (int)length))
                         : "";
-                var value = Environment.GetEnvironmentVariable(Native.SteamClientPathEnvironmentVariable);
-                var expected =
-                    Environment.ProcessId.ToString(CultureInfo.InvariantCulture) + "|" + loadedPath;
                 Check(
                     loadedPath.Length != 0
-                        && string.Equals(value, expected, StringComparison.OrdinalIgnoreCase),
-                    "STEAMSHIM_CLIENT_PATH is '<pid>|<full loaded steamclient path>' for this process"
+                        && string.Equals(
+                            Native.PublishedSteamClientPath,
+                            loadedPath,
+                            StringComparison.OrdinalIgnoreCase
+                        )
+                        && Environment.GetEnvironmentVariable("STEAMSHIM_CLIENT_PATH") is null,
+                    "the authenticated client path is held only in process, not in the environment"
                 );
             }
         }
         finally
         {
+            NativePrivateField("publishedSteamClientPath").SetValue(null, previousPath ?? "");
+            Environment.SetEnvironmentVariable("STEAMSHIM_CLIENT_PATH", previousEnvironment);
             // Free only after the scope restored the previous handle: a freed
             // handle must never remain visible in the global test state.
             if (loadedHandle != 0)

@@ -142,13 +142,88 @@ try:
     key = winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, keyname, 0, winreg.KEY_ALL_ACCESS)
     mock = str(folder / "steamclient-mock.dll")
     winreg.SetValueEx(key, "SteamClientDll64", 0, winreg.REG_SZ, mock)
-    # Querying invokes our RegQueryValueExW hook and loads only the mock DLL.
+    # Querying still loads only the mock DLL internally, but answers with the
+    # real registry value; the later LoadLibrary of that path is redirected to
+    # the shim by the LoadLibrary hooks.
     actual = winreg.QueryValueEx(key, "SteamClientDll64")[0]
     check(
-        actual.lower() == str(args.dll.resolve()).lower(),
-        "registry path interception: " + repr(actual) + " " + repr(get_error()),
+        actual.lower() == mock.lower(),
+        "registry value is returned unchanged: " + repr(actual) + " " + repr(get_error()),
     )
+    kernel.GetEnvironmentVariableW.argtypes = [c.c_wchar_p, c.c_wchar_p, c.c_uint32]
+    kernel.GetEnvironmentVariableW.restype = c.c_uint32
+    env_probe = c.create_unicode_buffer(2)
+    check(
+        kernel.GetEnvironmentVariableW("STEAMSHIM_CLIENT_PATH", env_probe, len(env_probe)) == 0,
+        "the client path channel never uses the environment",
+    )
+    wrong_bits_name = "SteamClientDll" if c.sizeof(c.c_void_p) == 8 else "SteamClientDll64"
+    wrong_bits_value = r"C:\OtherSteam\steamclient.dll"
+    winreg.SetValueEx(key, wrong_bits_name, 0, winreg.REG_SZ, wrong_bits_value)
+    check(
+        winreg.QueryValueEx(key, wrong_bits_name)[0].lower() == wrong_bits_value.lower(),
+        "the wrong-bitness client value is returned unchanged",
+    )
+    winreg.DeleteValue(key, wrong_bits_name)
+    try:
+        winreg.QueryValueEx(key, wrong_bits_name)
+        check(False, "a missing SteamClientDll value must keep its original error")
+    except FileNotFoundError:
+        pass
+
+    kernel.GetModuleHandleW.argtypes = [c.c_wchar_p]
+    kernel.GetModuleHandleW.restype = c.c_void_p
+    loaded_client = kernel.GetModuleHandleW(Path(mock).name)
+    check(
+        loaded_client not in (None, 0) and loaded_client != library._handle,
+        "the original client is still loaded internally (thread-static bypass)",
+    )
+
+    kernel.LoadLibraryW.argtypes = [c.c_wchar_p]
+    kernel.LoadLibraryW.restype = c.c_void_p
+    kernel.LoadLibraryA.argtypes = [c.c_char_p]
+    kernel.LoadLibraryA.restype = c.c_void_p
+    kernel.LoadLibraryExW.argtypes = [c.c_wchar_p, c.c_void_p, c.c_uint32]
+    kernel.LoadLibraryExW.restype = c.c_void_p
+    kernel.LoadLibraryExA.argtypes = [c.c_char_p, c.c_void_p, c.c_uint32]
+    kernel.LoadLibraryExA.restype = c.c_void_p
+    shim = library._handle
+    for label, loaded in [
+        ("W", kernel.LoadLibraryW(mock)),
+        ("A", kernel.LoadLibraryA(mock.encode("mbcs"))),
+        ("ExW", kernel.LoadLibraryExW(mock, None, 0)),
+        ("ExA", kernel.LoadLibraryExA(mock.encode("mbcs"), None, 0)),
+        ("W-extended", kernel.LoadLibraryW("\\\\?\\" + mock)),
+        ("W-case", kernel.LoadLibraryW(mock.upper())),
+    ]:
+        check(
+            loaded == shim,
+            "resolved original-client path redirects via LoadLibrary" + label,
+        )
+    check(
+        kernel.LoadLibraryW(str(folder / "missing" / "steamclient64.dll")) in (None, 0),
+        "a non-matching steamclient path is not redirected to the shim",
+    )
+    kernel.GetShortPathNameW.argtypes = [c.c_wchar_p, c.c_wchar_p, c.c_uint32]
+    kernel.GetShortPathNameW.restype = c.c_uint32
+    short = c.create_unicode_buffer(32768)
+    if kernel.GetShortPathNameW(mock, short, len(short)) and short.value.lower() != mock.lower():
+        check(
+            kernel.LoadLibraryW(short.value) == shim,
+            "8.3 short original-client path redirects to the shim",
+        )
+
     advapi = c.WinDLL("advapi32")
+    query_w = advapi.RegQueryValueExW
+    query_w.argtypes = [
+        c.c_void_p,
+        c.c_wchar_p,
+        c.c_void_p,
+        c.c_void_p,
+        c.c_void_p,
+        c.POINTER(c.c_uint32),
+    ]
+    query_w.restype = c.c_long
     query_a = advapi.RegQueryValueExA
     query_a.argtypes = [
         c.c_void_p,
@@ -161,6 +236,25 @@ try:
     query_a.restype = c.c_long
     length = c.c_uint32()
     check(
+        query_w(int(key), "SteamClientDll64", None, None, None, c.byref(length)) == 0,
+        "wide registry size query",
+    )
+    wide_buffer = c.create_unicode_buffer(max(length.value, 32768))
+    length.value = len(wide_buffer)
+    check(
+        query_w(
+            int(key),
+            "SteamClientDll64",
+            None,
+            None,
+            wide_buffer,
+            c.byref(length),
+        )
+        == 0
+        and wide_buffer.value.lower() == mock.lower(),
+        "wide registry path is returned unchanged",
+    )
+    check(
         query_a(int(key), b"SteamClientDll64", None, None, None, c.byref(length)) == 0,
         "ANSI registry size query",
     )
@@ -168,14 +262,59 @@ try:
     length.value = len(buffer)
     check(
         query_a(int(key), b"SteamClientDll64", None, None, buffer, c.byref(length)) == 0
-        and buffer.value.decode("mbcs").lower() == str(args.dll.resolve()).lower(),
-        "ANSI registry path interception",
+        and buffer.value.decode("mbcs").lower() == mock.lower(),
+        "ANSI registry path is returned unchanged",
     )
     length.value = 1
     check(
         query_a(int(key), b"SteamClientDll64", None, None, buffer, c.byref(length)) == 234,
         "small registry buffer",
     )
+
+    reg_get_w = advapi.RegGetValueW
+    reg_get_w.argtypes = [
+        c.c_void_p,
+        c.c_wchar_p,
+        c.c_wchar_p,
+        c.c_uint32,
+        c.POINTER(c.c_uint32),
+        c.c_void_p,
+        c.POINTER(c.c_uint32),
+    ]
+    reg_get_w.restype = c.c_long
+    reg_get_a = advapi.RegGetValueA
+    reg_get_a.argtypes = [
+        c.c_void_p,
+        c.c_char_p,
+        c.c_char_p,
+        c.c_uint32,
+        c.POINTER(c.c_uint32),
+        c.c_void_p,
+        c.POINTER(c.c_uint32),
+    ]
+    reg_get_a.restype = c.c_long
+    # RegGetValue requires RRF_RT_REG_SZ ( 0x2 ) and a real data buffer.
+    wide_value = c.create_unicode_buffer(32768)
+    length.value = len(wide_value) * c.sizeof(c.c_wchar)
+    check(
+        reg_get_w(
+            int(key), None, "SteamClientDll64", 2, None, wide_value, c.byref(length)
+        )
+        == 0
+        and wide_value.value.lower() == mock.lower(),
+        "RegGetValueW returns the real path unchanged",
+    )
+    ansi_value = c.create_string_buffer(32768)
+    length.value = len(ansi_value)
+    check(
+        reg_get_a(
+            int(key), None, b"SteamClientDll64", 2, None, ansi_value, c.byref(length)
+        )
+        == 0
+        and ansi_value.value.decode("mbcs").lower() == mock.lower(),
+        "RegGetValueA returns the real path unchanged",
+    )
+
     kernel.GetProcAddress.argtypes = [c.c_void_p, c.c_void_p]
     kernel.GetProcAddress.restype = c.c_void_p
     exports = json.loads(
@@ -232,7 +371,9 @@ try:
     c.CFUNCTYPE(None, c.c_void_p, c.c_void_p, c.c_int, c.c_char_p)(ut[5])(
         user, c.byref(game), 7, b"hello"
     )
-    mock_lib = c.CDLL(mock)
+    # A fresh LoadLibrary of the resolved original-client path now redirects
+    # to the shim. Attach to the already-loaded real mock module by handle.
+    mock_lib = c.CDLL(mock, handle=int(loaded_client))
     mock_lib.MockTrackedValue.restype = c.c_uint64
     check(
         game.value == 12345 and mock_lib.MockTrackedValue() == 12345,

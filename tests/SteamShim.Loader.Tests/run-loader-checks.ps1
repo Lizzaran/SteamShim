@@ -4,6 +4,10 @@
 # Run this suite NON-ELEVATED: an elevated loader correctly refuses the
 # user-writable artifacts/loader-dist fixtures. The elevated scenarios
 # simulate an elevated token through STEAMSHIM_LOADER_TEST_ELEVATED=1 instead.
+# The shim-sidecar scenarios also set STEAMSHIM_LOADER_TEST_TRUSTED_USER=1 so
+# a private user-owned fixture directory can stand in for an
+# administrator-owned one while elevation is simulated (never honored by a
+# real elevated token).
 
 param(
     [string]$Configuration = "Release",
@@ -32,6 +36,7 @@ $distTestsDecoy = Join-Path $dist "tests\decoy"
 $distTestsFakeShim = Join-Path $dist "tests\fakeshim"
 $distTestsHiddenMap = Join-Path $dist "tests\hiddenmap"
 $distTestsHiddenSibling = Join-Path $dist "tests\hiddensibling"
+$distTestsNoLog = Join-Path $dist "tests\nolog"
 $markerDir = Join-Path $env:TEMP "SteamShim.Loader.Tests"
 # Elevated scenarios: a trusted configuration file the unprivileged test
 # user can read but not modify ( win.ini / hosts are owned by SYSTEM /
@@ -94,7 +99,7 @@ function Get-PubDir([string]$ProjectName, [string]$Rid) {
     Join-Path $binMan "$ProjectName\$Configuration\$Tfm\$Rid\publish"
 }
 
-New-Item -ItemType Directory -Force -Path $dist, $distTests64, $distTests86, $distTestsIni, (Join-Path $distTestsSleep 'x86'), $distTestsW, $distTestsW2, $distTestsIni86, $distTestsAttach, $distTestsAppId, $distTestsChildDir, $distTestsChildOther, (Join-Path $distTestsMissingSib 'x86'), $distTestsRecover, $distTestsDecoy, $distTestsFakeShim, $distTestsHiddenMap, $distTestsHiddenSibling | Out-Null
+New-Item -ItemType Directory -Force -Path $dist, $distTests64, $distTests86, $distTestsIni, (Join-Path $distTestsSleep 'x86'), $distTestsW, $distTestsW2, $distTestsIni86, $distTestsAttach, $distTestsAppId, $distTestsChildDir, $distTestsChildOther, (Join-Path $distTestsMissingSib 'x86'), $distTestsRecover, $distTestsDecoy, $distTestsFakeShim, $distTestsHiddenMap, $distTestsHiddenSibling, $distTestsNoLog | Out-Null
 
 Copy-Item (Join-Path (Get-PubDir 'SteamShim.Loader' 'win-x86') 'SteamShim.Loader.exe') (Join-Path $dist 'SteamShim.Loader.x86.exe') -Force
 Copy-Item (Join-Path (Get-PubDir 'SteamShim.Loader' 'win-x64') 'SteamShim.Loader.exe') (Join-Path $dist 'SteamShim.Loader.exe') -Force
@@ -105,6 +110,8 @@ Copy-Item (Join-Path $distTests64 'LoaderTestTarget.exe') $distTestsChildOther -
 Copy-Item (Join-Path (Get-PubDir 'LoaderTestGui' 'win-x64') 'LoaderTestGui.exe') $distTests64 -Force
 Copy-Item (Join-Path (Get-PubDir 'LoaderTestDll' 'win-x64') 'LoaderTestDll.dll') $distTests64 -Force
 Copy-Item (Join-Path $distTests64 'LoaderTestDll.dll') (Join-Path $distTests64 'LoaderTestDll2.dll') -Force
+Copy-Item (Join-Path $distTests64 'LoaderTestTarget.exe') $distTestsNoLog -Force
+Copy-Item (Join-Path $distTests64 'LoaderTestDll.dll') $distTestsNoLog -Force
 Copy-Item (Join-Path (Get-PubDir 'LoaderTestTarget' 'win-x86') 'LoaderTestTarget.exe') $distTests86 -Force
 Copy-Item (Join-Path (Get-PubDir 'LoaderTestDll' 'win-x86') 'LoaderTestDll.dll') $distTests86 -Force
 Copy-Item (Join-Path (Get-PubDir 'LoaderTestSleep' 'win-x64') 'LoaderTestSleep.exe') (Join-Path $distTestsSleep 'x86\SteamShim.Loader.exe') -Force
@@ -1226,6 +1233,862 @@ HideModule=true
 "@ | Set-Content (Join-Path $distTestsHiddenSibling 'SteamShim.ini') -Encoding UTF8
     & $loader "--exe=$(Join-Path $distTestsHiddenSibling 'LoaderTestLauncher.exe')" "--dll=$(Join-Path $distTestsHiddenSibling 'SteamShim.dll')" '--inject=LoaderTestTarget.exe' '--verify' '--bootstrap=LoaderTestHideModule' '--verbose' "--args=$distTestsHiddenSibling" '--linger=1'
 } -ExpectInOutput @('Injected (via SteamShim.Loader.x86.exe)', 'cloaked from the module lists by HideModule') -ExpectAbsentInOutput @('is not loaded from the injected path') -ExpectMarkers @('hidden_*.txt') -ExpectExitCode 0 -MaxSeconds 30
+
+# Elevated shim-sidecar trust. The fixture directory lives below the user's
+# LocalAppData (whose ancestors grant other principals read-only access) and
+# is made private for the test user. The test-only simulated-trust hook makes
+# the invoking user's SID count as trusted while elevation is simulated, so
+# the directory stands in for an administrator-owned install location. The
+# untrusted sidecar gets an explicit write ACE for BUILTIN\Users and must be
+# refused; the trusted sidecar inherits only the fixture's trusted ACEs.
+$trustedFixture = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'SteamShim.Loader.Tests.Trusted.x86'
+$trustedFixture64 = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'SteamShim.Loader.Tests.Trusted.x64'
+$currentUserSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+foreach ($dir in @($trustedFixture, $trustedFixture64)) {
+    if (Test-Path $dir) { Remove-Item $dir -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    & icacls $dir /inheritance:r /grant:r "*${currentUserSid}:(OI)(CI)F" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "icacls failed for '$dir'" }
+}
+Copy-Item (Join-Path $dist 'SteamShim.Loader.exe') (Join-Path $trustedFixture 'SteamShim.Loader.exe') -Force
+Copy-Item (Join-Path $dist 'SteamShim.Loader.x86.exe') (Join-Path $trustedFixture 'SteamShim.Loader.x86.exe') -Force
+Copy-Item (Join-Path $distTestsHiddenSibling 'SteamShim.dll') (Join-Path $trustedFixture 'SteamShim.dll') -Force
+Copy-Item (Join-Path $distTestsHiddenMap 'SteamShim.dll') (Join-Path $trustedFixture64 'SteamShim.dll') -Force
+
+try {
+    Invoke-Scenario 'elevated trusted shim with user-writable sidecar is refused' {
+        Set-Content (Join-Path $trustedFixture64 'SteamShim.ini') "[Misc]`nHideModule=true`n" -Encoding UTF8
+        & icacls (Join-Path $trustedFixture64 'SteamShim.ini') /grant '*S-1-5-32-545:M' | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "icacls failed for the untrusted sidecar" }
+        $previousElevated = $env:STEAMSHIM_LOADER_TEST_ELEVATED
+        $previousTrustedUser = $env:STEAMSHIM_LOADER_TEST_TRUSTED_USER
+        try {
+            $env:STEAMSHIM_LOADER_TEST_ELEVATED = '1'
+            $env:STEAMSHIM_LOADER_TEST_TRUSTED_USER = '1'
+            & $loader "--exe=$(Join-Path $env:WINDIR 'System32\cmd.exe')" "--dll=$(Join-Path $trustedFixture64 'SteamShim.dll')" "--workdir=$(Join-Path $env:WINDIR 'System32')" "--ini=$trustedSystemIni" '--bootstrap=off' '--linger=1' '--verbose'
+        }
+        finally {
+            if ($null -eq $previousElevated) { Remove-Item Env:STEAMSHIM_LOADER_TEST_ELEVATED -ErrorAction SilentlyContinue }
+            else { $env:STEAMSHIM_LOADER_TEST_ELEVATED = $previousElevated }
+            if ($null -eq $previousTrustedUser) { Remove-Item Env:STEAMSHIM_LOADER_TEST_TRUSTED_USER -ErrorAction SilentlyContinue }
+            else { $env:STEAMSHIM_LOADER_TEST_TRUSTED_USER = $previousTrustedUser }
+        }
+    } -ExpectInOutput @('Refusing to use shim configuration', 'while running elevated', 'has write-like access') -ExpectAbsentInOutput @('Injected:') -ExpectAbsentMarkers @('target_*.txt') -ExpectExitCode 2 -MaxSeconds 20
+
+    # A contradictory explicit map (HideModule=false) versus an untrusted
+    # user-writable sidecar (HideModule=true) must never enable the hidden-module
+    # verification exception. On --attach the loader cannot set the running
+    # target's environment, so an elevated loader validates the sidecar and
+    # refuses it before injecting.
+    $contradictoryMapText = @"
+[Misc]
+HideModule=false
+
+[Loader]
+Bootstrap=LoaderTestHideModule
+Verify=true
+"@
+    $contradictoryMap = New-TestIniMap $contradictoryMapText
+    try {
+        Invoke-Scenario 'elevated untrusted sidecar cannot enable the hidden-module verification exception' {
+            Set-Content (Join-Path $trustedFixture 'SteamShim.ini') "[Misc]`nHideModule=true`n" -Encoding UTF8
+            & icacls (Join-Path $trustedFixture 'SteamShim.ini') /grant '*S-1-5-32-545:M' | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "icacls failed for the untrusted sidecar" }
+            $p = Start-Process -FilePath (Join-Path $distTests86 'LoaderTestTarget.exe') -ArgumentList '-waitlong' -PassThru -WindowStyle Hidden
+            Start-Sleep -Milliseconds 600
+            $previousElevated = $env:STEAMSHIM_LOADER_TEST_ELEVATED
+            $previousTrustedUser = $env:STEAMSHIM_LOADER_TEST_TRUSTED_USER
+            try {
+                $env:STEAMSHIM_LOADER_TEST_ELEVATED = '1'
+                $env:STEAMSHIM_LOADER_TEST_TRUSTED_USER = '1'
+                & (Join-Path $trustedFixture 'SteamShim.Loader.exe') "--attach=$($p.Id)" "--dll=$(Join-Path $trustedFixture 'SteamShim.dll')" "--ini-map=$($contradictoryMap.Name)" '--verify' '--verbose'
+                $attachExit = $LASTEXITCODE
+            }
+            finally {
+                if ($null -eq $previousElevated) { Remove-Item Env:STEAMSHIM_LOADER_TEST_ELEVATED -ErrorAction SilentlyContinue }
+                else { $env:STEAMSHIM_LOADER_TEST_ELEVATED = $previousElevated }
+                if ($null -eq $previousTrustedUser) { Remove-Item Env:STEAMSHIM_LOADER_TEST_TRUSTED_USER -ErrorAction SilentlyContinue }
+                else { $env:STEAMSHIM_LOADER_TEST_TRUSTED_USER = $previousTrustedUser }
+            }
+            try { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } catch {}
+            $global:LASTEXITCODE = $attachExit
+        } -ExpectInOutput @('Refusing to use shim configuration', 'while running elevated', 'has write-like access') -ExpectAbsentInOutput @('Injected (via SteamShim.Loader.x86.exe)', 'cloaked from the module lists by HideModule') -ExpectAbsentMarkers @('hidden_*.txt') -ExpectExitCode 2 -MaxSeconds 25
+    }
+    finally {
+        Close-TestIniMap $contradictoryMap
+    }
+
+    # Positive control: a trusted sidecar still enables the hidden-module
+    # sibling verification exception under simulated elevation.
+    Invoke-Scenario 'elevated trusted sidecar keeps hidden-module sibling verification working' {
+        $trustedSidecar = Join-Path $trustedFixture 'SteamShim.ini'
+        if (Test-Path $trustedSidecar) { Remove-Item $trustedSidecar -Force }
+        Set-Content $trustedSidecar "[Misc]`nHideModule=true`n" -Encoding UTF8
+        $p = Start-Process -FilePath (Join-Path $distTests86 'LoaderTestTarget.exe') -ArgumentList '-waitlong' -PassThru -WindowStyle Hidden
+        Start-Sleep -Milliseconds 600
+        $previousElevated = $env:STEAMSHIM_LOADER_TEST_ELEVATED
+        $previousTrustedUser = $env:STEAMSHIM_LOADER_TEST_TRUSTED_USER
+        try {
+            $env:STEAMSHIM_LOADER_TEST_ELEVATED = '1'
+            $env:STEAMSHIM_LOADER_TEST_TRUSTED_USER = '1'
+            & (Join-Path $trustedFixture 'SteamShim.Loader.exe') "--attach=$($p.Id)" "--dll=$(Join-Path $trustedFixture 'SteamShim.dll')" "--ini=$trustedSystemIni" '--verify' '--bootstrap=LoaderTestHideModule' '--verbose'
+            $attachExit = $LASTEXITCODE
+        }
+        finally {
+            if ($null -eq $previousElevated) { Remove-Item Env:STEAMSHIM_LOADER_TEST_ELEVATED -ErrorAction SilentlyContinue }
+            else { $env:STEAMSHIM_LOADER_TEST_ELEVATED = $previousElevated }
+            if ($null -eq $previousTrustedUser) { Remove-Item Env:STEAMSHIM_LOADER_TEST_TRUSTED_USER -ErrorAction SilentlyContinue }
+            else { $env:STEAMSHIM_LOADER_TEST_TRUSTED_USER = $previousTrustedUser }
+        }
+        try { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } catch {}
+        $global:LASTEXITCODE = $attachExit
+    } -ExpectInOutput @('Elevated trust policy: verified and locked shim configuration', 'Injected (via SteamShim.Loader.x86.exe)', 'cloaked from the module lists by HideModule') -ExpectAbsentInOutput @('is not loaded from the injected path', 'Refusing to use shim configuration') -ExpectMarkers @('hidden_*.txt') -ExpectExitCode 0 -MaxSeconds 30
+
+    # An explicit map without HideModule overrides a HideModule=true sidecar:
+    # the parent must not apply the hidden-module verification exception, so
+    # the module hidden by the fixture bootstrap is a verification failure.
+    $overrideMapText = @"
+[Misc]
+HideModule=false
+
+[Loader]
+Bootstrap=LoaderTestHideModule
+Verify=true
+"@
+    $overrideMap = New-TestIniMap $overrideMapText
+    try {
+        Invoke-Scenario 'explicit ini-map HideModule=false overrides a HideModule=true sidecar' {
+            @"
+[Misc]
+HideModule=true
+"@ | Set-Content (Join-Path $distTestsHiddenSibling 'SteamShim.ini') -Encoding UTF8
+            $p = Start-Process -FilePath (Join-Path $distTestsHiddenSibling 'LoaderTestTarget.exe') -ArgumentList '-waitlong' -PassThru -WindowStyle Hidden
+            Start-Sleep -Milliseconds 600
+            & $loader "--attach=$($p.Id)" "--dll=$(Join-Path $distTestsHiddenSibling 'SteamShim.dll')" "--ini-map=$($overrideMap.Name)" '--verify' '--verbose'
+            $attachExit = $LASTEXITCODE
+            try { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } catch {}
+            $global:LASTEXITCODE = $attachExit
+        } -ExpectInOutput @('is not loaded from the injected path', 'Verification:') -ExpectAbsentInOutput @('Injected (via SteamShim.Loader.x86.exe)', 'cloaked from the module lists by HideModule') -ExpectMarkers @('hidden_*.txt') -ExpectExitCode 4 -MaxSeconds 30
+    }
+    finally {
+        Close-TestIniMap $overrideMap
+    }
+
+    # The same explicit map under simulated elevation: even a trusted
+    # HideModule=true sidecar must not grant the verification exception when
+    # the authoritative map says HideModule=false.
+    $elevatedOverrideMap = New-TestIniMap $overrideMapText
+    try {
+        Invoke-Scenario 'elevated explicit ini-map HideModule=false overrides a trusted HideModule=true sidecar' {
+            $trustedSidecar = Join-Path $trustedFixture 'SteamShim.ini'
+            if (Test-Path $trustedSidecar) { Remove-Item $trustedSidecar -Force }
+            Set-Content $trustedSidecar "[Misc]`nHideModule=true`n" -Encoding UTF8
+            $p = Start-Process -FilePath (Join-Path $distTests86 'LoaderTestTarget.exe') -ArgumentList '-waitlong' -PassThru -WindowStyle Hidden
+            Start-Sleep -Milliseconds 600
+            $previousElevated = $env:STEAMSHIM_LOADER_TEST_ELEVATED
+            $previousTrustedUser = $env:STEAMSHIM_LOADER_TEST_TRUSTED_USER
+            try {
+                $env:STEAMSHIM_LOADER_TEST_ELEVATED = '1'
+                $env:STEAMSHIM_LOADER_TEST_TRUSTED_USER = '1'
+                & (Join-Path $trustedFixture 'SteamShim.Loader.exe') "--attach=$($p.Id)" "--dll=$(Join-Path $trustedFixture 'SteamShim.dll')" "--ini-map=$($elevatedOverrideMap.Name)" '--verify' '--verbose'
+                $attachExit = $LASTEXITCODE
+            }
+            finally {
+                if ($null -eq $previousElevated) { Remove-Item Env:STEAMSHIM_LOADER_TEST_ELEVATED -ErrorAction SilentlyContinue }
+                else { $env:STEAMSHIM_LOADER_TEST_ELEVATED = $previousElevated }
+                if ($null -eq $previousTrustedUser) { Remove-Item Env:STEAMSHIM_LOADER_TEST_TRUSTED_USER -ErrorAction SilentlyContinue }
+                else { $env:STEAMSHIM_LOADER_TEST_TRUSTED_USER = $previousTrustedUser }
+            }
+            try { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } catch {}
+            $global:LASTEXITCODE = $attachExit
+        } -ExpectInOutput @('Elevated trust policy: verified and locked shim configuration', 'is not loaded from the injected path', 'Verification:') -ExpectAbsentInOutput @('Injected (via SteamShim.Loader.x86.exe)', 'cloaked from the module lists by HideModule') -ExpectMarkers @('hidden_*.txt') -ExpectExitCode 4 -MaxSeconds 30
+    }
+    finally {
+        Close-TestIniMap $elevatedOverrideMap
+    }
+}
+finally {
+    foreach ($dir in @($trustedFixture, $trustedFixture64)) {
+        if (Test-Path $dir) { Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+}
+
+# ---------------------------------------------------------------------------
+# W-01: SetErrorMode capture/restore. The loader suppresses the target's
+# process-wide hard-error mode only while a load can still raise the modal
+# "Bad Image" dialog and restores the previously captured mode afterwards.
+# ---------------------------------------------------------------------------
+function Get-ErrorModeMarkerValue {
+    param([string]$Kind)
+    $file = Get-ChildItem $markerDir -Filter "error_${Kind}_*.txt" -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+    if ($null -eq $file) { return -1 }
+    return [int](Get-Content $file.FullName -Raw)
+}
+
+function Wait-MarkerFile {
+    param(
+        [string]$Pattern,
+        [int]$TimeoutMs = 10000,
+        [string]$Directory = $markerDir
+    )
+    $deadline = [DateTime]::UtcNow.AddMilliseconds($TimeoutMs)
+    do {
+        $file = Get-ChildItem $Directory -Filter $Pattern -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+        if ($null -ne $file) { return $file }
+        Start-Sleep -Milliseconds 25
+    } while ([DateTime]::UtcNow -lt $deadline)
+    return $null
+}
+
+# The .NET runtime of the test fixtures already runs with the quiet mode
+# ( 0x8001 ), so direct launches cannot distinguish "restored" from "never
+# changed" by value alone. The attach scenarios therefore set a known previous
+# mode ( 0x2 ) in the target via -errormode=2 and assert that exact value is
+# restored. Direct scenarios still assert that the mode ends at the baseline and
+# that the capture/restore log lines appear on every method path.
+$script:errorModeBaseline = -1
+Invoke-Scenario 'SetErrorMode baseline (target started without the loader)' {
+    $previousTrack = $env:LOADERTEST_TRACK_ERRORMODE
+    $env:LOADERTEST_TRACK_ERRORMODE = '1'
+    try {
+        & (Join-Path $distTests64 'LoaderTestTarget.exe') | Out-Null
+        $initial = Get-ErrorModeMarkerValue 'initial'
+        $final = Get-ErrorModeMarkerValue 'final'
+        $script:errorModeBaseline = $initial
+        Write-Output "error-mode-baseline=$initial final=$final"
+        Write-Output "error-mode-baseline-eq=$($initial -eq $final)"
+    }
+    finally {
+        if ($null -eq $previousTrack) { Remove-Item Env:LOADERTEST_TRACK_ERRORMODE -ErrorAction SilentlyContinue }
+        else { $env:LOADERTEST_TRACK_ERRORMODE = $previousTrack }
+    }
+} -ExpectInOutput @('error-mode-baseline-eq=True') -MaxInjects 0 -ExpectExitCode 0 -MaxSeconds 15
+
+Invoke-Scenario 'SetErrorMode: direct auto restores before the target resumes' {
+    $previousTrack = $env:LOADERTEST_TRACK_ERRORMODE
+    $env:LOADERTEST_TRACK_ERRORMODE = '1'
+    try {
+        & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--method=auto' '--linger=1' '--verbose'
+        $loaderExit = $LASTEXITCODE
+        $initial = Get-ErrorModeMarkerValue 'initial'
+        $final = Get-ErrorModeMarkerValue 'final'
+        Write-Output "auto-initial=$initial auto-final=$final baseline=$script:errorModeBaseline"
+        Write-Output "error-mode-restored=$($initial -eq $script:errorModeBaseline -and $final -eq $script:errorModeBaseline)"
+        $global:LASTEXITCODE = $loaderExit
+    }
+    finally {
+        if ($null -eq $previousTrack) { Remove-Item Env:LOADERTEST_TRACK_ERRORMODE -ErrorAction SilentlyContinue }
+        else { $env:LOADERTEST_TRACK_ERRORMODE = $previousTrack }
+    }
+} -ExpectInOutput @(
+    'SetErrorMode: target hard-error mode set to 0x8001',
+    'SetErrorMode: target hard-error mode restored to 0x',
+    'error-mode-restored=True',
+    'Injected:'
+) -ExpectMarkers @('target_*.txt', 'error_initial_*.txt', 'error_final_*.txt') -MaxInjects 1 -ExpectExitCode 0 -MaxSeconds 20
+
+Invoke-Scenario 'SetErrorMode: fixed --method=nt restores before the target resumes' {
+    $previousTrack = $env:LOADERTEST_TRACK_ERRORMODE
+    $env:LOADERTEST_TRACK_ERRORMODE = '1'
+    try {
+        & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--method=nt' '--linger=1' '--verbose'
+        $loaderExit = $LASTEXITCODE
+        $initial = Get-ErrorModeMarkerValue 'initial'
+        $final = Get-ErrorModeMarkerValue 'final'
+        Write-Output "nt-initial=$initial nt-final=$final baseline=$script:errorModeBaseline"
+        Write-Output "error-mode-restored=$($initial -eq $script:errorModeBaseline -and $final -eq $script:errorModeBaseline)"
+        $global:LASTEXITCODE = $loaderExit
+    }
+    finally {
+        if ($null -eq $previousTrack) { Remove-Item Env:LOADERTEST_TRACK_ERRORMODE -ErrorAction SilentlyContinue }
+        else { $env:LOADERTEST_TRACK_ERRORMODE = $previousTrack }
+    }
+} -ExpectInOutput @(
+    'via NtCreateThreadEx',
+    'SetErrorMode: target hard-error mode restored to 0x',
+    'error-mode-restored=True',
+    'Injected:'
+) -ExpectMarkers @('target_*.txt', 'error_initial_*.txt', 'error_final_*.txt') -MaxInjects 1 -ExpectExitCode 0 -MaxSeconds 20
+
+Invoke-Scenario 'SetErrorMode: fixed --method=apc restores after the deferred load' {
+    $previousTrack = $env:LOADERTEST_TRACK_ERRORMODE
+    $env:LOADERTEST_TRACK_ERRORMODE = '1'
+    try {
+        & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--method=apc' '--linger=1' '--verbose'
+        $loaderExit = $LASTEXITCODE
+        $initial = Get-ErrorModeMarkerValue 'initial'
+        $final = Get-ErrorModeMarkerValue 'final'
+        Write-Output "apc-initial=$initial apc-final=$final baseline=$script:errorModeBaseline"
+        Write-Output "error-mode-restored=$($final -eq $script:errorModeBaseline)"
+        $global:LASTEXITCODE = $loaderExit
+    }
+    finally {
+        if ($null -eq $previousTrack) { Remove-Item Env:LOADERTEST_TRACK_ERRORMODE -ErrorAction SilentlyContinue }
+        else { $env:LOADERTEST_TRACK_ERRORMODE = $previousTrack }
+    }
+} -ExpectInOutput @(
+    'SetErrorMode: the target''s previous hard-error mode will be restored after the deferred',
+    'SetErrorMode: target hard-error mode restored to 0x',
+    'error-mode-restored=True',
+    'Injected:'
+) -ExpectMarkers @('target_*.txt', 'error_final_*.txt') -MaxInjects 1 -ExpectExitCode 0 -MaxSeconds 25
+
+Invoke-Scenario 'SetErrorMode: fixed --method=hijack restores after the deferred load' {
+    $previousTrack = $env:LOADERTEST_TRACK_ERRORMODE
+    $env:LOADERTEST_TRACK_ERRORMODE = '1'
+    try {
+        & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--method=hijack' '--linger=1' '--verbose'
+        $loaderExit = $LASTEXITCODE
+        $initial = Get-ErrorModeMarkerValue 'initial'
+        $final = Get-ErrorModeMarkerValue 'final'
+        Write-Output "hijack-initial=$initial hijack-final=$final baseline=$script:errorModeBaseline"
+        Write-Output "error-mode-restored=$($final -eq $script:errorModeBaseline)"
+        $global:LASTEXITCODE = $loaderExit
+    }
+    finally {
+        if ($null -eq $previousTrack) { Remove-Item Env:LOADERTEST_TRACK_ERRORMODE -ErrorAction SilentlyContinue }
+        else { $env:LOADERTEST_TRACK_ERRORMODE = $previousTrack }
+    }
+} -ExpectInOutput @(
+    'SetErrorMode: the target''s previous hard-error mode will be restored after the deferred',
+    'SetErrorMode: target hard-error mode restored to 0x',
+    'error-mode-restored=True',
+    'Injected:'
+) -ExpectMarkers @('target_*.txt', 'error_final_*.txt') -MaxInjects 1 -ExpectExitCode 0 -MaxSeconds 25
+
+Invoke-Scenario 'SetErrorMode: attach loadlib restores the captured previous mode' {
+    $previousTrack = $env:LOADERTEST_TRACK_ERRORMODE
+    $env:LOADERTEST_TRACK_ERRORMODE = '1'
+    $p = $null
+    try {
+        $p = Start-Process -FilePath (Join-Path $distTests64 'LoaderTestTarget.exe') -ArgumentList @('-waitlong', '-errormode=2') -PassThru -WindowStyle Hidden
+        $null = Wait-MarkerFile -Pattern 'error_final_*.txt' -TimeoutMs 5000
+        Start-Sleep -Milliseconds 300
+        & $loader "--attach=$($p.Id)" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--method=loadlib' '--verify' '--verbose'
+        $attachExit = $LASTEXITCODE
+        Start-Sleep -Milliseconds 300
+        $final = Get-ErrorModeMarkerValue 'final'
+        Write-Output "attach-exit=$attachExit attach-final=$final baseline=$script:errorModeBaseline"
+        Write-Output "attach-restored=$($final -eq 2)"
+        $global:LASTEXITCODE = $attachExit
+    }
+    finally {
+        if ($null -ne $p) { try { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } catch {} }
+        if ($null -eq $previousTrack) { Remove-Item Env:LOADERTEST_TRACK_ERRORMODE -ErrorAction SilentlyContinue }
+        else { $env:LOADERTEST_TRACK_ERRORMODE = $previousTrack }
+    }
+} -ExpectInOutput @(
+    'SetErrorMode: target hard-error mode set to 0x8001',
+    'SetErrorMode: target hard-error mode restored to 0x2',
+    'attach-restored=True',
+    'Injected:'
+) -ExpectMarkers @('target_*.txt', 'error_final_*.txt') -MaxInjects 1 -ExpectExitCode 0 -MaxSeconds 25
+
+Invoke-Scenario 'SetErrorMode: attach running-thread APC restores the captured previous mode in the target' {
+    $previousTrack = $env:LOADERTEST_TRACK_ERRORMODE
+    $env:LOADERTEST_TRACK_ERRORMODE = '1'
+    $p = $null
+    try {
+        $p = Start-Process -FilePath (Join-Path $distTests64 'LoaderTestTarget.exe') -ArgumentList @('-waitlong', '-errormode=2') -PassThru -WindowStyle Hidden
+        $null = Wait-MarkerFile -Pattern 'error_final_*.txt' -TimeoutMs 5000
+        Start-Sleep -Milliseconds 300
+        & $loader "--attach=$($p.Id)" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--method=apc' '--verify' '--verbose'
+        $attachExit = $LASTEXITCODE
+        Start-Sleep -Milliseconds 400
+        $final = Get-ErrorModeMarkerValue 'final'
+        Write-Output "attach-apc-exit=$attachExit attach-apc-final=$final baseline=$script:errorModeBaseline"
+        Write-Output "attach-apc-restored=$($final -eq 2)"
+        $global:LASTEXITCODE = $attachExit
+    }
+    finally {
+        if ($null -ne $p) { try { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } catch {} }
+        if ($null -eq $previousTrack) { Remove-Item Env:LOADERTEST_TRACK_ERRORMODE -ErrorAction SilentlyContinue }
+        else { $env:LOADERTEST_TRACK_ERRORMODE = $previousTrack }
+    }
+} -ExpectInOutput @(
+    'SetErrorMode: the queued APC restores the target''s previous hard-error mode in the target',
+    'attach-apc-restored=True',
+    'was loaded as a new module instance from the injected path',
+    'Injected:'
+) -ExpectMarkers @('target_*.txt', 'error_final_*.txt') -MaxInjects 1 -ExpectExitCode 0 -MaxSeconds 25
+
+Invoke-Scenario 'SetErrorMode: x86 direct --method=apc restores after the deferred load' {
+    $previousTrack = $env:LOADERTEST_TRACK_ERRORMODE
+    $env:LOADERTEST_TRACK_ERRORMODE = '1'
+    try {
+        & $loader86 "--exe=$(Join-Path $distTests86 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTests86 'LoaderTestDll.dll')" '--method=apc' '--linger=1' '--verbose'
+        $loaderExit = $LASTEXITCODE
+        $final = Get-ErrorModeMarkerValue 'final'
+        Write-Output "x86-apc-exit=$loaderExit x86-apc-final=$final baseline=$script:errorModeBaseline"
+        Write-Output "x86-apc-restored=$($final -eq $script:errorModeBaseline)"
+        $global:LASTEXITCODE = $loaderExit
+    }
+    finally {
+        if ($null -eq $previousTrack) { Remove-Item Env:LOADERTEST_TRACK_ERRORMODE -ErrorAction SilentlyContinue }
+        else { $env:LOADERTEST_TRACK_ERRORMODE = $previousTrack }
+    }
+} -ExpectInOutput @(
+    'SetErrorMode: target hard-error mode set to 0x8001 (previous mode 0x',
+    'SetErrorMode: the target''s previous hard-error mode will be restored after the deferred',
+    'SetErrorMode: target hard-error mode restored to 0x',
+    'x86-apc-restored=True',
+    'Injected:'
+) -ExpectMarkers @('target_*.txt', 'error_final_*.txt') -MaxInjects 1 -ExpectExitCode 0 -MaxSeconds 25
+
+Invoke-Scenario 'SetErrorMode: x86 attach loadlib restores the captured previous mode 0x2' {
+    $previousTrack = $env:LOADERTEST_TRACK_ERRORMODE
+    $env:LOADERTEST_TRACK_ERRORMODE = '1'
+    $p = $null
+    try {
+        $p = Start-Process -FilePath (Join-Path $distTests86 'LoaderTestTarget.exe') -ArgumentList @('-waitlong', '-errormode=2') -PassThru -WindowStyle Hidden
+        $null = Wait-MarkerFile -Pattern 'error_final_*.txt' -TimeoutMs 5000
+        Start-Sleep -Milliseconds 300
+        & $loader86 "--attach=$($p.Id)" "--dll=$(Join-Path $distTests86 'LoaderTestDll.dll')" '--method=loadlib' '--verify' '--verbose'
+        $attachExit = $LASTEXITCODE
+        Start-Sleep -Milliseconds 300
+        $final = Get-ErrorModeMarkerValue 'final'
+        Write-Output "attach86-loadlib-exit=$attachExit attach86-loadlib-final=$final baseline=$script:errorModeBaseline"
+        Write-Output "attach86-loadlib-restored=$($final -eq 2)"
+        $global:LASTEXITCODE = $attachExit
+    }
+    finally {
+        if ($null -ne $p) { try { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } catch {} }
+        if ($null -eq $previousTrack) { Remove-Item Env:LOADERTEST_TRACK_ERRORMODE -ErrorAction SilentlyContinue }
+        else { $env:LOADERTEST_TRACK_ERRORMODE = $previousTrack }
+    }
+} -ExpectInOutput @(
+    'SetErrorMode: target hard-error mode set to 0x8001 (previous mode 0x2',
+    'SetErrorMode: target hard-error mode restored to 0x2',
+    'attach86-loadlib-restored=True',
+    'Injected:'
+) -ExpectMarkers @('target_*.txt', 'error_final_*.txt') -MaxInjects 1 -ExpectExitCode 0 -MaxSeconds 25
+
+Invoke-Scenario 'SetErrorMode: attach running-thread APC with a broken DLL still restores' {
+    $previousTrack = $env:LOADERTEST_TRACK_ERRORMODE
+    $env:LOADERTEST_TRACK_ERRORMODE = '1'
+    $p = $null
+    try {
+        $p = Start-Process -FilePath (Join-Path $distTestsAttach 'LoaderTestTarget.exe') -ArgumentList @('-waitlong', '-errormode=2') -PassThru -WindowStyle Hidden
+        $null = Wait-MarkerFile -Pattern 'error_final_*.txt' -TimeoutMs 5000
+        Start-Sleep -Milliseconds 300
+        & $loader "--attach=$($p.Id)" "--dll=$(Join-Path $distTestsAttach 'NotAPe.dll')" '--method=apc' '--verbose'
+        $attachExit = $LASTEXITCODE
+        Start-Sleep -Milliseconds 500
+        $final = Get-ErrorModeMarkerValue 'final'
+        Write-Output "attach-apc-fail-exit=$attachExit attach-apc-fail-final=$final baseline=$script:errorModeBaseline"
+        Write-Output "attach-apc-fail-restored=$($final -eq 2)"
+        $global:LASTEXITCODE = $attachExit
+    }
+    finally {
+        if ($null -ne $p) { try { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } catch {} }
+        if ($null -eq $previousTrack) { Remove-Item Env:LOADERTEST_TRACK_ERRORMODE -ErrorAction SilentlyContinue }
+        else { $env:LOADERTEST_TRACK_ERRORMODE = $previousTrack }
+    }
+} -ExpectInOutput @(
+    'SetErrorMode: the queued APC restores the target''s previous hard-error mode in the target',
+    'only QUEUED',
+    'attach-apc-fail-restored=True'
+) -ExpectMarkers @('target_*.txt', 'error_final_*.txt') -ExpectAbsentInOutput @('Injected:') -ExpectExitCode 4 -MaxSeconds 25
+
+Invoke-Scenario 'SetErrorMode: direct broken DLL error path restores before terminating the target' {
+    $previousTrack = $env:LOADERTEST_TRACK_ERRORMODE
+    $env:LOADERTEST_TRACK_ERRORMODE = '1'
+    try {
+        & $loader "--exe=$(Join-Path $distTestsAttach 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTestsAttach 'NotAPe.dll')" '--method=auto' '--linger=1' '--verbose'
+        $loaderExit = $LASTEXITCODE
+        Write-Output "broken-dll-exit=$loaderExit"
+        $global:LASTEXITCODE = $loaderExit
+    }
+    finally {
+        if ($null -eq $previousTrack) { Remove-Item Env:LOADERTEST_TRACK_ERRORMODE -ErrorAction SilentlyContinue }
+        else { $env:LOADERTEST_TRACK_ERRORMODE = $previousTrack }
+    }
+} -ExpectInOutput @(
+    'SetErrorMode: target hard-error mode set to 0x8001',
+    'SetErrorMode: target hard-error mode restored to 0x',
+    'returned NULL in the target'
+) -ExpectAbsentInOutput @('Injected:') -ExpectAbsentMarkers @('target_*.txt') -ExpectExitCode 4 -MaxSeconds 20
+
+Invoke-Scenario 'SetErrorMode: --debug path leaves the target mode untouched' {
+    $previousTrack = $env:LOADERTEST_TRACK_ERRORMODE
+    $env:LOADERTEST_TRACK_ERRORMODE = '1'
+    try {
+        & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--debug' '--method=apc' '--linger=1' '--verbose'
+        $loaderExit = $LASTEXITCODE
+        $initial = Get-ErrorModeMarkerValue 'initial'
+        $final = Get-ErrorModeMarkerValue 'final'
+        Write-Output "debug-initial=$initial debug-final=$final baseline=$script:errorModeBaseline"
+        Write-Output "debug-unchanged=$($initial -eq $script:errorModeBaseline -and $final -eq $script:errorModeBaseline)"
+        $global:LASTEXITCODE = $loaderExit
+    }
+    finally {
+        if ($null -eq $previousTrack) { Remove-Item Env:LOADERTEST_TRACK_ERRORMODE -ErrorAction SilentlyContinue }
+        else { $env:LOADERTEST_TRACK_ERRORMODE = $previousTrack }
+    }
+} -ExpectInOutput @('debug-unchanged=True', 'Injected:') -ExpectAbsentInOutput @('SetErrorMode: target hard-error mode set') -ExpectMarkers @('target_*.txt', 'error_initial_*.txt', 'error_final_*.txt') -MaxInjects 1 -ExpectExitCode 0 -MaxSeconds 20
+
+Invoke-Scenario 'SetErrorMode: watch running-thread APC restores the target mode' {
+    $previousTrack = $env:LOADERTEST_TRACK_ERRORMODE
+    $env:LOADERTEST_TRACK_ERRORMODE = '1'
+    try {
+        & $loader "--exe=$(Join-Path $distTests64 'LoaderTestLauncher.exe')" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--inject=LoaderTestTarget.exe' '--method=apc' '--verify' '--linger=1' '--verbose'
+        $loaderExit = $LASTEXITCODE
+        $initial = Get-ErrorModeMarkerValue 'initial'
+        $final = Get-ErrorModeMarkerValue 'final'
+        Write-Output "watch-initial=$initial watch-final=$final baseline=$script:errorModeBaseline"
+        Write-Output "watch-restored=$($final -eq $script:errorModeBaseline)"
+        $global:LASTEXITCODE = $loaderExit
+    }
+    finally {
+        if ($null -eq $previousTrack) { Remove-Item Env:LOADERTEST_TRACK_ERRORMODE -ErrorAction SilentlyContinue }
+        else { $env:LOADERTEST_TRACK_ERRORMODE = $previousTrack }
+    }
+} -ExpectInOutput @(
+    'SetErrorMode: the queued APC restores the target''s previous hard-error mode in the target',
+    'watch-restored=True',
+    'Injected:'
+) -ExpectMarkers @('launcher_*.txt', 'target_*.txt', 'error_final_*.txt') -MinInjects 1 -MaxInjects 1 -ExpectExitCode 0 -MaxSeconds 25
+
+# ---------------------------------------------------------------------------
+# Debug path: the per-process HideModule configuration mapping must be released
+# shortly after the shim marks it consumed, not only at EXIT_PROCESS.
+# ---------------------------------------------------------------------------
+function Get-HiddenMapName {
+    param([int]$ProcessId)
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        $bytes = [Text.Encoding]::UTF8.GetBytes("SteamShim.IniMap.v1:$ProcessId")
+        $hash = $sha.ComputeHash($bytes)
+        $hex = ($hash[0..15] | ForEach-Object { $_.ToString('X2') }) -join ''
+        return 'Local\' + $hex
+    }
+    finally {
+        $sha.Dispose()
+    }
+}
+
+function Test-HiddenMapOpen {
+    param([string]$Name)
+    try {
+        $map = [IO.MemoryMappedFiles.MemoryMappedFile]::OpenExisting(
+            $Name,
+            [IO.MemoryMappedFiles.MemoryMappedFileRights]::Read
+        )
+        $map.Dispose()
+        return $true
+    }
+    catch {
+        return $false
+    }
+}
+
+function Wait-HiddenMapReleased {
+    param([string]$Name, [int]$TimeoutMs = 3000)
+    $deadline = [DateTime]::UtcNow.AddMilliseconds($TimeoutMs)
+    while ([DateTime]::UtcNow -lt $deadline) {
+        if (-not (Test-HiddenMapOpen $Name)) { return $true }
+        Start-Sleep -Milliseconds 20
+    }
+    return $false
+}
+
+$hiddenDebugMapText = @"
+[Misc]
+HideModule=true
+
+[Loader]
+Bootstrap=off
+"@
+
+$debugRootReleaseMap = New-TestIniMap $hiddenDebugMapText
+try {
+    Invoke-Scenario 'debug root hidden map is released after shim consumption' {
+        $previousConsume = $env:LOADERTEST_CONSUME_MAP
+        $previousFast = $env:LOADERTEST_CONSUME_MAP_FAST
+        $previousDelay = $env:LOADERTEST_CONSUME_MAP_DELAY_MS
+        $env:LOADERTEST_CONSUME_MAP = '1'
+        Remove-Item Env:LOADERTEST_CONSUME_MAP_FAST -ErrorAction SilentlyContinue
+        $env:LOADERTEST_CONSUME_MAP_DELAY_MS = '2500'
+        $logFile = Join-Path $env:TEMP ("hidden-debug-root-" + [guid]::NewGuid().ToString('N') + ".log")
+        $loaderProc = $null
+        $targetPid = 0
+        try {
+            $loaderArgs = @(
+                "--exe=$(Join-Path $distTestsHiddenMap 'LoaderTestTarget.exe')",
+                "--dll=$(Join-Path $distTestsHiddenMap 'SteamShim.dll')",
+                '--debug',
+                "--ini-map=$($debugRootReleaseMap.Name)",
+                '--bootstrap=off',
+                '--verbose',
+                '--args=-waitlong'
+            )
+            $loaderProc = Start-Process -FilePath $loader -ArgumentList $loaderArgs -PassThru -WindowStyle Hidden -RedirectStandardOutput $logFile -RedirectStandardError "$logFile.err"
+            $targetMarker = Wait-MarkerFile -Pattern 'target_*.txt' -TimeoutMs 8000
+            if ($null -ne $targetMarker) {
+                $targetPid = [int]($targetMarker.BaseName -replace '^target_', '')
+            }
+            $mapName = if ($targetPid -gt 0) { Get-HiddenMapName $targetPid } else { '' }
+            $presentBefore = if ($targetPid -gt 0) { Test-HiddenMapOpen $mapName } else { $false }
+            Write-Output "root-target-pid=$targetPid root-map-present-before-consumption=$presentBefore"
+            $mapMarker = Wait-MarkerFile -Pattern 'map_*.txt' -TimeoutMs 8000
+            $released = $false
+            $aliveAfterRelease = $false
+            if ($targetPid -gt 0 -and $null -ne $mapMarker) {
+                $released = Wait-HiddenMapReleased $mapName 3000
+                $aliveAfterRelease = $null -ne (Get-Process -Id $targetPid -ErrorAction SilentlyContinue)
+            }
+            Write-Output "root-map-consumed=$($null -ne $mapMarker) root-map-released=$released root-target-alive-after-release=$aliveAfterRelease"
+            try { Stop-Process -Id $targetPid -Force -ErrorAction SilentlyContinue } catch {}
+            $null = $loaderProc.WaitForExit(10000)
+            if (-not $loaderProc.HasExited) { try { Stop-Process -Id $loaderProc.Id -Force -ErrorAction SilentlyContinue } catch {} }
+            $logText = Get-Content $logFile -Raw -ErrorAction SilentlyContinue
+            if ($logText) { Write-Output $logText }
+            $global:LASTEXITCODE = 0
+        }
+        finally {
+            if ($null -ne $targetPid -and $targetPid -gt 0) { try { Stop-Process -Id $targetPid -Force -ErrorAction SilentlyContinue } catch {} }
+            if ($null -ne $loaderProc) { try { Stop-Process -Id $loaderProc.Id -Force -ErrorAction SilentlyContinue } catch {} }
+            Remove-Item $logFile, "$logFile.err" -Force -ErrorAction SilentlyContinue
+            if ($null -eq $previousConsume) { Remove-Item Env:LOADERTEST_CONSUME_MAP -ErrorAction SilentlyContinue }
+            else { $env:LOADERTEST_CONSUME_MAP = $previousConsume }
+            if ($null -eq $previousFast) { Remove-Item Env:LOADERTEST_CONSUME_MAP_FAST -ErrorAction SilentlyContinue }
+            else { $env:LOADERTEST_CONSUME_MAP_FAST = $previousFast }
+            if ($null -eq $previousDelay) { Remove-Item Env:LOADERTEST_CONSUME_MAP_DELAY_MS -ErrorAction SilentlyContinue }
+            else { $env:LOADERTEST_CONSUME_MAP_DELAY_MS = $previousDelay }
+        }
+    } -ExpectInOutput @(
+        'root-map-present-before-consumption=True',
+        'root-map-consumed=True',
+        'root-map-released=True',
+        'root-target-alive-after-release=True',
+        'was released after the shim marked it consumed'
+    ) -ExpectMarkers @('target_*.txt', 'map_*.txt') -ExpectAbsentInOutput @('was not marked consumed') -ExpectExitCode 0 -MaxSeconds 25
+}
+finally {
+    Close-TestIniMap $debugRootReleaseMap
+}
+
+$debugChildReleaseMap = New-TestIniMap $hiddenDebugMapText
+try {
+    Invoke-Scenario 'debug child hidden map is released after shim consumption while the child is alive' {
+        $previousConsume = $env:LOADERTEST_CONSUME_MAP
+        $previousFast = $env:LOADERTEST_CONSUME_MAP_FAST
+        $previousDelay = $env:LOADERTEST_CONSUME_MAP_DELAY_MS
+        $previousLifetime = $env:LOADERTEST_TARGET_LIFETIME_MS
+        $env:LOADERTEST_CONSUME_MAP = '1'
+        Remove-Item Env:LOADERTEST_CONSUME_MAP_FAST -ErrorAction SilentlyContinue
+        $env:LOADERTEST_CONSUME_MAP_DELAY_MS = '2000'
+        $env:LOADERTEST_TARGET_LIFETIME_MS = '7000'
+        $logFile = Join-Path $env:TEMP ("hidden-debug-child-" + [guid]::NewGuid().ToString('N') + ".log")
+        $loaderProc = $null
+        $targetPid = 0
+        try {
+            $loaderArgs = @(
+                "--exe=$(Join-Path $distTests64 'LoaderTestLauncher.exe')",
+                "--dll=$(Join-Path $distTestsHiddenMap 'SteamShim.dll')",
+                '--inject=LoaderTestTarget.exe',
+                '--debug',
+                "--ini-map=$($debugChildReleaseMap.Name)",
+                '--bootstrap=off',
+                '--verbose',
+                "--args=$distTestsHiddenMap"
+            )
+            $loaderProc = Start-Process -FilePath $loader -ArgumentList $loaderArgs -PassThru -WindowStyle Hidden -RedirectStandardOutput $logFile -RedirectStandardError "$logFile.err"
+            $targetMarker = Wait-MarkerFile -Pattern 'target_*.txt' -TimeoutMs 10000
+            if ($null -ne $targetMarker) {
+                $targetPid = [int]($targetMarker.BaseName -replace '^target_', '')
+            }
+            $mapName = if ($targetPid -gt 0) { Get-HiddenMapName $targetPid } else { '' }
+            $presentBefore = if ($targetPid -gt 0) { Test-HiddenMapOpen $mapName } else { $false }
+            Write-Output "child-target-pid=$targetPid child-map-present-before-consumption=$presentBefore"
+            $mapMarker = Wait-MarkerFile -Pattern 'map_*.txt' -TimeoutMs 8000
+            $released = $false
+            $aliveAfterRelease = $false
+            if ($targetPid -gt 0 -and $null -ne $mapMarker) {
+                $released = Wait-HiddenMapReleased $mapName 3000
+                $aliveAfterRelease = $null -ne (Get-Process -Id $targetPid -ErrorAction SilentlyContinue)
+            }
+            Write-Output "child-map-consumed=$($null -ne $mapMarker) child-map-released=$released child-target-alive-after-release=$aliveAfterRelease"
+            $finished = $loaderProc.WaitForExit(20000)
+            $loaderExit = if ($finished) { $loaderProc.ExitCode } else { -1 }
+            if (-not $finished) { try { Stop-Process -Id $loaderProc.Id -Force -ErrorAction SilentlyContinue } catch {} }
+            Write-Output "child-loader-exit=$loaderExit"
+            $logText = Get-Content $logFile -Raw -ErrorAction SilentlyContinue
+            if ($logText) { Write-Output $logText }
+            $global:LASTEXITCODE = $loaderExit
+        }
+        finally {
+            if ($null -ne $loaderProc) { try { Stop-Process -Id $loaderProc.Id -Force -ErrorAction SilentlyContinue } catch {} }
+            Remove-Item $logFile, "$logFile.err" -Force -ErrorAction SilentlyContinue
+            if ($null -eq $previousConsume) { Remove-Item Env:LOADERTEST_CONSUME_MAP -ErrorAction SilentlyContinue }
+            else { $env:LOADERTEST_CONSUME_MAP = $previousConsume }
+            if ($null -eq $previousFast) { Remove-Item Env:LOADERTEST_CONSUME_MAP_FAST -ErrorAction SilentlyContinue }
+            else { $env:LOADERTEST_CONSUME_MAP_FAST = $previousFast }
+            if ($null -eq $previousDelay) { Remove-Item Env:LOADERTEST_CONSUME_MAP_DELAY_MS -ErrorAction SilentlyContinue }
+            else { $env:LOADERTEST_CONSUME_MAP_DELAY_MS = $previousDelay }
+            if ($null -eq $previousLifetime) { Remove-Item Env:LOADERTEST_TARGET_LIFETIME_MS -ErrorAction SilentlyContinue }
+            else { $env:LOADERTEST_TARGET_LIFETIME_MS = $previousLifetime }
+        }
+    } -ExpectInOutput @(
+        'child-map-present-before-consumption=True',
+        'child-map-consumed=True',
+        'child-map-released=True',
+        'child-target-alive-after-release=True',
+        'child-loader-exit=0',
+        'was released after the shim marked it consumed'
+    ) -ExpectMarkers @('launcher_*.txt', 'target_*.txt', 'map_*.txt') -ExpectAbsentInOutput @('was not marked consumed') -ExpectExitCode 0 -MaxSeconds 30
+}
+finally {
+    Close-TestIniMap $debugChildReleaseMap
+}
+
+$debugUnusedMap = New-TestIniMap $hiddenDebugMapText
+try {
+    Invoke-Scenario 'debug root hidden map is released when the root is not an injection target' {
+        $logFile = Join-Path $env:TEMP ("hidden-debug-unused-" + [guid]::NewGuid().ToString('N') + ".log")
+        $loaderProc = $null
+        $targetPid = 0
+        try {
+            $loaderArgs = @(
+                "--exe=$(Join-Path $distTestsHiddenMap 'LoaderTestTarget.exe')",
+                "--dll=$(Join-Path $distTestsHiddenMap 'SteamShim.dll')",
+                '--inject=NoSuchTarget.exe',
+                '--debug',
+                "--ini-map=$($debugUnusedMap.Name)",
+                '--bootstrap=off',
+                '--verbose',
+                '--args=-waitlong'
+            )
+            $loaderProc = Start-Process -FilePath $loader -ArgumentList $loaderArgs -PassThru -WindowStyle Hidden -RedirectStandardOutput $logFile -RedirectStandardError "$logFile.err"
+            $targetMarker = Wait-MarkerFile -Pattern 'target_*.txt' -TimeoutMs 8000
+            if ($null -ne $targetMarker) {
+                $targetPid = [int]($targetMarker.BaseName -replace '^target_', '')
+            }
+            $mapName = if ($targetPid -gt 0) { Get-HiddenMapName $targetPid } else { '' }
+            Start-Sleep -Milliseconds 300
+            $stillOpen = if ($targetPid -gt 0) { Test-HiddenMapOpen $mapName } else { $true }
+            $alive = if ($targetPid -gt 0) { $null -ne (Get-Process -Id $targetPid -ErrorAction SilentlyContinue) } else { $false }
+            Write-Output "unused-root-target-pid=$targetPid unused-root-map-open=$stillOpen unused-root-target-alive=$alive"
+            try { Stop-Process -Id $targetPid -Force -ErrorAction SilentlyContinue } catch {}
+            $null = $loaderProc.WaitForExit(10000)
+            if (-not $loaderProc.HasExited) { try { Stop-Process -Id $loaderProc.Id -Force -ErrorAction SilentlyContinue } catch {} }
+            $logText = Get-Content $logFile -Raw -ErrorAction SilentlyContinue
+            if ($logText) { Write-Output $logText }
+            $global:LASTEXITCODE = 0
+        }
+        finally {
+            if ($null -ne $targetPid -and $targetPid -gt 0) { try { Stop-Process -Id $targetPid -Force -ErrorAction SilentlyContinue } catch {} }
+            if ($null -ne $loaderProc) { try { Stop-Process -Id $loaderProc.Id -Force -ErrorAction SilentlyContinue } catch {} }
+            Remove-Item $logFile, "$logFile.err" -Force -ErrorAction SilentlyContinue
+        }
+    } -ExpectInOutput @(
+        'unused-root-map-open=False',
+        'unused-root-target-alive=True',
+        'HideModule: per-process configuration mapping created for PID',
+        'is not an injection target'
+    ) -ExpectMarkers @('target_*.txt') -ExpectExitCode 0 -MaxSeconds 20
+}
+finally {
+    Close-TestIniMap $debugUnusedMap
+}
+
+# ---------------------------------------------------------------------------
+# Debug/log files: the loader itself only writes a log when --log ( or the INI
+# key Log, including one delivered through --ini-map ) explicitly asks for it.
+# HideModule must not create implicit debug/log files; an explicit --log stays
+# allowed. The shim-side trace (SHIM_DEBUG_LOG) is created outside the loader.
+# ---------------------------------------------------------------------------
+$noLogMapText = @"
+[Misc]
+HideModule=true
+
+[Loader]
+Bootstrap=off
+"@
+$noLogMap = New-TestIniMap $noLogMapText
+try {
+    Invoke-Scenario 'HideModule=true without --log creates no loader debug/log files' {
+        $before = (@(Get-ChildItem $distTestsNoLog -File | ForEach-Object { $_.Name }) | Sort-Object) -join '|'
+        Push-Location $distTestsNoLog
+        try {
+            & $loader "--exe=$(Join-Path $distTestsNoLog 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTestsNoLog 'LoaderTestDll.dll')" "--ini-map=$($noLogMap.Name)" '--linger=1' '--verbose'
+            $loaderExit = $LASTEXITCODE
+        }
+        finally {
+            Pop-Location
+        }
+        $after = (@(Get-ChildItem $distTestsNoLog -File | ForEach-Object { $_.Name }) | Sort-Object) -join '|'
+        Write-Output "no-log-files-unchanged=$($before -eq $after) files=$after"
+        $global:LASTEXITCODE = $loaderExit
+    } -ExpectInOutput @('no-log-files-unchanged=True', 'Injected:') -ExpectMarkers @('target_*.txt') -ExpectAbsentMarkers @('*.log') -MaxInjects 1 -ExpectExitCode 0 -MaxSeconds 20
+
+    Invoke-Scenario 'HideModule=true --debug without --log creates no loader debug/log files' {
+        $before = (@(Get-ChildItem $distTestsNoLog -File | ForEach-Object { $_.Name }) | Sort-Object) -join '|'
+        Push-Location $distTestsNoLog
+        try {
+            & $loader "--exe=$(Join-Path $distTestsNoLog 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTestsNoLog 'LoaderTestDll.dll')" '--debug' "--ini-map=$($noLogMap.Name)" '--verbose'
+            $loaderExit = $LASTEXITCODE
+        }
+        finally {
+            Pop-Location
+        }
+        $after = (@(Get-ChildItem $distTestsNoLog -File | ForEach-Object { $_.Name }) | Sort-Object) -join '|'
+        Write-Output "debug-no-log-files-unchanged=$($before -eq $after) files=$after"
+        $global:LASTEXITCODE = $loaderExit
+    } -ExpectInOutput @('debug-no-log-files-unchanged=True', 'Injected:') -ExpectMarkers @('target_*.txt') -ExpectAbsentMarkers @('*.log') -MaxInjects 1 -ExpectExitCode 0 -MaxSeconds 20
+
+    $explicitLog = Join-Path $env:TEMP ("loader-explicit-" + [guid]::NewGuid().ToString('N') + ".log")
+    try {
+        Invoke-Scenario 'HideModule=true with an explicit --log still writes the log' {
+            Remove-Item $explicitLog -Force -ErrorAction SilentlyContinue
+            & $loader "--exe=$(Join-Path $distTestsNoLog 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTestsNoLog 'LoaderTestDll.dll')" "--ini-map=$($noLogMap.Name)" "--log=$explicitLog" '--linger=1'
+            $loaderExit = $LASTEXITCODE
+            $exists = Test-Path $explicitLog
+            $hasInjected = $false
+            if ($exists) {
+                $logText = Get-Content $explicitLog -Raw -ErrorAction SilentlyContinue
+                $hasInjected = $logText -match 'Injected:'
+            }
+            Write-Output "explicit-log-exists=$exists explicit-log-has-injected=$hasInjected"
+            $global:LASTEXITCODE = $loaderExit
+        } -ExpectInOutput @('explicit-log-exists=True', 'explicit-log-has-injected=True', 'Injected:') -ExpectMarkers @('target_*.txt') -MaxInjects 1 -ExpectExitCode 0 -MaxSeconds 20
+    }
+    finally {
+        Remove-Item $explicitLog -Force -ErrorAction SilentlyContinue
+    }
+}
+finally {
+    Close-TestIniMap $noLogMap
+}
+
+$noDebugFileMapFalse = New-TestIniMap @"
+[Misc]
+HideModule=false
+
+[Loader]
+Bootstrap=off
+"@
+try {
+    Invoke-Scenario 'HideModule=false without --log keeps the previous no-file behavior' {
+        $before = (@(Get-ChildItem $distTestsNoLog -File | ForEach-Object { $_.Name }) | Sort-Object) -join '|'
+        Push-Location $distTestsNoLog
+        try {
+            & $loader "--exe=$(Join-Path $distTestsNoLog 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTestsNoLog 'LoaderTestDll.dll')" "--ini-map=$($noDebugFileMapFalse.Name)" '--linger=1' '--verbose'
+            $loaderExit = $LASTEXITCODE
+        }
+        finally {
+            Pop-Location
+        }
+        $after = (@(Get-ChildItem $distTestsNoLog -File | ForEach-Object { $_.Name }) | Sort-Object) -join '|'
+        Write-Output "nonhidden-no-log-files-unchanged=$($before -eq $after) files=$after"
+        $global:LASTEXITCODE = $loaderExit
+    } -ExpectInOutput @('nonhidden-no-log-files-unchanged=True', 'Injected:') -ExpectMarkers @('target_*.txt') -ExpectAbsentMarkers @('*.log') -MaxInjects 1 -ExpectExitCode 0 -MaxSeconds 20
+}
+finally {
+    Close-TestIniMap $noDebugFileMapFalse
+}
 
 Write-Host ""
 if ($script:Failed -gt 0) {

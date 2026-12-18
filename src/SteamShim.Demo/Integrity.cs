@@ -26,6 +26,10 @@ internal sealed record Integrity(
 
     [JsonIgnore]
     public RuntimeProtection? Runtime { get; init; }
+
+    [JsonIgnore]
+    public StrictAuditResult? Strict { get; init; }
+
     public string NativeDebugger => Runtime?.Status.NativeDebugger ?? "unavailable";
     public string SteamDrmWrapper => "notApplied";
     public string Hooking => Runtime?.Status.Hooking ?? "unavailable";
@@ -41,7 +45,9 @@ internal sealed record Integrity(
     [JsonIgnore]
     public string? PackageFailure => Evaluate(NativeAot, SignedBuild, null);
     public string? Failure =>
-        Evaluate(NativeAot, SignedBuild, Runtime?.Status) ?? (ManagedDebuggerAttached ? "debugger" : null);
+        Evaluate(NativeAot, SignedBuild, Runtime?.Status)
+        ?? (Strict is { Passed: false } ? "strict" : null)
+        ?? (ManagedDebuggerAttached ? "debugger" : null);
 
     internal string? Evaluate(bool nativeAot, bool signedBuild, ProtectionStatus? protection = null) =>
         nativeAot != signedBuild ? "buildType"

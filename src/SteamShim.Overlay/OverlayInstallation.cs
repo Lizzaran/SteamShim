@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Globalization;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Security;
@@ -15,7 +14,6 @@ internal static partial class OverlayInstallation
     private const string ClientFileName64 = "steamclient64.dll";
     private const string ShimFileName = "SteamShim.dll";
     private const string ShimMarkerExport = "SteamShim_Attach";
-    private const string ClientPathEnvironmentVariable = "STEAMSHIM_CLIENT_PATH";
 
     // Steam ships the overlay renderer per architecture side by side
     // ( GameOverlayRenderer64.dll / GameOverlayRenderer.dll ). A 32-bit
@@ -123,8 +121,9 @@ internal static partial class OverlayInstallation
     // witness for the active installation, but the native registry hook loads
     // it as a side effect of the SteamClientDll* read. Sample the witness
     // AFTER those reads. Native also publishes the resolved original client
-    // path in STEAMSHIM_CLIENT_PATH; a loaded module whose full path matches
-    // that channel is authentic and wins regardless of the HKLM views
+    // path through the explicit SteamShimOverlay_SetAuthenticatedClient
+    // export; a loaded module whose full path matches that channel is
+    // authentic and wins regardless of the HKLM views
     // A registry-matched witness is
     // still accepted when the channel is absent. A denied ActiveProcess read
     // still samples and validates the witness.
@@ -134,7 +133,8 @@ internal static partial class OverlayInstallation
         Func<(bool Found, string? Active64, string? Active32)> readActiveProcess,
         Func<RegistryView, string?> installPath,
         Func<string, bool> exists,
-        Func<string?>? authenticatedClient = null
+        Func<string?>? authenticatedClient = null,
+        Func<string, string?>? findLoadedClient = null
     )
     {
         bool found;
@@ -152,10 +152,21 @@ internal static partial class OverlayInstallation
             found = false;
             denied = true;
         }
-        var running = findRunningClient();
+        // The Native channel names the exact module that was loaded. Resolve
+        // that path first; the base-name lookup is only the fallback for when
+        // no authenticated module is found.
+        var running = ResolveLoadedClient(authenticatedClient?.Invoke(), findLoadedClient, null)
+            ?? findRunningClient();
         if (denied)
         {
-            return InspectLoadedWitnessOnly(installPath, exists, load, running, authenticatedClient);
+            return InspectLoadedWitnessOnly(
+                installPath,
+                exists,
+                load,
+                running,
+                authenticatedClient,
+                findLoadedClient
+            );
         }
         if (!found)
         {
@@ -174,7 +185,8 @@ internal static partial class OverlayInstallation
                 load,
                 running,
                 null,
-                authenticatedClient
+                authenticatedClient,
+                findLoadedClient
             );
             return witness == OverlayResult.ClientPathMissing ? OverlayResult.SteamNotRunning : witness;
         }
@@ -197,7 +209,15 @@ internal static partial class OverlayInstallation
         }
         if (redirected && active64 is null && active32 is null)
         {
-            return InspectInstallDirectory(installPath, exists, load, running, null, authenticatedClient);
+            return InspectInstallDirectory(
+                installPath,
+                exists,
+                load,
+                running,
+                null,
+                authenticatedClient,
+                findLoadedClient
+            );
         }
         return InspectRegistered(
             active64,
@@ -207,7 +227,8 @@ internal static partial class OverlayInstallation
             load,
             running,
             null,
-            authenticatedClient
+            authenticatedClient,
+            findLoadedClient
         );
     }
 
@@ -220,7 +241,8 @@ internal static partial class OverlayInstallation
         Func<string, bool> exists,
         Func<string, bool>? load,
         string? runningClient,
-        Func<string?>? authenticatedClient
+        Func<string?>? authenticatedClient,
+        Func<string, string?>? findLoadedClient = null
     )
     {
         if (string.IsNullOrWhiteSpace(runningClient))
@@ -228,66 +250,23 @@ internal static partial class OverlayInstallation
             return OverlayResult.RegistryAccessDenied;
         }
         var (directories, _) = ReadInstallDirectories(installPath);
-        return TryInspectLoadedClient(runningClient, exists, load, null, directories, authenticatedClient)
-            ?? OverlayResult.RegistryAccessDenied;
+        return TryInspectLoadedClient(
+            runningClient,
+            exists,
+            load,
+            null,
+            directories,
+            authenticatedClient,
+            findLoadedClient
+        ) ?? OverlayResult.RegistryAccessDenied;
     }
 
-    // Native publishes "<process id>|<full client path>"
-    // after resolving and loading the real original steamclient. The process
-    // id ties the value to this process. Only a loaded client module whose
-    // full path matches this channel is an authentic witness; a module that
-    // merely shares the base name never is.
-    internal static string? ReadAuthenticatedClientPath(
-        Func<string, string?>? getEnvironmentVariable = null,
-        int? processId = null
-    )
-    {
-        Func<string, string?> read = getEnvironmentVariable
-            ?? (name => Environment.GetEnvironmentVariable(name));
-        return ParseAuthenticatedClientPath(
-            read(ClientPathEnvironmentVariable),
-            processId ?? Environment.ProcessId
-        );
-    }
-
-    internal static string? ParseAuthenticatedClientPath(string? value, int processId)
-    {
-        if (string.IsNullOrEmpty(value))
-        {
-            return null;
-        }
-        var separator = value.IndexOf('|');
-        if (separator <= 0 || separator == value.Length - 1)
-        {
-            return null;
-        }
-        if (
-            !int.TryParse(
-                value.AsSpan(0, separator),
-                NumberStyles.None,
-                CultureInfo.InvariantCulture,
-                out var owner
-            )
-            || owner != processId
-        )
-        {
-            return null;
-        }
-        var path = value[(separator + 1)..];
-        if (!IsLocalPath(path))
-        {
-            return null;
-        }
-        try
-        {
-            return Path.GetFullPath(path);
-        }
-        catch (Exception error)
-            when (error is ArgumentException or NotSupportedException or PathTooLongException)
-        {
-            return null;
-        }
-    }
+    // Native passes the full path of the original steamclient it resolved and
+    // loaded through the explicit SetAuthenticatedClient export. The value is
+    // process-local, not environment- or named-object-based. Only a loaded
+    // client module whose full path matches this channel is an authentic
+    // witness; a module that merely shares the base name never is.
+    internal static string? ReadAuthenticatedClientPath() => OverlayClientChannel.Read();
 
     private static string? ReadPath(RegistryKey key, string name)
     {
@@ -305,12 +284,15 @@ internal static partial class OverlayInstallation
     private static unsafe string? FindRunningClient()
     {
         var name = Environment.Is64BitProcess ? ClientFileName64 : ClientFileName;
-        var module = GetModuleHandleW(name);
+        return GetModulePath(GetModuleHandleW(name));
+    }
+
+    private static unsafe string? GetModulePath(nint module)
+    {
         if (module == 0)
         {
             return null;
         }
-
         var buffer = new char[1024];
         while (true)
         {
@@ -328,6 +310,56 @@ internal static partial class OverlayInstallation
                 return new string(buffer, 0, (int)length);
             }
             buffer = new char[(int)length + 1];
+        }
+    }
+
+    // Resolve the exact module the Native channel names. A loaded module is
+    // only a candidate when its own full path matches the published path, so
+    // a different module with the same client file name can never stand in.
+    private static string? FindLoadedClientByPath(string published)
+    {
+        string canonicalPublished;
+        try
+        {
+            canonicalPublished = Path.TrimEndingDirectorySeparator(CanonicalPath(published, null));
+        }
+        catch (Exception error)
+            when (error is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null;
+        }
+        if (GetLoadedClientPath(published, canonicalPublished) is { } loaded)
+        {
+            return loaded;
+        }
+        return string.Equals(published, canonicalPublished, StringComparison.OrdinalIgnoreCase)
+            ? null
+            : GetLoadedClientPath(canonicalPublished, canonicalPublished);
+    }
+
+    private static string? GetLoadedClientPath(string moduleName, string canonicalPublished)
+    {
+        var module = GetModuleHandleW(moduleName);
+        if (module == 0)
+        {
+            return null;
+        }
+        var loaded = GetModulePath(module);
+        if (string.IsNullOrWhiteSpace(loaded) || !IsLocalPath(loaded))
+        {
+            return null;
+        }
+        try
+        {
+            return Path.TrimEndingDirectorySeparator(CanonicalPath(loaded, null))
+                .Equals(canonicalPublished, StringComparison.OrdinalIgnoreCase)
+                ? loaded
+                : null;
+        }
+        catch (Exception error)
+            when (error is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null;
         }
     }
 
@@ -389,16 +421,15 @@ internal static partial class OverlayInstallation
     // shares the base name but not the published path stays a foreign module.
     private static bool IsAuthenticatedClient(
         string? runningClient,
-        Func<string?>? authenticatedClient,
+        string? published,
         Func<string, string?>? canonicalize
     )
     {
-        if (string.IsNullOrWhiteSpace(runningClient) || authenticatedClient is null)
+        if (string.IsNullOrWhiteSpace(runningClient) || string.IsNullOrWhiteSpace(published))
         {
             return false;
         }
-        var published = authenticatedClient();
-        if (string.IsNullOrWhiteSpace(published) || !IsLocalPath(published))
+        if (!IsLocalPath(published))
         {
             return false;
         }
@@ -414,6 +445,58 @@ internal static partial class OverlayInstallation
             when (error is ArgumentException or NotSupportedException or PathTooLongException)
         {
             return false;
+        }
+    }
+
+    // The authenticated path is only usable when it resolves to the loaded
+    // module with that exact full path. The resolver is a seam for tests; the
+    // production lookup checks the loaded module's own file name.
+    private static string? ResolveLoadedClient(
+        string? published,
+        Func<string, string?>? findLoadedClient,
+        Func<string, string?>? canonicalize
+    )
+    {
+        if (string.IsNullOrWhiteSpace(published) || !IsLocalPath(published))
+        {
+            return null;
+        }
+        string canonicalPublished;
+        try
+        {
+            canonicalPublished = Path.TrimEndingDirectorySeparator(CanonicalPath(published, canonicalize));
+        }
+        catch (Exception error)
+            when (error is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null;
+        }
+
+        string? loaded;
+        try
+        {
+            loaded = (findLoadedClient ?? FindLoadedClientByPath)(published);
+        }
+        catch (Exception error)
+            when (error is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null;
+        }
+        if (string.IsNullOrWhiteSpace(loaded) || !IsLocalPath(loaded))
+        {
+            return null;
+        }
+        try
+        {
+            var canonicalLoaded = Path.TrimEndingDirectorySeparator(CanonicalPath(loaded, canonicalize));
+            return string.Equals(canonicalLoaded, canonicalPublished, StringComparison.OrdinalIgnoreCase)
+                ? loaded
+                : null;
+        }
+        catch (Exception error)
+            when (error is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null;
         }
     }
 
@@ -623,7 +706,8 @@ internal static partial class OverlayInstallation
         Func<string, bool>? load = null,
         string? runningClient = null,
         Func<string, string?>? canonicalize = null,
-        Func<string?>? authenticatedClient = null
+        Func<string?>? authenticatedClient = null,
+        Func<string, string?>? findLoadedClient = null
     )
     {
         var (directories, denied) = ReadInstallDirectories(installPath);
@@ -638,7 +722,8 @@ internal static partial class OverlayInstallation
                 load,
                 canonicalize,
                 directories,
-                authenticatedClient
+                authenticatedClient,
+                findLoadedClient
             ) is
             { } running
         )
@@ -718,16 +803,27 @@ internal static partial class OverlayInstallation
         Func<string, bool>? load,
         Func<string, string?>? canonicalize,
         IReadOnlyList<string?> directories,
-        Func<string?>? authenticatedClient
+        Func<string?>? authenticatedClient,
+        Func<string, string?>? findLoadedClient = null
     )
     {
+        var published = authenticatedClient?.Invoke();
+        if (
+            !string.IsNullOrWhiteSpace(runningClient)
+            && IsAuthenticatedClient(runningClient, published, canonicalize)
+        )
+        {
+            return InspectAuthenticatedClient(runningClient, exists, load, canonicalize);
+        }
+        // The authenticated path can name the real loaded client even when the
+        // base-name lookup returned another module with the same file name.
+        if (ResolveLoadedClient(published, findLoadedClient, canonicalize) is { } loaded)
+        {
+            return InspectAuthenticatedClient(loaded, exists, load, canonicalize);
+        }
         if (string.IsNullOrWhiteSpace(runningClient))
         {
             return null;
-        }
-        if (IsAuthenticatedClient(runningClient, authenticatedClient, canonicalize))
-        {
-            return InspectAuthenticatedClient(runningClient, exists, load, canonicalize);
         }
         return TryInspectRunningClient(runningClient, exists, load, canonicalize, directories);
     }
@@ -742,7 +838,8 @@ internal static partial class OverlayInstallation
         Func<string, bool>? load = null,
         string? runningClient = null,
         Func<string, string?>? canonicalize = null,
-        Func<string?>? authenticatedClient = null
+        Func<string?>? authenticatedClient = null,
+        Func<string, string?>? findLoadedClient = null
     )
     {
         bool denied = false;
@@ -772,7 +869,8 @@ internal static partial class OverlayInstallation
                 load,
                 canonicalize,
                 candidates,
-                authenticatedClient
+                authenticatedClient,
+                findLoadedClient
             ) is
             { } running
         )
@@ -937,7 +1035,7 @@ internal static partial class OverlayInstallation
         };
 
     // Only a drive-qualified file is valid here. Do not probe a network share or a device path.
-    private static bool IsLocalPath(string path) =>
+    internal static bool IsLocalPath(string path) =>
         Path.IsPathFullyQualified(path)
         && char.IsAsciiLetter(path[0])
         && path[1] == ':'

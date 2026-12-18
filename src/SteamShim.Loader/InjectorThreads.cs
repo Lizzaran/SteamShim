@@ -8,50 +8,143 @@ internal static unsafe partial class Injector
     // must stop instead of falling through to apc/hijack - those only report
     // 'queued' as success and would turn this into a false positive.
     // The Bad Image hard-error dialog that Windows shows for such a file is
-    // suppressed by QuietTargetHardErrors before the first attempt.
+    // suppressed by the injection pass ( Injector.SuppressTargetHardErrors )
+    // before the first attempt and restored once the load finished.
     internal const string LoadLibraryFailedError =
         "LoadLibraryW returned NULL in the target - usually a DLL bitness mismatch (x86/x64) "
         + "or missing DLL dependencies (e.g. the VC++ runtime).";
 
+    // Flags for the target's process-wide error mode. The modal 'Bad Image'
+    // hard-error dialog that Windows shows for an unloadable DLL would block
+    // the remote LoadLibraryW thread - and with it every later attempt plus the
+    // target's own threads - until someone clicks it.
+    internal const uint SemFailCriticalErrors = 0x0001;
+    internal const uint SemNoOpenFileErrorBox = 0x8000;
+    internal const uint QuietErrorMode = SemFailCriticalErrors | SemNoOpenFileErrorBox;
+
+    private const uint ErrorModeRemoteThreadTimeoutMs = 2000;
+
     /// <summary>
-    /// Suppresses the target's 'Bad Image' hard-error dialog before we inject:
-    /// that system dialog is modal and blocks the calling (remote LoadLibraryW)
-    /// thread - and with it every later attempt plus the target's own threads -
-    /// until someone clicks it. SetErrorMode( SEM_FAILCRITICALERRORS |
-    /// SEM_NOOPENFILEERRORBOX ) is called through a short-lived remote thread.
-    /// Best effort: if the target does not allow a remote thread, it keeps its
-    /// dialogs. The mode deliberately stays on for the process lifetime - the
-    /// load may still be pending on an APC/hijack thread after we return.
+    /// Result of suppressing the target's hard-error mode. <see cref="PreviousMode"/>
+    /// is the value SetErrorMode returned in the target ( the process-wide mode
+    /// before the loader changed it ) and is restored once the injection
+    /// attempts - including deferred loads - are finished. <see cref="None"/> is
+    /// returned when the mode could not be captured/set; the target then keeps
+    /// its own mode ( best effort, as before ).
     /// </summary>
-    internal static void QuietTargetHardErrors(IntPtr hProcess)
+    internal readonly record struct TargetErrorMode(bool Suppressed, uint PreviousMode)
     {
+        public static readonly TargetErrorMode None = new(false, 0);
+    }
+
+    // Runs SetErrorMode( <value> ) on a short-lived remote thread in the target
+    // and returns the value SetErrorMode returned there ( the PREVIOUS mode ).
+    // The thread exit code carries the full 32-bit error mode, so a preceding
+    // mode of 0 is distinguishable from "the thread never completed". A
+    // timed-out thread may still run later; in that case no previous mode is
+    // known and the caller must not guess one.
+    private static bool TrySetTargetErrorMode(IntPtr hProcess, uint value, out uint previousMode, Logger? log)
+    {
+        previousMode = 0;
+        if (hProcess == IntPtr.Zero)
+        {
+            return false;
+        }
         IntPtr k32 = Native.GetModuleHandleW("kernel32.dll");
         IntPtr setErrorMode = k32 == IntPtr.Zero ? IntPtr.Zero : Native.GetProcAddress(k32, "SetErrorMode");
         if (setErrorMode == IntPtr.Zero)
         {
-            return;
+            log?.Detail("SetErrorMode: GetProcAddress(kernel32, SetErrorMode) failed.");
+            return false;
         }
         IntPtr hThread = Native.CreateRemoteThread(
             hProcess,
             IntPtr.Zero,
             UIntPtr.Zero,
             setErrorMode,
-            (IntPtr)0x8001,
+            (IntPtr)value,
             0,
             out _
         );
         if (hThread == IntPtr.Zero)
         {
-            return;
+            log?.Detail(
+                $"SetErrorMode: CreateRemoteThread failed ({Describe(Err(), "CreateRemoteThread")})."
+            );
+            return false;
         }
         try
         {
-            Native.WaitForSingleObject(hThread, 2000);
+            if (Native.WaitForSingleObject(hThread, ErrorModeRemoteThreadTimeoutMs) != 0)
+            {
+                log?.Detail(
+                    $"SetErrorMode: the remote thread did not finish within "
+                        + $"{ErrorModeRemoteThreadTimeoutMs} ms - the previous mode is unknown."
+                );
+                return false;
+            }
+            if (!Native.GetExitCodeThread(hThread, out previousMode))
+            {
+                log?.Detail(
+                    $"SetErrorMode: GetExitCodeThread failed ({Describe(Err(), "GetExitCodeThread")})."
+                );
+                return false;
+            }
+            return true;
         }
         finally
         {
             Native.CloseHandle(hThread);
         }
+    }
+
+    /// <summary>
+    /// Suppresses the target's 'Bad Image' hard-error dialog before the first
+    /// injection attempt and captures the target's previous process-wide error
+    /// mode. Call exactly once per target injection pass and pass the result to
+    /// <see cref="RestoreTargetErrorMode"/> after the load has actually
+    /// completed - for asynchronous methods that is not necessarily when the
+    /// injection call returns.
+    /// </summary>
+    internal static TargetErrorMode SuppressTargetHardErrors(IntPtr hProcess, Logger log)
+    {
+        if (!TrySetTargetErrorMode(hProcess, QuietErrorMode, out uint previousMode, log))
+        {
+            log.Detail(
+                "SetErrorMode: the target's hard-error mode could not be suppressed and captured - "
+                    + "continuing without changing (or restoring) it."
+            );
+            return TargetErrorMode.None;
+        }
+        log.Detail(
+            $"SetErrorMode: target hard-error mode set to 0x{QuietErrorMode:X} "
+                + $"(previous mode 0x{previousMode:X}, captured for restore)."
+        );
+        return new TargetErrorMode(true, previousMode);
+    }
+
+    /// <summary>
+    /// Restores the target's previously captured process-wide error mode. No-op
+    /// when nothing was suppressed. The restore itself is a remote thread calling
+    /// SetErrorMode( previousMode ); a failure is logged ( the target may already
+    /// be gone ) and never throws.
+    /// </summary>
+    internal static bool RestoreTargetErrorMode(IntPtr hProcess, TargetErrorMode state, Logger log)
+    {
+        if (!state.Suppressed)
+        {
+            return true;
+        }
+        if (!TrySetTargetErrorMode(hProcess, state.PreviousMode, out _, log))
+        {
+            log.Warn(
+                $"SetErrorMode: the previous target error mode (0x{state.PreviousMode:X}) could not be "
+                    + "restored - the target keeps the suppressed hard-error mode."
+            );
+            return false;
+        }
+        log.Detail($"SetErrorMode: target hard-error mode restored to 0x{state.PreviousMode:X}.");
+        return true;
     }
 
     // loadlib: classic injection via CreateRemoteThread + LoadLibraryW.

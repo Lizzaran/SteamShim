@@ -47,6 +47,38 @@ private:
 };
 """
 
+FUNCTION_AND_INITIALIZED = """
+struct FunctionMember_t
+{
+    int m_a;
+    void (*m_cb)(int);
+    int m_b;
+    void (Owner::*m_member)(int);
+};
+
+struct InitializedMember_t
+{
+    int m_a;
+    unsigned int m_flags = {1};
+    int m_b;
+    int m_values[2] = {1, 2};
+};
+
+struct InitializedFunctionPointer_t
+{
+    int m_a;
+    void (*m_cb)(int) = { nullptr };
+    int m_b;
+};
+
+struct MethodsAndMembers_t
+{
+    void Update() { int local = 1; }
+    void (*m_cb)(int);
+    int m_value = {2};
+};
+"""
+
 
 def require(condition, message):
     if not condition:
@@ -90,6 +122,98 @@ def test_synthetic_layouts():
     require(
         layouts["Alpha_t"]["hash"] != changed_layouts["Alpha_t"]["hash"],
         "packing change did not change the layout hash",
+    )
+
+
+def test_function_pointer_and_initialized_members():
+    layouts = steam_sdk.parse_layouts(
+        {"synthetic-members.h": FUNCTION_AND_INITIALIZED}
+    )
+    function_member = layouts["FunctionMember_t"]
+    require(
+        function_member["members"]
+        == [
+            "int m_a",
+            "void (*m_cb)(int)",
+            "int m_b",
+            "void (Owner::*m_member)(int)",
+        ],
+        function_member["members"],
+    )
+    initialized = layouts["InitializedMember_t"]
+    require(
+        initialized["members"]
+        == [
+            "int m_a",
+            "unsigned int m_flags = {1}",
+            "int m_b",
+            "int m_values[2] = {1, 2}",
+        ],
+        initialized["members"],
+    )
+    initialized_function = layouts["InitializedFunctionPointer_t"]
+    require(
+        initialized_function["members"]
+        == [
+            "int m_a",
+            "void (*m_cb)(int) = { nullptr }",
+            "int m_b",
+        ],
+        initialized_function["members"],
+    )
+    mixed = layouts["MethodsAndMembers_t"]
+    require(
+        mixed["members"] == ["void (*m_cb)(int)", "int m_value = {2}"],
+        mixed["members"],
+    )
+
+    changed_function = steam_sdk.parse_layouts(
+        {
+            "synthetic-members.h": FUNCTION_AND_INITIALIZED.replace(
+                "void (*m_cb)(int)", "void (*m_cb)(float)", 1
+            )
+        }
+    )
+    require(
+        changed_function["FunctionMember_t"]["hash"]
+        != function_member["hash"],
+        "function-pointer argument change did not change the layout hash",
+    )
+    removed_function = steam_sdk.parse_layouts(
+        {
+            "synthetic-members.h": FUNCTION_AND_INITIALIZED.replace(
+                "    void (*m_cb)(int);\n", "", 1
+            )
+        }
+    )
+    require(
+        removed_function["FunctionMember_t"]["members"]
+        != function_member["members"]
+        and removed_function["FunctionMember_t"]["hash"] != function_member["hash"],
+        "removing a function-pointer member did not change the layout evidence",
+    )
+    changed_initialized = steam_sdk.parse_layouts(
+        {
+            "synthetic-members.h": FUNCTION_AND_INITIALIZED.replace(
+                "unsigned int m_flags = {1}", "int m_flags = {1}"
+            )
+        }
+    )
+    require(
+        changed_initialized["InitializedMember_t"]["hash"]
+        != initialized["hash"],
+        "initialized member type change did not change the layout hash",
+    )
+    changed_initializer = steam_sdk.parse_layouts(
+        {
+            "synthetic-members.h": FUNCTION_AND_INITIALIZED.replace(
+                "unsigned int m_flags = {1}", "unsigned int m_flags = {2}"
+            )
+        }
+    )
+    require(
+        changed_initializer["InitializedMember_t"]["hash"] != initialized["hash"],
+        "initializer value change did not change the layout hash",
     )
 
 
@@ -286,6 +410,7 @@ def test_cached_headers():
 
 def main():
     test_synthetic_layouts()
+    test_function_pointer_and_initialized_members()
     test_dependency_classification()
     test_derived_layout_gate()
     test_checked_in_history()

@@ -29,6 +29,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import steam_abi  # noqa: E402
 import steam_catalog  # noqa: E402
 import steam_sdk  # noqa: E402
+import steam_sources  # noqa: E402
 
 MANIFEST = ROOT / "build/metadata/sdk-sources.json"
 OUTPUT = ROOT / "build/metadata/abi-history.json"
@@ -42,22 +43,7 @@ def parse_snapshot(label, directory, header_names, warnings):
 
 
 def load_manifest(path):
-    data = json.loads(path.read_text(encoding="utf-8-sig"))
-    if data.get("schema") != "steamshim.sdk-sources/1":
-        raise ValueError(f"{path}: unsupported schema {data.get('schema')!r}")
-    for snapshot in data.get("snapshots", []):
-        if not isinstance(snapshot.get("label"), str) or not snapshot["label"]:
-            raise ValueError(f"{path}: snapshot without a label: {snapshot!r}")
-        if snapshot.get("local"):
-            if snapshot.get("local") is not True:
-                raise ValueError(
-                    f"{path}: local snapshot {snapshot['label']!r} has an invalid flag"
-                )
-        elif not isinstance(snapshot.get("commit"), str) or not snapshot["commit"]:
-            raise ValueError(
-                f"{path}: archive snapshot {snapshot['label']!r} has no commit"
-            )
-    return data
+    return steam_sources.load_manifest(path)
 
 
 def raw_header_url(manifest, snapshot, name):
@@ -69,42 +55,131 @@ def raw_header_url(manifest, snapshot, name):
 
 
 def download_headers(manifest, cache, warnings):
+    cache = Path(cache)
     jobs = []
+    plans = []
     for snapshot in manifest["snapshots"]:
         if snapshot.get("local"):
             continue
         label = snapshot["label"]
-        for name in manifest["headers"]:
-            target = cache / label / name
-            if target.exists() and target.stat().st_size > 0:
-                continue
-            jobs.append((snapshot, name, target))
+        directory = cache / label
+        headers = steam_sources.snapshot_headers(manifest, snapshot)
+        manifest_files = snapshot.get("files")
+        has_manifest_files = isinstance(manifest_files, dict) and bool(manifest_files)
+        if has_manifest_files:
+            missing = [name for name in headers if name not in manifest_files]
+            if missing:
+                raise steam_sources.SourceError(
+                    f"{label}: manifest records no header hash for "
+                    + ", ".join(missing)
+                )
+            expected = dict(manifest_files)
+        else:
+            expected = {}
+        metadata = None
+        stale_provenance = False
+        if directory.is_dir():
+            try:
+                metadata = steam_sources.load_snapshot_metadata(directory)
+            except steam_sources.SourceError as error:
+                warnings.append(str(error))
+            if metadata is not None and not steam_sources.metadata_matches(
+                metadata, snapshot, label
+            ):
+                metadata = None
+                stale_provenance = True
+        matching_metadata = metadata is not None
+        if not expected and matching_metadata:
+            expected = dict(metadata["files"])
+        for name in headers:
+            target = directory / name
+            expected_digest = expected.get(name)
+            if (
+                not stale_provenance
+                and target.is_file()
+                and expected_digest is not None
+            ):
+                if steam_sdk.header_digest(target.read_bytes()) == expected_digest:
+                    continue
+            jobs.append((label, snapshot, name, target, expected_digest))
+        plans.append(
+            (label, snapshot, directory, headers, expected, has_manifest_files)
+        )
 
     def fetch(job):
-        snapshot, name, target = job
+        label, snapshot, name, target, expected_digest = job
         url = raw_header_url(manifest, snapshot, name)
         try:
             with urllib.request.urlopen(url, timeout=60) as response:
                 data = response.read()
         except urllib.error.HTTPError as error:
             if error.code == 404:
-                return f"{snapshot['label']}: {name} not present at source commit"
+                raise steam_sources.SourceError(
+                    f"{label}: required header {name} is not present at source "
+                    f"commit {snapshot['commit']} ({url})"
+                ) from error
             raise
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(data)
-        return None
+        if not data.strip():
+            raise steam_sources.SourceError(
+                f"{label}: downloaded header {name} is empty"
+            )
+        if expected_digest is not None:
+            actual = steam_sdk.header_digest(data)
+            if actual != expected_digest:
+                raise steam_sources.SourceError(
+                    f"{label}: downloaded header {name} failed integrity "
+                    "verification"
+                )
+        steam_sources.atomic_write_bytes(target, data)
 
-    if not jobs:
-        return
-    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
-        for message in pool.map(fetch, jobs):
-            if message:
-                warnings.append(message)
+    if jobs:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+            for _ in pool.map(fetch, jobs):
+                pass
+
+    for (
+        label,
+        snapshot,
+        directory,
+        headers,
+        expected,
+        has_manifest_files,
+    ) in plans:
+        files = {}
+        effective_headers = sorted(
+            set(headers) | set(steam_sdk.discover_headers(directory))
+        )
+        for name in effective_headers:
+            target = directory / name
+            if not target.is_file():
+                raise steam_sources.SourceError(
+                    f"{label}: required header {name} is missing from cache"
+                )
+            digest = steam_sdk.header_digest(target.read_bytes())
+            if expected.get(name) is None:
+                if has_manifest_files:
+                    raise steam_sources.SourceError(
+                        f"{label}: header {name} has no recorded hash"
+                    )
+            elif digest != expected[name]:
+                raise steam_sources.SourceError(
+                    f"{label}: cached header {name} failed integrity verification"
+                )
+            files[name] = digest
+        metadata = steam_sources.build_snapshot_metadata(
+            label, snapshot.get("commit"), False, files
+        )
+        try:
+            current = steam_sources.load_snapshot_metadata(directory)
+        except steam_sources.SourceError:
+            current = None
+        if current != metadata:
+            steam_sources.write_snapshot_metadata(directory, metadata)
 
 
 def find_header(directory, name):
     return next(
-        (path for path in directory.rglob(name) if path.is_file()),
+        (path for path in sorted(directory.rglob(name)) if path.is_file()),
         None,
     )
 
@@ -367,6 +442,14 @@ def main(argv=None):
         help="Fetch missing headers named by the manifest into --cache",
     )
     parser.add_argument(
+        "--download-only",
+        action="store_true",
+        help=(
+            "Fetch and verify the manifest snapshot headers in --cache, then "
+            "exit without writing the history"
+        ),
+    )
+    parser.add_argument(
         "--snapshot",
         action="append",
         default=[],
@@ -379,39 +462,59 @@ def main(argv=None):
         ),
     )
     args = parser.parse_args(argv)
+    if args.download_only and (args.headers_root or args.snapshot):
+        parser.error("--download-only cannot be combined with --headers-root or --snapshot")
 
     manifest = load_manifest(args.manifest)
     warnings = []
     snapshots = []
 
     if args.headers_root:
+        if not args.headers_root.is_dir():
+            parser.error(f"--headers-root {args.headers_root} is not a directory")
         for directory in sorted(
             path for path in args.headers_root.iterdir() if path.is_dir()
         ):
-            discovered = sorted(
-                {path.name for path in directory.rglob("isteam*.h")}
+            entry = steam_sources.find_snapshot(manifest, directory.name)
+            base = (
+                steam_sources.snapshot_headers(manifest, entry)
+                if entry is not None
+                else manifest["headers"]
             )
-            manifest_headers = [
-                name
-                for name in manifest["headers"]
-                if find_header(directory, name) is not None
-            ]
-            header_names = sorted(set(discovered) | set(manifest_headers))
-            snapshots.append((directory.name, directory, header_names, None))
+            discovered = steam_sdk.discover_headers(directory)
+            header_names = sorted(set(base) | set(discovered))
+            snapshots.append(
+                (
+                    directory.name,
+                    directory,
+                    header_names,
+                    entry.get("commit") if entry is not None else None,
+                )
+            )
     else:
-        if args.download:
+        if args.download or args.download_only:
             download_headers(manifest, args.cache, warnings)
+        verified_local = []
         for entry in manifest["snapshots"]:
             label = entry["label"]
             directory = args.cache / label
-            if entry.get("local") and not directory.is_dir():
-                warnings.append(
-                    f"{label}: registered local snapshot is not cached; "
-                    "rerun tools/register_snapshot.py or build-release.ps1 Import"
+            if args.download_only:
+                steam_sources.verify_cached_snapshot(
+                    label, directory, manifest, entry
                 )
-            snapshots.append(
-                (label, directory, manifest["headers"], entry.get("commit"))
+                verified_local.append(label)
+                continue
+            header_names = steam_sources.verify_cached_snapshot(
+                label, directory, manifest, entry
             )
+            snapshots.append(
+                (label, directory, header_names, entry.get("commit"))
+            )
+        if args.download_only:
+            print(
+                f"Verified {len(verified_local)} SDK snapshots in {args.cache}"
+            )
+            return
 
     labels = [snapshot[0] for snapshot in snapshots]
     for specification in args.snapshot:
@@ -424,15 +527,8 @@ def main(argv=None):
         if label in labels:
             parser.error(f"--snapshot {label}: label is already used")
         labels.append(label)
-        header_names = [
-            name
-            for name in manifest["headers"]
-            if find_header(directory, name) is not None
-        ]
-        if not header_names:
-            header_names = sorted(
-                {path.name for path in directory.rglob("isteam*.h")}
-            )
+        discovered = steam_sdk.discover_headers(directory)
+        header_names = sorted(set(manifest["headers"]) | set(discovered))
         if not header_names:
             warnings.append(
                 f"{label}: no tracked headers found in local snapshot {directory}"
@@ -446,9 +542,10 @@ def main(argv=None):
     interfaces = {}
     snapshot_results = {}
     for label, directory, header_names, commit in snapshots:
-        if not directory.exists():
-            warnings.append(f"{label}: directory {directory} is missing")
-            continue
+        if not directory.is_dir():
+            raise steam_sources.SourceError(
+                f"{label}: snapshot directory is missing: {directory}"
+            )
         result = parse_snapshot(label, directory, header_names, warnings)
         snapshot_results[label] = result
         source = {"label": label, "headers": result["files"]}
@@ -548,8 +645,9 @@ def main(argv=None):
         "warnings": warnings,
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(
-        json.dumps(output, indent=2, sort_keys=False) + "\n", encoding="utf-8"
+    steam_sources.atomic_write_bytes(
+        args.output,
+        (json.dumps(output, indent=2, sort_keys=False) + "\n").encode("utf-8"),
     )
 
     raised = sum(
@@ -577,4 +675,13 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (
+        steam_sources.SourceError,
+        ValueError,
+        OSError,
+        urllib.error.URLError,
+    ) as error:
+        print(f"ERROR: {error}", file=sys.stderr)
+        raise SystemExit(1) from error

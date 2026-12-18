@@ -9,6 +9,7 @@
         <TrimMode>full</TrimMode>
         <PublishTrimmed>true</PublishTrimmed>
         <MetadataUpdaterSupport>false</MetadataUpdaterSupport>
+        <PublishAotCompressed>true</PublishAotCompressed>
         <NoWarn>$(NoWarn);NU1903</NoWarn>
         <RuntimeIdentifier>win-x64</RuntimeIdentifier>
         <SelfContained>true</SelfContained>
@@ -19,9 +20,18 @@
         <IlcFoldIdenticalMethodBodies>true</IlcFoldIdenticalMethodBodies>
         <StackTraceSupport Condition="'$(Configuration)' == 'Release'">false</StackTraceSupport>
         <DebuggerSupport Condition="'$(Configuration)' == 'Release'">false</DebuggerSupport>
+        <!-- Keep current-culture sorting, RegionInfo store lookups, and readable error messages. -->
         <InvariantGlobalization>false</InvariantGlobalization>
         <UseSystemResourceKeys>false</UseSystemResourceKeys>
         <EventSourceSupport Condition="'$(Configuration)' == 'Release'">false</EventSourceSupport>
+        <!-- These optional HTTP/3, diagnostic, legacy, and XML features are unused. -->
+        <Http3Support>false</Http3Support>
+        <HttpActivityPropagationSupport Condition="'$(Configuration)' == 'Release'"
+            >false</HttpActivityPropagationSupport>
+        <MetricsSupport Condition="'$(Configuration)' == 'Release'">false</MetricsSupport>
+        <EnableUnsafeBinaryFormatterSerialization>false</EnableUnsafeBinaryFormatterSerialization>
+        <EnableUnsafeUTF7Encoding>false</EnableUnsafeUTF7Encoding>
+        <XmlResolverIsNetworkingEnabledByDefault>false</XmlResolverIsNetworkingEnabledByDefault>
     </PropertyGroup>
     <ItemGroup>
         <PackageReference Include="Avalonia" Version="$(AvaloniaVersion)" />

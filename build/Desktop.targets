@@ -42,6 +42,27 @@
             <Compile Include="$(_VersionFile)" />
         </ItemGroup>
     </Target>
+    <!-- PublishAotCompressed 1.0.5 pins UPX 4.2.4, so keep this equivalent target on the repository tool. -->
+    <PropertyGroup>
+        <DesktopUpxTool>$(MSBuildThisFileDirectory)../dependencies/UPX/win-x64/upx.exe</DesktopUpxTool>
+        <DesktopUpxMode>nrv</DesktopUpxMode>
+        <DesktopUpxMode Condition="'$(PublishLzmaCompressed)' == 'true'">lzma</DesktopUpxMode>
+    </PropertyGroup>
+    <Target
+        Name="DesktopUpxCompress"
+        Condition="'$(PublishAotCompressed)' != 'false'"
+        AfterTargets="LinkNative"
+        Inputs="$(NativeBinary)"
+        Outputs="$(IntermediateOutputPath)upx-$(DesktopUpxMode).semaphore"
+    >
+        <PropertyGroup>
+            <_DesktopUpxArgs Condition="'$(CompressBest)' != 'false'">--best</_DesktopUpxArgs>
+            <_DesktopUpxArgs Condition="'$(PublishLzmaCompressed)' == 'true'"
+                >$(_DesktopUpxArgs) --lzma</_DesktopUpxArgs>
+        </PropertyGroup>
+        <Exec Command="&quot;$(DesktopUpxTool)&quot; $(_DesktopUpxArgs) &quot;$(NativeBinary)&quot;" />
+        <Touch Files="$(IntermediateOutputPath)upx-$(DesktopUpxMode).semaphore" AlwaysCreate="true" />
+    </Target>
     <!-- Native rendering is statically linked. Keep build inputs out of the published GUI. -->
     <Target
         Name="ExcludeLinkedGraphicsFiles"

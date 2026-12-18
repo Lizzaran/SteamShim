@@ -14,6 +14,17 @@ expected = json.loads(
     (Path(__file__).resolve().parents[2] / "build/metadata/original-exports.json").read_text()
 )
 exports = pe.exports()
+for removed in (
+    "SHIM_LoadLibraryW",
+    "SHIM_LoadLibraryExW",
+    "SHIM_LoadLibraryA",
+    "SHIM_LoadLibraryExA",
+    "SHIM_RegGetValueW",
+    "SHIM_RegGetValueA",
+    "SHIM_RegQueryValueExW",
+    "SHIM_RegQueryValueExA",
+):
+    assert removed not in exports, f"Internal hook export must stay private: {removed}"
 for entry in expected:
     assert entry["name"] in exports, entry["name"]
     ordinal, rva = exports[entry["name"]]

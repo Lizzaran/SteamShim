@@ -7,14 +7,17 @@ namespace SteamShim.Demo;
 internal sealed record Options(bool Probe, string? Report, int Seconds, string? Capture, bool OpenOverlay)
 {
     public bool ShimTest { get; init; }
+    public bool Strict { get; init; }
     public int WaitShimMs { get; init; }
     public int StartDelayMs { get; init; }
+    public bool AllowShimModules => ShimTest && !Strict;
 
     public static Options Parse(string[] args)
     {
         bool probe = false;
         bool openOverlay = false;
         bool shimTest = false;
+        bool strict = false;
         int seconds = 0;
         int waitShim = 0;
         int startDelay = 0;
@@ -32,6 +35,9 @@ internal sealed record Options(bool Probe, string? Report, int Seconds, string? 
                     break;
                 case "--shim-test":
                     shimTest = true;
+                    break;
+                case "--strict":
+                    strict = true;
                     break;
                 case "--report" when i + 1 < args.Length:
                     report = OutputPath(args[++i], ".json");
@@ -59,18 +65,23 @@ internal sealed record Options(bool Probe, string? Report, int Seconds, string? 
                     break;
                 default:
                     throw new ArgumentException(
-                        "SteamShim.Demo [--probe | --seconds 1..3600] [--report FILE.json] [--capture FILE.png] [--open-overlay] [--shim-test] [--wait-shim 1..60000] [--start-delay 0..60000]"
+                        "SteamShim.Demo [--probe | --seconds 1..3600] [--report FILE.json] [--capture FILE.png] [--open-overlay] [--shim-test] [--strict: mandatory exposure checks, exit 3, not combinable with --shim-test] [--wait-shim 1..60000] [--start-delay 0..60000]"
                     );
             }
         }
 
         if (probe && (seconds != 0 || capture != null || openOverlay))
             throw new ArgumentException("--probe does not create a window.");
+        if (strict && shimTest)
+            throw new ArgumentException(
+                "--strict and --shim-test select different profiles and cannot be combined."
+            );
         if (!shimTest && (waitShim != 0 || startDelay != 0))
             throw new ArgumentException("--wait-shim and --start-delay require --shim-test.");
         return new(probe, report, seconds, capture, openOverlay)
         {
             ShimTest = shimTest,
+            Strict = strict,
             WaitShimMs = waitShim,
             StartDelayMs = startDelay,
         };
@@ -110,6 +121,10 @@ internal sealed record Snapshot(
     public int LicenseChecks { get; init; }
     public int LicenseEvents { get; init; }
     public ShimTestResult? Shim { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public StrictAuditResult? Strict { get; init; }
+
     public uint ExpectedAppId => Product.AppId;
     public uint DlcAppId => Product.DlcId;
     public string Architecture => Environment.Is64BitProcess ? "x64" : "x86";
@@ -117,7 +132,9 @@ internal sealed record Snapshot(
     public int ExitCode =>
         Status switch
         {
-            "ready" => Shim is { Passed: false } ? ShimTest.FailureExitCode : 0,
+            "ready" => Strict is { Passed: false } ? 3
+            : Shim is { Passed: false } ? ShimTest.FailureExitCode
+            : 0,
             "integrityFailed" => 3,
             "wrongApp"
             or "noLicense"
@@ -158,6 +175,7 @@ internal sealed record Snapshot(
             LicenseChecks = steam.LicenseChecks,
             LicenseEvents = steam.LicenseEvents,
             Shim = shim,
+            Strict = files.Strict,
         };
 
     public string Json() => JsonSerializer.Serialize(this, ReportJson.Default.Snapshot);
@@ -224,7 +242,7 @@ internal static class Program
                 $"integrity complete: packageFailure={files.PackageFailure ?? "none"}, failure={files.Failure ?? "none"}"
             );
             ShimTest.TraceStartup("runtime protection initial stage");
-            files = files with { Runtime = RuntimeProtection.Create(files, options.ShimTest) };
+            files = files with { Runtime = RuntimeProtection.Create(files, options.AllowShimModules) };
             files.Runtime!.Refresh();
             ShimTest.TraceStartup(
                 $"runtime protection initial complete: finding={files.ProtectionFinding ?? "none"}, failure={files.Failure ?? "none"}"
@@ -239,6 +257,16 @@ internal static class Program
             ShimTest.TraceStartup(
                 $"runtime protection post-Steam complete: finding={files.ProtectionFinding ?? "none"}, failure={files.Failure ?? "none"}"
             );
+            if (options.Strict)
+            {
+                StrictAuditResult strict = files.Passed
+                    ? ExposureAudit.RunStrict(steam, files.Runtime)
+                    : StrictAuditResult.NotRun($"integrity failed first ({files.Failure ?? "unknown"})");
+                files = files with { Strict = strict };
+                ShimTest.TraceStartup(
+                    $"strict exposure profile complete: passed={strict.Passed}, failed={strict.FailedCount}"
+                );
+            }
             if (!files.Passed)
                 steam.HaltIntegrity();
             ShimTestResult? shim = null;
@@ -260,18 +288,26 @@ internal static class Program
                 if (files.CanRender && (files.Passed || files.PackageFailure is not null))
                     paused = GameWindow.Run(options, files, steam, flight, shim);
                 else if (options.Seconds == 0)
-                    MessageBoxW(
-                        0,
+                {
+                    string message =
                         files.PackageFailure is not null
                             ? $"Package verification failed ({files.Failure}).\n"
                                 + $"EXE {files.Executable} · Signature {files.Signature}\n"
                                 + $"Steam API {files.SteamApi} · raylib.dll {files.Raylib}\n"
                                 + $"DLL protection {windows.DllRestrictionsActive} · CFG {windows.ControlFlowGuard}"
-                            : $"Runtime protection detected a problem ({files.Failure}).\n"
-                                + files.ProtectionFinding,
-                        "Solar Run",
-                        16
-                    );
+                        : files.Failure == "strict" && files.Strict is { Passed: false } strict
+                            ? $"Strict exposure profile detected {strict.FailedCount} problem(s).\n"
+                                + string.Join(
+                                    "\n",
+                                    strict
+                                        .Checks.Where(check => check.Status != "passed")
+                                        .Select(check => $"{check.Name}: {check.Detail}")
+                                        .Take(8)
+                                )
+                        : $"Runtime protection detected a problem ({files.Failure}).\n"
+                            + files.ProtectionFinding;
+                    MessageBoxW(0, message, "Solar Run", 16);
+                }
             }
 
             ShimTest.TraceStartup("snapshot stage");

@@ -1,32 +1,38 @@
-using System.Globalization;
 using System.Text;
 
 namespace SteamShim;
 
 public static unsafe partial class Native
 {
-    // Coordination channel for the Overlay. The value is
-    // "<process id>|<full path of the original steamclient module the shim
-    // actually loaded>". The process id ties the value to this process, so a
-    // child that inherits the variable cannot match it with its own different
-    // id. The path comes from GetModuleFileNameW of the loaded module ( not
-    // from the registry string ), so it names exactly the module the Overlay
-    // sees in the loader list.
+    // In-process coordination channel for the Overlay. The value is the full
+    // path of the original steamclient module the shim actually loaded (from
+    // GetModuleFileNameW, not from the registry string). No environment
+    // variable and no named object: OverlayHost hands the path to the Overlay
+    // through its explicit SteamShimOverlay_SetAuthenticatedClient export.
     //
     // The channel is deliberately retained after Steam_Shutdown: the original
     // module and its handle stay loaded for the process lifetime ( wrappers
     // are retained too ), so the value still describes the real loaded client.
     // It is only replaced when a successful load publishes a module; a failed
     // load publishes nothing. Nothing here may throw into the load/attach path.
-    internal const string SteamClientPathEnvironmentVariable = "STEAMSHIM_CLIENT_PATH";
-
     private static readonly object SteamClientPathSync = new();
+    private static string publishedSteamClientPath = "";
+
+    internal static string PublishedSteamClientPath
+    {
+        get
+        {
+            lock (SteamClientPathSync)
+            {
+                return publishedSteamClientPath;
+            }
+        }
+    }
 
     /// <summary>
-    /// Publishes the full path of <paramref name="module"/> in
-    /// <see cref="SteamClientPathEnvironmentVariable"/>. Returns the written
-    /// value, or an empty string when the path could not be resolved or the
-    /// environment update failed. Callers use the return value to identify
+    /// Publishes the full path of <paramref name="module"/> in the in-process
+    /// Overlay channel. Returns the written value, or an empty string when the
+    /// path could not be resolved. Callers use the return value to identify
     /// their own candidate when a concurrent publication wins.
     /// </summary>
     private static string PublishSteamClientPath(nint module)
@@ -46,25 +52,24 @@ public static unsafe partial class Native
             }
 
             var fullPath = Path.GetFullPath(buffer.ToString(0, (int)length));
-            var value = Environment.ProcessId.ToString(CultureInfo.InvariantCulture) + "|" + fullPath;
             lock (SteamClientPathSync)
             {
-                Environment.SetEnvironmentVariable(SteamClientPathEnvironmentVariable, value);
+                publishedSteamClientPath = fullPath;
             }
 
-            return value;
+            return fullPath;
         }
         catch (Exception error)
         {
-            DebugLog($"{SteamClientPathEnvironmentVariable}: publish failed ({error.Message}).");
+            DebugLog($"Steam client path channel: publish failed ({error.Message}).");
             return "";
         }
     }
 
     /// <summary>
-    /// Removes the channel only when it still carries the value written for a
-    /// discarded candidate and no original client handle is published. Keeps
-    /// a concurrent successful loader's value and never races its publication.
+    /// Clears the channel only when it still carries the value written for a
+    /// discarded candidate and no original client handle is published. Keeps a
+    /// concurrent successful loader's value and never races its publication.
     /// </summary>
     private static void ClearSteamClientPathIfMatches(string expectedValue)
     {
@@ -79,22 +84,18 @@ public static unsafe partial class Native
             {
                 if (
                     Volatile.Read(ref steamClientHandle) != 0
-                    || !string.Equals(
-                        Environment.GetEnvironmentVariable(SteamClientPathEnvironmentVariable),
-                        expectedValue,
-                        StringComparison.Ordinal
-                    )
+                    || !string.Equals(publishedSteamClientPath, expectedValue, StringComparison.Ordinal)
                 )
                 {
                     return;
                 }
 
-                Environment.SetEnvironmentVariable(SteamClientPathEnvironmentVariable, null);
+                publishedSteamClientPath = "";
             }
         }
         catch (Exception error)
         {
-            DebugLog($"{SteamClientPathEnvironmentVariable}: clear failed ({error.Message}).");
+            DebugLog($"Steam client path channel: clear failed ({error.Message}).");
         }
     }
 }

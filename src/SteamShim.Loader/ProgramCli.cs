@@ -439,7 +439,9 @@ MAIN OPTIONS
                       loader; the actually used file is passed on to sibling
                       loaders)
   --ini-map <name>    Read the configuration from a named in-memory mapping
-                      (used by launcher-managed starts; no INI file is written)
+                      (used by launcher-managed starts; no INI file is written).
+                      The map is authoritative and overrides any SteamShim.ini
+                      next to the injected shim, including [Misc] HideModule.
 
 ELEVATED LOADER (ADMIN) TRUST POLICY
   An elevated loader does not search the current directory. The target exe,
@@ -449,6 +451,14 @@ ELEVATED LOADER (ADMIN) TRUST POLICY
   not grant write-like access to other principals; reparse points are
   rejected. The loader holds read handles without write/delete sharing for the
   run so validated files cannot be swapped before LoadLibraryW/CreateProcessW.
+  The shim's own sidecar SteamShim.ini next to SteamShim.dll follows the same
+  policy: when elevated, an existing sidecar must pass the trust check and is
+  held open before the loader derives [Misc] HideModule from it (the early
+  cloak and the cross-bitness --verify exception). An untrusted or unlockable
+  sidecar is refused with exit code 2. With --ini-map the mapping is
+  authoritative and the sidecar is not consulted; an elevated --attach target
+  or watched process with a non-hidden map can still fall back to its sidecar
+  and therefore validates it too.
   Untrusted inputs are refused with a clear message and exit code 2 (or 4 for
   a sibling-DLL injection step). Run the loader without administrator rights
   when the game or configuration lives in a user-writable folder. The explicit

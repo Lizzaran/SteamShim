@@ -85,6 +85,23 @@ public sealed partial class DemoTests
             "Window test accepts a startup delay"
         );
         Check(!Options.Parse([]).ShimTest, "Normal launches do not run the shim test");
+        Check(
+            Options.Parse(["--probe", "--strict"])
+                is { Probe: true, Strict: true, ShimTest: false, AllowShimModules: false },
+            "Strict is selectable without --shim-test and never whitelists shim modules"
+        );
+        Check(
+            Options.Parse(["--shim-test"]) is { ShimTest: true, Strict: false, AllowShimModules: true },
+            "The existing shim test keeps its module whitelist"
+        );
+        Check(
+            Options.Parse(["--strict"]) is { ShimTest: false, Strict: true, AllowShimModules: false },
+            "Strict alone never whitelists shim modules"
+        );
+        Check(
+            !Options.Parse([]).Strict && !Options.Parse([]).AllowShimModules,
+            "Normal launches keep strict off"
+        );
         string[][] invalid =
         [
             ["--wait-shim", "1500"],
@@ -96,6 +113,9 @@ public sealed partial class DemoTests
             ["--shim-test", "--start-delay"],
             ["--shim-test", "--start-delay", "-1"],
             ["--shim-test", "--start-delay", "60001"],
+            ["--strict", "--shim-test"],
+            ["--shim-test", "--strict"],
+            ["--strict", "--probe", "--shim-test"],
             ["--probe", "--shim-test", "--wait-shim", "1", "--start-delay", "1", "--seconds", "1"],
         ];
         foreach (var args in invalid)

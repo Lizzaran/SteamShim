@@ -145,6 +145,7 @@ internal static partial class Program
             CheckActiveProcessReadDeniedWitness,
             CheckAuthenticatedClientWitness,
             CheckClientPathChannel,
+            CheckAuthenticatedModuleResolution,
             CheckOwnedSessionContract,
             CheckStartFailureDisposal,
             CheckOwnedSessionPredecessor,

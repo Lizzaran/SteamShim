@@ -135,9 +135,11 @@ internal sealed unsafe partial class DebugLoop
                 uint code = ev.ReadU32(0);
                 _log.Detail($"EXIT_PROCESS: PID {ev.dwProcessId} (exit code {code}).");
                 _members.Remove(ev.dwProcessId);
-                // release this target's per-process HideModule
-                // configuration mapping once the process is gone. A no-op if
-                // the process never owned one ( sibling-delegated children ).
+                // Fallback release of this target's per-process HideModule
+                // configuration mapping once the process is gone. The
+                // consumption monitor normally released it right after the shim
+                // read it; a no-op if the process never owned one
+                // ( sibling-delegated children ) or the monitor already won.
                 _inject.ReleaseHiddenMapFor((int)ev.dwProcessId);
                 if (ev.dwProcessId == _rootPid)
                 {
@@ -201,6 +203,11 @@ internal sealed unsafe partial class DebugLoop
         if (!FilterOk(pid, name, isRoot, image))
         {
             _log.Detail($"- '{name}' (PID {pid}) is not an injection target.");
+            // The debug root's per-process HideModule mapping is created by
+            // Program before the loop starts. When the root is not injected,
+            // nothing will ever consume it - do not leave it named for the
+            // target's whole lifetime.
+            _inject.ReleaseHiddenMapFor((int)pid);
             Native.CloseHandle(hProcess);
             Native.CloseHandle(hThread);
             return;
@@ -261,6 +268,7 @@ internal sealed unsafe partial class DebugLoop
                 $"The creation time of '{name}' (PID {pid}) could not be determined - refusing to inject "
                     + "without a process identity."
             );
+            _inject.ReleaseHiddenMapFor((int)pid);
             Native.CloseHandle(hProcess);
             Native.CloseHandle(hThread);
             return;
@@ -293,6 +301,7 @@ internal sealed unsafe partial class DebugLoop
                 $"No DLL with matching bitness for '{name}' (PID {pid}, target {PeInfo.Describe(targetArch)}) "
                     + "remains in the list - nothing was injected."
             );
+            _inject.ReleaseHiddenMapFor((int)pid);
             Native.CloseHandle(hProcess);
             Native.CloseHandle(hThread);
             return;
@@ -305,6 +314,7 @@ internal sealed unsafe partial class DebugLoop
             == InjectionService.InjectMode.Sibling
         )
         {
+            _inject.ReleaseHiddenMapFor((int)pid);
             Native.CloseHandle(hProcess);
             Native.CloseHandle(hThread);
             BeginAttempt(out InjectionAttempt attempt);
@@ -325,13 +335,10 @@ internal sealed unsafe partial class DebugLoop
         // per-process HideModule configuration mapping BEFORE the module
         // initializer reads it - children included. Cross-bitness targets are
         // delegated to the sibling loader, which creates the mapping itself.
-        if (
-            _inject.HiddenMapEnabled
-            && injectable.Any(d =>
-                string.Equals(Path.GetFileName(d), "SteamShim.dll", StringComparison.OrdinalIgnoreCase)
-            )
-            && !_inject.TryEnsureHiddenMapFor((int)pid, out _)
-        )
+        bool injectsShim = injectable.Any(d =>
+            string.Equals(Path.GetFileName(d), "SteamShim.dll", StringComparison.OrdinalIgnoreCase)
+        );
+        if (_inject.HiddenMapEnabled && injectsShim && !_inject.TryEnsureHiddenMapFor((int)pid, out _))
         {
             _log.Error(
                 $"HideModule: the injection into '{name}' (PID {pid}) is skipped because the per-process "
@@ -348,6 +355,19 @@ internal sealed unsafe partial class DebugLoop
             Native.CloseHandle(hProcess);
             Native.CloseHandle(hThread);
             return;
+        }
+        if (_inject.HiddenMapEnabled && injectsShim)
+        {
+            // Release the mapping as soon as the shim marks it consumed; the
+            // debug loop keeps the target alive, so waiting for EXIT_PROCESS
+            // would leave the named section open for the whole process lifetime.
+            _inject.BeginHiddenMapReleaseMonitor((int)pid);
+        }
+        else
+        {
+            // No SteamShim.dll goes into this process ( possible only for the
+            // root, whose mapping Program pre-creates ): nothing will consume it.
+            _inject.ReleaseHiddenMapFor((int)pid);
         }
 
         StartRemoteInjectNow(

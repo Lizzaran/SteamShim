@@ -18,7 +18,7 @@ internal static partial class Program
             header.Contains("STEAMSHIM_OVERLAY_CALL __cdecl", StringComparison.Ordinal)
                 && Regex
                     .Matches(header, @"int32_t\s+STEAMSHIM_OVERLAY_CALL\s+SteamShimOverlay_\w+\s*\(")
-                    .Count == 6,
+                    .Count == 7,
             true,
             "every export states the cdecl calling convention explicitly"
         );
@@ -107,6 +107,18 @@ internal static partial class Program
                     name
                 );
                 Expect(Regex.Replace(parameters!, @"\s+", " "), "char *buffer, int32_t capacity", name);
+            }
+            else if (name == "SteamShimOverlay_SetAuthenticatedClient")
+            {
+                Expect(
+                    method
+                        .GetParameters()
+                        .Select(parameter => parameter.ParameterType)
+                        .SequenceEqual(new[] { typeof(nint), typeof(int) }),
+                    true,
+                    name
+                );
+                Expect(Regex.Replace(parameters!, @"\s+", " "), "const char *path, int32_t length", name);
             }
             else
             {

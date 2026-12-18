@@ -52,6 +52,7 @@ try {
         & (Join-Path $PSScriptRoot 'Generate.ps1') -DotNetExecutable $DotNetExecutable -ArtifactsDirectory $ArtifactsDirectory -NoRestore
     }
     Invoke-BuildStep 'Evidence tool checks' {
+        Invoke-Checked python @((Join-Path $taskRoot 'tools\derive_abi_history.py'),'--download-only')
         Invoke-Checked python @((Join-Path $taskRoot 'tests\SteamShim.Native.Tests\catalog_import_checks.py'))
         Invoke-Checked python @((Join-Path $taskRoot 'tests\SteamShim.Native.Tests\struct_layout_checks.py'))
         Invoke-Checked python @((Join-Path $taskRoot 'tests\SteamShim.Native.Tests\snapshot_register_checks.py'))
@@ -74,7 +75,9 @@ try {
     Invoke-BuildStep 'NativeAOT publish' {
         foreach ($projectName in @('SteamShim.Native','SteamShim.Overlay')) {
             $project = Join-Path $taskRoot "src\$projectName\$projectName.csproj"
-            Invoke-Checked $DotNetExecutable (@('publish',$project,'-c',$Configuration,'-r','win-x64','--no-restore','-o',(Join-Path $workRoot $projectName),'--nologo') + $buildProperties)
+            $publishArguments = @('publish',$project,'-c',$Configuration,'--no-restore','-o',(Join-Path $workRoot $projectName),'--nologo')
+            if ($projectName -eq 'SteamShim.Native') { $publishArguments += '-r','win-x64' }
+            Invoke-Checked $DotNetExecutable ($publishArguments + $buildProperties)
         }
     }
     $nativeDll = Join-Path $outputRoot 'SteamShim.dll'
@@ -118,6 +121,13 @@ try {
             $overlayChecks = Join-Path $workRoot 'overlay-checks'
             $null = New-Item -ItemType Directory -Force $overlayChecks
             $overlayLibrary = Join-Path $managedRoot "bin\SteamShim.Overlay\$Configuration\$framework-windows\win-x64\native\SteamShim.Overlay.lib"
+            if (!(Test-Path -LiteralPath $overlayLibrary -PathType Leaf)) {
+                $alternateLibrary = Join-Path $managedRoot "bin\SteamShim.Overlay\x64\$Configuration\$framework-windows\win-x64\native\SteamShim.Overlay.lib"
+                if (Test-Path -LiteralPath $alternateLibrary -PathType Leaf) { $overlayLibrary = $alternateLibrary }
+            }
+            if (!(Test-Path -LiteralPath $overlayLibrary -PathType Leaf)) {
+                throw "SteamShim.Overlay import library is missing after publish: $overlayLibrary"
+            }
             Copy-Item -LiteralPath (Join-Path $overlayPublish 'SteamShim.Overlay.dll') -Destination $overlayChecks -Force
             Push-Location $overlayChecks
             try {

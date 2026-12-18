@@ -110,8 +110,9 @@ Keep local settings outside the generated output directories.
   publish failure omits both applications and prints a warning. The separate
   `Desktop` task always treats a publish failure as an error.
 
-The desktop apps favor executable size. The overlay and main library favor
-execution speed in Release builds.
+The desktop apps favor executable size and are compressed with the repository's
+[UPX 5.3.1](dependencies/UPX/dependency.json) tool when published.
+The overlay and main library favor execution speed in Release builds.
 
 The Windows builds use the .NET SDK selected by [global.json](global.json)
 and the Visual Studio C++ toolchain for NativeAOT. Generation and verification
@@ -178,6 +179,19 @@ The editor asks whether to save, discard or cancel before switching files or clo
   injection method on x64/x86, `HideModule`, overlay, bootstrap, verify, no-wait, parent
   spoofing, an INI-driven start and the functional `--shim-test`/`--attach`/watch paths.
   They need the same artifacts and a running, signed-in Steam client.
+- **Exposure diagnostics and strict profile:** `SteamShim.Demo --shim-test` reports the
+  `exposure.*` checks (client signature/publisher, interface/vtable origin, exports,
+  `LoadLibraryW`/`GetModuleHandleW` consistency, client-path environment, registry redirect,
+  mapped image, inline hooks, thread descriptions/start images, local artifacts, Steam App ID,
+  loader) as non-blocking optional findings. `SteamShim.Demo --strict` turns the same checks
+  plus `detection.environment`/`detection.ini-map` into mandatory findings without the
+  `--shim-test` whitelist; a hit yields `status="integrityFailed"` and exit code 3. The two
+  profiles are mutually exclusive.
+- **HideModule and the Launcher test launch:** when a game profile sets
+  `[Misc] HideModule=true`, the Add Game test launch suppresses `SHIM_DEBUG_LOG` /
+  `STEAMSHIM_QUIET` and its temporary shim trace by default. It then checks loader health and
+  target liveness only. Set `STEAMSHIM_PROBE_TRACE=1` to explicitly opt into the trace-based
+  test for a hidden profile; that exposes the diagnostic trace environment to the game.
 - **Live compatibility testing** against third-party games stays OUTSIDE this repository on purpose: the
   compatibility matrix runs against the local games folder of whoever is
   testing ( no game assets or machine-specific paths are committed ).

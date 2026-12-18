@@ -309,7 +309,8 @@ internal static unsafe class ShimTest
             }
             catch (Exception error)
             {
-                AddOptional(category, name, false, "", Describe(error));
+                Trace($"{category}:{name}: error {error}");
+                AddOptional(category, name, false, "", "Check could not be evaluated (internal error).");
             }
         }
 
@@ -594,79 +595,22 @@ internal static unsafe class ShimTest
 
         private void RunExposureChecks()
         {
-            TestOptional("exposure", "exposure.hidden-image", HiddenImageAudit);
-            TestOptional("exposure", "exposure.loader", LoaderProcessAudit);
-            TestOptional("exposure", "exposure.hooks", HookAudit);
-        }
-
-        private void HiddenImageAudit()
-        {
-            nint mapped = FindMappedModule(ModuleName);
-            bool visible = GetModuleHandleW(ModuleName) != 0;
-            string presence = mapped == 0 ? "none" : $"0x{mapped:X}";
-            AddOptional(
-                "exposure",
-                "exposure.hidden-image",
-                mapped == 0,
-                "No mapped SteamShim.dll image was found by the memory scan.",
-                $"SteamShim.dll is mapped as an image ({presence}, PEB-visible={visible}); "
-                    + "a memory scan can find it even with HideModule."
-            );
-        }
-
-        private void LoaderProcessAudit()
-        {
-            Process[] processes =
-            [
-                .. Process.GetProcessesByName("SteamShim.Loader"),
-                .. Process.GetProcessesByName("SteamShim.Loader.x86"),
-            ];
-            try
+            var context = new ExposureContext(session, runtime, new NativeExposureProbe());
+            foreach (var definition in ExposureAudit.Definitions)
             {
-                string loaders =
-                    processes.Length == 0
-                        ? "none"
-                        : string.Join(
-                            ", ",
-                            processes.Select(process => $"{process.ProcessName}:{process.Id}")
-                        );
-                AddOptional(
-                    "exposure",
-                    "exposure.loader",
-                    processes.Length == 0,
-                    "No SteamShim loader process is visible.",
-                    $"SteamShim loader process(es) are visible: [{loaders}]."
-                );
+                ExposureDefinition check = definition;
+                TestOptional(check.Category, check.Name, () =>
+                {
+                    ExposureOutcome outcome = check.Run(context);
+                    AddOptional(
+                        check.Category,
+                        check.Name,
+                        outcome.Passed,
+                        outcome.PassDetail,
+                        outcome.FailDetail
+                    );
+                });
             }
-            finally
-            {
-                foreach (Process process in processes)
-                    process.Dispose();
-            }
-        }
-
-        private void HookAudit()
-        {
-            if (runtime is null)
-            {
-                AddOptional(
-                    "exposure",
-                    "exposure.hooks",
-                    false,
-                    "",
-                    "The runtime protection instance is unavailable for the hook audit."
-                );
-                return;
-            }
-
-            (string status, string? finding) = runtime.AuditHooks();
-            AddOptional(
-                "exposure",
-                "exposure.hooks",
-                status == "clear",
-                "No inline hooks were found on the audited LoadLibrary/registry exports.",
-                $"Inline hooks detected on LoadLibrary/registry exports ({status}): {finding}"
-            );
         }
 
         private void InitializeGuard()

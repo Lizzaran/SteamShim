@@ -30,6 +30,18 @@ internal static class OverlayExports
     [UnmanagedCallersOnly(EntryPoint = "SteamShimOverlay_Shutdown", CallConvs = [typeof(CallConvCdecl)])]
     internal static int Shutdown() => Invoke(static () => Session.Stop(), nameof(Shutdown));
 
+    // Explicit, unnamed channel for the resolved original-client path. The
+    // path is UTF-8 ( length in bytes, no terminator required ); length 0
+    // clears it. Invalid input leaves the previous authenticated path intact.
+    [UnmanagedCallersOnly(
+        EntryPoint = "SteamShimOverlay_SetAuthenticatedClient",
+        CallConvs = [typeof(CallConvCdecl)]
+    )]
+    internal static int SetAuthenticatedClient(nint path, int length) =>
+        OverlayClientChannel.TrySet(path, length)
+            ? (int)OverlayResult.Ok
+            : (int)OverlayResult.ClientPathInvalid;
+
     [UnmanagedCallersOnly(EntryPoint = "SteamShimOverlay_GetLastError", CallConvs = [typeof(CallConvCdecl)])]
     internal static int GetLastError(nint buffer, int capacity)
     {

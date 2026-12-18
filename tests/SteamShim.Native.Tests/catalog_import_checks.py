@@ -13,6 +13,7 @@ import generate  # noqa: E402
 import steam_abi  # noqa: E402
 import steam_catalog  # noqa: E402
 import steam_sdk  # noqa: E402
+import steam_sources  # noqa: E402
 
 
 HEADER = """
@@ -109,7 +110,38 @@ def parse_headers():
     return parsed
 
 
+def test_vtable_slot_order():
+    declared = [
+        {"name": "A", "signature": "void A()"},
+        {"name": "Bf", "signature": "void Bf()"},
+        {"name": "A", "signature": "void A(int)"},
+        {"name": "C", "signature": "void C()"},
+        {"name": "A", "signature": "void A(double)"},
+    ]
+    ordered = steam_sdk.assign_vtable_slots(declared)
+    require(
+        [method["signature"] for method in ordered]
+        == [
+            "void A(double)",
+            "void A(int)",
+            "void A()",
+            "void Bf()",
+            "void C()",
+        ],
+        f"non-contiguous overload order wrong: {[m['signature'] for m in ordered]}",
+    )
+    require(
+        [method["slot"] for method in ordered] == [0, 1, 2, 3, 4],
+        [method["slot"] for method in ordered],
+    )
+    require(
+        [method["name"] for method in declared] == ["A", "Bf", "A", "C", "A"],
+        "assign_vtable_slots modified its input",
+    )
+
+
 def main():
+    test_vtable_slot_order()
     global TMP
     with tempfile.TemporaryDirectory() as directory:
         TMP = Path(directory)
@@ -281,33 +313,53 @@ def main():
                 f"direct_forwarder but resolves to {status}",
             )
 
-        # The checked-in base catalog must match header-derived slots when the
-        # archived headers used during this session are available.
+        # The checked-in base catalog must match header-derived slots. The
+        # archive headers are required evidence, not an optional local cache.
+        manifest = steam_sources.load_manifest(
+            ROOT / "build/metadata/sdk-sources.json"
+        )
+        entry = steam_sources.find_snapshot(manifest, "1.65a")
         cached = ROOT / "artifacts/sdk-headers/1.65a"
-        if cached.exists():
-            headers = sorted({path.name for path in cached.rglob("isteam*.h")})
-            archived = steam_sdk.parse_headers("cached-1.65a", cached, headers, [])
-            base, _ = steam_catalog.load_base_methods()
-            expected = {}
-            for method in base:
-                expected[method["interface"]] = expected.get(method["interface"], {})
-                expected[method["interface"]][
-                    steam_abi.signature_identity(method["signature"], method["method"])
-                ] = method["slot"]
-            checked = 0
-            for interface_id, entry in archived["interfaces"].items():
-                if interface_id not in expected:
-                    continue
-                for method in steam_sdk.assign_vtable_slots(entry["methods"]):
-                    identity = steam_abi.signature_identity(
-                        method["signature"], method["name"]
-                    )
-                    require(
-                        expected[interface_id][identity] == method["slot"],
-                        f"header-derived slot mismatch for {interface_id} {method['name']}",
-                    )
-                    checked += 1
-            require(checked == len(base), f"checked {checked} header methods, base has {len(base)}")
+        if entry is None or not cached.is_dir():
+            raise AssertionError(
+                "archive headers for snapshot 1.65a are missing from "
+                f"{cached}; run tools/derive_abi_history.py --download-only "
+                "(build/Verify.ps1 fetches them before the tool checks)"
+            )
+        headers = steam_sources.verify_cached_snapshot(
+            "1.65a", cached, manifest, entry
+        )
+        warnings = []
+        archived = steam_sdk.parse_headers(
+            "cached-1.65a", cached, headers, warnings
+        )
+        require(not warnings, warnings)
+        base, _ = steam_catalog.load_base_methods()
+        expected = {}
+        for method in base:
+            expected[method["interface"]] = expected.get(method["interface"], {})
+            expected[method["interface"]][
+                steam_abi.signature_identity(method["signature"], method["method"])
+            ] = method["slot"]
+        checked = 0
+        for interface_id, archived_entry in archived["interfaces"].items():
+            if interface_id not in expected:
+                continue
+            for method in steam_sdk.assign_vtable_slots(
+                archived_entry["methods"]
+            ):
+                identity = steam_abi.signature_identity(
+                    method["signature"], method["name"]
+                )
+                require(
+                    expected[interface_id][identity] == method["slot"],
+                    f"header-derived slot mismatch for {interface_id} {method['name']}",
+                )
+                checked += 1
+        require(
+            checked == len(base) and checked > 0,
+            f"checked {checked} header methods, base has {len(base)}",
+        )
 
     print("PASS: catalog import slot, overload, handler-reuse, and merge checks")
 

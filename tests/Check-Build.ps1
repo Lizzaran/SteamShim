@@ -80,6 +80,90 @@ if (!$SdkDirectory -or !$Label -or !$SkipTest -or !$DryRun -or $Configuration -n
     & $entry Build -SkipGui
     Assert-Build (!(Test-Path -LiteralPath $release)) 'A non-release command created release/.'
 
+    # Import must restore metadata and the snapshot cache when a later stage fails.
+    $importRoot = Join-Path $scratch 'import-repo'
+    $importBuild = New-Item -ItemType Directory -Path (Join-Path $importRoot 'build')
+    $importMetadata = New-Item -ItemType Directory -Path (Join-Path $importRoot 'build/metadata')
+    $importTools = New-Item -ItemType Directory -Path (Join-Path $importRoot 'tools')
+    $importCache = New-Item -ItemType Directory -Path (Join-Path $importRoot 'artifacts/sdk-headers/1.66')
+    $importSdk = New-Item -ItemType Directory -Path (Join-Path $importRoot 'sdk')
+    Copy-Item -LiteralPath (Join-Path $root 'build/Import.ps1') -Destination $importBuild
+    Copy-Item -LiteralPath (Join-Path $root 'build/BuildSupport.ps1') -Destination $importBuild
+    Set-Content -LiteralPath (Join-Path $importSdk 'isteamnew.h') -Value '// sdk fixture'
+    $oldManifest = '{"schema":"steamshim.sdk-sources/1","headers":["isteamold.h"],"snapshots":[]}' + "`n"
+    Set-Content -LiteralPath (Join-Path $importMetadata 'sdk-sources.json') -Value $oldManifest -NoNewline
+    Set-Content -LiteralPath (Join-Path $importMetadata 'imported-methods.json') -Value 'old-imported' -NoNewline
+    Set-Content -LiteralPath (Join-Path $importMetadata 'abi-history.json') -Value 'old-history' -NoNewline
+    Set-Content -LiteralPath (Join-Path $importCache 'isteamold.h') -Value 'old-cache' -NoNewline
+    Set-Content -LiteralPath (Join-Path $importCache '.snapshot.json') -Value 'old-meta' -NoNewline
+    @'
+import json, pathlib, shutil, sys
+root = pathlib.Path(__file__).resolve().parents[1]
+if "--dry-run" in sys.argv:
+    raise SystemExit(0)
+label = sys.argv[sys.argv.index("--label") + 1]
+metadata = root / "build/metadata"
+manifest_path = metadata / "sdk-sources.json"
+manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+manifest["snapshots"].append({"label": label, "local": True})
+manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+cache = root / "artifacts/sdk-headers" / label
+if cache.exists():
+    shutil.rmtree(cache)
+cache.mkdir(parents=True)
+(cache / "isteamnew.h").write_text("new-cache", encoding="utf-8")
+'@ | Set-Content -LiteralPath (Join-Path $importTools 'register_snapshot.py')
+    @'
+import pathlib
+root = pathlib.Path(__file__).resolve().parents[1]
+(root / "build/metadata/imported-methods.json").write_text("new-imported\n", encoding="utf-8")
+'@ | Set-Content -LiteralPath (Join-Path $importTools 'import_catalog.py')
+    @'
+import pathlib
+root = pathlib.Path(__file__).resolve().parents[1]
+(root / "build/metadata/abi-history.json").write_text("new-history\n", encoding="utf-8")
+'@ | Set-Content -LiteralPath (Join-Path $importTools 'derive_abi_history.py')
+    @'
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+if (!(Test-Path -LiteralPath (Join-Path $root 'allow-generate'))) { throw 'Simulated generate failure' }
+'@ | Set-Content -LiteralPath (Join-Path $importBuild 'Generate.ps1')
+    @'
+[CmdletBinding()]
+param([string] $Configuration = 'Release')
+throw 'Simulated verify failure'
+'@ | Set-Content -LiteralPath (Join-Path $importBuild 'Verify.ps1')
+
+    $importScript = Join-Path $importRoot 'build/Import.ps1'
+    try {
+        & $importScript -SdkDirectory $importSdk -Label '1.66' -SkipTest
+        throw 'Expected the import failure.'
+    } catch {
+        if ($_.Exception.Message -notlike '*Simulated generate failure*') { throw }
+    }
+    Assert-Build ((Get-Content -LiteralPath (Join-Path $importMetadata 'sdk-sources.json') -Raw) -eq $oldManifest) 'Import failure changed sdk-sources.json.'
+    Assert-Build ((Get-Content -LiteralPath (Join-Path $importMetadata 'imported-methods.json') -Raw) -eq 'old-imported') 'Import failure changed imported-methods.json.'
+    Assert-Build ((Get-Content -LiteralPath (Join-Path $importMetadata 'abi-history.json') -Raw) -eq 'old-history') 'Import failure changed abi-history.json.'
+    Assert-Build ((Get-Content -LiteralPath (Join-Path $importCache 'isteamold.h') -Raw) -eq 'old-cache') 'Import failure did not restore the old cache.'
+    Assert-Build ((Get-Content -LiteralPath (Join-Path $importCache '.snapshot.json') -Raw) -eq 'old-meta') 'Import failure did not restore the cache metadata.'
+    Assert-Build (!(Test-Path -LiteralPath (Join-Path $importCache 'isteamnew.h'))) 'Import failure left a new cached header.'
+
+    try {
+        & $importScript -SdkDirectory $importSdk -Label '1.67' -SkipTest
+        throw 'Expected the import failure.'
+    } catch {
+        if ($_.Exception.Message -notlike '*Simulated generate failure*') { throw }
+    }
+    Assert-Build (!(Test-Path -LiteralPath (Join-Path $importRoot 'artifacts/sdk-headers/1.67'))) 'Import failure left a newly created cache directory.'
+    Assert-Build ((Get-Content -LiteralPath (Join-Path $importMetadata 'imported-methods.json') -Raw) -eq 'old-imported') 'Import failure changed imported-methods.json after a new cache failure.'
+    Assert-Build ((Get-Content -LiteralPath (Join-Path $importMetadata 'abi-history.json') -Raw) -eq 'old-history') 'Import failure changed abi-history.json after a new cache failure.'
+
+    Set-Content -LiteralPath (Join-Path $importRoot 'allow-generate') -Value 'ok'
+    & $importScript -SdkDirectory $importSdk -Label '1.66' -SkipTest
+    Assert-Build (((Get-Content -LiteralPath (Join-Path $importMetadata 'imported-methods.json') -Raw).Trim()) -eq 'new-imported') 'Successful import did not keep imported-methods.json.'
+    Assert-Build (((Get-Content -LiteralPath (Join-Path $importMetadata 'abi-history.json') -Raw).Trim()) -eq 'new-history') 'Successful import did not keep abi-history.json.'
+    Assert-Build (Test-Path -LiteralPath (Join-Path $importRoot 'artifacts/sdk-headers/1.66/isteamnew.h')) 'Successful import did not keep the new cache.'
+
     $cleanMarker = Join-Path $scratch 'expect-clean'
     $null = New-Item -ItemType File -Path $cleanMarker
     & $entry -Zip -Strict -Clean

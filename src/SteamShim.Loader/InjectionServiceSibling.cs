@@ -196,7 +196,17 @@ internal sealed partial class InjectionService
             // Per-process configuration map: built only when HideModule is on.
             return true;
         }
-        return Program.ShimConfigHidesModule(dllAbsPath);
+        if (_iniMapName is not null)
+        {
+            // An explicit configuration map is the shim's complete
+            // configuration and wins over the sidecar next to the DLL; a map
+            // without HideModule therefore never grants the exception.
+            return false;
+        }
+        // No map: the sidecar is the shim's configuration source. An elevated
+        // loader only uses it after the trust validation in
+        // ShimConfigHidesModule, which returns false for an untrusted sidecar.
+        return Program.ShimConfigHidesModule(dllAbsPath, _log);
     }
 
     /// <summary>

@@ -22,10 +22,11 @@ from pathlib import Path
 import steam_abi
 import steam_catalog
 import steam_sdk
+import steam_sources
 
 
 def discover_headers(directory):
-    return sorted({path.name for path in directory.rglob("isteam*.h")})
+    return steam_sdk.discover_headers(directory)
 
 
 def known_handler_index(base_methods, imported_document, replaced_interfaces):
@@ -313,9 +314,11 @@ def main(argv=None):
     )
     if not args.dry_run:
         args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(
-            json.dumps(document, indent=2, ensure_ascii=False) + "\n",
-            encoding="utf-8",
+        steam_sources.atomic_write_bytes(
+            args.output,
+            (
+                json.dumps(document, indent=2, ensure_ascii=False) + "\n"
+            ).encode("utf-8"),
         )
     print(
         f"{'Would import' if args.dry_run else 'Imported'} from {label}: "

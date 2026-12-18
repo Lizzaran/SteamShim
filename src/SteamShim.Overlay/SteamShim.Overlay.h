@@ -54,6 +54,15 @@ extern "C"
     int32_t STEAMSHIM_OVERLAY_CALL SteamShimOverlay_IsEnabled(void);
     int32_t STEAMSHIM_OVERLAY_CALL SteamShimOverlay_Shutdown(void);
 
+    // Explicit in-process channel for the authenticated original-client path
+    // that Native resolved and loaded. The path is UTF-8: length is the byte
+    // count ( at most 98304 bytes ), no terminator is required, and a path
+    // must be a drive-qualified local absolute path ( a leading \\?\ prefix is
+    // accepted ). Passing a NULL path with length 0 clears the channel.
+    // Returns SteamShimOverlay_Ok on success or SteamShimOverlay_ClientPathInvalid
+    // for invalid input; a rejected update keeps the previous value.
+    int32_t STEAMSHIM_OVERLAY_CALL SteamShimOverlay_SetAuthenticatedClient(const char *path, int32_t length);
+
     // UTF-8 diagnostic for the calling thread's last operation. Returns the
     // required capacity INCLUDING the null terminator (1 when no error).
     // Use (NULL, 0) to query size. Short buffers receive a terminated, complete

@@ -110,6 +110,8 @@ Run `pwsh -File build-release.ps1 Desktop` from the repository root to publish b
 
 The publisher holds an exclusive `.desktop-<id>.owner` file while it uses the matching folder. It cleans its temporary output on success or failure. After an abrupt termination, the next publish for that application retries cleanup. Active, unmarked and linked directories are left alone. SDK compilation intermediates remain reusable. Byte-identical executables still pass through the window check and keep their original timestamps. Release builds fold identical methods and omit managed stack trace data and EventSource tracing. Use Debug builds for detailed diagnostics.
 
+Desktop publishing compresses both NativeAOT executables with the repository's [UPX 5.3.1](../../dependencies/UPX/dependency.json) tool. The default mode reduces each executable by about 60% and adds roughly 0.1 s to the first visible window. Setting `PublishLzmaCompressed=true` reduces them by about 66% but adds roughly 0.5 s. Set `PublishAotCompressed=false` to publish uncompressed binaries.
+
 Run the [desktop checks](../../tests/QUALITY.md#desktop-applications) after publishing. The checks use temporary data and compare the build IDs to the current source files.
 
 Normal desktop sessions record diagnostic codes in `%LOCALAPPDATA%\SteamShim\desktop.log`. Library, folder and artwork failures share the same format. Entries contain a UTC timestamp, build label, operation, exception type and error code. Paths, search terms, profile contents and normal cancellations stay out of the log. The file restarts when it exceeds 256 KiB.

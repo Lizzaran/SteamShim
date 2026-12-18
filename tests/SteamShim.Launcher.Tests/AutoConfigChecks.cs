@@ -270,6 +270,74 @@ public sealed partial class LauncherTests
     }
 
     [TestMethod]
+    public void AutoConfigProbeSuppressesTraceOnlyForHiddenModule()
+    {
+        Check(
+            GameAutoConfig.ShouldSuppressProbeTrace("[Misc]\nHideModule=true\n", _ => null),
+            "HideModule=true suppresses the automated probe trace"
+        );
+        Check(
+            !GameAutoConfig.ShouldSuppressProbeTrace("[Misc]\nHideModule=false\n", _ => null),
+            "HideModule=false keeps the existing trace-based probe"
+        );
+        Check(
+            !GameAutoConfig.ShouldSuppressProbeTrace("[Main]\nRealAppId=70\n", _ => null),
+            "a missing HideModule key keeps the existing trace-based probe"
+        );
+        Check(
+            GameAutoConfig.ShouldSuppressProbeTrace("[Misc]\nHideModule=true\n", _ => null),
+            "without an explicit opt-in the hidden probe trace stays suppressed"
+        );
+        Check(
+            !GameAutoConfig.ShouldSuppressProbeTrace("[Misc]\nHideModule=true\n", name =>
+                name == "STEAMSHIM_PROBE_TRACE" ? "1" : null
+            ),
+            "STEAMSHIM_PROBE_TRACE=1 explicitly restores the diagnostic trace"
+        );
+        Check(
+            !GameAutoConfig.ShouldSuppressProbeTrace("[Misc]\nHideModule=true\n", name =>
+                name == "STEAMSHIM_PROBE_TRACE" ? "yes" : null
+            ),
+            "accepted truthy spellings opt in to the hidden probe trace"
+        );
+        Check(
+            GameAutoConfig.ShouldSuppressProbeTrace("[Misc]\nHideModule=true\n", name =>
+                name == "STEAMSHIM_PROBE_TRACE" ? "0" : null
+            ),
+            "a false opt-in keeps the hidden probe trace suppressed"
+        );
+    }
+
+    [TestMethod]
+    public void AutoConfigSuppressedTraceFallsBackToLoaderAndLiveness()
+    {
+        var running = GameAutoConfig.EvaluateSuppressedTrace(true, false, 0, "Game");
+        Check(
+            running.Passed
+                && running.TraceSuppressed
+                && running.Evidence.Any(line =>
+                    line.Contains("trace verification is suppressed", StringComparison.Ordinal)
+                )
+                && running.Evidence.Any(line =>
+                    line.Contains("CreateInterface was not trace-verified", StringComparison.Ordinal)
+                ),
+            "a live game with a running loader passes only as a trace-suppressed check"
+        );
+        Check(
+            GameAutoConfig.EvaluateSuppressedTrace(true, true, 0, "Game").Passed,
+            "a cleanly exited loader with a live game remains acceptable"
+        );
+        Check(
+            !GameAutoConfig.EvaluateSuppressedTrace(true, true, 4, "Game").Passed,
+            "a loader injection failure fails even when the game process still exists"
+        );
+        Check(
+            !GameAutoConfig.EvaluateSuppressedTrace(false, false, 0, "Game").Passed,
+            "a vanished game process fails even while the loader is still running"
+        );
+    }
+
+    [TestMethod]
     public async Task AutoConfigProbeRejectsMissingTargetsBeforeLaunching()
     {
         var folder = root.CreateSubdirectory("auto-config-probe-missing").FullName;

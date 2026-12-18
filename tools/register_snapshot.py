@@ -9,15 +9,21 @@ as a local snapshot entry, so later evidence runs include it without repeating
 
 import argparse
 import json
+import os
 import re
 import shutil
 import sys
+import tempfile
+import uuid
 from pathlib import Path
+
+import steam_sdk
+import steam_sources
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "build/metadata/sdk-sources.json"
 CACHE = ROOT / "artifacts/sdk-headers"
-SCHEMA = "steamshim.sdk-sources/1"
+SCHEMA = steam_sources.SCHEMA
 LABEL_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
 
@@ -26,40 +32,10 @@ class SnapshotError(Exception):
 
 
 def load_manifest(path):
-    data = json.loads(path.read_text(encoding="utf-8-sig"))
-    if data.get("schema") != SCHEMA:
-        raise SnapshotError(f"{path}: unsupported schema {data.get('schema')!r}")
-    headers = data.get("headers")
-    snapshots = data.get("snapshots")
-    if (
-        not isinstance(headers, list)
-        or not headers
-        or not all(isinstance(name, str) and name for name in headers)
-    ):
-        raise SnapshotError(f"{path}: headers must be a non-empty list of names")
-    if not isinstance(snapshots, list):
-        raise SnapshotError(f"{path}: snapshots must be a list")
-    labels = set()
-    for snapshot in snapshots:
-        if not isinstance(snapshot, dict):
-            raise SnapshotError(f"{path}: invalid snapshot entry {snapshot!r}")
-        label = snapshot.get("label")
-        if not isinstance(label, str) or not label:
-            raise SnapshotError(f"{path}: snapshot without a label")
-        if label in labels:
-            raise SnapshotError(f"{path}: duplicate snapshot label {label!r}")
-        labels.add(label)
-        local = snapshot.get("local")
-        if local is None:
-            if not isinstance(snapshot.get("commit"), str) or not snapshot["commit"]:
-                raise SnapshotError(
-                    f"{path}: archive snapshot {label!r} has no commit"
-                )
-        elif local is not True:
-            raise SnapshotError(
-                f"{path}: local snapshot {label!r} must have local: true"
-            )
-    return data
+    try:
+        return steam_sources.load_manifest(path)
+    except steam_sources.SourceError as error:
+        raise SnapshotError(str(error)) from error
 
 
 def validate_label(label):
@@ -130,27 +106,92 @@ def register_snapshot(
         existing = index
         break
 
-    headers = manifest["headers"]
+    discovered = steam_sdk.discover_headers(sdk)
+    headers = sorted(set(manifest["headers"]) | set(discovered))
     contents = collect_headers(sdk, headers)
+    hashes = {
+        name: steam_sdk.header_digest(contents[name])
+        for name in sorted(contents)
+    }
     cache_root, target = cache_target(cache_path, label)
     if not dry_run:
-        if not cache_path.exists():
-            cache_path.mkdir(parents=True, exist_ok=True)
-        if target.exists():
-            shutil.rmtree(target)
-        target.mkdir(parents=True)
-        for name in headers:
-            (target / name).write_bytes(contents[name])
-        entry = {"label": label, "local": True}
+        manifest = json.loads(json.dumps(manifest))
+        manifest["headers"] = sorted(set(manifest["headers"]) | set(discovered))
+        entry = {
+            "label": label,
+            "local": True,
+            "headers": headers,
+            "files": hashes,
+        }
         if existing is None:
             manifest["snapshots"].append(entry)
         else:
             manifest["snapshots"][existing] = entry
-        manifest_path.write_bytes(
-            (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode(
-                "utf-8"
+        manifest_bytes = (
+            json.dumps(manifest, indent=2, ensure_ascii=False) + "\n"
+        ).encode("utf-8")
+        staging = None
+        backup = None
+        installed = False
+        moved_old = False
+        try:
+            cache_root.mkdir(parents=True, exist_ok=True)
+            staging = Path(
+                tempfile.mkdtemp(prefix=f".{label}.staging-", dir=cache_root)
             )
-        )
+            for name in headers:
+                (staging / name).write_bytes(contents[name])
+            metadata = steam_sources.build_snapshot_metadata(
+                label, None, True, hashes
+            )
+            (staging / steam_sources.SNAPSHOT_METADATA).write_text(
+                json.dumps(metadata, indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+            for name in headers:
+                written = (staging / name).read_bytes()
+                if (
+                    written != contents[name]
+                    or steam_sdk.header_digest(written) != hashes[name]
+                ):
+                    raise SnapshotError(
+                        f"{label}: staged header {name} failed verification"
+                    )
+            if target.exists():
+                backup = cache_root / f".{label}.{uuid.uuid4().hex}.old"
+                os.replace(target, backup)
+                moved_old = True
+            os.replace(staging, target)
+            staging = None
+            installed = True
+            try:
+                steam_sources.atomic_write_bytes(manifest_path, manifest_bytes)
+            except Exception:
+                shutil.rmtree(target, ignore_errors=True)
+                installed = False
+                if moved_old and backup is not None:
+                    os.replace(backup, target)
+                    backup = None
+                    moved_old = False
+                raise
+            if moved_old and backup is not None:
+                shutil.rmtree(backup, ignore_errors=True)
+                backup = None
+                moved_old = False
+        except Exception as error:
+            if staging is not None:
+                shutil.rmtree(staging, ignore_errors=True)
+            if installed and target.exists():
+                shutil.rmtree(target, ignore_errors=True)
+            if moved_old and backup is not None and backup.exists():
+                os.replace(backup, target)
+                backup = None
+                moved_old = False
+            if isinstance(error, SnapshotError):
+                raise
+            raise SnapshotError(
+                f"could not register snapshot {label!r}: {error}"
+            ) from error
     return {
         "label": label,
         "headers": len(headers),

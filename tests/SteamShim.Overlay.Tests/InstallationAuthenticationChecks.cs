@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using System.Text;
 using Microsoft.Win32;
 using SteamShim.Overlay;
 
@@ -220,8 +222,7 @@ internal static partial class Program
         );
         Expect(loads.Single(), Renderer(current));
 
-        // A channel carrying another process id does not authenticate.
-        var wrongProcess = Environment.ProcessId == int.MaxValue ? 1 : Environment.ProcessId + 1;
+        // A non-local channel value does not authenticate the loaded client.
         loads.Clear();
         Expect(
             OverlayInstallation.InspectInstallDirectory(
@@ -230,11 +231,7 @@ internal static partial class Program
                 Load,
                 Client(current),
                 null,
-                () =>
-                    OverlayInstallation.ReadAuthenticatedClientPath(
-                        _ => $"{wrongProcess}|{Client(current)}",
-                        Environment.ProcessId
-                    )
+                () => "steamclient64.dll"
             ),
             OverlayResult.ClientPathMissing
         );
@@ -266,86 +263,301 @@ internal static partial class Program
         Expect(loads.Count, 0);
     }
 
-    // Native publishes "<process id>|<full client path>" in
-    // STEAMSHIM_CLIENT_PATH. Only a value for this process with an absolute
-    // local path is usable; the path is normalized.
+    // Native passes the authenticated client path through the explicit
+    // in-process export. No environment variable is read or written; the
+    // channel enforces UTF-8, bounds and a local absolute path, and a rejected
+    // update keeps the previous accepted path.
     private static void CheckClientPathChannel()
     {
-        var processId = Environment.ProcessId;
-        const string client = @"D:\CurrentSteam\steamclient64.dll";
-        static Func<string, string?> Source(string? value) =>
-            name => name == "STEAMSHIM_CLIENT_PATH" ? value : null;
-
-        Expect(
-            OverlayInstallation.ReadAuthenticatedClientPath(Source($"{processId}|{client}"), processId),
-            client
-        );
-        Expect(
-            OverlayInstallation.ReadAuthenticatedClientPath(
-                Source($"{processId}|D:\\OldSteam\\..\\CurrentSteam\\steamclient64.dll"),
-                processId
-            ),
-            client
-        );
-        Expect(
-            OverlayInstallation.ReadAuthenticatedClientPath(
-                Source($"{processId}|D:/CurrentSteam/steamclient64.dll"),
-                processId
-            ),
-            client
-        );
-
-        // A channel for another process or under another variable name is not
-        // accepted.
-        Expect(
-            OverlayInstallation.ReadAuthenticatedClientPath(Source($"{processId + 1}|{client}"), processId),
-            null
-        );
-        Expect(
-            OverlayInstallation.ReadAuthenticatedClientPath(
-                name => name == "OTHER" ? $"{processId}|{client}" : null,
-                processId
-            ),
-            null
-        );
-
-        string?[] malformed =
-        [
-            null,
-            "",
-            "   ",
-            client,
-            processId.ToString(),
-            $"{processId}|",
-            $"|{client}",
-            $"x{processId}|{client}",
-            $"{processId} |{client}",
-            $" {processId}|{client}",
-            $"{-1}|{client}",
-            $"{processId}|steamclient64.dll",
-            $"{processId}|.\\steamclient64.dll",
-            $"{processId}|C:steamclient64.dll",
-            $"{processId}|\\\\server\\share\\steamclient64.dll",
-            $"{processId}|\\\\?\\D:\\CurrentSteam\\steamclient64.dll",
-            $"{processId}|D:\\CurrentSteam\\bad|name.dll",
-        ];
-        foreach (var value in malformed)
-        {
-            Expect(OverlayInstallation.ReadAuthenticatedClientPath(Source(value), processId), null);
-        }
-
-        // The production helper reads the real process environment variable.
         var previous = Environment.GetEnvironmentVariable("STEAMSHIM_CLIENT_PATH");
         try
         {
-            Environment.SetEnvironmentVariable("STEAMSHIM_CLIENT_PATH", $"{processId}|{client}");
-            Expect(OverlayInstallation.ReadAuthenticatedClientPath(), client);
             Environment.SetEnvironmentVariable("STEAMSHIM_CLIENT_PATH", null);
+            Expect(OverlayClientChannel.TrySet(0, 0), true, "clear authenticated client path");
+            Expect(OverlayInstallation.ReadAuthenticatedClientPath(), null);
+
+            static bool SetBytes(byte[] bytes)
+            {
+                if (bytes.Length == 0)
+                {
+                    return OverlayClientChannel.TrySet(0, 0);
+                }
+                var pointer = Marshal.AllocHGlobal(bytes.Length);
+                try
+                {
+                    Marshal.Copy(bytes, 0, pointer, bytes.Length);
+                    return OverlayClientChannel.TrySet(pointer, bytes.Length);
+                }
+                finally
+                {
+                    Marshal.FreeHGlobal(pointer);
+                }
+            }
+
+            static bool SetText(string text) => SetBytes(Encoding.UTF8.GetBytes(text));
+
+            const string client = @"D:\CurrentSteam\steamclient64.dll";
+            Expect(SetText(client), true, "explicit client path");
+            Expect(OverlayInstallation.ReadAuthenticatedClientPath(), client);
+
+            Expect(SetText(@"D:/CurrentSteam/steamclient64.dll"), true, "forward-slash path");
+            Expect(OverlayInstallation.ReadAuthenticatedClientPath(), client);
+
+            Expect(SetText(@"D:\OldSteam\..\CurrentSteam\steamclient64.dll"), true, "normalized path");
+            Expect(OverlayInstallation.ReadAuthenticatedClientPath(), client);
+
+            Expect(SetText(@"\\?\D:\CurrentSteam\steamclient64.dll"), true, "extended local path");
+            Expect(OverlayInstallation.ReadAuthenticatedClientPath(), client);
+
+            const string accented = @"D:\Steam Café\steamclient64.dll";
+            Expect(SetText(accented), true, "UTF-8 local path");
+            Expect(OverlayInstallation.ReadAuthenticatedClientPath(), accented);
+
+            // A rejected update keeps the previous accepted path and never
+            // marks the caller's buffer.
+            var retained = OverlayInstallation.ReadAuthenticatedClientPath();
+            Expect(OverlayClientChannel.TrySet(0, 1), false, "null non-empty buffer rejected");
+            Expect(OverlayClientChannel.TrySet(0, -1), false, "negative length rejected");
+            Expect(
+                OverlayClientChannel.TrySet(0, OverlayClientChannel.MaxPathBytes + 1),
+                false,
+                "oversized buffer rejected"
+            );
+            Expect(SetBytes([0xC3, 0x28]), false, "invalid UTF-8 rejected");
+            Expect(SetText("D:\\bad\0path"), false, "embedded NUL rejected");
+            Expect(SetText(@"\\server\share\steamclient64.dll"), false, "UNCs rejected");
+            Expect(SetText(@".\steamclient64.dll"), false, "relative path rejected");
+            Expect(SetText("steamclient64.dll"), false, "bare name rejected");
+            Expect(SetText("C:steamclient64.dll"), false, "drive-relative path rejected");
+            Expect(OverlayInstallation.ReadAuthenticatedClientPath(), retained);
+
+            // The old environment variable has no influence on the channel.
+            Environment.SetEnvironmentVariable("STEAMSHIM_CLIENT_PATH", $"{Environment.ProcessId}|{client}");
+            Expect(OverlayInstallation.ReadAuthenticatedClientPath(), retained);
+            Expect(OverlayClientChannel.TrySet(0, 0), true, "clear authenticated client path");
             Expect(OverlayInstallation.ReadAuthenticatedClientPath(), null);
         }
         finally
         {
+            OverlayClientChannel.TrySet(0, 0);
             Environment.SetEnvironmentVariable("STEAMSHIM_CLIENT_PATH", previous);
         }
+    }
+
+    // The authenticated path names the client module the Native side actually
+    // loaded. It must be resolved by that exact path: when another loaded
+    // module shares the client file name, the base-name lookup may return that
+    // module and must not hide the authentic client.
+    private static void CheckAuthenticatedModuleResolution()
+    {
+        const string old = @"C:\OldSteam";
+        const string current = @"D:\CurrentSteam";
+        const string foreign = @"C:\Game\ForeignSteam";
+        static string Client(string directory) => directory + @"\steamclient64.dll";
+        static string Renderer(string directory) => directory + @"\GameOverlayRenderer64.dll";
+        static (bool Found, string? Active64, string? Active32) Denied() =>
+            throw new UnauthorizedAccessException("ActiveProcess denied");
+
+        bool All(string path) =>
+            path == Client(old)
+            || path == Renderer(old)
+            || path == Client(current)
+            || path == Renderer(current)
+            || path == Client(foreign)
+            || path == Renderer(foreign);
+
+        var loads = new List<string>();
+        bool Load(string path)
+        {
+            loads.Add(path);
+            return true;
+        }
+        string? ResolveCurrent(string path) =>
+            path.Equals(Client(current), StringComparison.OrdinalIgnoreCase) ? Client(current) : null;
+        var lookups = 0;
+        string? FindForeign()
+        {
+            lookups++;
+            return Client(foreign);
+        }
+
+        // The base-name lookup would return the foreign module. The channel
+        // names the current module, which is loaded at its exact path. The
+        // authentic current renderer wins over complete old views, and the
+        // base-name lookup is not consulted.
+        loads.Clear();
+        lookups = 0;
+        Expect(
+            OverlayInstallation.Inspect(
+                Load,
+                FindForeign,
+                () => (true, @"C:\Injected\SteamShim.dll", (string?)null),
+                _ => old,
+                All,
+                () => Client(current),
+                ResolveCurrent
+            ),
+            OverlayResult.Ok
+        );
+        Expect(loads.Single(), Renderer(current));
+        Expect(lookups, 0);
+
+        // The same when ActiveProcess still points at the old client.
+        loads.Clear();
+        lookups = 0;
+        Expect(
+            OverlayInstallation.Inspect(
+                Load,
+                FindForeign,
+                () => (true, Client(old), (string?)null),
+                _ => old,
+                All,
+                () => Client(current),
+                ResolveCurrent
+            ),
+            OverlayResult.Ok
+        );
+        Expect(loads.Single(), Renderer(current));
+        Expect(lookups, 0);
+
+        // Without an ActiveProcess key the authenticated module is still the
+        // witness and wins over the complete old views.
+        loads.Clear();
+        lookups = 0;
+        Expect(
+            OverlayInstallation.Inspect(
+                Load,
+                FindForeign,
+                () => (false, (string?)null, (string?)null),
+                _ => old,
+                All,
+                () => Client(current),
+                ResolveCurrent
+            ),
+            OverlayResult.Ok
+        );
+        Expect(loads.Single(), Renderer(current));
+        Expect(lookups, 0);
+
+        // A denied ActiveProcess read still resolves and accepts the
+        // authenticated module.
+        loads.Clear();
+        lookups = 0;
+        Expect(
+            OverlayInstallation.Inspect(
+                Load,
+                FindForeign,
+                Denied,
+                _ => old,
+                All,
+                () => Client(current),
+                ResolveCurrent
+            ),
+            OverlayResult.Ok
+        );
+        Expect(loads.Single(), Renderer(current));
+        Expect(lookups, 0);
+
+        // A missing renderer in the authentic client must not fall back to the
+        // old registry renderer.
+        bool CurrentClientOnly(string path) => path == Client(current);
+        loads.Clear();
+        Expect(
+            OverlayInstallation.Inspect(
+                Load,
+                FindForeign,
+                () => (true, Client(old), (string?)null),
+                _ => old,
+                CurrentClientOnly,
+                () => Client(current),
+                ResolveCurrent
+            ),
+            OverlayResult.RendererMissing
+        );
+        Expect(loads.Count, 0);
+
+        // Without a channel, a foreign module is never a witness even when its
+        // own renderer is present.
+        loads.Clear();
+        lookups = 0;
+        Expect(
+            OverlayInstallation.Inspect(
+                Load,
+                FindForeign,
+                () => (true, @"C:\Injected\SteamShim.dll", (string?)null),
+                _ => old,
+                All
+            ),
+            OverlayResult.Ok
+        );
+        Expect(loads.Single(), Renderer(old));
+        Expect(lookups, 1);
+
+        loads.Clear();
+        Expect(
+            OverlayInstallation.Inspect(
+                Load,
+                FindForeign,
+                () => (true, @"C:\Injected\SteamShim.dll", (string?)null),
+                _ => null,
+                All
+            ),
+            OverlayResult.ClientPathMissing
+        );
+        Expect(loads.Count, 0);
+
+        // The authenticated path may only resolve to the module at that exact
+        // path. A resolver that returns the foreign module is rejected, and the
+        // base-name lookup falls back to the registry.
+        loads.Clear();
+        lookups = 0;
+        Expect(
+            OverlayInstallation.Inspect(
+                Load,
+                FindForeign,
+                () => (true, @"C:\Injected\SteamShim.dll", (string?)null),
+                _ => old,
+                All,
+                () => Client(current),
+                _ => Client(foreign)
+            ),
+            OverlayResult.Ok
+        );
+        Expect(loads.Single(), Renderer(old));
+        Expect(lookups, 1);
+
+        // The same when the channel names a path that is not a loaded module.
+        loads.Clear();
+        lookups = 0;
+        Expect(
+            OverlayInstallation.Inspect(
+                Load,
+                FindForeign,
+                () => (true, @"C:\Injected\SteamShim.dll", (string?)null),
+                _ => old,
+                All,
+                () => Client(current),
+                _ => null
+            ),
+            OverlayResult.Ok
+        );
+        Expect(loads.Single(), Renderer(old));
+        Expect(lookups, 1);
+
+        // The resolved authentic module works without any registry view.
+        loads.Clear();
+        Expect(
+            OverlayInstallation.Inspect(
+                Load,
+                FindForeign,
+                () => (true, @"C:\Injected\SteamShim.dll", (string?)null),
+                _ => null,
+                All,
+                () => Client(current),
+                ResolveCurrent
+            ),
+            OverlayResult.Ok
+        );
+        Expect(loads.Single(), Renderer(current));
     }
 }

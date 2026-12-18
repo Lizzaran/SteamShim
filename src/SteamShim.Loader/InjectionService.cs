@@ -50,6 +50,9 @@ internal sealed partial class InjectionService : IDisposable
     private readonly string? _hiddenIniText;
     private readonly Dictionary<int, IniMap> _hiddenMaps = new();
     private readonly object _hiddenMapsSync = new();
+    private readonly HashSet<int> _hiddenMapMonitors = new();
+    private readonly Dictionary<int, PendingErrorMode> _pendingErrorModes = new();
+    private readonly object _pendingErrorModesSync = new();
     private readonly List<PendingBootstrap> _pendingBootstrap = new();
     private readonly List<PendingHijack> _pendingHijack = new();
     private readonly List<PendingApcWait> _pendingApcWait = new();
@@ -64,6 +67,11 @@ internal sealed partial class InjectionService : IDisposable
     // race today, but watch/debug injections run on background tasks, so this
     // cheap lock removes the latent hazard entirely.
     private readonly object _pendingSync = new();
+
+    // Previous target error mode captured for a deferred ( suspended-start
+    // APC / hijack ) load. It is restored after RunPendingBootstrap observed the
+    // load / bootstrap, or from Dispose if that path is never reached.
+    private readonly record struct PendingErrorMode(Injector.TargetErrorMode State, long CreationTime);
 
     /// <summary>
     /// Loader-side readiness event for a directly launched SteamShim module
@@ -198,6 +206,76 @@ internal sealed partial class InjectionService : IDisposable
         _log.Detail($"HideModule: per-process configuration mapping for PID {pid} released.");
     }
 
+    // Debug path only: the debug loop keeps the target alive after the
+    // injection and used to hold the per-process configuration mapping until
+    // EXIT_PROCESS - for a long-running game that means the named section stays
+    // open for the whole process lifetime. This monitor releases the mapping as
+    // soon as the shim itself marked it consumed ( the shim writes the consumed
+    // byte only after it has read the complete configuration ). It never
+    // removes a mapping before that mark, and it checks the map and removes it
+    // under the same lock so ReleaseHiddenMap / Dispose / EXIT_PROCESS cannot
+    // dispose a map while the monitor is reading it. If the shim never consumes
+    // it ( injection failed, target not injected ) the mapping still goes away
+    // with EXIT_PROCESS or Dispose.
+    private const int HiddenMapMonitorPollMs = 20;
+
+    internal void BeginHiddenMapReleaseMonitor(int pid)
+    {
+        lock (_hiddenMapsSync)
+        {
+            if (!_hiddenMaps.ContainsKey(pid) || !_hiddenMapMonitors.Add(pid))
+            {
+                return;
+            }
+        }
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                while (true)
+                {
+                    IniMap? consumedMap;
+                    lock (_hiddenMapsSync)
+                    {
+                        if (!_hiddenMaps.TryGetValue(pid, out IniMap? map))
+                        {
+                            _hiddenMapMonitors.Remove(pid);
+                            return;
+                        }
+                        if (!map.IsConsumed)
+                        {
+                            consumedMap = null;
+                        }
+                        else
+                        {
+                            _hiddenMaps.Remove(pid);
+                            _hiddenMapMonitors.Remove(pid);
+                            consumedMap = map;
+                        }
+                    }
+                    if (consumedMap is not null)
+                    {
+                        consumedMap.Dispose();
+                        _log.Detail(
+                            $"HideModule: per-process configuration mapping for PID {pid} was released "
+                                + "after the shim marked it consumed."
+                        );
+                        return;
+                    }
+                    Thread.Sleep(HiddenMapMonitorPollMs);
+                }
+            }
+            catch (Exception ex)
+            {
+                _log.Detail($"HideModule: consumption monitor for PID {pid} stopped: {ex.Message}");
+                lock (_hiddenMapsSync)
+                {
+                    _hiddenMapMonitors.Remove(pid);
+                }
+            }
+        });
+    }
+
     // The shim marks the per-process mapping consumed as soon as it has read
     // its configuration. Wait ( bounded ) for that handshake so the loader can
     // release the mapping even when no bootstrap export confirms initialization
@@ -247,6 +325,74 @@ internal sealed partial class InjectionService : IDisposable
         ReleaseHiddenMap(pid);
     }
 
+    // A deferred ( suspended-start APC / hijack ) load runs only after
+    // ResumeThread, which is after TryInjectPid returned. The previous target
+    // error mode therefore travels with the pending bootstrap and is restored
+    // in RunPendingBootstrap once the load/bootstrap actually completed. If that
+    // path is never reached ( unexpected exception, loader teardown ) Dispose
+    // makes a last bounded attempt using the process identity captured here.
+    private void StoreDeferredErrorMode(int pid, Injector.TargetErrorMode state)
+    {
+        if (!state.Suppressed)
+        {
+            return;
+        }
+        long created = ProcessList.TryGetCreationTime(pid, out long c) ? c : 0;
+        lock (_pendingErrorModesSync)
+        {
+            _pendingErrorModes[pid] = new PendingErrorMode(state, created);
+        }
+    }
+
+    private void RestoreDeferredErrorMode(IntPtr hProcess, int pid)
+    {
+        PendingErrorMode pending;
+        lock (_pendingErrorModesSync)
+        {
+            if (!_pendingErrorModes.Remove(pid, out pending))
+            {
+                return;
+            }
+        }
+        Injector.RestoreTargetErrorMode(hProcess, pending.State, _log);
+    }
+
+    private void RestorePendingErrorModesOnDispose()
+    {
+        KeyValuePair<int, PendingErrorMode>[] pending;
+        lock (_pendingErrorModesSync)
+        {
+            if (_pendingErrorModes.Count == 0)
+            {
+                return;
+            }
+            pending = _pendingErrorModes.ToArray();
+            _pendingErrorModes.Clear();
+        }
+        foreach (KeyValuePair<int, PendingErrorMode> entry in pending)
+        {
+            IntPtr hProcess = Native.OpenProcess(ProcessList.InjectRights, false, (uint)entry.Key);
+            if (hProcess == IntPtr.Zero)
+            {
+                continue;
+            }
+            try
+            {
+                if (
+                    ProcessList.TryGetCreationTime(hProcess, out long created)
+                    && (entry.Value.CreationTime == 0 || created == entry.Value.CreationTime)
+                )
+                {
+                    Injector.RestoreTargetErrorMode(hProcess, entry.Value.State, _log);
+                }
+            }
+            finally
+            {
+                Native.CloseHandle(hProcess);
+            }
+        }
+    }
+
     public InjectionService(
         Logger log,
         IReadOnlyList<string> dllAbsPaths,
@@ -293,7 +439,11 @@ internal sealed partial class InjectionService : IDisposable
                 map.Dispose();
             }
             _hiddenMaps.Clear();
+            _hiddenMapMonitors.Clear();
         }
+        // A deferred load handoff that never reached RunPendingBootstrap must not
+        // leave the target's hard-error mode suppressed silently.
+        RestorePendingErrorModesOnDispose();
 
         string[] files;
         lock (_appIdSync)
@@ -668,360 +818,466 @@ internal sealed partial class InjectionService : IDisposable
             bool shimTarget = injectable.Any(d =>
                 string.Equals(Path.GetFileName(d), "SteamShim.dll", StringComparison.OrdinalIgnoreCase)
             );
-            foreach (string dllAbs in injectable)
+            // Suppress the target's modal hard-error dialogs ONCE for the whole
+            // per-process injection pass and capture the previous process-wide
+            // error mode. It is restored after the load has actually finished:
+            // synchronous loadlib/nt loads in the finally below, suspended-start
+            // apc/hijack loads in RunPendingBootstrap, running-thread APC loads
+            // inside the target ( its APC stub restores the mode right after
+            // LoadLibraryW returned ). The old code set the mode inside every
+            // Injector.TryInjectRemote call and never restored it.
+            Injector.TargetErrorMode errorMode = Injector.SuppressTargetHardErrors(hProcess, _log);
+            bool restoreErrorModeInFinally = errorMode.Suppressed;
+            bool deferredErrorModeHandoff = false;
+            bool selfRestoringApc = false;
+            bool unconfirmedApcLoad = false;
+            var apcRestoreCleanups = new List<Injector.ApcCleanup>();
+            try
             {
-                string dllFile = Path.GetFileName(dllAbs);
-                bool isShim = string.Equals(dllFile, "SteamShim.dll", StringComparison.OrdinalIgnoreCase);
-                // Running-thread APC has no waitable completion handle: its
-                // path block may only be freed after a NEW module instance is
-                // listed. Capture the baseline before queueing the APC.
-                IntPtr apcBaselineBase = IntPtr.Zero;
-                bool apcBaselineKnown = false;
-                if (knownThreadId == 0 && (Method == InjectionMethod.Auto || Method == InjectionMethod.Apc))
+                foreach (string dllAbs in injectable)
                 {
-                    // the baseline is the identity of the EXACT injected
-                    // file path, not of a same-named module from any directory.
-                    ProcessList.TryGetModuleBaseByPathDetailed(
-                        pid,
-                        dllAbs,
-                        out apcBaselineBase,
-                        out apcBaselineKnown
-                    );
-                }
-                if (
-                    !Injector.TryInjectRemote(
-                        hProcess,
-                        pid,
-                        knownThreadId,
-                        dllAbs,
-                        Method,
-                        _log,
-                        out IntPtr moduleBase,
-                        out InjectionMethod usedMethod,
-                        out string? label,
-                        out string? err,
-                        out Injector.HijackCleanup? hijack,
-                        out IntPtr startupGateLoader,
-                        out IntPtr apcPathBlock,
-                        out Injector.ApcCleanup? apcWait
+                    string dllFile = Path.GetFileName(dllAbs);
+                    bool isShim = string.Equals(dllFile, "SteamShim.dll", StringComparison.OrdinalIgnoreCase);
+                    // Running-thread APC has no waitable completion handle: its
+                    // path block may only be freed after a NEW module instance is
+                    // listed. Capture the baseline before queueing the APC.
+                    IntPtr apcBaselineBase = IntPtr.Zero;
+                    bool apcBaselineKnown = false;
+                    if (
+                        knownThreadId == 0
+                        && (Method == InjectionMethod.Auto || Method == InjectionMethod.Apc)
                     )
-                )
-                {
-                    _log.Warn($"Injecting '{dllFile}' into '{procName}' (PID {pid}) failed: {err}");
-                    allOk = false;
-                    if (isShim)
                     {
-                        releaseHiddenMap = true;
-                    }
-                    continue;
-                }
-                // SteamShim.dll bootstraps itself through its module initializer
-                // when the loader announces a direct launch ( see
-                // STEAMSHIM_READY_EVENT ). The module is already cloaked at that
-                // point, so an export lookup over the loader lists is neither
-                // needed nor possible - readiness replaces it.
-                bool selfBootstrap = UsesReadyHandshake(dllFile);
-                // apc/hijack on the suspended startup thread load the module only
-                // after ResumeThread: their bootstrap/verification is deferred,
-                // independent of the bootstrap option.
-                bool deferredLoad =
-                    knownThreadId != 0
-                    && (usedMethod == InjectionMethod.Apc || usedMethod == InjectionMethod.Hijack);
-                // Classic APC on a RUNNING thread reports success already at
-                // enqueueing - the call runs only at the next alertable wait.
-                bool apcUncertain = usedMethod == InjectionMethod.Apc && knownThreadId == 0 && label != null;
-                // Running-thread APCs execute asynchronously: give verification
-                // a longer adaptive window ( 5 s instead of ~600 ms ).
-                int verifyAttempts = apcUncertain ? 50 : 6;
-                string basis = moduleBase != IntPtr.Zero ? $" (base 0x{moduleBase:X})" : "";
-                if (deferredLoad)
-                {
-                    if (isShim)
-                    {
-                        holdHiddenMap = true;
-                        deferredHiddenMap = true;
-                    }
-                    if (apcWait is not null)
-                    {
-                        lock (_pendingSync)
-                        {
-                            _pendingApcWait.Add(new PendingApcWait { Pid = pid, Cleanup = apcWait });
-                        }
-                    }
-                    lock (_pendingSync)
-                    {
-                        _pendingBootstrap.Add(
-                            new PendingBootstrap
-                            {
-                                Pid = pid,
-                                ProcName = procName,
-                                DllAbsPath = dllAbs,
-                                DllFile = dllFile,
-                                Label = label ?? Injector.MethodToName(usedMethod),
-                                RemotePath = usedMethod == InjectionMethod.Apc ? apcPathBlock : IntPtr.Zero,
-                                SelfBootstrap = selfBootstrap,
-                                StartupGate = startupGateLoader,
-                            }
+                        // the baseline is the identity of the EXACT injected
+                        // file path, not of a same-named module from any directory.
+                        ProcessList.TryGetModuleBaseByPathDetailed(
+                            pid,
+                            dllAbs,
+                            out apcBaselineBase,
+                            out apcBaselineKnown
                         );
                     }
-                    _log.Info(
-                        $"Queued: '{procName}' (PID {pid}) -> {dllFile} via {label}{basis} "
-                            + (
-                                selfBootstrap
-                                    ? "- module-initializer bootstrap pending until the thread starts ( verification pending )."
-                                    : "- load pending until the thread starts ( verification pending )."
-                            )
-                    );
-                }
-                else
-                {
-                    BootstrapResult boot = new(BootstrapStatus.Disabled, _bootstrapName, 0);
-                    bool selfBootstrapReady = false;
-                    bool dllOk = true;
-                    // Running-thread APC: was a NEW module instance listed after
-                    // the verification ( before any bootstrap can cloak it )?
-                    bool apcExecutedConfirmed = false;
-                    IntPtr apcConfirmedBase = IntPtr.Zero;
-                    if (selfBootstrap)
+                    if (
+                        !Injector.TryInjectRemote(
+                            hProcess,
+                            pid,
+                            knownThreadId,
+                            dllAbs,
+                            Method,
+                            errorMode,
+                            _log,
+                            out IntPtr moduleBase,
+                            out InjectionMethod usedMethod,
+                            out string? label,
+                            out string? err,
+                            out Injector.HijackCleanup? hijack,
+                            out IntPtr startupGateLoader,
+                            out IntPtr apcPathBlock,
+                            out Injector.ApcCleanup? apcWait,
+                            out bool apcRestoresInTarget
+                        )
+                    )
                     {
-                        // The module initializer runs as soon as the module is
-                        // loaded. Waiting here is the barrier that used to be
-                        // the explicit SteamShim_Attach call: the game must not
-                        // start before the shim is initialized and cloaked.
-                        if (WaitForReady(15000))
+                        _log.Warn($"Injecting '{dllFile}' into '{procName}' (PID {pid}) failed: {err}");
+                        allOk = false;
+                        if (isShim)
                         {
-                            selfBootstrapReady = true;
-                            MarkVerified(pid, dllFile);
-                            _log.Info(
-                                $"Bootstrap: '{dllFile}' module-initializer completed in the target (PID {pid})."
-                            );
+                            releaseHiddenMap = true;
                         }
-                        else
+                        continue;
+                    }
+                    // SteamShim.dll bootstraps itself through its module initializer
+                    // when the loader announces a direct launch ( see
+                    // STEAMSHIM_READY_EVENT ). The module is already cloaked at that
+                    // point, so an export lookup over the loader lists is neither
+                    // needed nor possible - readiness replaces it.
+                    bool selfBootstrap = UsesReadyHandshake(dllFile);
+                    // apc/hijack on the suspended startup thread load the module only
+                    // after ResumeThread: their bootstrap/verification is deferred,
+                    // independent of the bootstrap option.
+                    bool deferredLoad =
+                        knownThreadId != 0
+                        && (usedMethod == InjectionMethod.Apc || usedMethod == InjectionMethod.Hijack);
+                    if (apcRestoresInTarget)
+                    {
+                        selfRestoringApc = true;
+                    }
+                    if (apcWait is not null && !deferredLoad)
+                    {
+                        // Running-thread APC stub: its memory is released once the
+                        // stub demonstrably ran ( guarded by its completion flag ).
+                        apcRestoreCleanups.Add(apcWait);
+                    }
+                    // Classic APC on a RUNNING thread reports success already at
+                    // enqueueing - the call runs only at the next alertable wait.
+                    bool apcUncertain =
+                        usedMethod == InjectionMethod.Apc && knownThreadId == 0 && label != null;
+                    // Running-thread APCs execute asynchronously: give verification
+                    // a longer adaptive window ( 5 s instead of ~600 ms ).
+                    int verifyAttempts = apcUncertain ? 50 : 6;
+                    string basis = moduleBase != IntPtr.Zero ? $" (base 0x{moduleBase:X})" : "";
+                    if (deferredLoad)
+                    {
+                        // The load itself runs only after ResumeThread; the captured
+                        // error mode must stay suppressed until RunPendingBootstrap
+                        // saw the load/bootstrap and restores it there.
+                        deferredErrorModeHandoff = true;
+                        if (isShim)
                         {
-                            _log.Error(
-                                $"Bootstrap: '{dllFile}' module initializer did not report readiness within 15 s - the injection failed."
-                            );
-                            dllOk = false;
-                            allOk = false;
+                            holdHiddenMap = true;
+                            deferredHiddenMap = true;
                         }
-
-                        if (apcUncertain)
+                        if (apcWait is not null)
                         {
-                            // a running-thread APC has no completion
-                            // signal. Success requires the module at the EXACT
-                            // injected path; a same-named decoy never counts.
-                            if (
-                                !VerifyRunningApcLoad(
-                                    pid,
-                                    dllFile,
-                                    dllAbs,
-                                    apcBaselineBase,
-                                    apcBaselineKnown,
-                                    attempts: verifyAttempts,
-                                    out apcExecutedConfirmed,
-                                    out apcConfirmedBase
-                                )
-                            )
+                            lock (_pendingSync)
                             {
-                                dllOk = false;
-                                allOk = false;
+                                _pendingApcWait.Add(new PendingApcWait { Pid = pid, Cleanup = apcWait });
                             }
                         }
-                        else if (
-                            verify
-                            && !(
-                                IsVerified(pid, dllFile)
-                                || VerifyModule(pid, dllFile, attempts: verifyAttempts)
-                            )
-                        )
+                        lock (_pendingSync)
                         {
-                            dllOk = false;
-                            allOk = false;
+                            _pendingBootstrap.Add(
+                                new PendingBootstrap
+                                {
+                                    Pid = pid,
+                                    ProcName = procName,
+                                    DllAbsPath = dllAbs,
+                                    DllFile = dllFile,
+                                    Label = label ?? Injector.MethodToName(usedMethod),
+                                    RemotePath =
+                                        usedMethod == InjectionMethod.Apc ? apcPathBlock : IntPtr.Zero,
+                                    SelfBootstrap = selfBootstrap,
+                                    StartupGate = startupGateLoader,
+                                }
+                            );
                         }
+                        _log.Info(
+                            $"Queued: '{procName}' (PID {pid}) -> {dllFile} via {label}{basis} "
+                                + (
+                                    selfBootstrap
+                                        ? "- module-initializer bootstrap pending until the thread starts ( verification pending )."
+                                        : "- load pending until the thread starts ( verification pending )."
+                                )
+                        );
                     }
                     else
                     {
-                        // Verify BEFORE the explicit bootstrap: with HideModule the
-                        // attach call cloaks the module, which would hide it from a
-                        // later module-list check.
-                        if (apcUncertain)
+                        BootstrapResult boot = new(BootstrapStatus.Disabled, _bootstrapName, 0);
+                        bool selfBootstrapReady = false;
+                        bool dllOk = true;
+                        // Running-thread APC: was a NEW module instance listed after
+                        // the verification ( before any bootstrap can cloak it )?
+                        bool apcExecutedConfirmed = false;
+                        IntPtr apcConfirmedBase = IntPtr.Zero;
+                        if (selfBootstrap)
                         {
-                            if (
-                                !VerifyRunningApcLoad(
-                                    pid,
-                                    dllFile,
-                                    dllAbs,
-                                    apcBaselineBase,
-                                    apcBaselineKnown,
-                                    attempts: verifyAttempts,
-                                    out apcExecutedConfirmed,
-                                    out apcConfirmedBase
-                                )
-                            )
+                            // The module initializer runs as soon as the module is
+                            // loaded. Waiting here is the barrier that used to be
+                            // the explicit SteamShim_Attach call: the game must not
+                            // start before the shim is initialized and cloaked.
+                            if (WaitForReady(15000))
                             {
-                                dllOk = false;
-                                allOk = false;
-                            }
-                        }
-                        else if (verify && !VerifyModule(pid, dllFile, attempts: verifyAttempts))
-                        {
-                            dllOk = false;
-                            allOk = false;
-                        }
-
-                        // never call the bootstrap export of a bad
-                        // module. For a running-thread APC the bootstrap only
-                        // runs after the path identity was confirmed.
-                        if (BootstrapEnabled() && (!apcUncertain || dllOk))
-                        {
-                            boot = Injector.TryCallBootstrap(
-                                hProcess,
-                                pid,
-                                dllAbs,
-                                dllFile,
-                                _bootstrapName,
-                                _log,
-                                knownModuleBase: apcConfirmedBase
-                            );
-                            bool required = Injector.BootstrapRequired(dllFile, _bootstrapName);
-                            // A completed bootstrap is also a load confirmation:
-                            // with HideModule the attach call hides the module
-                            // from the later verification round.
-                            if (boot.Succeeded)
-                            {
+                                selfBootstrapReady = true;
                                 MarkVerified(pid, dllFile);
+                                _log.Info(
+                                    $"Bootstrap: '{dllFile}' module-initializer completed in the target (PID {pid})."
+                                );
                             }
-                            else if (boot.Failed(required))
+                            else
                             {
                                 _log.Error(
-                                    $"Bootstrap: '{dllFile}' failed ({boot.Status}) - the injection failed."
+                                    $"Bootstrap: '{dllFile}' module initializer did not report readiness within 15 s - the injection failed."
                                 );
                                 dllOk = false;
                                 allOk = false;
                             }
-                        }
-                    }
 
-                    if (isShim)
-                    {
-                        // Deferred entries keep the map until their readiness
-                        // handshake has completed in RunPendingBootstrap.
-                        if (selfBootstrap)
+                            if (apcUncertain)
+                            {
+                                // a running-thread APC has no completion
+                                // signal. Success requires the module at the EXACT
+                                // injected path; a same-named decoy never counts.
+                                if (
+                                    !VerifyRunningApcLoad(
+                                        pid,
+                                        dllFile,
+                                        dllAbs,
+                                        apcBaselineBase,
+                                        apcBaselineKnown,
+                                        attempts: verifyAttempts,
+                                        out apcExecutedConfirmed,
+                                        out apcConfirmedBase
+                                    )
+                                )
+                                {
+                                    dllOk = false;
+                                    allOk = false;
+                                }
+                            }
+                            else if (
+                                verify
+                                && !(
+                                    IsVerified(pid, dllFile)
+                                    || VerifyModule(pid, dllFile, attempts: verifyAttempts)
+                                )
+                            )
+                            {
+                                dllOk = false;
+                                allOk = false;
+                            }
+                        }
+                        else
                         {
-                            if (selfBootstrapReady)
+                            // Verify BEFORE the explicit bootstrap: with HideModule the
+                            // attach call cloaks the module, which would hide it from a
+                            // later module-list check.
+                            if (apcUncertain)
+                            {
+                                if (
+                                    !VerifyRunningApcLoad(
+                                        pid,
+                                        dllFile,
+                                        dllAbs,
+                                        apcBaselineBase,
+                                        apcBaselineKnown,
+                                        attempts: verifyAttempts,
+                                        out apcExecutedConfirmed,
+                                        out apcConfirmedBase
+                                    )
+                                )
+                                {
+                                    dllOk = false;
+                                    allOk = false;
+                                }
+                            }
+                            else if (verify && !VerifyModule(pid, dllFile, attempts: verifyAttempts))
+                            {
+                                dllOk = false;
+                                allOk = false;
+                            }
+
+                            // never call the bootstrap export of a bad
+                            // module. For a running-thread APC the bootstrap only
+                            // runs after the path identity was confirmed.
+                            if (BootstrapEnabled() && (!apcUncertain || dllOk))
+                            {
+                                boot = Injector.TryCallBootstrap(
+                                    hProcess,
+                                    pid,
+                                    dllAbs,
+                                    dllFile,
+                                    _bootstrapName,
+                                    _log,
+                                    knownModuleBase: apcConfirmedBase
+                                );
+                                bool required = Injector.BootstrapRequired(dllFile, _bootstrapName);
+                                // A completed bootstrap is also a load confirmation:
+                                // with HideModule the attach call hides the module
+                                // from the later verification round.
+                                if (boot.Succeeded)
+                                {
+                                    MarkVerified(pid, dllFile);
+                                }
+                                else if (boot.Failed(required))
+                                {
+                                    _log.Error(
+                                        $"Bootstrap: '{dllFile}' failed ({boot.Status}) - the injection failed."
+                                    );
+                                    dllOk = false;
+                                    allOk = false;
+                                }
+                            }
+                        }
+
+                        if (isShim)
+                        {
+                            // Deferred entries keep the map until their readiness
+                            // handshake has completed in RunPendingBootstrap.
+                            if (selfBootstrap)
+                            {
+                                if (selfBootstrapReady)
+                                {
+                                    releaseHiddenMap = true;
+                                }
+                                else
+                                {
+                                    holdHiddenMap = true;
+                                }
+                            }
+                            else if (boot.Status == BootstrapStatus.Success)
                             {
                                 releaseHiddenMap = true;
                             }
                             else
                             {
                                 holdHiddenMap = true;
+                                // x64 shims still have the module-initializer
+                                // fallback ( 2 s grace ): wait for its consumption
+                                // handshake before releasing the mapping.
+                                if (ShimCanSelfBootstrap())
+                                {
+                                    shimMayConsume = true;
+                                }
                             }
                         }
-                        else if (boot.Status == BootstrapStatus.Success)
-                        {
-                            releaseHiddenMap = true;
-                        }
-                        else
-                        {
-                            holdHiddenMap = true;
-                            // x64 shims still have the module-initializer
-                            // fallback ( 2 s grace ): wait for its consumption
-                            // handshake before releasing the mapping.
-                            if (ShimCanSelfBootstrap())
-                            {
-                                shimMayConsume = true;
-                            }
-                        }
-                    }
 
-                    if (dllOk)
-                    {
-                        string bootNote = boot.Succeeded ? $" + Bootstrap({boot.ExportName})" : "";
-                        _log.Info(
-                            $"Injected: '{procName}' (PID {pid}) -> {dllFile} via {label}{basis}{bootNote}."
-                        );
-                    }
-
-                    // a running-thread APC has no waitable handle and
-                    // no deferred cleanup. Only a NEW module instance ( baseline
-                    // captured before queueing the APC ) proves that the queued
-                    // call has consumed the UTF-16 path block - a same-named
-                    // module that already existed, a cached verification or a
-                    // Tolerated bootstrap is NOT proof. Then free it. If a new
-                    // instance is not confirmed, retain the block: the APC may
-                    // still run at a later alertable wait and would read a freed
-                    // pointer otherwise.
-                    if (!deferredLoad && usedMethod == InjectionMethod.Apc && apcPathBlock != IntPtr.Zero)
-                    {
-                        if (apcExecutedConfirmed)
+                        if (dllOk)
                         {
-                            if (
-                                Native.VirtualFreeEx(hProcess, apcPathBlock, UIntPtr.Zero, Native.MEM_RELEASE)
-                            )
+                            string bootNote = boot.Succeeded ? $" + Bootstrap({boot.ExportName})" : "";
+                            _log.Info(
+                                $"Injected: '{procName}' (PID {pid}) -> {dllFile} via {label}{basis}{bootNote}."
+                            );
+                        }
+
+                        if (
+                            usedMethod == InjectionMethod.Apc
+                            && knownThreadId == 0
+                            && errorMode.Suppressed
+                            && !apcRestoresInTarget
+                            && !dllOk
+                        )
+                        {
+                            // Running-thread APC without the in-target restore stub
+                            // ( stub could not be prepared ) and without a confirmed
+                            // load: the queued APC may still execute later. Restoring
+                            // the error mode now could let a late 'Bad Image' dialog
+                            // block the target, so keep the suppression and report it.
+                            unconfirmedApcLoad = true;
+                        }
+
+                        // a running-thread APC has no waitable handle and
+                        // no deferred cleanup. Only a NEW module instance ( baseline
+                        // captured before queueing the APC ) proves that the queued
+                        // call has consumed the UTF-16 path block - a same-named
+                        // module that already existed, a cached verification or a
+                        // Tolerated bootstrap is NOT proof. Then free it. If a new
+                        // instance is not confirmed, retain the block: the APC may
+                        // still run at a later alertable wait and would read a freed
+                        // pointer otherwise.
+                        if (!deferredLoad && usedMethod == InjectionMethod.Apc && apcPathBlock != IntPtr.Zero)
+                        {
+                            if (apcExecutedConfirmed)
                             {
-                                _log.Detail(
-                                    $"Running-thread APC DLL path block (0x{apcPathBlock.ToInt64():X}) in PID {pid} "
-                                        + "was released after the module load was confirmed."
-                                );
+                                if (
+                                    Native.VirtualFreeEx(
+                                        hProcess,
+                                        apcPathBlock,
+                                        UIntPtr.Zero,
+                                        Native.MEM_RELEASE
+                                    )
+                                )
+                                {
+                                    _log.Detail(
+                                        $"Running-thread APC DLL path block (0x{apcPathBlock.ToInt64():X}) in PID {pid} "
+                                            + "was released after the module load was confirmed."
+                                    );
+                                }
+                                else
+                                {
+                                    _log.Warn(
+                                        $"Running-thread APC DLL path block (0x{apcPathBlock.ToInt64():X}) in PID {pid} "
+                                            + $"could not be released: {Injector.Describe(Injector.Err(), "VirtualFreeEx")} "
+                                            + "- retained."
+                                    );
+                                }
                             }
                             else
                             {
-                                _log.Warn(
+                                _log.Detail(
                                     $"Running-thread APC DLL path block (0x{apcPathBlock.ToInt64():X}) in PID {pid} "
-                                        + $"could not be released: {Injector.Describe(Injector.Err(), "VirtualFreeEx")} "
-                                        + "- retained."
+                                        + "is retained because execution of the APC was not confirmed."
                                 );
+                            }
+                        }
+                    }
+
+                    // A startup gate is only handed out for deferred APC/hijack
+                    // injections. Should one arrive for a non-deferred path, close
+                    // it immediately instead of leaking the loader handle.
+                    if (!deferredLoad && startupGateLoader != IntPtr.Zero)
+                    {
+                        Native.SetEvent(startupGateLoader);
+                        Native.CloseHandle(startupGateLoader);
+                    }
+
+                    // Hijack cleanup: once the stub has demonstrably run, stub region
+                    // and path block are released in the target ( fixed leak ). For a
+                    // suspended startup thread the stub has not run YET - Program
+                    // hands the cleanup over after ResumeThread.
+                    if (usedMethod == InjectionMethod.Hijack && hijack is not null)
+                    {
+                        if (knownThreadId != 0)
+                        {
+                            lock (_pendingSync)
+                            {
+                                _pendingHijack.Add(new PendingHijack { Pid = pid, Cleanup = hijack });
                             }
                         }
                         else
                         {
-                            _log.Detail(
-                                $"Running-thread APC DLL path block (0x{apcPathBlock.ToInt64():X}) in PID {pid} "
-                                    + "is retained because execution of the APC was not confirmed."
-                            );
+                            Injector.TryCompleteHijackCleanup(hProcess, hijack, _log, 2000);
                         }
                     }
-                }
 
-                // A startup gate is only handed out for deferred APC/hijack
-                // injections. Should one arrive for a non-deferred path, close
-                // it immediately instead of leaking the loader handle.
-                if (!deferredLoad && startupGateLoader != IntPtr.Zero)
-                {
-                    Native.SetEvent(startupGateLoader);
-                    Native.CloseHandle(startupGateLoader);
-                }
-
-                // Hijack cleanup: once the stub has demonstrably run, stub region
-                // and path block are released in the target ( fixed leak ). For a
-                // suspended startup thread the stub has not run YET - Program
-                // hands the cleanup over after ResumeThread.
-                if (usedMethod == InjectionMethod.Hijack && hijack is not null)
-                {
-                    if (knownThreadId != 0)
+                    if (apcUncertain)
                     {
-                        lock (_pendingSync)
-                        {
-                            _pendingHijack.Add(new PendingHijack { Pid = pid, Cleanup = hijack });
-                        }
+                        _log.Warn(
+                            $"The APC for '{procName}' (PID {pid}) was only QUEUED - its execution is "
+                                + "asynchronous and not guaranteed (see the verification result)."
+                        );
                     }
-                    else
-                    {
-                        Injector.TryCompleteHijackCleanup(hProcess, hijack, _log, 2000);
-                    }
-                }
 
-                if (apcUncertain)
+                    // The deferred (apc/hijack) verification runs after ResumeThread
+                    // in RunPendingBootstrap; a verification failure makes the
+                    // injection a FAILURE ( exit 4 ).
+                }
+                if (errorMode.Suppressed)
                 {
-                    _log.Warn(
-                        $"The APC for '{procName}' (PID {pid}) was only QUEUED - its execution is "
-                            + "asynchronous and not guaranteed (see the verification result)."
-                    );
+                    if (deferredErrorModeHandoff && allOk)
+                    {
+                        // The suspended startup thread has not run the queued
+                        // APC/hijack yet: hand the captured mode over to
+                        // RunPendingBootstrap, which restores it once the deferred
+                        // load/bootstrap completed ( success or idle timeout ).
+                        StoreDeferredErrorMode(pid, errorMode);
+                        restoreErrorModeInFinally = false;
+                        _log.Detail(
+                            "SetErrorMode: the target's previous hard-error mode will be restored after the "
+                                + "deferred APC/hijack load has completed."
+                        );
+                    }
+                    else if (selfRestoringApc)
+                    {
+                        // The queued APC stub restores the mode in the target right
+                        // after LoadLibraryW returned. Restoring it here would race
+                        // the still-pending asynchronous load.
+                        restoreErrorModeInFinally = false;
+                        _log.Detail(
+                            "SetErrorMode: the queued APC restores the target's previous hard-error mode in the "
+                                + "target after LoadLibraryW."
+                        );
+                    }
+                    else if (unconfirmedApcLoad)
+                    {
+                        restoreErrorModeInFinally = false;
+                        _log.Warn(
+                            $"SetErrorMode: the queued APC load in PID {pid} could not be confirmed as finished - "
+                                + $"the suppressed hard-error mode (previous 0x{errorMode.PreviousMode:X}) stays "
+                                + "active so a late 'Bad Image' dialog cannot block the target."
+                        );
+                    }
                 }
-
-                // The deferred (apc/hijack) verification runs after ResumeThread
-                // in RunPendingBootstrap; a verification failure makes the
-                // injection a FAILURE ( exit 4 ).
+            }
+            finally
+            {
+                if (restoreErrorModeInFinally)
+                {
+                    Injector.RestoreTargetErrorMode(hProcess, errorMode, _log);
+                }
+            }
+            foreach (Injector.ApcCleanup cleanup in apcRestoreCleanups)
+            {
+                Injector.TryCompleteApcWaitCleanup(hProcess, cleanup, _log, 2000);
             }
             if (!deferredHiddenMap && (releaseHiddenMap || holdHiddenMap || !allOk || shimMayConsume))
             {
@@ -1241,6 +1497,11 @@ internal sealed partial class InjectionService : IDisposable
             {
                 ReleaseStartupGate(b);
             }
+            // The deferred ( suspended-start APC / hijack ) load has finished
+            // ( or the target is about to be terminated after a failure ):
+            // restore the target's captured error mode here, before any
+            // further waiting. A no-op when nothing was handed off.
+            RestoreDeferredErrorMode(hProcess, pid);
         }
 
         // All deferred entries for this PID have completed (or timed out). Keep

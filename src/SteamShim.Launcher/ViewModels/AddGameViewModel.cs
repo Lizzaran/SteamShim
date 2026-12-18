@@ -376,8 +376,12 @@ public sealed class AddGameViewModel : ObservableObject, IDisposable
             foreach (var line in result.Evidence)
                 ProbeEvidence.Add(line);
             Status = result.Passed
-                ? "Test launch passed: shim attach, CreateInterface and process liveness confirmed."
-                : "Test launch failed - review the evidence and adjust the settings.";
+                ? result.TraceSuppressed
+                    ? "Test launch passed (HideModule: trace suppressed; attach/liveness checked, CreateInterface not trace-verified)."
+                    : "Test launch passed: shim attach, CreateInterface and process liveness confirmed."
+                : result.TraceSuppressed
+                    ? "Test launch failed (HideModule: trace suppressed; attach/liveness not confirmed) - review the evidence."
+                    : "Test launch failed - review the evidence and adjust the settings.";
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
         catch (Exception error)

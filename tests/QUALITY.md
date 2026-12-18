@@ -89,7 +89,7 @@ The assertions target UGC021. No client, linker or game is required.
 
 ## Build scripts
 
-Run `pwsh -File tests/Check-Build.ps1` to check the entry point, argument handling, desktop publish count, ZIP output and replacement of a previous release. It also checks that `-Clean` restores the caller's environment on success and failure and that `-Strict` preserves the old release when a requested component is missing. The checks run in a temporary directory with text fixtures and leave the working release folder alone. The same script verifies that `Import` forwards the SDK directory, label, configuration and dry-run switches.
+Run `pwsh -File tests/Check-Build.ps1` to check the entry point, argument handling, desktop publish count, ZIP output and replacement of a previous release. It also checks that `-Clean` restores the caller's environment on success and failure and that `-Strict` preserves the old release when a requested component is missing. The checks run in a temporary directory with text fixtures and leave the working release folder alone. The same script verifies that `Import` forwards the SDK directory, label, configuration and dry-run switches, and restores the metadata and snapshot cache when a later import stage fails.
 
 ## Desktop applications
 
@@ -119,7 +119,7 @@ Run from the project root with the .NET SDK pinned in global.json. The tests use
 dotnet test tests/Quality.slnx -c Release
 ~~~
 
-The overlay console runner and MSTest wrapper share the same 125 scenarios (55 direct cases and 70 combinations). Build-Overlay derives this count from the runner instead of hard-coding it. Count the collection once. The connection, standby and offline cases use test doubles.
+The overlay console runner and MSTest wrapper share the same 126 scenarios (56 direct cases and 70 combinations). Build-Overlay derives this count from the runner instead of hard-coding it. Count the collection once. The connection, standby and offline cases use test doubles.
 
 The path checks cover invalid Windows characters and overly long registry paths. Faulty entries must not trigger file accesses and must not mask a valid installation in the other registry view. Normal long paths, Unicode and normalized paths remain covered.
 

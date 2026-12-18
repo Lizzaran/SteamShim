@@ -13,7 +13,15 @@ public sealed record AutoConfigPlan(
 );
 
 /// <summary>Evidence-collecting result of a live launch probe.</summary>
-public sealed record ProbeResult(bool Passed, IReadOnlyList<string> Evidence);
+public sealed record ProbeResult(bool Passed, IReadOnlyList<string> Evidence)
+{
+    /// <summary>
+    /// True when HideModule suppressed the diagnostic trace. The probe then
+    /// falls back to loader health plus target liveness and cannot confirm
+    /// CreateInterface activity.
+    /// </summary>
+    public bool TraceSuppressed { get; init; }
+}
 
 /// <summary>
 /// Automatic per-game configuration. Analyze() derives the complete INI from
@@ -22,7 +30,10 @@ public sealed record ProbeResult(bool Passed, IReadOnlyList<string> Evidence);
 /// existing SteamShim.ini or steam_appid.txt, existing-INI import.
 /// TestLaunchAsync() then proves the plan with a REAL launch through the
 /// loader: attach, CreateInterface activity and process liveness are read
-/// back from the shim debug trace.
+/// back from the shim debug trace. With HideModule enabled the diagnostic
+/// trace is not enabled by default ( explicit opt-in:
+/// STEAMSHIM_PROBE_TRACE=1 ); the probe then verifies loader health and
+/// target liveness instead and marks the result as trace-suppressed.
 /// </summary>
 public static class GameAutoConfig
 {
@@ -326,6 +337,7 @@ public static class GameAutoConfig
         // count a newly appearing process with the launched name.
         var baseline = ProcessIds(gameProcessName);
         seconds = Math.Max(1, seconds);
+        bool traceSuppressed = ShouldSuppressProbeTrace(game.IniText);
         try
         {
             using var map = IniMap.Create(IniMap.NewName(), game.IniText);
@@ -343,8 +355,34 @@ public static class GameAutoConfig
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
             };
-            start.Environment["SHIM_DEBUG_LOG"] = tracePath;
-            start.Environment["STEAMSHIM_QUIET"] = "1";
+            if (traceSuppressed)
+            {
+                // HideModule mode: do not create the probe trace or export its
+                // product-named environment variables to the game. Remove any
+                // inherited values too; the loader sets its own fresh channels.
+                foreach (
+                    string name in new[]
+                    {
+                        "SHIM_DEBUG_LOG",
+                        "SHIM_COMPAT_REPORT_DIR",
+                        "SHIM_TRACE",
+                        "SHIM_TEST_LOG",
+                        "STEAMSHIM_QUIET",
+                        "STEAMSHIM_CLIENT_PATH",
+                        "STEAMSHIM_READY_EVENT",
+                        "STEAMSHIM_EARLY_CLOAK",
+                        "STEAMSHIM_INI_MAP",
+                    }
+                )
+                {
+                    start.Environment.Remove(name);
+                }
+            }
+            else
+            {
+                start.Environment["SHIM_DEBUG_LOG"] = tracePath;
+                start.Environment["STEAMSHIM_QUIET"] = "1";
+            }
             loader = Process.Start(start);
             if (loader is not null)
             {
@@ -379,6 +417,16 @@ public static class GameAutoConfig
             }
 
             var alive = FindNewProcessId(gameProcessName, baseline) is not null;
+
+            if (traceSuppressed)
+            {
+                bool loaderExited = loader.HasExited;
+                int loaderExitCode = loaderExited ? loader.ExitCode : 0;
+                var result = EvaluateSuppressedTrace(alive, loaderExited, loaderExitCode, gameProcessName);
+                var fallbackEvidence = result.Evidence.ToList();
+                AddConsoleEvidence(fallbackEvidence, console);
+                return new ProbeResult(result.Passed, fallbackEvidence) { TraceSuppressed = true };
+            }
 
             if (File.Exists(tracePath))
             {
@@ -483,6 +531,59 @@ public static class GameAutoConfig
         }
 
         return new ProbeResult(alive && attachOk && ciCount > 0 && !fatal, evidence);
+    }
+
+    /// <summary>
+    /// HideModule engages the shim's stealth mode. The launcher probe must then
+    /// not create SHIM_DEBUG_LOG and must not pass STEAMSHIM_QUIET to the game
+    /// by default; both are product-named traces. Explicit opt-in for a
+    /// diagnostic run is STEAMSHIM_PROBE_TRACE=1 ( this intentionally exposes
+    /// the trace to the game ).
+    /// </summary>
+    internal static bool ShouldSuppressProbeTrace(
+        string? iniText,
+        Func<string, string?>? readEnvironment = null
+    )
+    {
+        if (!IniSchema.FromIni(GetKey(iniText ?? "", "Misc", "HideModule")))
+        {
+            return false;
+        }
+
+        Func<string, string?> read = readEnvironment ?? Environment.GetEnvironmentVariable;
+        string? optIn = read("STEAMSHIM_PROBE_TRACE");
+        return !(optIn?.Trim().ToLowerInvariant() is "1" or "true" or "yes" or "on");
+    }
+
+    /// <summary>
+    /// Fallback verdict when HideModule suppressed the trace. The loader waits
+    /// for the shim's readiness handshake before it reports success, so a
+    /// running loader ( or a clean loader exit ) plus a live target is the
+    /// strongest signal available without a debug trace. CreateInterface
+    /// activity is deliberately reported as unverified.
+    /// </summary>
+    internal static ProbeResult EvaluateSuppressedTrace(
+        bool alive,
+        bool loaderExited,
+        int loaderExitCode,
+        string gameProcessName
+    )
+    {
+        var evidence = new List<string>
+        {
+            "HideModule=true: SHIM_DEBUG_LOG/STEAMSHIM_QUIET were not set; trace verification is suppressed.",
+        };
+        AddAliveEvidence(evidence, alive, gameProcessName);
+        evidence.Add(
+            loaderExited ? $"Loader exited with code {loaderExitCode}." : "Loader is still running."
+        );
+        bool loaderOk = !loaderExited || loaderExitCode == 0;
+        evidence.Add(
+            alive && loaderOk
+                ? "Attach/liveness check passed ( CreateInterface was not trace-verified )."
+                : "Attach/liveness check failed."
+        );
+        return new ProbeResult(alive && loaderOk, evidence) { TraceSuppressed = true };
     }
 
     private static void AddAliveEvidence(List<string> evidence, bool alive, string gameProcessName) =>

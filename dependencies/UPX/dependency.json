@@ -1,0 +1,25 @@
+{
+  "name": "UPX",
+  "version": "5.3.1",
+  "repository": "https://github.com/upx/upx",
+  "release": "https://github.com/upx/upx/releases/tag/v5.3.1",
+  "download": "https://github.com/upx/upx/releases/download/v5.3.1/upx-5.3.1-win64.zip",
+  "archive_sha256": "9ff51d1646153b33e8c595b02a4f042fe76be6e7f0abcb752918373ac1f9af04",
+  "note": "Build-time compression for the Launcher and Configurator NativeAOT executables. Not part of the release package.",
+  "win-x64": {
+    "path": "win-x64/upx.exe",
+    "sha256": "ec61b675940c2dae13d1fbff06dfce064f189ec046eb80a2319812f0a13956cb"
+  },
+  "license": [
+    {
+      "path": "COPYING",
+      "source": "https://raw.githubusercontent.com/upx/upx/v5.3.1/COPYING",
+      "sha256": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643"
+    },
+    {
+      "path": "LICENSE",
+      "source": "https://raw.githubusercontent.com/upx/upx/v5.3.1/LICENSE",
+      "sha256": "905d4a66d5324e154d976bbf88829d4d9263815a2b97cc40954f06d4a23c28eb"
+    }
+  ]
+}
