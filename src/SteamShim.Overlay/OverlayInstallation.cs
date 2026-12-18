@@ -131,8 +131,8 @@ internal static partial class OverlayInstallation
     // witness for the active installation, but the native registry hook loads
     // it as a side effect of the SteamClientDll* read. Sample the witness
     // AFTER those reads. Native also publishes the resolved original client
-    // path through the explicit SteamShimOverlay_SetAuthenticatedClient
-    // export; a loaded module whose full path matches that channel is
+    // path through the explicit SetAuthenticatedClient export (ordinal 5);
+    // a loaded module whose full path matches that channel is
     // authentic and wins regardless of the HKLM views
     // A registry-matched witness is
     // still accepted when the channel is absent. A denied ActiveProcess read

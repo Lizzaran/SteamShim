@@ -251,6 +251,22 @@ try {
     }
     Move-Item -LiteralPath $native64Final -Destination $native64Dll -Force
 
+    # --- Finalize the x64 overlay DLL ----------------------------------------
+    # Release Overlay images expose the host API by ordinal only ( pinned 1..7
+    # by finalize_overlay.py, no export names in the name table ). Native and
+    # the C header checks resolve these ordinals, not names.
+    $overlay64Dll = Join-Path $pubOverlay64 'SteamShim.Overlay.dll'
+    $overlay64Final = Join-Path $pubOverlay64 'SteamShim.Overlay.final.dll'
+    & python (Join-Path $repo 'tools\internal\finalize_overlay.py') $overlay64Dll $overlay64Final
+    if ($LASTEXITCODE -ne 0) {
+        throw "finalize_overlay.py failed for '$overlay64Dll' (exit $LASTEXITCODE)."
+    }
+    Move-Item -LiteralPath $overlay64Final -Destination $overlay64Dll -Force
+    & python (Join-Path $repo 'tests\SteamShim.Overlay.Tests\verify_overlay_exports.py') $overlay64Dll
+    if ($LASTEXITCODE -ne 0) {
+        throw "verify_overlay_exports.py failed for '$overlay64Dll' (exit $LASTEXITCODE)."
+    }
+
     # --- Bundle artifacts\steamshim-dist ---
     Copy-Artifact (Join-Path $pubNative64 'SteamShim.dll') $distFix
     Copy-Artifact (Join-Path $pubOverlay64 'SteamShim.Overlay.dll') $distFix
@@ -285,7 +301,18 @@ try {
         }
         if ($okOverlay86) {
             $pubOverlay86 = Get-PubDir 'SteamShim.Overlay' 'net11.0-windows' 'win-x86'
-            Copy-Artifact (Join-Path $pubOverlay86 'SteamShim.Overlay.dll') $distFix86 -BestEffort
+            $overlay86Dll = Join-Path $pubOverlay86 'SteamShim.Overlay.dll'
+            $overlay86Final = Join-Path $pubOverlay86 'SteamShim.Overlay.final.dll'
+            & python (Join-Path $repo 'tools\internal\finalize_overlay.py') $overlay86Dll $overlay86Final
+            if ($LASTEXITCODE -ne 0) {
+                throw "finalize_overlay.py failed for '$overlay86Dll' (exit $LASTEXITCODE)."
+            }
+            Move-Item -LiteralPath $overlay86Final -Destination $overlay86Dll -Force
+            & python (Join-Path $repo 'tests\SteamShim.Overlay.Tests\verify_overlay_exports.py') $overlay86Dll
+            if ($LASTEXITCODE -ne 0) {
+                throw "verify_overlay_exports.py failed for '$overlay86Dll' (exit $LASTEXITCODE)."
+            }
+            Copy-Artifact $overlay86Dll $distFix86 -BestEffort
         }
         else {
             Write-Host "x86 skipped: SteamShim.Overlay win-x86 failed." -ForegroundColor Yellow

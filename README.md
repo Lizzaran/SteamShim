@@ -187,27 +187,21 @@ The editor asks whether to save, discard or cancel before switching files or clo
   spoofing, an INI-driven start and the functional `--shim-test`/`--attach`/watch paths.
   They need the same artifacts and a running, signed-in Steam client.
 - **Exposure diagnostics:** `SteamShim.Demo --shim-test` reports the
-  12 `exposure.*` checks (client signature/publisher, interface/vtable origin, exports,
-  `LoadLibraryW`/`GetModuleHandleW` consistency, client-path environment, registry redirect,
-  mapped image, inline hooks, thread descriptions/start images, local artifacts, Steam App ID,
-  loader). By default, `--shim-test` makes all 12 required `shim.checks` entries regardless of
-  `[Misc] HideModule`; a finding fails `shim.passed` and yields exit code 6, and
-  `optionalChecks` stays empty. Normal demo runs also execute the exposure audit by default
-  without a shim whitelist: all 12 exposure checks plus `detection.environment` and
-  `detection.ini-map` (14 checks) are mandatory and are serialized under `integrity.checks`;
-  a finding sets `integrity.failure="exposure"`, `status="integrityFailed"` and exit code 3.
-  There is no separate `--strict` profile or flag anymore. `--compat` explicitly opts out for
-  the functional test harnesses and disables the normal-run audit: with `HideModule=false`
-  all 12 exposure checks are non-blocking optional findings under `--shim-test`; with
-  `HideModule=true` exactly seven are required (`client-path-env`, `registry-redirect`,
-  `steam-app-id`, `client-signature`, `client-exports`, `client-handle` and `hooks`) and the
-  remaining five stay optional. Under `HideModule=true`, direct launches let the loader detach
-  after successful injection, so `exposure.loader` is clean by default; a clean stealth
-  deployment (payload and loader outside the game folder, explicit/Map configuration,
+  9 `exposure.*` checks (client signature/publisher, exports, `LoadLibraryW` /
+  `GetModuleHandleW` consistency, client-path environment, registry redirect, inline hooks,
+  local artifacts, Steam App ID and loader). All nine are required `shim.checks` entries
+  regardless of `[Misc] HideModule`; a finding fails `shim.passed` and yields exit code 6.
+  Normal demo runs also execute the exposure audit by default without a shim whitelist: the
+  nine exposure checks plus `detection.environment` and `detection.ini-map` (11 checks) are
+  mandatory and serialized under `integrity.checks`; a finding sets
+  `integrity.failure="exposure"`, `status="integrityFailed"` and exit code 3. There is no
+  separate strict or compatibility flag. Under `HideModule=true`, direct launches let the
+  loader detach after successful injection, so `exposure.loader` is clean by default; a clean
+  stealth deployment (payload and loader outside the game folder, explicit/Map configuration,
   `DataDirectory` outside `%LOCALAPPDATA%\SteamShim`, no stale local data) keeps
-  `exposure.local-artifacts` clean. The structural checks `interface-origin`, `hidden-image`
-  and `overlay-thread` remain red by design on default hidden runs without rebranding the
-  modules/exports; `--compat` is intended only for functional test harnesses.
+  `exposure.local-artifacts` clean. The functional live harnesses disable these exposure
+  checks with the test-only `STEAMSHIM_TEST_NO_EXPOSURE_AUDIT=1` switch; it is not a
+  user-facing compatibility profile.
 - **HideModule and the Launcher test launch:** when a game profile sets
   `[Misc] HideModule=true`, the Add Game test launch suppresses `SHIM_DEBUG_LOG` /
   `STEAMSHIM_QUIET` and its temporary shim trace by default. It then checks loader health and

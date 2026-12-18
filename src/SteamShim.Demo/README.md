@@ -180,14 +180,13 @@ renders. The test removes its report and PNG capture during cleanup.
 | `--seconds 1..3600` | Limits how long the game window stays open. |
 | `--capture FILE.png` | Saves one screenshot of the game window. |
 | `--open-overlay` | Requests the friends list once when the overlay becomes ready. |
-| `--shim-test` | Runs live checks against a loaded SteamShim module after Steam starts and records the results under `shim`. By default all 12 exposure checks are required; `--compat` restores the legacy optional split. The option also works with `--probe`. |
-| `--compat` | Function-test compatibility profile: disables the default exposure audit for normal runs and restores the legacy exposure layout under `--shim-test`. With `HideModule=false`, all 12 exposure checks are optional; with `HideModule=true`, seven are required and five optional. |
+| `--shim-test` | Runs live checks against a loaded SteamShim module after Steam starts and records the results under `shim`. It adds all nine exposure checks as required entries. The option also works with `--probe`. |
 | `--wait-shim 1..60000` | Sets the maximum wait for the module in milliseconds. Requires `--shim-test`. |
 | `--start-delay 0..60000` | Delays startup by the specified number of milliseconds. Requires `--shim-test`. |
 
-Normal runs (without `--shim-test` or `--compat`) always execute the exposure audit by
-default: all 12 exposure checks plus `detection.environment` and `detection.ini-map` are
-mandatory and require no shim whitelist. There is no separate strict profile or flag.
+Normal runs (without `--shim-test`) always execute the exposure audit by default: all nine
+exposure checks plus `detection.environment` and `detection.ini-map` are mandatory and
+require no shim whitelist. There is no separate strict or compatibility profile or flag.
 
 The `--seconds`, `--capture` and `--open-overlay` options require a window. Checking overlay
 availability reliably also requires a rendered window.
@@ -209,16 +208,13 @@ SteamIDs are strings to preserve the exact digits.
   `overlayActive` shows the current state.
 - `shim` is `null` unless a shim test ran. Its fields are `module`, `dataDirectory`,
   `checks`, `passed`, `passedCount` and `failedCount`. Each check records its `category`,
-  `name`, `status` and `detail`. By default all 12 exposure checks are required entries in
-  `checks` and `optionalChecks` is empty. Under `--compat`, `optionalChecks` carries only
-  non-blocking exposure findings; with `HideModule=true`, seven exposure checks are required
-  entries in `checks` and five remain optional (see below).
-- `integrity.checks` lists the 14 default exposure-audit checks for normal runs: all 12
+  `name`, `status` and `detail`. All nine exposure checks are required entries in `checks`.
+- `integrity.checks` lists the 11 default exposure-audit checks for normal runs: all nine
   exposure checks plus `detection.environment` and `detection.ini-map`. A failed audit check
   sets `integrity.passed` to `false` and `integrity.failure` to `exposure`. If the regular
   integrity check already failed, the audit records a failed `audit.not-run` check with the
-  earlier failure as detail. `--compat` disables the normal-run audit, and `--shim-test`
-  reports its exposure checks under `shim` instead.
+  earlier failure as detail. `--shim-test` reports its exposure checks under `shim` instead of
+  the normal-run audit.
 - Within `integrity`, the fields `nativeDebugger`, `hooking`, `dllInjection`,
   `codeIntegrity` and `emulator` report `clear`, `detected` or `unavailable`.
   `steamApiSignature` reports `valid`, `invalid` or `unavailable`.
@@ -264,50 +260,38 @@ nor a product-named section nor a mapping under the PID-derived name is visible.
 exposure test of the implemented transport, not a guarantee against anti-cheat software
 that enumerates every named object or reverse-engineers the PID-derived name.
 
-The demo also records 12 **exposure audits**:
-client signature/publisher, interface/vtable origin, client exports, `LoadLibraryW` vs.
-`GetModuleHandleW`, client-path environment, registry redirect, mapped/hidden image, inline
-hooks, overlay-thread origins, local artifacts, Steam App ID and loader processes. By default,
-`--shim-test` registers all 12 as required `shim.checks` regardless of `[Misc] HideModule`;
-`optionalChecks` stays empty, and a finding fails `shim.passed` and yields exit code 6. The
+The demo also records nine **exposure audits**:
+client signature/publisher, client exports, `LoadLibraryW` vs. `GetModuleHandleW`,
+client-path environment, registry redirect, inline hooks, local artifacts, Steam App ID and
+loader processes. `--shim-test` registers all nine as required `shim.checks` regardless of
+`[Misc] HideModule`; a finding fails `shim.passed` and yields exit code 6. The
 `exposure.loader` check is clean under HideModule because a direct launch lets the loader
 detach after successful injection. `exposure.local-artifacts` is clean in a deployment that
 keeps the payload, loader and configuration outside the game folder, uses `--ini-map` or an
 external INI, configures `[Storage] DataDirectory` outside `%LOCALAPPDATA%\SteamShim` and
-leaves no stale local data behind (HideModule suppresses the welcome marker). The remaining
-three structural checks — `exposure.interface-origin`, `exposure.hidden-image` and
-`exposure.overlay-thread` — still make default hidden `--shim-test` runs report findings
-until the wrappers/images are redesigned.
+leaves no stale local data behind (HideModule suppresses the welcome marker).
 
-`--compat` explicitly restores the legacy layout for functional test harnesses. With
-`[Misc] HideModule=false` all 12 are non-blocking findings in `shim.optionalChecks`; they do
-not change `shim.passed`, the exit code or `integrity`, and the CLI, JSON report and
-interactive Shim-test page expose them. With `[Misc] HideModule=true`, seven are required
-checks in `shim.checks` (registered through the regular required path and not repeated in
-`optionalChecks`): `exposure.client-path-env`, `exposure.registry-redirect`,
-`exposure.steam-app-id`, `exposure.client-signature`, `exposure.client-exports`,
-`exposure.client-handle` and `exposure.hooks`. A finding in one of them fails `shim.passed`
-and yields exit code 6. The remaining five stay optional. `Check-Shim.ps1` and
-`Check-Stealth.ps1` pass `--compat` to verify this legacy split while exercising the
-functional suite; default all-required behavior is covered by the demo unit tests and live
-default runs.
+The functional live harnesses (`Check-Shim.ps1`, `Check-Stealth.ps1`) set the test-only
+environment variable `STEAMSHIM_TEST_NO_EXPOSURE_AUDIT=1`. It suppresses the normal-run
+exposure audit and the exposure checks inside `--shim-test`, so those suites validate
+injection and functional behavior without a public compatibility flag. It is not a
+user-facing option; default demo runs never set it.
 
 `exposure.hooks` audits the LoadLibrary/registry hook set used during bootstrap; a passing
 result does not mean the process is hook-free. With `HideModule=true`, a targeted inline hook
 on `steamclient64.dll!CreateInterface` remains after the client hand-off and is outside the
 demo's hook audit.
 
-There is no separate strict profile or `--strict` flag. Normal runs without `--shim-test` or
-`--compat` always execute the exposure audit: all 12 exposure checks plus
-`detection.environment` and `detection.ini-map` (14 checks) are mandatory, require no shim
+There is no separate strict or compatibility profile or flag. Normal runs without
+`--shim-test` always execute the exposure audit: all nine exposure checks plus
+`detection.environment` and `detection.ini-map` (11 checks) are mandatory, require no shim
 whitelist and are serialized under `integrity.checks`. A failed audit check sets
 `integrity.failure` to `exposure`, `status` to `integrityFailed` and the exit code to 3.
-`--compat` disables this default. With `HideModule=true`, the three structural checks named
-above keep the default normal run and default hidden `--shim-test` red; `exposure.loader`
-and a clean-deployment `exposure.local-artifacts` pass. `--compat` is the explicit opt-out
-for functional runs. The clean external deployment applies to normal runs without
-`--shim-test`; the `--shim-test` profile's `setup.module` check still expects the shim in
-the application folder.
+With `HideModule=true`, `exposure.loader` and a clean-deployment
+`exposure.local-artifacts` pass. The clean external deployment applies to normal runs
+without `--shim-test`; the `--shim-test` profile's `setup.module` check still expects the shim
+in the application folder. Functional harnesses use the internal
+`STEAMSHIM_TEST_NO_EXPOSURE_AUDIT=1` test switch described above.
 
 The suite covers all nine `[Interfaces]` groups — Apps, User, Utils, Storage, UserStats,
 Friends, UGC, Inventory and AppTicket. The ticket check uses

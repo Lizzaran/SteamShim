@@ -110,6 +110,9 @@ function Start-CapturedProcess {
     $psi.WorkingDirectory = $WorkingDirectory
     $psi.Environment['STEAMSHIM_QUIET'] = '1'
     $psi.Environment['SHIM_TEST_LOG'] = $TracePath
+    # Functional harness: the exposure audit is covered by separate runs, not
+    # by these injection/stealth scenarios.
+    $psi.Environment['STEAMSHIM_TEST_NO_EXPOSURE_AUDIT'] = '1'
     if ($DebugPath) { $psi.Environment['SHIM_DEBUG_LOG'] = $DebugPath }
     # The test controls the loader's own bootstrap path; never inherit a
     # stale diagnostic switch from the caller's shell.
@@ -559,9 +562,7 @@ function Invoke-DemoScenario {
     $loaderArgs.Add('--args')
 
     $demoArgs = [Collections.Generic.List[string]]::new()
-    # Functional and stealth scenarios opt out of the demo's default exposure
-    # audit; the legacy optional exposure split stays available as diagnostics.
-    $demoArgs.Add('--compat')
+    # Functional harness scenarios run without the exposure audit.
     $demoArgs.Add('--report'); $demoArgs.Add($reportPath)
     if ($Mode -eq 'functional' -or $Mode -eq 'watch') {
         $demoArgs.Add('--shim-test')
@@ -655,7 +656,7 @@ function Invoke-AttachScenario {
     # --wait-shim only proves the DLL is mapped; the loader runs the explicit
     # SteamShim_Attach call after the injection thread returns. Leave it time
     # to install the hooks before Steam initializes.
-    foreach ($argument in @('--probe', '--compat', '--shim-test', '--wait-shim', '15000', '--start-delay', '2000', '--report', $reportPath)) {
+    foreach ($argument in @('--probe', '--shim-test', '--wait-shim', '15000', '--start-delay', '2000', '--report', $reportPath)) {
         $psi.ArgumentList.Add($argument)
     }
     $psi.UseShellExecute = $false
@@ -665,6 +666,7 @@ function Invoke-AttachScenario {
     $psi.Environment['STEAMSHIM_QUIET'] = '1'
     $psi.Environment['SHIM_TEST_LOG'] = $tracePath
     $psi.Environment['SHIM_DEBUG_LOG'] = $shimTrace
+    $psi.Environment['STEAMSHIM_TEST_NO_EXPOSURE_AUDIT'] = '1'
     $demoProcess = $null
     $capture = $null
     $output = ''
@@ -832,7 +834,7 @@ try {
         Method = 'auto'
         Bootstrap = 'SteamShim_Attach'
         Verify = 'true'
-        Args = "--probe --compat --report `"$iniOnlyReport`""
+        Args = "--probe --report `"$iniOnlyReport`""
         WorkDir = $gameX64
         Log = $iniOnlyLog
         Verbose = 'true'

@@ -316,17 +316,6 @@ internal sealed class Display : IDisposable
                     passed == categoryChecks.Length ? "passed" : "failed"
                 );
             }
-            if (shim.OptionalChecks.Length > 0)
-            {
-                Label(
-                    text,
-                    $"Exposure audit: {shim.OptionalFailedCount} flagged",
-                    50,
-                    679,
-                    16,
-                    shim.OptionalFailedCount == 0 ? Mint : Gold
-                );
-            }
             return;
         }
 

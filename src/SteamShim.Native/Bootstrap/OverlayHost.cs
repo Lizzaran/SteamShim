@@ -7,6 +7,20 @@ public static unsafe partial class Native
 {
     private static bool overlayHostStarted;
     private static readonly ManualResetEventSlim overlayPrepared = new(false);
+    private const uint OverlayRuntimeInitializeOrdinal = 3;
+    private const uint OverlayRuntimeIsEnabledOrdinal = 4;
+    private const uint OverlayRuntimeSetAuthenticatedClientOrdinal = 5;
+    private const uint OverlayRuntimeStartRendererOrdinal = 7;
+
+    private static nint ResolveOverlayExport(nint module, uint ordinal)
+    {
+        nint address = GetProcAddressByOrdinal(module, (nint)ordinal);
+        if (address == 0)
+        {
+            throw new EntryPointNotFoundException($"The overlay library does not expose ordinal {ordinal}.");
+        }
+        return address;
+    }
 
     /// <summary>
     /// [Misc] Overlay=true: loads SteamShim.Overlay.dll from our own directory and
@@ -141,24 +155,26 @@ public static unsafe partial class Native
                 return;
             }
 
-            var startRenderer = (delegate* unmanaged[Cdecl]<int>)
-                NativeLibrary.GetExport(overlayModule, "SteamShimOverlay_StartRenderer");
-            var initialize = (delegate* unmanaged[Cdecl]<int>)
-                NativeLibrary.GetExport(overlayModule, "SteamShimOverlay_Initialize");
-            var isEnabled = (delegate* unmanaged[Cdecl]<int>)
-                NativeLibrary.GetExport(overlayModule, "SteamShimOverlay_IsEnabled");
-            nint setAuthenticatedClient = 0;
-            if (
-                !NativeLibrary.TryGetExport(
-                    overlayModule,
-                    "SteamShimOverlay_SetAuthenticatedClient",
-                    out setAuthenticatedClient
-                )
-            )
+            var startRenderer = (delegate* unmanaged[Cdecl]<int>)ResolveOverlayExport(
+                overlayModule,
+                OverlayRuntimeStartRendererOrdinal
+            );
+            var initialize = (delegate* unmanaged[Cdecl]<int>)ResolveOverlayExport(
+                overlayModule,
+                OverlayRuntimeInitializeOrdinal
+            );
+            var isEnabled = (delegate* unmanaged[Cdecl]<int>)ResolveOverlayExport(
+                overlayModule,
+                OverlayRuntimeIsEnabledOrdinal
+            );
+            nint setAuthenticatedClient = GetProcAddressByOrdinal(
+                overlayModule,
+                (nint)OverlayRuntimeSetAuthenticatedClientOrdinal
+            );
+            if (setAuthenticatedClient == 0)
             {
-                setAuthenticatedClient = 0;
                 DebugLog(
-                    "Overlay: library does not export SteamShimOverlay_SetAuthenticatedClient - "
+                    "Overlay: library does not expose SetAuthenticatedClient (ordinal 5) - "
                         + "using the loaded-client fallback."
                 );
             }

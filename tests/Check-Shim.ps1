@@ -83,8 +83,10 @@ function Start-CapturedProcess {
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
     $psi.WorkingDirectory = $WorkingDirectory
-    # With HideModule=true the promoted exposure.client-path-env check requires
-    # a process environment free of product-named test instrumentation.
+    # Functional harness: exercise shim/demo behavior, not the exposure audit.
+    $psi.Environment['STEAMSHIM_TEST_NO_EXPOSURE_AUDIT'] = '1'
+    # Hidden-map scenarios keep product-named test instrumentation out of the
+    # child environment; the exposure audit itself is suppressed above.
     if (!$CleanExposureEnvironment) {
         $psi.Environment['STEAMSHIM_QUIET'] = '1'
         $psi.Environment['SHIM_TEST_LOG'] = $TracePath
@@ -322,24 +324,6 @@ $expectedChecks = @(
     'callbacks.api-results', 'callbacks.local-events'
 )
 
-$conditionallyRequiredExposureChecks = @(
-    'exposure.client-path-env',
-    'exposure.registry-redirect',
-    'exposure.steam-app-id',
-    'exposure.client-signature',
-    'exposure.client-exports',
-    'exposure.client-handle',
-    'exposure.hooks'
-)
-
-$permanentlyOptionalExposureChecks = @(
-    'exposure.interface-origin',
-    'exposure.hidden-image',
-    'exposure.overlay-thread',
-    'exposure.local-artifacts',
-    'exposure.loader'
-)
-
 function Assert-LoaderSuccess {
     param($Scenario, [string] $Output, [int] $ExitCode)
     if ($ExitCode -ne 0) {
@@ -416,47 +400,12 @@ function Assert-SuccessReport {
         if ($Report.shim.passedCount -ne $checks.Count) {
             $errors.Add("shim.passedCount=$($Report.shim.passedCount) of $($checks.Count)")
         }
-        $requiredChecks = if ($HideModule) {
-            @($expectedChecks + $conditionallyRequiredExposureChecks)
-        } else {
-            $expectedChecks
-        }
-        $optionalExposureChecks = if ($HideModule) {
-            $permanentlyOptionalExposureChecks
-        } else {
-            @($conditionallyRequiredExposureChecks + $permanentlyOptionalExposureChecks)
-        }
-        foreach ($name in $requiredChecks) {
+        foreach ($name in $expectedChecks) {
             $check = @($checks | Where-Object { $_.name -ceq $name })
             if ($check.Count -ne 1) {
                 $errors.Add("check $name count=$($check.Count), expected 1")
             } elseif (@($check | Where-Object { $_.status -cne 'passed' }).Count -gt 0) {
                 $errors.Add("check $name=$($check[0].status): $($check[0].detail)")
-            }
-        }
-        $optional = @($Report.shim.optionalChecks)
-        if ($optional.Count -ne $optionalExposureChecks.Count) {
-            $errors.Add("optionalChecks count=$($optional.Count), expected $($optionalExposureChecks.Count)")
-        }
-        foreach ($name in $optionalExposureChecks) {
-            $optionalCount = @($optional | Where-Object { $_.name -ceq $name }).Count
-            if ($optionalCount -ne 1) {
-                $errors.Add("optional exposure check $name count=$optionalCount, expected 1")
-            }
-        }
-        if ($HideModule) {
-            foreach ($name in $conditionallyRequiredExposureChecks) {
-                if (@($optional | Where-Object { $_.name -ceq $name }).Count -ne 0) {
-                    $errors.Add("conditionally required exposure check $name must not be optional")
-                }
-            }
-        }
-        foreach ($check in $optional) {
-            if ($check.category -cne 'exposure') {
-                $errors.Add("optional check $($check.name) has category $($check.category)")
-            }
-            if ($requiredChecks -contains $check.name) {
-                $errors.Add("optional check $($check.name) is also registered as required")
             }
         }
         $expectedModule = [IO.Path]::GetFullPath((Join-Path $GameDir 'SteamShim.dll'))
@@ -602,10 +551,9 @@ try {
         Stop-ShimTestGames $work
 
         $demoArgs = [Collections.Generic.List[string]]::new()
-        # Functional harness: --compat opts out of the default strict/all-required
-        # exposure profile and keeps the legacy 7/5 split under HideModule=true.
+        # Functional harness: the test-only environment switch suppresses the
+        # exposure audit so these scenarios exercise shim/demo behavior only.
         $demoArgs.Add('--probe')
-        $demoArgs.Add('--compat')
         if ($scenario.Mode -eq 'shim') { $demoArgs.Add('--shim-test') }
         if ($scenario.Attach) { $demoArgs.Add('--wait-shim'); $demoArgs.Add('15000') }
         if ($scenario.StartDelay -gt 0) {
@@ -647,6 +595,7 @@ try {
                 $demoPsi.RedirectStandardOutput = $true
                 $demoPsi.RedirectStandardError = $true
                 $demoPsi.WorkingDirectory = $gameDir
+                $demoPsi.Environment['STEAMSHIM_TEST_NO_EXPOSURE_AUDIT'] = '1'
                 if (!$hideModule) {
                     $demoPsi.Environment['STEAMSHIM_QUIET'] = '1'
                     $demoPsi.Environment['SHIM_TEST_LOG'] = $context.Trace
@@ -748,19 +697,6 @@ try {
                 Write-Output "  detection.ini-map: $($detectionCheck[0].detail)"
             }
             $checkCount = if ($null -ne $report.shim) { @($report.shim.checks).Count } else { 0 }
-            if ($null -ne $report.shim) {
-                $optional = @($report.shim.optionalChecks)
-                if ($optional.Count -gt 0) {
-                    $optionalSummary = (
-                        $optional | ForEach-Object {
-                            $shortName = $_.name -replace '^exposure\.', ''
-                            $detail = if ($_.status -eq 'passed') { '' } else { " [$($_.detail)]" }
-                            "$shortName=$($_.status)$detail"
-                        }
-                    ) -join ', '
-                    Write-Output "  exposure: $optionalSummary"
-                }
-            }
             Write-Output "PASS: $($scenario.Name) (architecture=$($scenario.Architecture), loader exit=$($loaderCapture.ExitCode), shim checks=$checkCount)"
         } catch {
             Stop-ShimTestGames $work

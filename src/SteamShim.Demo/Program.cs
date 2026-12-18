@@ -7,7 +7,6 @@ namespace SteamShim.Demo;
 internal sealed record Options(bool Probe, string? Report, int Seconds, string? Capture, bool OpenOverlay)
 {
     public bool ShimTest { get; init; }
-    public bool Compatibility { get; init; }
     public int WaitShimMs { get; init; }
     public int StartDelayMs { get; init; }
     public bool AllowShimModules => ShimTest;
@@ -17,7 +16,6 @@ internal sealed record Options(bool Probe, string? Report, int Seconds, string? 
         bool probe = false;
         bool openOverlay = false;
         bool shimTest = false;
-        bool compatibility = false;
         int seconds = 0;
         int waitShim = 0;
         int startDelay = 0;
@@ -35,9 +33,6 @@ internal sealed record Options(bool Probe, string? Report, int Seconds, string? 
                     break;
                 case "--shim-test":
                     shimTest = true;
-                    break;
-                case "--compat":
-                    compatibility = true;
                     break;
                 case "--report" when i + 1 < args.Length:
                     report = OutputPath(args[++i], ".json");
@@ -65,7 +60,7 @@ internal sealed record Options(bool Probe, string? Report, int Seconds, string? 
                     break;
                 default:
                     throw new ArgumentException(
-                        "SteamShim.Demo [--probe | --seconds 1..3600] [--report FILE.json] [--capture FILE.png] [--open-overlay] [--shim-test] [--compat: functional compatibility profile; disables the default exposure audit and restores legacy optional exposure checks] [--wait-shim 1..60000] [--start-delay 0..60000]"
+                        "SteamShim.Demo [--probe | --seconds 1..3600] [--report FILE.json] [--capture FILE.png] [--open-overlay] [--shim-test] [--wait-shim 1..60000] [--start-delay 0..60000]"
                     );
             }
         }
@@ -77,7 +72,6 @@ internal sealed record Options(bool Probe, string? Report, int Seconds, string? 
         return new(probe, report, seconds, capture, openOverlay)
         {
             ShimTest = shimTest,
-            Compatibility = compatibility,
             WaitShimMs = waitShim,
             StartDelayMs = startDelay,
         };
@@ -247,7 +241,7 @@ internal static class Program
             ShimTest.TraceStartup(
                 $"runtime protection post-Steam complete: finding={files.ProtectionFinding ?? "none"}, failure={files.Failure ?? "none"}"
             );
-            if (!options.Compatibility && !options.ShimTest)
+            if (!options.ShimTest && !ExposureAudit.SuppressedForFunctionalHarness)
             {
                 ExposureAuditResult audit = files.Passed
                     ? ExposureAudit.RunAudit(steam, files.Runtime)
@@ -264,7 +258,7 @@ internal static class Program
             {
                 ShimTest.TraceStartup("shim test stage");
                 shim = files.Passed
-                    ? ShimTest.Run(steam, files.Runtime, options.Compatibility)
+                    ? ShimTest.Run(steam, files.Runtime)
                     : ShimTest.NotRun($"integrity:{files.Failure}");
                 ShimTest.TraceStartup($"shim test stage complete: passed={shim.Passed}");
             }

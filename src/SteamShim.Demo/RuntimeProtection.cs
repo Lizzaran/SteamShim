@@ -350,10 +350,10 @@ internal sealed class RuntimeProtection
     }
 
     /// <summary>
-    /// Optional exposure audit for the loader-redirection hooks that the normal
+    /// Exposure audit for the loader-redirection hooks that the normal
     /// protection check intentionally does not include. The shim needs these
     /// hooks, so finding them must not fail a normal run; the demo reports them
-    /// separately in its optional exposure list.
+    /// separately as the exposure.hooks check.
     /// </summary>
     internal (string Status, string? Finding) AuditHooks()
     {

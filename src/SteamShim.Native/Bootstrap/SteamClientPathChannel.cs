@@ -8,7 +8,7 @@ public static unsafe partial class Native
     // path of the original steamclient module the shim actually loaded (from
     // GetModuleFileNameW, not from the registry string). No environment
     // variable and no named object: OverlayHost hands the path to the Overlay
-    // through its explicit SteamShimOverlay_SetAuthenticatedClient export.
+    // through its explicit SetAuthenticatedClient export (ordinal 5).
     //
     // The channel is deliberately retained after Steam_Shutdown: the original
     // module and its handle stay loaded for the process lifetime ( wrappers

@@ -12,29 +12,29 @@ internal static class OverlayExports
     // x86 the UnmanagedCallersOnly default would be stdcall - a callee-pop
     // mismatch that corrupts the stack for every argument-carrying export.
     [UnmanagedCallersOnly(
-        EntryPoint = "SteamShimOverlay_CheckInstallation",
+        EntryPoint = "OverlayRuntime_CheckInstallation",
         CallConvs = [typeof(CallConvCdecl)]
     )]
     internal static int CheckInstallation() => Invoke(OverlayInstallation.Check, nameof(CheckInstallation));
 
-    [UnmanagedCallersOnly(EntryPoint = "SteamShimOverlay_StartRenderer", CallConvs = [typeof(CallConvCdecl)])]
+    [UnmanagedCallersOnly(EntryPoint = "OverlayRuntime_StartRenderer", CallConvs = [typeof(CallConvCdecl)])]
     internal static int StartRenderer() => Invoke(OverlayInstallation.StartRenderer, nameof(StartRenderer));
 
-    [UnmanagedCallersOnly(EntryPoint = "SteamShimOverlay_Initialize", CallConvs = [typeof(CallConvCdecl)])]
+    [UnmanagedCallersOnly(EntryPoint = "OverlayRuntime_Initialize", CallConvs = [typeof(CallConvCdecl)])]
     internal static int Initialize() => Invoke(StartSession, nameof(Initialize));
 
-    [UnmanagedCallersOnly(EntryPoint = "SteamShimOverlay_IsEnabled", CallConvs = [typeof(CallConvCdecl)])]
+    [UnmanagedCallersOnly(EntryPoint = "OverlayRuntime_IsEnabled", CallConvs = [typeof(CallConvCdecl)])]
     internal static int IsEnabled() =>
         Invoke(static () => Session.CheckOverlay(SteamClient.FromActiveApi), nameof(IsEnabled));
 
-    [UnmanagedCallersOnly(EntryPoint = "SteamShimOverlay_Shutdown", CallConvs = [typeof(CallConvCdecl)])]
+    [UnmanagedCallersOnly(EntryPoint = "OverlayRuntime_Shutdown", CallConvs = [typeof(CallConvCdecl)])]
     internal static int Shutdown() => Invoke(static () => Session.Stop(), nameof(Shutdown));
 
     // Explicit, unnamed channel for the resolved original-client path. The
     // path is UTF-8 ( length in bytes, no terminator required ); length 0
     // clears it. Invalid input leaves the previous authenticated path intact.
     [UnmanagedCallersOnly(
-        EntryPoint = "SteamShimOverlay_SetAuthenticatedClient",
+        EntryPoint = "OverlayRuntime_SetAuthenticatedClient",
         CallConvs = [typeof(CallConvCdecl)]
     )]
     internal static int SetAuthenticatedClient(nint path, int length) =>
@@ -42,7 +42,7 @@ internal static class OverlayExports
             ? (int)OverlayResult.Ok
             : (int)OverlayResult.ClientPathInvalid;
 
-    [UnmanagedCallersOnly(EntryPoint = "SteamShimOverlay_GetLastError", CallConvs = [typeof(CallConvCdecl)])]
+    [UnmanagedCallersOnly(EntryPoint = "OverlayRuntime_GetLastError", CallConvs = [typeof(CallConvCdecl)])]
     internal static int GetLastError(nint buffer, int capacity)
     {
         try

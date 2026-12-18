@@ -137,8 +137,11 @@ anything other than the default) are still resolved strictly by name, and
 the x86 image keeps its export names ( no name pinning and unaffected lookup
 ). The NativeAOT debugger contract export (`DotNetRuntimeContractDescriptor`)
 is no longer emitted in Release (`DebuggerSupport=false` in the Native and
-Overlay projects). The overlay's `SteamShimOverlay_*` exports are the public
-host-driven C ABI and intentionally keep their names.
+Overlay projects). The overlay's `OverlayRuntime_*` exports are the public
+host-driven C ABI; release images hide their names from the export name table
+and keep pinned ordinals 1–7 (`tools/internal/finalize_overlay.py`). The C
+header documents the ordinal constants and the matching function-pointer
+types, and Native resolves the host calls by ordinal.
 **Custom bootstrap exports** are called by the loader on a Windows thread
 after the module is loaded, with the module base as their only argument.
 They must use the C calling convention (`__cdecl`) on **both** architectures:
@@ -167,8 +170,8 @@ soon as the game's steam_api is ready - the same effect the winmm proxy used
 to provide, but without any files in the game folder.
 With `HideModule=true` (off by default) the overlay library is also removed from the loader
 lists ( its PE headers are kept because its NativeAOT runtime still uses
-them ). The host probes the game's Steam pipe first and only calls
-`SteamShimOverlay_Initialize` once the game owns a session, so the overlay
+them ). The host probes the game's Steam pipe first and only calls the
+Initialize export (ordinal 3) once the game owns a session, so the overlay
 never opens a competing session during startup.
 
 **Additional emulation robustness (SteamShim.Native):**

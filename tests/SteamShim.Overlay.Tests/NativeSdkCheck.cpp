@@ -12,7 +12,7 @@
 #include <cstdio>
 #include <cstring>
 #include <vector>
-#include "SteamShim.Overlay.h"
+#include "OverlayRuntimeTest.h"
 
 #pragma comment(lib, "d3d9.lib")
 #pragma comment(lib, "d3d10.lib")
@@ -33,7 +33,7 @@ template <typename Draw>
 static int CheckFrames(const char* api, Callbacks callbacks, Draw draw)
 {
     const ULONGLONG start = GetTickCount64();
-    int state = SteamShimOverlay_Ok;
+    int state = OverlayRuntime_Ok;
     unsigned frames = 0;
     do
     {
@@ -48,12 +48,12 @@ static int CheckFrames(const char* api, Callbacks callbacks, Draw draw)
         const int error = draw();
         if (error) return error;
         ++frames;
-        state = SteamShimOverlay_IsEnabled();
-        if (state < 0 || (state == SteamShimOverlay_Enabled && frames >= 3)) break;
+        state = OverlayRuntime_IsEnabled();
+        if (state < 0 || (state == OverlayRuntime_Enabled && frames >= 3)) break;
         Sleep(25);
     } while (GetTickCount64() - start < 8000);
     printf("SDK: %s, init=0, status=%d, ms=%llu, frames=%u\n", api, state, GetTickCount64()-start, frames);
-    return state == SteamShimOverlay_Enabled && frames >= 3 ? 0 : 13;
+    return state == OverlayRuntime_Enabled && frames >= 3 ? 0 : 13;
 }
 
 static int Run9(HWND window, Callbacks callbacks, UINT index)
@@ -241,16 +241,17 @@ static int RunGraphics(HWND window, Callbacks callbacks, const wchar_t* name, in
 int wmain(int argc, wchar_t **argv)
 {
     if (argc<2 || argc>4 || GetModuleHandleW(L"steam_api64.dll")) return 1;
+    if (!OverlayRuntimeLoad()) return 16;
     const auto api=LoadLibraryExW(argv[1],nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (!api) return Failure(2,"load",GetLastError());
     const auto callbacks=reinterpret_cast<Callbacks>(GetProcAddress(api,"SteamAPI_RunCallbacks"));
-    if (!callbacks || SteamShimOverlay_IsEnabled()!=SteamShimOverlay_NotInitialized) return 3;
-    int init=SteamShimOverlay_Initialize();
-    if (init!=SteamShimOverlay_Ok) return Failure(4,"initialize",init);
+    if (!callbacks || OverlayRuntime_IsEnabled()!=OverlayRuntime_NotInitialized) return 3;
+    int init=OverlayRuntime_Initialize();
+    if (init!=OverlayRuntime_Ok) return Failure(4,"initialize",init);
     HWND window=CreateWindowExW(0,L"STATIC",L"Steamworks SDK check",WS_OVERLAPPEDWINDOW,
                                  0,0,640,360,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
     int result=window ? RunGraphics(window,callbacks,argc>=3?argv[2]:L"D3D11",argc==4?_wtoi(argv[3]):0) : 5;
     if (window) DestroyWindow(window);
-    if (SteamShimOverlay_Shutdown()!=SteamShimOverlay_Ok || SteamShimOverlay_IsEnabled()!=SteamShimOverlay_NotInitialized) return 6;
+    if (OverlayRuntime_Shutdown()!=OverlayRuntime_Ok || OverlayRuntime_IsEnabled()!=OverlayRuntime_NotInitialized) return 6;
     return result;
 }

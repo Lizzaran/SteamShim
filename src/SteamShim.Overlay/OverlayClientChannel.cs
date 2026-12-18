@@ -4,8 +4,8 @@ namespace SteamShim.Overlay;
 
 /// <summary>
 /// Explicit in-process channel for the authenticated original-client path.
-/// Native passes the path through the unnamed
-/// <c>SteamShimOverlay_SetAuthenticatedClient</c> export; the value is never
+/// Native passes the path through ordinal 5 (logical
+/// <c>OverlayRuntime_SetAuthenticatedClient</c>); the value is never
 /// read from, or written to, the process environment or any named object.
 /// </summary>
 internal static class OverlayClientChannel

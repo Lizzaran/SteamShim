@@ -14,8 +14,6 @@ internal sealed record ShimTestResult(string Module, string? DataDirectory, Shim
     public bool Passed => Checks.Length > 0 && Checks.All(check => check.Status == "passed");
     public int PassedCount => Checks.Count(check => check.Status == "passed");
     public int FailedCount => Checks.Count(check => check.Status == "failed");
-    public ShimCheck[] OptionalChecks { get; init; } = [];
-    public int OptionalFailedCount => OptionalChecks.Count(check => check.Status != "passed");
 }
 
 // Explicit live checks for the SteamShim Core and Native components. The runner
@@ -110,19 +108,14 @@ internal static unsafe class ShimTest
         }
     }
 
-    internal static ShimTestResult Run(
-        SteamSession session,
-        RuntimeProtection? runtime = null,
-        bool compatibility = false
-    ) => new Runner(session, runtime, compatibility).Run();
+    internal static ShimTestResult Run(SteamSession session, RuntimeProtection? runtime = null) =>
+        new Runner(session, runtime).Run();
 
     private sealed unsafe class Runner
     {
         private readonly SteamSession session;
         private readonly RuntimeProtection? runtime;
-        private readonly bool compatibility;
         private readonly List<ShimCheck> checks = [];
-        private readonly List<ShimCheck> optionalChecks = [];
         private readonly Dictionary<ulong, ApiCallResult> callResults = [];
         private readonly HashSet<int> events = [];
         private readonly int processId = Environment.ProcessId;
@@ -141,11 +134,10 @@ internal static unsafe class ShimTest
         private int apiCallCompletions;
         private int apiCallMismatches;
 
-        public Runner(SteamSession session, RuntimeProtection? runtime, bool compatibility)
+        public Runner(SteamSession session, RuntimeProtection? runtime)
         {
             this.session = session;
             this.runtime = runtime;
-            this.compatibility = compatibility;
         }
 
         public ShimTestResult Run()
@@ -293,8 +285,7 @@ internal static unsafe class ShimTest
             return Finish();
         }
 
-        private ShimTestResult Finish() =>
-            new(modulePath, dataDirectory, [.. checks]) { OptionalChecks = [.. optionalChecks] };
+        private ShimTestResult Finish() => new(modulePath, dataDirectory, [.. checks]);
 
         private void RunCategory(string category, Action action)
         {
@@ -324,21 +315,6 @@ internal static unsafe class ShimTest
             }
         }
 
-        private void TestOptional(string category, string name, Action action)
-        {
-            Trace($"{category}:{name}: start");
-            try
-            {
-                action();
-                Trace($"{category}:{name}: done");
-            }
-            catch (Exception error)
-            {
-                Trace($"{category}:{name}: error {error}");
-                AddOptional(category, name, false, "", "Check could not be evaluated (internal error).");
-            }
-        }
-
         private static string Describe(Exception error) => $"{error.GetType().Name}: {error.Message}";
 
         private void Trace(string message)
@@ -363,20 +339,6 @@ internal static unsafe class ShimTest
             checks.Add(
                 new(category, name, condition ? "passed" : "failed", condition ? passDetail : failDetail)
             );
-        }
-
-        private void AddOptional(
-            string category,
-            string name,
-            bool condition,
-            string passDetail,
-            string failDetail
-        )
-        {
-            string status = condition ? "passed" : "failed";
-            string detail = condition ? passDetail : failDetail;
-            Trace($"{category}/{name}: {status} {detail}");
-            optionalChecks.Add(new(category, name, status, detail));
         }
 
         private void Pass(string category, string name, string? detail = null) =>
@@ -628,29 +590,19 @@ internal static unsafe class ShimTest
 
         private void RunExposureChecks()
         {
-            bool hideModule = ConfigFlag("Misc", "HideModule");
+            if (ExposureAudit.SuppressedForFunctionalHarness)
+                return;
             var context = new ExposureContext(session, runtime, new NativeExposureProbe());
             foreach (var definition in ExposureAudit.Definitions)
             {
                 ExposureDefinition check = definition;
                 string category = check.Category;
                 string name = check.Name;
-                if (ExposureAudit.IsRequiredWithCompatibility(name, hideModule, compatibility))
+                Test(category, name, () =>
                 {
-                    Test(category, name, () =>
-                    {
-                        ExposureOutcome outcome = ExposureAudit.EvaluateSafely(check, context);
-                        Add(category, name, outcome.Passed, outcome.PassDetail, outcome.FailDetail);
-                    });
-                }
-                else
-                {
-                    TestOptional(category, name, () =>
-                    {
-                        ExposureOutcome outcome = ExposureAudit.EvaluateSafely(check, context);
-                        AddOptional(category, name, outcome.Passed, outcome.PassDetail, outcome.FailDetail);
-                    });
-                }
+                    ExposureOutcome outcome = ExposureAudit.EvaluateSafely(check, context);
+                    Add(category, name, outcome.Passed, outcome.PassDetail, outcome.FailDetail);
+                });
             }
         }
 

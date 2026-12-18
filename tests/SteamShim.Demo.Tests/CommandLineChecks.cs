@@ -81,45 +81,30 @@ public sealed partial class DemoTests
     {
         Check(
             Options.Parse(["--probe", "--shim-test", "--wait-shim", "1500"])
-                is { Probe: true, ShimTest: true, Compatibility: false, WaitShimMs: 1500, StartDelayMs: 0 },
+                is { Probe: true, ShimTest: true, WaitShimMs: 1500, StartDelayMs: 0 },
             "Probe accepts the shim test and a module wait"
         );
         Check(
             Options.Parse(["--shim-test", "--start-delay", "2000"])
-                is { Probe: false, ShimTest: true, Compatibility: false, WaitShimMs: 0, StartDelayMs: 2000 },
+                is { Probe: false, ShimTest: true, WaitShimMs: 0, StartDelayMs: 2000 },
             "Window test accepts a startup delay"
         );
         Check(!Options.Parse([]).ShimTest, "Normal launches do not run the shim test");
         Check(
-            Options.Parse(["--shim-test"])
-                is { ShimTest: true, Compatibility: false, AllowShimModules: true },
+            Options.Parse(["--shim-test"]) is { ShimTest: true, AllowShimModules: true },
             "The existing shim test keeps its module whitelist"
         );
         Check(
-            Options.Parse([]) is { ShimTest: false, Compatibility: false, AllowShimModules: false },
+            Options.Parse([]) is { ShimTest: false, AllowShimModules: false },
             "Normal launches keep the shim whitelist off"
         );
         Check(
-            Options.Parse(["--probe"])
-                is { Probe: true, ShimTest: false, Compatibility: false, AllowShimModules: false },
+            Options.Parse(["--probe"]) is { Probe: true, ShimTest: false, AllowShimModules: false },
             "Probe launches keep the shim whitelist off"
-        );
-        Check(
-            Options.Parse(["--compat"]) is { ShimTest: false, Compatibility: true, AllowShimModules: false },
-            "--compat disables the default audit for functional compatibility runs"
-        );
-        Check(
-            Options.Parse(["--probe", "--compat"])
-                is { Probe: true, ShimTest: false, Compatibility: true, AllowShimModules: false },
-            "--compat is accepted with --probe"
-        );
-        Check(
-            Options.Parse(["--shim-test", "--compat"])
-                is { ShimTest: true, Compatibility: true, AllowShimModules: true },
-            "--compat with --shim-test restores the legacy optional exposure split"
         );
         string[][] invalid =
         [
+            ["--compat"],
             ["--wait-shim", "1500"],
             ["--start-delay", "1500"],
             ["--shim-test", "--wait-shim"],

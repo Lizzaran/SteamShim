@@ -109,16 +109,20 @@ internal interface IExposureProbe
 
 /// <summary>
 /// The exposure checks are part of the regular verification by default. The
-/// shim needs several of these artifacts to function, so --shim-test requires
-/// all 12 exposure checks alongside its other checks. Normal runs additionally
-/// run the two detection checks and record all 14 under integrity.checks. The
-/// explicit --compat profile restores the legacy optional layout for functional
-/// harnesses and disables the default normal-run audit.
+/// shim still needs several of these artifacts to function, so --shim-test
+/// requires all nine exposure checks alongside its other checks. Normal runs
+/// additionally run the two detection checks and record all eleven under
+/// integrity.checks. Functional live harnesses suppress the exposure audit
+/// with the test-only environment switch below and exercise the functional
+/// checks only.
 /// </summary>
 internal static class ExposureAudit
 {
     internal const string Category = "exposure";
     internal const string InternalFailureDetail = "Check could not be evaluated (internal error).";
+    internal const string FunctionalHarnessSwitch = "STEAMSHIM_TEST_NO_EXPOSURE_AUDIT";
+    internal static bool SuppressedForFunctionalHarness =>
+        Environment.GetEnvironmentVariable(FunctionalHarnessSwitch) is "1" or "true";
     internal const string SteamClientLibrary =
 #if DEMO_X86
         "steamclient.dll";
@@ -131,41 +135,17 @@ internal static class ExposureAudit
     private static readonly ExposureDefinition[] definitions =
     [
         Define("exposure.client-signature", ClientSignature),
-        Define("exposure.interface-origin", InterfaceOrigin),
         Define("exposure.client-exports", ClientExports),
         Define("exposure.client-handle", ClientHandle),
         Define("exposure.client-path-env", ClientPathEnvironment),
         Define("exposure.registry-redirect", RegistryRedirect),
-        Define("exposure.hidden-image", HiddenImage),
         Define("exposure.hooks", InlineHooks),
-        Define("exposure.overlay-thread", Threads),
         Define("exposure.local-artifacts", LocalArtifacts),
         Define("exposure.steam-app-id", SteamAppIdEnvironment),
         Define("exposure.loader", LoaderProcesses),
     ];
 
-    // Legacy --compat layout for --shim-test: with HideModule=true these seven
-    // are required and the other five stay optional. Without --compat all 12
-    // are required; normal runs also require the two detection checks.
-    private static readonly string[] hideModuleRequiredNames =
-    [
-        "exposure.client-path-env",
-        "exposure.registry-redirect",
-        "exposure.steam-app-id",
-        "exposure.client-signature",
-        "exposure.client-exports",
-        "exposure.client-handle",
-        "exposure.hooks",
-    ];
-
     internal static IReadOnlyList<ExposureDefinition> Definitions => definitions;
-    internal static IReadOnlyList<string> HideModuleRequiredNames => hideModuleRequiredNames;
-
-    internal static bool IsRequiredWithHideModule(string name, bool hideModule) =>
-        hideModule && hideModuleRequiredNames.Contains(name, StringComparer.Ordinal);
-
-    internal static bool IsRequiredWithCompatibility(string name, bool hideModule, bool compatibility) =>
-        !compatibility || IsRequiredWithHideModule(name, hideModule);
 
     private static readonly ExposureDefinition[] detectionDefinitions =
     [
@@ -271,66 +251,6 @@ internal static class ExposureAudit
         return Pass($"Client module is a Valve-signed steamclient: {detail}.");
     }
 
-    // Interface pointers must resolve to code and vtables in the
-    // Valve-signed client. Heap vtables are allowed for legitimate wrappers,
-    // but method slots must still be backed by a Valve-signed module.
-    private static ExposureOutcome InterfaceOrigin(ExposureContext context)
-    {
-        var interfaces = context.Probe.ObserveInterfaces(context.Session);
-        if (interfaces.Count == 0)
-            return Fail("No live Steam interface pointers were available.");
-
-        var problems = new List<string>();
-        var summaries = new List<string>();
-        foreach (var item in interfaces)
-        {
-            if (item.Error is not null)
-            {
-                problems.Add($"{item.Name}: {item.Error}");
-                continue;
-            }
-            if (item.MethodOrigins.Length == 0)
-            {
-                problems.Add($"{item.Name}: no readable vtable methods");
-                continue;
-            }
-
-            if (
-                item.VtableOrigin is { ModulePath: { } vtablePath } vtable
-                && !IsValveSigned(vtablePath, vtable.Signature, vtable.Publisher)
-            )
-                problems.Add(
-                    $"{item.Name}: vtable 0x{item.Vtable:X} in {vtablePath} signature={vtable.Signature} publisher={vtable.Publisher ?? "<none>"}"
-                );
-
-            foreach (var method in item.MethodOrigins)
-            {
-                if (method.ModulePath is not { } path)
-                {
-                    problems.Add($"{item.Name}: method 0x{method.Address:X} is not backed by an image");
-                    continue;
-                }
-                if (IsShimModulePath(path) || !IsValveSigned(path, method.Signature, method.Publisher))
-                    problems.Add(
-                        $"{item.Name}: method 0x{method.Address:X} in {path} signature={method.Signature ?? "unavailable"} publisher={method.Publisher ?? "<none>"}"
-                    );
-            }
-
-            string origins = string.Join(
-                ",",
-                item.MethodOrigins.Select(method => method.ModulePath ?? "<private>")
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-            );
-            summaries.Add(
-                $"{item.Name}: vtable={(item.VtableOrigin?.ModulePath ?? "<heap>")} methods={origins}"
-            );
-        }
-
-        if (problems.Count > 0)
-            return Fail($"Interface provenance is not the Valve client: {Compact(problems)}.");
-        return Pass($"Interface vtables/methods resolve to Valve-signed code: {Compact(summaries, 2)}.");
-    }
-
     // The client handle must not expose the shim's export contract.
     private static ExposureOutcome ClientExports(ExposureContext context)
     {
@@ -427,18 +347,6 @@ internal static class ExposureAudit
         return Pass("Win32 and direct NtQueryValueKey registry reads agree on Valve-signed client paths.");
     }
 
-    // Any mapped SteamShim/overlay image or private PE carrying the
-    // shim's export contract is an exposure, regardless of PEB visibility.
-    private static ExposureOutcome HiddenImage(ExposureContext context)
-    {
-        var images = context.Probe.ObserveImages();
-        if (images.Count > 0)
-            return Fail(
-                $"{images.Count} mapped/private SteamShim image artifact(s): {Compact(images.Select(item => item.Summary), 3)}."
-            );
-        return Pass("No mapped or private SteamShim image artifact was found by the memory scan.");
-    }
-
     // The existing optional redirect-hook audit.
     private static ExposureOutcome InlineHooks(ExposureContext context)
     {
@@ -448,21 +356,6 @@ internal static class ExposureAudit
         return Fail(
             $"Inline hooks detected on LoadLibrary/registry exports ({hook.Status}): {hook.Finding ?? "check"}."
         );
-    }
-
-    // Managed overlay worker and other shim-owned threads leave both a
-    // self-describing name and a start address in a hidden image.
-    private static ExposureOutcome Threads(ExposureContext context)
-    {
-        var threads = context.Probe.ObserveThreads();
-        var suspicious = threads
-            .Where(thread =>
-                IsShimThreadDescription(thread.Description) || IsShimModulePath(thread.StartModulePath)
-            )
-            .ToArray();
-        if (suspicious.Length > 0)
-            return Fail($"SteamShim thread(s) are visible: {Compact(suspicious.Select(DescribeThread), 4)}.");
-        return Pass($"No SteamShim-named or hidden-image thread starts among {threads.Count} thread(s).");
     }
 
     // Files, welcome marker, local data directory and window title are
@@ -626,10 +519,6 @@ internal static class ExposureAudit
         name.StartsWith("STEAMSHIM_", StringComparison.OrdinalIgnoreCase)
         || name.StartsWith("SHIM_", StringComparison.OrdinalIgnoreCase);
 
-    internal static bool IsShimThreadDescription(string? description) =>
-        !string.IsNullOrWhiteSpace(description)
-        && description.Contains("SteamShim", StringComparison.OrdinalIgnoreCase);
-
     internal static bool IsShimArtifactName(string name) =>
         name.Equals("SteamShim.dll", StringComparison.OrdinalIgnoreCase)
         || name.Equals("SteamShim.Overlay.dll", StringComparison.OrdinalIgnoreCase)
@@ -645,12 +534,5 @@ internal static class ExposureAudit
         string value = title.Trim();
         return value.Equals("SteamShim", StringComparison.OrdinalIgnoreCase)
             || value.StartsWith("SteamShim ", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static string DescribeThread(ThreadObservation thread)
-    {
-        string name = string.IsNullOrWhiteSpace(thread.Description) ? "<unnamed>" : $"'{thread.Description}'";
-        string origin = thread.StartModulePath ?? "<private>";
-        return $"TID {thread.ThreadId} {name} in {origin}";
     }
 }

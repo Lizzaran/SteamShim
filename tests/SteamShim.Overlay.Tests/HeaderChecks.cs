@@ -6,6 +6,25 @@ using SteamShim.Overlay;
 
 internal static partial class Program
 {
+    private const BindingFlags ExportedMethods =
+        BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+
+    private static readonly (
+        string Method,
+        string OrdinalMacro,
+        int Ordinal,
+        string Parameters
+    )[] OverlayContract =
+    [
+        ("CheckInstallation", "CHECK_INSTALLATION", 1, "void"),
+        ("GetLastError", "GET_LAST_ERROR", 2, "char *buffer, int32_t capacity"),
+        ("Initialize", "INITIALIZE", 3, "void"),
+        ("IsEnabled", "IS_ENABLED", 4, "void"),
+        ("SetAuthenticatedClient", "SET_AUTHENTICATED_CLIENT", 5, "const char *path, int32_t length"),
+        ("Shutdown", "SHUTDOWN", 6, "void"),
+        ("StartRenderer", "START_RENDERER", 7, "void"),
+    ];
+
     private static void CheckHeader()
     {
         using var stream = typeof(Program).Assembly.GetManifestResourceStream("SteamShim.Overlay.h")
@@ -13,14 +32,22 @@ internal static partial class Program
         using var reader = new StreamReader(stream);
         var header = reader.ReadToEnd();
         CheckResultCodes(header);
-        CheckExportSignatures(header);
+        CheckExportContract(header);
         Expect(
-            header.Contains("STEAMSHIM_OVERLAY_CALL __cdecl", StringComparison.Ordinal)
-                && Regex
-                    .Matches(header, @"int32_t\s+STEAMSHIM_OVERLAY_CALL\s+SteamShimOverlay_\w+\s*\(")
-                    .Count == 7,
+            header.Contains("OVERLAY_RUNTIME_CALL __cdecl", StringComparison.Ordinal),
             true,
             "every export states the cdecl calling convention explicitly"
+        );
+        Expect(
+            !header.Contains("SteamShimOverlay_", StringComparison.Ordinal)
+                && !header.Contains("STEAMSHIM_OVERLAY_", StringComparison.Ordinal),
+            true,
+            "header uses neutral OverlayRuntime_* names without SteamShim markers"
+        );
+        Expect(
+            Regex.Matches(header, @"int32_t\s+OVERLAY_RUNTIME_CALL\s+OverlayRuntime_\w+\s*\(").Count,
+            0,
+            "header exposes ordinal function-pointer types instead of name-linked prototypes"
         );
         Expect(
             !header.Contains("schedules the renderer automatically", StringComparison.OrdinalIgnoreCase),
@@ -60,7 +87,7 @@ internal static partial class Program
 
     private static void CheckResultCodes(string header)
     {
-        const string pattern = @"\bSteamShimOverlay_(\w+)\s*=\s*(-?\d+)\b";
+        const string pattern = @"\bOverlayRuntime_(\w+)\s*=\s*(-?\d+)\b";
         var values = Regex
             .Matches(header, pattern)
             .ToDictionary(
@@ -77,56 +104,96 @@ internal static partial class Program
         }
     }
 
-    private static void CheckExportSignatures(string header)
+    private static void CheckExportContract(string header)
     {
-        const string prototype =
-            @"\bint32_t\s+(?:STEAMSHIM_OVERLAY_CALL\s+)?(SteamShimOverlay_\w+)\s*\(([^)]*)\)\s*;";
-        var declarations = Regex
-            .Matches(header, prototype)
-            .ToDictionary(match => match.Groups[1].Value, match => match.Groups[2].Value.Trim());
-        const BindingFlags flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
-        foreach (var method in typeof(OverlayExports).GetMethods(flags))
+        const string ordinalPattern = @"#define\s+OVERLAY_RUNTIME_ORDINAL_(\w+)\s+(\d+)\b";
+        var ordinals = Regex
+            .Matches(header, ordinalPattern)
+            .ToDictionary(
+                match => match.Groups[1].Value,
+                match => int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture),
+                StringComparer.Ordinal
+            );
+        const string typedefPattern =
+            @"typedef\s+int32_t\s*\(\s*OVERLAY_RUNTIME_CALL\s*\*\s*(OverlayRuntime_\w+Fn)\s*\)\s*\(([^)]*)\)\s*;";
+        var typedefs = Regex
+            .Matches(header, typedefPattern)
+            .ToDictionary(
+                match => match.Groups[1].Value,
+                match => match.Groups[2].Value.Trim(),
+                StringComparer.Ordinal
+            );
+        var methods = typeof(OverlayExports)
+            .GetMethods(ExportedMethods)
+            .Where(method => method.GetCustomAttribute<UnmanagedCallersOnlyAttribute>() != null)
+            .ToDictionary(method => method.Name, StringComparer.Ordinal);
+        var markerExports = methods
+            .Values.Select(method =>
+                method.GetCustomAttribute<UnmanagedCallersOnlyAttribute>()?.EntryPoint ?? ""
+            )
+            .Where(name =>
+                name.StartsWith("SteamShim", StringComparison.OrdinalIgnoreCase)
+                || name.StartsWith("SHIM_", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("DotNetRuntimeContractDescriptor", StringComparison.OrdinalIgnoreCase)
+            )
+            .ToArray();
+        Expect(
+            markerExports.Length,
+            0,
+            $"overlay exports use neutral source names: {string.Join(", ", markerExports)}"
+        );
+        Expect(ordinals.Count, OverlayContract.Length, "overlay ordinal constant count");
+        Expect(typedefs.Count, OverlayContract.Length, "overlay function-pointer typedef count");
+        Expect(methods.Count, OverlayContract.Length, "overlay export method count");
+        foreach (var entry in OverlayContract)
         {
-            var export = method.GetCustomAttribute<UnmanagedCallersOnlyAttribute>();
-            if (export == null)
+            Expect(
+                ordinals.Remove(entry.OrdinalMacro, out var ordinal),
+                true,
+                $"ordinal constant {entry.OrdinalMacro}"
+            );
+            Expect(ordinal, entry.Ordinal, $"ordinal value {entry.OrdinalMacro}");
+            var typedefName = $"OverlayRuntime_{entry.Method}Fn";
+            Expect(
+                typedefs.Remove(typedefName, out var parameters),
+                true,
+                $"function-pointer typedef {typedefName}"
+            );
+            Expect(
+                Regex.Replace(parameters ?? "", @"\s+", " ").Trim(),
+                entry.Parameters,
+                $"parameters for {typedefName}"
+            );
+            Expect(methods.Remove(entry.Method, out var method), true, $"method {entry.Method}");
+            if (method is null)
             {
                 continue;
             }
-
-            var name = export.EntryPoint ?? method.Name;
-            Expect(method.ReturnType, typeof(int), name);
-            Expect(declarations.Remove(name, out var parameters), true, $"C declaration for {name}");
-            if (name == "SteamShimOverlay_GetLastError")
+            Expect(method.ReturnType, typeof(int), $"return type for {entry.Method}");
+            var export = method.GetCustomAttribute<UnmanagedCallersOnlyAttribute>();
+            Expect(
+                export?.EntryPoint,
+                $"OverlayRuntime_{entry.Method}",
+                $"raw export name for {entry.Method}"
+            );
+            if (entry.Parameters == "void")
             {
-                Expect(
-                    method
-                        .GetParameters()
-                        .Select(parameter => parameter.ParameterType)
-                        .SequenceEqual(new[] { typeof(nint), typeof(int) }),
-                    true,
-                    name
-                );
-                Expect(Regex.Replace(parameters!, @"\s+", " "), "char *buffer, int32_t capacity", name);
-            }
-            else if (name == "SteamShimOverlay_SetAuthenticatedClient")
-            {
-                Expect(
-                    method
-                        .GetParameters()
-                        .Select(parameter => parameter.ParameterType)
-                        .SequenceEqual(new[] { typeof(nint), typeof(int) }),
-                    true,
-                    name
-                );
-                Expect(Regex.Replace(parameters!, @"\s+", " "), "const char *path, int32_t length", name);
+                Expect(method.GetParameters().Length, 0, $"parameter count for {entry.Method}");
             }
             else
             {
-                Expect(method.GetParameters().Length, 0, name);
-                Expect(parameters, "void", name);
+                Expect(
+                    method
+                        .GetParameters()
+                        .Select(parameter => parameter.ParameterType)
+                        .SequenceEqual(new[] { typeof(nint), typeof(int) }),
+                    true,
+                    $"parameter types for {entry.Method}"
+                );
             }
         }
-
-        Expect(declarations.Count, 0, $"Unmatched C declarations: {string.Join(", ", declarations)}");
+        Expect(ordinals.Count, 0, $"unmatched ordinal constants: {string.Join(", ", ordinals.Keys)}");
+        Expect(typedefs.Count, 0, $"unmatched typedefs: {string.Join(", ", typedefs.Keys)}");
+        Expect(methods.Count, 0, $"unmatched export methods: {string.Join(", ", methods.Keys)}");
     }
 }
