@@ -15,6 +15,12 @@ internal static partial class OverlayInstallation
     private const string ShimFileName = "SteamShim.dll";
     private const string ShimMarkerExport = "SteamShim_Attach";
 
+    // Pinned ordinals of the final x64 shim ( tools/internal/finalize_pe.py ): the
+    // contract names are hidden from its name table, so a renamed copy is
+    // recognized by the Attach/Initialize slots instead.
+    private const int PinnedAttachOrdinal = 50;
+    private const int PinnedInitializeOrdinal = 52;
+
     // Steam ships the overlay renderer per architecture side by side
     // ( GameOverlayRenderer64.dll / GameOverlayRenderer.dll ). A 32-bit
     // process must load the 32-bit renderer - requesting the 64-bit one
@@ -44,6 +50,10 @@ internal static partial class OverlayInstallation
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern nint GetModuleHandleW(string moduleName);
+
+    [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true, EntryPoint = "GetProcAddress")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern nint GetProcAddressOrdinal(nint module, nint ordinal);
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
@@ -633,7 +643,19 @@ internal static partial class OverlayInstallation
         try
         {
             var module = GetModuleHandleW(fullPath);
-            return module != 0 && NativeLibrary.TryGetExport(module, ShimMarkerExport, out _);
+            if (module == 0)
+            {
+                return false;
+            }
+            // x86 / older images keep the marker name.
+            if (NativeLibrary.TryGetExport(module, ShimMarkerExport, out _))
+            {
+                return true;
+            }
+            // The final x64 image hides the names: Attach ( 50 ) and
+            // Initialize ( 52 ) must both resolve inside the module.
+            return GetProcAddressOrdinal(module, (nint)PinnedAttachOrdinal) != 0
+                && GetProcAddressOrdinal(module, (nint)PinnedInitializeOrdinal) != 0;
         }
         catch (Exception error)
             when (error is ArgumentException or BadImageFormatException or InvalidOperationException)

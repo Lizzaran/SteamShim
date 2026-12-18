@@ -19,14 +19,14 @@ internal sealed record ExposureDefinition(
     Func<ExposureContext, ExposureOutcome> Run
 );
 
-internal sealed record StrictAuditResult(ShimCheck[] Checks)
+internal sealed record ExposureAuditResult(ShimCheck[] Checks)
 {
     public bool Passed => Checks.Length > 0 && Checks.All(check => check.Status == "passed");
     public int PassedCount => Checks.Count(check => check.Status == "passed");
     public int FailedCount => Checks.Count(check => check.Status == "failed");
 
-    internal static StrictAuditResult NotRun(string reason) =>
-        new([new("strict", "strict.not-run", "failed", $"Strict profile not run: {reason}.")]);
+    internal static ExposureAuditResult NotRun(string reason) =>
+        new([new("audit", "audit.not-run", "failed", $"Exposure audit not run: {reason}.")]);
 }
 
 internal sealed record SignedModuleObservation(string Path, string Signature, string? Publisher);
@@ -81,12 +81,7 @@ internal sealed record LocalArtifactsObservation(
 
 internal sealed record NamedDetectionObservation(string[] Events, string? Error, IniMapExposure IniMap);
 
-internal sealed record RegistryRawValue(
-    string ValueName,
-    string? ApiPath,
-    string? DirectPath,
-    string? Error
-);
+internal sealed record RegistryRawValue(string ValueName, string? ApiPath, string? DirectPath, string? Error);
 
 internal interface IRegistryAccessor
 {
@@ -113,15 +108,17 @@ internal interface IExposureProbe
 }
 
 /// <summary>
-/// The exposure checks are deliberately separate from the runtime protection.
-/// The shim needs several of these artifacts to function, so they are reported
-/// as non-blocking optional findings under --shim-test. The strict profile
-/// reuses these definitions as mandatory checks and adds the two detection
-/// checks that are otherwise part of the --shim-test required suite.
+/// The exposure checks are part of the regular verification by default. The
+/// shim needs several of these artifacts to function, so --shim-test requires
+/// all 12 exposure checks alongside its other checks. Normal runs additionally
+/// run the two detection checks and record all 14 under integrity.checks. The
+/// explicit --compat profile restores the legacy optional layout for functional
+/// harnesses and disables the default normal-run audit.
 /// </summary>
 internal static class ExposureAudit
 {
     internal const string Category = "exposure";
+    internal const string InternalFailureDetail = "Check could not be evaluated (internal error).";
     internal const string SteamClientLibrary =
 #if DEMO_X86
         "steamclient.dll";
@@ -147,56 +144,71 @@ internal static class ExposureAudit
         Define("exposure.loader", LoaderProcesses),
     ];
 
+    // Legacy --compat layout for --shim-test: with HideModule=true these seven
+    // are required and the other five stay optional. Without --compat all 12
+    // are required; normal runs also require the two detection checks.
+    private static readonly string[] hideModuleRequiredNames =
+    [
+        "exposure.client-path-env",
+        "exposure.registry-redirect",
+        "exposure.steam-app-id",
+        "exposure.client-signature",
+        "exposure.client-exports",
+        "exposure.client-handle",
+        "exposure.hooks",
+    ];
+
     internal static IReadOnlyList<ExposureDefinition> Definitions => definitions;
+    internal static IReadOnlyList<string> HideModuleRequiredNames => hideModuleRequiredNames;
+
+    internal static bool IsRequiredWithHideModule(string name, bool hideModule) =>
+        hideModule && hideModuleRequiredNames.Contains(name, StringComparer.Ordinal);
+
+    internal static bool IsRequiredWithCompatibility(string name, bool hideModule, bool compatibility) =>
+        !compatibility || IsRequiredWithHideModule(name, hideModule);
 
     private static readonly ExposureDefinition[] detectionDefinitions =
     [
-        DefineDetection("detection.environment", StrictEnvironment),
-        DefineDetection("detection.ini-map", StrictIniMap),
+        DefineDetection("detection.environment", EnvironmentAudit),
+        DefineDetection("detection.ini-map", IniMapAudit),
     ];
 
-    private static readonly ExposureDefinition[] strictDefinitions =
-    [
-        .. definitions,
-        .. detectionDefinitions,
-    ];
+    private static readonly ExposureDefinition[] auditDefinitions = [.. definitions, .. detectionDefinitions];
 
-    internal static StrictAuditResult RunStrict(
+    internal static ExposureAuditResult RunAudit(
         SteamSession session,
         RuntimeProtection? runtime,
         IExposureProbe? probe = null
     )
     {
         var context = new ExposureContext(session, runtime, probe ?? new NativeExposureProbe());
-        var checks = new List<ShimCheck>(strictDefinitions.Length);
-        foreach (var definition in strictDefinitions)
+        var checks = new List<ShimCheck>(auditDefinitions.Length);
+        foreach (var definition in auditDefinitions)
         {
-            try
-            {
-                var outcome = definition.Run(context);
-                checks.Add(
-                    new(
-                        definition.Category,
-                        definition.Name,
-                        outcome.Passed ? "passed" : "failed",
-                        outcome.Detail
-                    )
-                );
-            }
-            catch (Exception error)
-            {
-                TraceError(definition.Name, error);
-                checks.Add(
-                    new(
-                        definition.Category,
-                        definition.Name,
-                        "failed",
-                        "Check could not be evaluated (internal error)."
-                    )
-                );
-            }
+            var outcome = EvaluateSafely(definition, context);
+            checks.Add(
+                new(
+                    definition.Category,
+                    definition.Name,
+                    outcome.Passed ? "passed" : "failed",
+                    outcome.Detail
+                )
+            );
         }
         return new([.. checks]);
+    }
+
+    internal static ExposureOutcome EvaluateSafely(ExposureDefinition definition, ExposureContext context)
+    {
+        try
+        {
+            return definition.Run(context);
+        }
+        catch (Exception error)
+        {
+            TraceError(definition.Name, error);
+            return new(false, "", InternalFailureDetail);
+        }
     }
 
     private static void TraceError(string name, Exception error)
@@ -206,10 +218,7 @@ internal static class ExposureAudit
             return;
         try
         {
-            File.AppendAllText(
-                tracePath,
-                $"[{DateTime.Now:HH:mm:ss.fff}] strict:{name}: error {error}\n"
-            );
+            File.AppendAllText(tracePath, $"[{DateTime.Now:HH:mm:ss.fff}] audit:{name}: error {error}\n");
         }
         catch
         {
@@ -525,11 +534,11 @@ internal static class ExposureAudit
         return Pass("No SteamShim loader process is visible.");
     }
 
-    // The existing required detection checks from --shim-test. The strict
-    // profile runs them without needing the shim's config table, so every
-    // handshake marker and every discoverable configuration mapping is a
-    // finding instead of a successful transport self-test.
-    private static ExposureOutcome StrictEnvironment(ExposureContext context)
+    // The regular --shim-test detection checks. The normal-run audit runs them
+    // without needing the shim's config table, so every handshake marker and
+    // every discoverable configuration mapping is a finding instead of a
+    // successful transport self-test.
+    private static ExposureOutcome EnvironmentAudit(ExposureContext context)
     {
         var environment = context.Probe.ObserveEnvironment();
         var markers = new List<string>();
@@ -551,7 +560,7 @@ internal static class ExposureAudit
         return Fail($"Loader handshake markers or SteamShim-named events are visible: {detail}.");
     }
 
-    private static ExposureOutcome StrictIniMap(ExposureContext context)
+    private static ExposureOutcome IniMapAudit(ExposureContext context)
     {
         IniMapExposure exposure = context.Probe.ObserveNamedDetection().IniMap;
         string sections = exposure.Sections.Length == 0 ? "none" : string.Join(", ", exposure.Sections);

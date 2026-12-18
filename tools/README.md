@@ -1,21 +1,27 @@
 # Development tools
 
-Use [build-release.ps1](../build-release.ps1) for routine work. The [build guide](../README.md#build) lists the tasks. No separate tools build is required.
+Use [steam.ps1](../steam.ps1) for routine work. The [build guide](../README.md#build) lists the commands. No separate tools build is required.
 
-| Tool | Purpose | Used by |
-| --- | --- | --- |
-| [ContractVerifier](ContractVerifier/) | Compare the public .NET APIs with the saved JSON snapshots | Test |
-| [generate.py](generate.py) and [generate_legacy.py](generate_legacy.py) | Generate C# sources from project metadata | Generate, Test |
-| [finalize_pe.py](finalize_pe.py) | Post-process the Windows build output | Build, Release, Test |
-| [generate_flat_registry.py](generate_flat_registry.py) | Standalone metadata utility | Manual only |
-| [derive_abi_history.py](derive_abi_history.py) | Derive ABI and struct-layout evidence from archived SDK headers | Import, manual only |
-| [import_catalog.py](import_catalog.py) | Import new interface versions from SDK headers into generated catalog data | Import, manual only |
-| [register_snapshot.py](register_snapshot.py) | Persist a local SDK snapshot in `sdk-sources.json` and the header cache | Import, manual only |
-| [steam_abi.py](steam_abi.py), [steam_sdk.py](steam_sdk.py), [steam_catalog.py](steam_catalog.py), [steam_sources.py](steam_sources.py) | Shared signature, header, manifest/cache and catalog evidence modules | Generator, manual tools |
-| [HookBench](HookBench/) | Performance measurements | Manual only |
-| [SteamApiHost](SteamApiHost/) | Diagnostic host | Manual only |
+All low-level tools are started through [steam-tools.ps1](steam-tools.ps1). The
+Python implementations and shared modules live in `internal/`; the manual .NET
+projects keep their own folders.
 
-The two manual .NET projects stay outside the normal solution build. All three .NET tools inherit the framework and compiler defaults from [Directory.Build.props](../Directory.Build.props).
+| Command | Purpose | Implementation | Used by |
+| --- | --- | --- | --- |
+| `contract-verifier` | Compare the public .NET APIs with the saved JSON snapshots | [ContractVerifier](ContractVerifier/) | Test |
+| `generate` | Generate C# sources from project metadata | `internal/generate.py`, `internal/generate_legacy.py` | Generate, Test |
+| `finalize-pe` | Post-process the Windows build output | `internal/finalize_pe.py` | Build, Release, Test |
+| `flat-registry` | Standalone metadata utility | `internal/generate_flat_registry.py` | Manual only |
+| `abi-history` | Derive ABI and struct-layout evidence from archived SDK headers | `internal/derive_abi_history.py` | Import, manual only |
+| `import-catalog` | Import new interface versions from SDK headers into generated catalog data | `internal/import_catalog.py` | Import, manual only |
+| `register-snapshot` | Persist a local SDK snapshot in `sdk-sources.json` and the header cache | `internal/register_snapshot.py` | Import, manual only |
+| — | Shared signature, header, manifest/cache and catalog evidence modules | `internal/steam_abi.py`, `internal/steam_sdk.py`, `internal/steam_catalog.py`, `internal/steam_sources.py` | Generator, manual tools |
+| `benchmark` | Performance measurements | [HookBench](HookBench/) | Manual only |
+| `api-host` | Diagnostic host | [SteamApiHost](SteamApiHost/) | Manual only |
+
+Run `./tools/steam-tools.ps1 help` for the command list. The two manual .NET
+projects stay outside the normal solution build. All three .NET tools inherit
+the framework and compiler defaults from [Directory.Build.props](../Directory.Build.props).
 
 ## API snapshots
 
@@ -25,7 +31,7 @@ The reference files are [api-core.json](../tests/Shared/Contracts/api-core.json)
 - `--capture` updates the two API files after both assemblies have been read. It reports how many files changed. Review the diff before committing an intentional API change.
 - With no flag, the original three-argument command still honors `STEAMSHIM_CAPTURE_CONTRACTS=1`. Explicit flags take precedence. Invalid command lines return exit code 2.
 
-Run `dotnet run --project tools/ContractVerifier -- --help` for the argument order. Run `pwsh -File tests/Check-ContractVerifier.ps1` to test the verifier in a temporary directory without building the rest of the solution.
+Run `./tools/steam-tools.ps1 contract-verifier --help` for the argument order. Run `pwsh -File tests/Check-ContractVerifier.ps1` to test the verifier in a temporary directory without building the rest of the solution.
 
 ## ABI history
 
@@ -64,8 +70,8 @@ Layout fingerprints retain function-pointer members, brace-initialized members
 and nested aggregates; only inline method bodies and method declarations are
 excluded.
 
-The `Import` task runs the whole chain ( see below ). For background use,
-`python tools/derive_abi_history.py --download` fetches the listed header
+The `steam.ps1 import` command runs the whole chain ( see below ). For background use,
+`./tools/steam-tools.ps1 abi-history --download` fetches the listed header
 files into the local artifacts cache, writes each file through a temporary
 sibling and verifies the manifest hash before replacing anything. Local
 manifest entries (`"local": true`, without a commit) are skipped by
@@ -74,7 +80,7 @@ provenance record with its label, commit and header hashes; reuse is refused
 when the manifest hash, commit or provenance record differs, and a missing
 required header or download `404` is an error. Different copies of the same
 header under one snapshot directory are rejected instead of choosing one.
-`python tools/derive_abi_history.py --download-only` fetches and verifies the
+`./tools/steam-tools.ps1 abi-history --download-only` fetches and verifies the
 manifest snapshot headers without writing history; `build/Verify.ps1` runs it
 before the tool checks so the archive slot validation is always available.
 [register_snapshot.py](register_snapshot.py) validates every tracked SDK header,
@@ -97,7 +103,7 @@ tolerance flags against the catalog signatures on every generation.
 New interface versions come from SDK headers, not hand-edited tables:
 
 ```powershell
-./build-release.ps1 Import -SdkDirectory <new-sdk-directory> -Label <snapshot>
+./steam.ps1 import -SdkDirectory <new-sdk-directory> -Label <snapshot>
 ```
 
 `Import` validates the SDK directory, runs `register_snapshot.py --dry-run`,
@@ -111,9 +117,9 @@ those files and the cache are restored and the error is rethrown. The same
 steps can be run by hand:
 
 ```powershell
-python tools/import_catalog.py --sdk <new-sdk-directory> --label <snapshot>
-python tools/register_snapshot.py --sdk <new-sdk-directory> --label <snapshot>
-python tools/derive_abi_history.py --download
+./tools/steam-tools.ps1 import-catalog --sdk <new-sdk-directory> --label <snapshot>
+./tools/steam-tools.ps1 register-snapshot --sdk <new-sdk-directory> --label <snapshot>
+./tools/steam-tools.ps1 abi-history --download
 pwsh -File build/Generate.ps1
 ```
 

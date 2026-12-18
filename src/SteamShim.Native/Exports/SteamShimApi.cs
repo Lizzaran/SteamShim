@@ -78,8 +78,9 @@ public static unsafe partial class Native
         try
         {
             EnsureSteamClient();
-            var create = (delegate* unmanaged[Cdecl]<nint, nint, nint>)
-                NativeLibrary.GetExport(steamClientHandle, "CreateInterface");
+            var create = (delegate* unmanaged[Cdecl]<nint, nint, nint>)GetSteamClientExportUnredirected(
+                "CreateInterface"
+            );
             var client = create(GetUtf8Pointer("SteamClient021"), 0);
             if (client == 0)
             {

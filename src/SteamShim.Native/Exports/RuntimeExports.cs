@@ -54,7 +54,7 @@ public static unsafe partial class Native
 
                 LoaderLockProbe?.Invoke("initialize-client-load");
                 var module = NativeLibrary.Load(path);
-                if (NativeLibrary.TryGetExport(module, "SteamShim_Initialize", out _))
+                if (IsOwnShimModule(module))
                 {
                     NativeLibrary.Free(module);
                     throw new ArgumentException("Original steamclient required");
@@ -200,8 +200,9 @@ public static unsafe partial class Native
             var versionName = ReadUtf8String(version);
             DebugLog($"CreateInterface: requested '{versionName}'");
             EnsureSteamClient();
-            var create = (delegate* unmanaged[Cdecl]<nint, nint, nint>)
-                NativeLibrary.GetExport(steamClientHandle, "CreateInterface");
+            var create = (delegate* unmanaged[Cdecl]<nint, nint, nint>)GetSteamClientExportUnredirected(
+                "CreateInterface"
+            );
             var created = create(version, returnCode);
 
             nint wrapped;
@@ -264,6 +265,14 @@ public static unsafe partial class Native
                 // and the worker's LoadLibraryExW needs that lock. The
                 // explicit attach/bootstrap path owns the readiness wait.
                 EnsureOverlayStarted(waitForPrepared: false);
+                // HideModule only: the game's steam_api has now cached the
+                // shim handle and its first CreateInterface call proved the
+                // hand-off. Retire the LoadLibrary/registry redirect hooks so
+                // a later LoadLibrary of the client returns the real,
+                // Valve-signed module; a targeted hook on the real client's
+                // CreateInterface entry keeps late lookups and re-init on the
+                // shim. Failure-tolerant: the hooks stay active on error.
+                RetireRedirectHooksWhenHidden();
             }
 
             return wrapped;
@@ -286,6 +295,49 @@ public static unsafe partial class Native
     private const int CloakComplete = 2;
     private static int cloakState;
 
+    // A cloak is not one indivisible operation: pinning the module, removing
+    // its PEB entry and removing the overlay library's PEB entry are separate
+    // aspects. Each aspect records success/failure in its own bit, so one
+    // failing aspect neither skips the others nor fails the attach. The bits
+    // are written with Interlocked because the overlay worker records its
+    // aspect independently of the attach/early-cloak election.
+    internal const int CloakAspectPin = 1 << 0;
+    internal const int CloakAspectPebHide = 1 << 1;
+    internal const int CloakAspectOverlayPebHide = 1 << 2;
+    private static int cloakAttemptedAspects;
+    private static int cloakFailedAspects;
+    private static readonly object CloakFailureSync = new();
+    private static string cloakFailureSummary = "";
+
+    internal static int CloakAttemptedAspects => Volatile.Read(ref cloakAttemptedAspects);
+    internal static int CloakFailedAspects => Volatile.Read(ref cloakFailedAspects);
+
+    /// <summary>
+    /// Human-readable summary of the cloak aspects that failed, without
+    /// blocking the attach. This is diagnostics only: the failure is also
+    /// written to the debug log and recorded as the process-wide last error
+    /// ( SteamShim_LastError ).
+    /// </summary>
+    internal static string CloakFailureSummary
+    {
+        get
+        {
+            lock (CloakFailureSync)
+            {
+                return cloakFailureSummary;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Test seam: when set, the named cloak aspect ( "pin", "peb-hide",
+    /// "overlay-peb-hide" ) is not executed; the delegate runs instead and may
+    /// throw to simulate that aspect failing. Used by the native tests to
+    /// prove per-aspect isolation without unlinking the test host's own
+    /// module. Production never sets it.
+    /// </summary>
+    internal static Action<string>? CloakAspectOverride { get; set; }
+
     /// <summary>
     /// Elects exactly one cloaker. The module initializer ( loader lock held )
     /// and the attach/first-wrap paths may race; both serialize through this
@@ -294,17 +346,98 @@ public static unsafe partial class Native
     internal static bool TryBeginCloak() =>
         Interlocked.CompareExchange(ref cloakState, CloakInProgress, CloakNotStarted) == CloakNotStarted;
 
+    /// <summary>
+    /// Finishes the elected cloak attempt. This means the attempt ran, not
+    /// that every aspect succeeded: per-aspect failures are tracked in
+    /// cloakFailedAspects and never hold back the attach or readiness.
+    /// </summary>
     internal static void CompleteCloak() => Interlocked.Exchange(ref cloakState, CloakComplete);
 
     internal static void AbandonCloak() => Interlocked.Exchange(ref cloakState, CloakNotStarted);
+
+    /// <summary>
+    /// Runs one cloak aspect in isolation. A failure is recorded ( summary,
+    /// debug log and SteamShim_LastError ) and swallowed; the remaining
+    /// aspects still run and the caller continues. A later success clears the
+    /// aspect's failed bit.
+    /// </summary>
+    private static void RunCloakAspect(int aspect, string name, Action operation)
+    {
+        try
+        {
+            if (CloakAspectOverride is { } overrideStep)
+            {
+                overrideStep(name);
+            }
+            else
+            {
+                operation();
+            }
+
+            Interlocked.Or(ref cloakAttemptedAspects, aspect);
+            Interlocked.And(ref cloakFailedAspects, ~aspect);
+        }
+        catch (Exception error)
+        {
+            Interlocked.Or(ref cloakAttemptedAspects, aspect);
+            Interlocked.Or(ref cloakFailedAspects, aspect);
+            RecordCloakFailure(name, error);
+        }
+    }
+
+    private static void RecordCloakFailure(string name, Exception error)
+    {
+        var message = $"HideModule: cloak aspect '{name}' failed: {error.Message}";
+        lock (CloakFailureSync)
+        {
+            cloakFailureSummary =
+                cloakFailureSummary.Length == 0 ? message : $"{cloakFailureSummary}; {message}";
+        }
+
+        DebugLog(
+            $"{message} - continuing; only this aspect is marked failed, the attach and the other cloak aspects stay active."
+        );
+        // Observable without blocking: SteamShim_LastError reports the last
+        // recorded error, so a failed cloak aspect cannot disappear silently
+        // when no debug log was requested.
+        RecordError(new IOException(message, error));
+    }
+
+    private static string ReadCloakFailureSummary()
+    {
+        lock (CloakFailureSync)
+        {
+            return cloakFailureSummary;
+        }
+    }
+
+    private static void LogCloakOutcome(string stage)
+    {
+        var failures = ReadCloakFailureSummary();
+        DebugLog(
+            failures.Length == 0
+                ? $"Module cloaking attempt completed {stage} (all aspects reported success)."
+                : $"Module cloaking attempt completed {stage} with failed aspect(s): {failures}"
+        );
+    }
+
+    /// <summary>
+    /// Records an unexpected exception from the whole cloak step. Normally
+    /// MaybeCloakModule isolates and records each aspect itself; this fallback
+    /// keeps even a faulty test seam or an unexpected error from failing the
+    /// attach ( the caller still reports success and signals readiness ).
+    /// </summary>
+    internal static void RecordCloakStepFailure(string name, Exception error) =>
+        RecordCloakFailure(name, error);
 
     /// <summary>
     /// Cloaks the module before the game can enumerate its loader lists. The
     /// loader announces [Misc] HideModule through STEAMSHIM_EARLY_CLOAK and
     /// this runs from the module initializer, while the process still sits
     /// before its first game instruction (loadlib/nt) or inside the APC/hijack
-    /// thread that loaded us. Failures are logged; attach-time cloaking below
-    /// retries and remains the config-driven fallback.
+    /// thread that loaded us. Each aspect is isolated: a failure is recorded
+    /// ( log/status/LastError ) and the attempt still completes, so the
+    /// attach keeps running and the remaining aspects stay in effect.
     /// </summary>
     internal static void EarlyCloakFromLoader()
     {
@@ -327,17 +460,18 @@ public static unsafe partial class Native
                 return;
             }
 
-            PinModule();
-            HideModuleEntryUnderLoaderLock(moduleHandle);
+            var handle = moduleHandle;
+            RunCloakAspect(CloakAspectPin, "pin", PinModule);
+            RunCloakAspect(CloakAspectPebHide, "peb-hide", () => HideModuleEntryUnderLoaderLock(handle));
             CompleteCloak();
-            DebugLog(
-                "Module cloaking engaged early (module initializer: PEB unlink, headers kept for GetProcAddress)."
-            );
+            LogCloakOutcome("early (module initializer)");
         }
         catch (Exception error)
         {
             AbandonCloak();
-            DebugLog($"Early module cloaking failed (attach-time cloaking retries): {error.Message}");
+            DebugLog(
+                $"Early module cloaking could not run its aspects (attach-time cloaking retries): {error.Message}"
+            );
         }
     }
 
@@ -406,8 +540,9 @@ public static unsafe partial class Native
     /// stealth). The PE headers stay intact: the real steam_api resolves
     /// CreateInterface from our module handle via GetProcAddress on every
     /// interface creation and Steam re-initialisation, so erasing them would
-    /// break real games. Any failure is only logged; the emulation keeps
-    /// running uncloaked instead of breaking.
+    /// break real games. Pinning and the PEB unlink are isolated aspects:
+    /// either may fail ( recorded as log/status/LastError ) while the other
+    /// still runs and the emulation keeps running instead of breaking.
     /// </summary>
     private static void MaybeCloakModule(bool waitForCompletion = false)
     {
@@ -472,16 +607,18 @@ public static unsafe partial class Native
                 // the loader-lock inversion ( the probe lets the tests prove the
                 // lock is NOT held at this point ).
                 LoaderLockProbe?.Invoke("cloak");
-                PinModule();
-                HideModuleEntry(handle);
+                RunCloakAspect(CloakAspectPin, "pin", PinModule);
+                RunCloakAspect(CloakAspectPebHide, "peb-hide", () => HideModuleEntry(handle));
                 CompleteCloak();
-                DebugLog("Module cloaking engaged (PEB unlink, name wipe).");
+                LogCloakOutcome("at attach/first wrap");
                 return;
             }
             catch (Exception error)
             {
                 AbandonCloak();
-                DebugLog($"Module cloaking failed (emulation continues uncloaked): {error.Message}");
+                DebugLog(
+                    $"Module cloaking could not run its aspects (emulation continues uncloaked): {error.Message}"
+                );
                 RecordError(error);
                 return;
             }
@@ -499,12 +636,12 @@ public static unsafe partial class Native
         {
             exportName = ReadUtf8String(name);
             EnsureSteamClient();
-            return NativeLibrary.GetExport(steamClientHandle, exportName);
+            return GetSteamClientExportUnredirected(exportName);
         }
         catch (Exception error)
         {
             RecordError(error);
-            // The ABI forwarders ( tools/finalize_pe.py ) route only the
+            // The ABI forwarders ( tools/internal/finalize_pe.py ) route only the
             // OPTIONAL legacy flat exports through this resolver - today
             // the Breakpad_* minidump helpers; none of them is required to
             // start or run a game. A missing export therefore degrades to a

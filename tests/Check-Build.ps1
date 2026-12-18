@@ -14,9 +14,12 @@ function Assert-Build([bool] $Condition, [string] $Message) {
 try {
     $build = New-Item -ItemType Directory -Path (Join-Path $scratch 'build')
     $tests = New-Item -ItemType Directory -Path (Join-Path $scratch 'tests')
-    $entry = Join-Path $scratch 'build-release.ps1'
+    $entry = Join-Path $scratch 'steam.ps1'
+    $releaseEntry = Join-Path $scratch 'release.ps1'
     $release = Join-Path $scratch 'release'
-    Copy-Item -LiteralPath (Join-Path $root 'build-release.ps1') -Destination $entry
+    foreach ($name in 'steam.ps1', 'build.ps1', 'test.ps1', 'release.ps1') {
+        Copy-Item -LiteralPath (Join-Path $root $name) -Destination $scratch
+    }
     Copy-Item -LiteralPath (Join-Path $root 'build/New-Release.ps1') -Destination $build
     @'
 [CmdletBinding()]
@@ -58,7 +61,7 @@ if (!$Quick -or !$NoRestore -or $Configuration -ne 'Debug') { throw 'Incorrect q
 '@ | Set-Content -LiteralPath (Join-Path $tests 'Check-Desktop.ps1')
     @'
 [CmdletBinding()]
-param()
+param([string] $Configuration = 'Release', [switch] $SkipNativeSmoke)
 'full'
 '@ | Set-Content -LiteralPath (Join-Path $build 'Verify.ps1')
     @'
@@ -68,23 +71,27 @@ if (!$SdkDirectory -or !$Label -or !$SkipTest -or !$DryRun -or $Configuration -n
 'import'
 '@ | Set-Content -LiteralPath (Join-Path $build 'Import.ps1')
 
-    $null = & $entry Help
-    Assert-Build ((& $entry Test) -eq 'full') 'Test did not select the full pipeline.'
-    $import = & $entry Import -SdkDirectory 'sdk-fixture' -Label '1.66' -SkipTest -DryRun -Configuration Debug
+    $null = & $entry help
+    Assert-Build ((& $entry test) -eq 'full') 'Test did not select the full pipeline.'
+    $import = & $entry import -SdkDirectory 'sdk-fixture' -Label '1.66' -SkipTest -DryRun -Configuration Debug
     Assert-Build ($import -eq 'import') 'Import did not select or forward its options.'
-    $quick = & $entry Test -Quick -NoRestore -Configuration Debug
+    $quick = & $entry test -Quick -NoRestore -Configuration Debug
     Assert-Build ($quick -eq 'quick') 'Quick tests did not select the desktop suites.'
+    $testScript = Join-Path $scratch 'test.ps1'
     $rejected = $false
-    try { & $entry Desktop -Zip } catch [System.Management.Automation.ParameterBindingException] { $rejected = $true }
-    Assert-Build $rejected 'An invalid option was accepted.'
-    & $entry Build -SkipGui
+    try { & $testScript -Quick -Live } catch { $rejected = $true }
+    Assert-Build $rejected 'Two test modes were accepted at once.'
+    $rejected = $false
+    try { & $testScript -Live -Configuration Debug } catch { $rejected = $true }
+    Assert-Build $rejected 'An option was accepted by a mode that does not support it.'
+    & $entry build -SkipGui
     Assert-Build (!(Test-Path -LiteralPath $release)) 'A non-release command created release/.'
 
     # Import must restore metadata and the snapshot cache when a later stage fails.
     $importRoot = Join-Path $scratch 'import-repo'
     $importBuild = New-Item -ItemType Directory -Path (Join-Path $importRoot 'build')
     $importMetadata = New-Item -ItemType Directory -Path (Join-Path $importRoot 'build/metadata')
-    $importTools = New-Item -ItemType Directory -Path (Join-Path $importRoot 'tools')
+    $importTools = New-Item -ItemType Directory -Path (Join-Path $importRoot 'tools/internal')
     $importCache = New-Item -ItemType Directory -Path (Join-Path $importRoot 'artifacts/sdk-headers/1.66')
     $importSdk = New-Item -ItemType Directory -Path (Join-Path $importRoot 'sdk')
     Copy-Item -LiteralPath (Join-Path $root 'build/Import.ps1') -Destination $importBuild
@@ -98,7 +105,7 @@ if (!$SdkDirectory -or !$Label -or !$SkipTest -or !$DryRun -or $Configuration -n
     Set-Content -LiteralPath (Join-Path $importCache '.snapshot.json') -Value 'old-meta' -NoNewline
     @'
 import json, pathlib, shutil, sys
-root = pathlib.Path(__file__).resolve().parents[1]
+root = pathlib.Path(__file__).resolve().parents[2]
 if "--dry-run" in sys.argv:
     raise SystemExit(0)
 label = sys.argv[sys.argv.index("--label") + 1]
@@ -115,12 +122,12 @@ cache.mkdir(parents=True)
 '@ | Set-Content -LiteralPath (Join-Path $importTools 'register_snapshot.py')
     @'
 import pathlib
-root = pathlib.Path(__file__).resolve().parents[1]
+root = pathlib.Path(__file__).resolve().parents[2]
 (root / "build/metadata/imported-methods.json").write_text("new-imported\n", encoding="utf-8")
 '@ | Set-Content -LiteralPath (Join-Path $importTools 'import_catalog.py')
     @'
 import pathlib
-root = pathlib.Path(__file__).resolve().parents[1]
+root = pathlib.Path(__file__).resolve().parents[2]
 (root / "build/metadata/abi-history.json").write_text("new-history\n", encoding="utf-8")
 '@ | Set-Content -LiteralPath (Join-Path $importTools 'derive_abi_history.py')
     @'
@@ -166,7 +173,7 @@ throw 'Simulated verify failure'
 
     $cleanMarker = Join-Path $scratch 'expect-clean'
     $null = New-Item -ItemType File -Path $cleanMarker
-    & $entry -Zip -Strict -Clean
+    & $releaseEntry -Zip -Strict -Clean
     Assert-Build ($env:ArtifactsRoot -eq $initialArtifacts) 'Clean publish leaked a path into the caller.'
     $calls = Join-Path $scratch 'desktop.calls'
     Assert-Build ((Get-Content -LiteralPath $calls -Raw).Trim() -eq 'Both') 'Expected exactly one desktop publish.'
@@ -187,7 +194,7 @@ throw 'Simulated verify failure'
     } finally { $archive.Dispose() }
 
     $null = New-Item -ItemType File -Path (Join-Path $scratch 'fail-build')
-    try { & $entry -Clean; throw 'Expected build failure.' } catch {
+    try { & $releaseEntry -Clean; throw 'Expected build failure.' } catch {
         if ($_.Exception.Message -ne 'Simulated build failure') { throw }
     }
     Assert-Build ($env:ArtifactsRoot -eq $initialArtifacts) 'Failed clean publish changed the caller environment.'
@@ -196,7 +203,7 @@ throw 'Simulated verify failure'
     Remove-Item -LiteralPath (Join-Path $scratch 'fail-build')
 
     $null = New-Item -ItemType File -Path (Join-Path $scratch 'incomplete')
-    try { & $entry -SkipGui; throw 'Expected assembly failure.' } catch {
+    try { & $releaseEntry -SkipGui; throw 'Expected assembly failure.' } catch {
         if ($_.Exception.Message -notlike 'Required release file missing*') { throw }
     }
     Assert-Build (Test-Path -LiteralPath $zip.FullName) 'Incomplete output replaced the previous release.'
@@ -204,14 +211,14 @@ throw 'Simulated verify failure'
 
     $missing = Join-Path $scratch 'missing-optional'
     $null = New-Item -ItemType File -Path $missing
-    try { & $entry -SkipGui -Strict; throw 'Expected strict packaging failure.' } catch {
+    try { & $releaseEntry -SkipGui -Strict; throw 'Expected strict packaging failure.' } catch {
         if ($_.Exception.Message -notlike 'Required release file missing*') { throw }
     }
     Assert-Build (Test-Path -LiteralPath $zip.FullName) 'Strict mode replaced a complete package.'
     Remove-Item -LiteralPath $missing
 
     Set-Content -LiteralPath $looseNotice -Value 'previous build'
-    & $entry Release -SkipGui -Strict
+    & $releaseEntry -SkipGui -Strict
     Assert-Build (!(Test-Path -LiteralPath $looseNotice)) 'An unpacked release retained a loose notice.'
     Assert-Build ((Get-Content -LiteralPath $calls -Raw).Trim() -eq 'Both') '-SkipGui published desktop applications.'
     Assert-Build (!(Test-Path -LiteralPath $zip.FullName)) 'A previous archive survived the release.'
@@ -220,11 +227,11 @@ throw 'Simulated verify failure'
     $null = New-Item -ItemType File -Path (Join-Path $scratch 'fail-desktop')
     $marker = Join-Path $release 'previous.txt'
     Set-Content -LiteralPath $marker -Value 'keep until success'
-    try { & $entry -Strict; throw 'Expected strict desktop failure.' } catch {
+    try { & $releaseEntry -Strict; throw 'Expected strict desktop failure.' } catch {
         if ($_.Exception.Message -ne 'Simulated desktop failure') { throw }
     }
     Assert-Build (Test-Path -LiteralPath $marker) 'Strict desktop failure deleted the previous release.'
-    & $entry -WarningVariable warnings -WarningAction SilentlyContinue
+    & $releaseEntry -WarningVariable warnings -WarningAction SilentlyContinue
     Assert-Build ("$warnings" -match 'Simulated desktop failure') 'Missing desktop warning.'
     foreach ($file in 'Launcher.exe','Configurator.exe') {
         Assert-Build (!(Test-Path -LiteralPath (Join-Path $release $file))) "Partial or stale $file in release/."

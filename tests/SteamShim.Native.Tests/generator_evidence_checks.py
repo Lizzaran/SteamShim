@@ -11,7 +11,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[2]
-RERUN_MESSAGE = "rerun tools/derive_abi_history.py"
+RERUN_MESSAGE = "rerun tools/steam-tools.ps1 abi-history"
 
 
 def require(condition, message):
@@ -50,7 +50,7 @@ def run_generator(temp):
     env["STEAMSHIM_GENERATION_REPORTS"] = str(temp / "artifacts/reports/generation")
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     return subprocess.run(
-        [sys.executable, str(temp / "tools/generate.py")],
+        [sys.executable, str(temp / "tools/internal/generate.py")],
         cwd=temp,
         capture_output=True,
         text=True,

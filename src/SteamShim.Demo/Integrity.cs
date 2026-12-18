@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
 
@@ -27,8 +28,8 @@ internal sealed record Integrity(
     [JsonIgnore]
     public RuntimeProtection? Runtime { get; init; }
 
-    [JsonIgnore]
-    public StrictAuditResult? Strict { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ShimCheck[]? Checks { get; init; }
 
     public string NativeDebugger => Runtime?.Status.NativeDebugger ?? "unavailable";
     public string SteamDrmWrapper => "notApplied";
@@ -46,7 +47,11 @@ internal sealed record Integrity(
     public string? PackageFailure => Evaluate(NativeAot, SignedBuild, null);
     public string? Failure =>
         Evaluate(NativeAot, SignedBuild, Runtime?.Status)
-        ?? (Strict is { Passed: false } ? "strict" : null)
+        ?? (
+            Checks is { Length: > 0 } checks && checks.Any(check => check.Status != "passed")
+                ? "exposure"
+                : null
+        )
         ?? (ManagedDebuggerAttached ? "debugger" : null);
 
     internal string? Evaluate(bool nativeAot, bool signedBuild, ProtectionStatus? protection = null) =>

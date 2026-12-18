@@ -5,6 +5,61 @@ namespace SteamShim;
 
 public static unsafe partial class Native
 {
+    // Pinned ordinal of SteamShim_Initialize in the final x64 image
+    // ( tools/internal/finalize_pe.py ). The x86 image keeps the export names; the
+    // handle/path comparison and the name check still cover it.
+    private const uint ShimInitializeOrdinal = 52;
+
+    [DllImport("kernel32.dll", SetLastError = true, EntryPoint = "GetProcAddress")]
+    private static extern nint GetProcAddressByOrdinal(nint module, nint ordinal);
+
+    /// <summary>
+    /// True when <paramref name="module"/> is this shim: the already loaded
+    /// module, or a copy of the same image loaded under another path. The
+    /// historical <c>TryGetExport("SteamShim_Initialize")</c> guard no longer
+    /// works for the final x64 image because the contract names are hidden;
+    /// ordinal 52 ( pinned by finalize_pe ) points at this module's own
+    /// Initialize body, which preserves the "Original steamclient required"
+    /// protection without a marker name.
+    /// </summary>
+    private static bool IsOwnShimModule(nint module)
+    {
+        if (module == 0)
+        {
+            return false;
+        }
+        try
+        {
+            EnsureModule();
+        }
+        catch (Exception)
+        {
+            // Hosts that load this assembly as managed code ( the native test
+            // host ) have no native shim module; the name/ordinal checks below
+            // simply cannot identify one.
+        }
+        if (moduleHandle != 0 && module == moduleHandle)
+        {
+            return true;
+        }
+        // x86 ( names kept ) and any older image still expose the name.
+        if (NativeLibrary.TryGetExport(module, "SteamShim_Initialize", out _))
+        {
+            return true;
+        }
+        if (moduleHandle == 0)
+        {
+            return false;
+        }
+        nint initialize = GetProcAddressByOrdinal(module, (nint)ShimInitializeOrdinal);
+        if (initialize == 0)
+        {
+            return false;
+        }
+        nint ownInitialize = (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint, byte>)&Initialize;
+        return (long)(initialize - module) == (long)(ownInitialize - moduleHandle);
+    }
+
     /// <summary>
     /// Resolves the original steamclient robustly across all installation
     /// styles:
@@ -155,7 +210,7 @@ public static unsafe partial class Native
 
             try
             {
-                if (NativeLibrary.TryGetExport(clientModule, "SteamShim_Initialize", out _))
+                if (IsOwnShimModule(clientModule))
                 {
                     throw new IOException("Original steamclient required");
                 }

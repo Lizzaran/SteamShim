@@ -20,7 +20,7 @@ from pathlib import Path
 import steam_sdk
 import steam_sources
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / "build/metadata/sdk-sources.json"
 CACHE = ROOT / "artifacts/sdk-headers"
 SCHEMA = steam_sources.SCHEMA

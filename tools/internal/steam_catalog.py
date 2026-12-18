@@ -3,7 +3,7 @@
 The base catalog ( build/metadata/steam-methods.json ) keeps its hand-audited
 RVA/slot evidence and overload corrections. Imported versions live in a
 separate, regenerable file ( build/metadata/imported-methods.json ). Neither
-evidence tool has to import tools/generate.py to read or update them.
+evidence tool has to import tools/internal/generate.py to read or update them.
 """
 
 import json
@@ -12,7 +12,7 @@ from pathlib import Path
 
 import steam_abi
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 BASE_PATH = ROOT / "build/metadata/steam-methods.json"
 IMPORTED_PATH = ROOT / "build/metadata/imported-methods.json"
 IMPORTED_SCHEMA = "steamshim.imported-methods/1"
@@ -26,7 +26,7 @@ def apply_base_overload_fixes(methods):
     """Reverse same-name base signatures into MSVC vtable order.
 
     Imported methods are already emitted in vtable order by
-    tools/steam_sdk.py and therefore must not go through this correction.
+    tools/internal/steam_sdk.py and therefore must not go through this correction.
     """
     fixes = []
     interfaces = {}

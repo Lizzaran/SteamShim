@@ -81,6 +81,27 @@ public static unsafe partial class Native
         return overlayPrepared.Wait(5000);
     }
 
+    /// <summary>
+    /// Hides the overlay library when HideModule is active. This is its own
+    /// cloak aspect: a failure is recorded ( debug log, SteamShim_LastError
+    /// and the internal aspect status ) and swallowed, so the overlay session
+    /// still starts and the main attach is unaffected. Only the overlay's
+    /// visibility stays exposed in that case.
+    /// </summary>
+    internal static void CloakOverlayLibrary(nint overlayModule)
+    {
+        if (Runtime?.Configuration.HideModule != true)
+        {
+            return;
+        }
+
+        RunCloakAspect(CloakAspectOverlayPebHide, "overlay-peb-hide", () => HideModuleEntry(overlayModule));
+        if ((CloakFailedAspects & CloakAspectOverlayPebHide) == 0)
+        {
+            DebugLog("Overlay: library cloaked (PEB unlink, headers kept for its runtime).");
+        }
+    }
+
     private static void OverlayWorker()
     {
         try
@@ -187,12 +208,10 @@ public static unsafe partial class Native
             // Hide the overlay library immediately after load. Only the PEB
             // entry is removed: its NativeAOT runtime ( and the game's module
             // scans ) keep the PE headers intact, while the PEB list is what
-            // the game's module scan enumerates.
-            if (Runtime?.Configuration.HideModule == true)
-            {
-                HideModuleEntry(overlayModule);
-                DebugLog("Overlay: library cloaked (PEB unlink, headers kept for its runtime).");
-            }
+            // the game's module scan enumerates. The cloak is isolated: a
+            // failed unlink is recorded per aspect and does not abort the
+            // overlay session.
+            CloakOverlayLibrary(overlayModule);
 
             // The loader waits for both modules to be hidden before it resumes
             // a directly launched game. Renderer and session setup continue

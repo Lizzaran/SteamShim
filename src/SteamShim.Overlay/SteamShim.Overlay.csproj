@@ -4,6 +4,9 @@
         <RuntimeIdentifier>win-x64</RuntimeIdentifier>
         <RuntimeFrameworkVersion>$(NativeRuntimeVersion)</RuntimeFrameworkVersion>
         <PublishAot>true</PublishAot>
+        <!-- Same rationale as the shim: the debugger contract export is a product
+             marker, Release has no managed-debugger support contract. -->
+        <DebuggerSupport Condition="'$(Configuration)' == 'Release'">false</DebuggerSupport>
         <!-- Same rationale as the shim: ordinal/invariant parsing only, ICU is dead weight. -->
         <InvariantGlobalization>true</InvariantGlobalization>
         <NativeLib>Shared</NativeLib>

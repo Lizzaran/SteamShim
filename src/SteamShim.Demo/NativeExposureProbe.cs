@@ -156,27 +156,13 @@ internal sealed class NativeExposureProbe : IExposureProbe
         string[] valueNames = ["SteamClientDll", "SteamClientDll64"];
         foreach (var (viewName, viewFlags) in views)
         {
-            if (
-                !registryAccessor.TryRead(
-                    ActiveProcessRegistryKey,
-                    viewFlags,
-                    valueNames,
-                    out var values
-                )
-            )
+            if (!registryAccessor.TryRead(ActiveProcessRegistryKey, viewFlags, valueNames, out var values))
                 continue;
             foreach (var value in values)
             {
                 SignedModuleObservation? apiModule = SignedOrNull(value.ApiPath);
                 result.Add(
-                    new(
-                        viewName,
-                        value.ValueName,
-                        value.ApiPath,
-                        value.DirectPath,
-                        apiModule,
-                        value.Error
-                    )
+                    new(viewName, value.ValueName, value.ApiPath, value.DirectPath, apiModule, value.Error)
                 );
             }
         }
@@ -477,11 +463,7 @@ internal sealed class NativeExposureProbe : IExposureProbe
 
     internal static string ReportedPath(StringBuilder buffer, uint reportedLength, int capacity)
     {
-        if (
-            reportedLength == 0
-            || reportedLength >= (uint)capacity
-            || reportedLength > (uint)buffer.Length
-        )
+        if (reportedLength == 0 || reportedLength >= (uint)capacity || reportedLength > (uint)buffer.Length)
             return "";
         return buffer.ToString(0, (int)reportedLength);
     }
@@ -738,13 +720,7 @@ internal sealed class NativeExposureProbe : IExposureProbe
         )
         {
             values = [];
-            int opened = RegOpenKeyExW(
-                HkeyCurrentUser,
-                subKey,
-                0,
-                KeyQueryValue | viewFlags,
-                out nint key
-            );
+            int opened = RegOpenKeyExW(HkeyCurrentUser, subKey, 0, KeyQueryValue | viewFlags, out nint key);
             if (opened != 0)
                 return false;
             try
@@ -752,22 +728,14 @@ internal sealed class NativeExposureProbe : IExposureProbe
                 var result = new List<RegistryRawValue>(valueNames.Count);
                 foreach (string valueName in valueNames)
                 {
-                    (string? apiPath, bool apiAbsent, string? apiError) = QueryWin32Registry(
+                    (string? apiPath, bool apiAbsent, string? apiError) = QueryWin32Registry(key, valueName);
+                    (string? directPath, bool directAbsent, string? directError) = QueryNativeRegistry(
                         key,
                         valueName
                     );
-                    (string? directPath, bool directAbsent, string? directError) =
-                        QueryNativeRegistry(key, valueName);
                     if (apiAbsent && directAbsent)
                         continue;
-                    result.Add(
-                        new(
-                            valueName,
-                            apiPath,
-                            directPath,
-                            apiError ?? directError
-                        )
-                    );
+                    result.Add(new(valueName, apiPath, directPath, apiError ?? directError));
                 }
                 values = result;
                 return true;

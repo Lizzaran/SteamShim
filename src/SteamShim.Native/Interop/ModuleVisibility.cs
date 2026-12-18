@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace SteamShim;
 
@@ -74,7 +75,9 @@ public static unsafe partial class Native
     /// Pins a module in memory before it leaves the loader lists. A hidden
     /// module can no longer be found by name, so a later LoadLibrary redirect
     /// must hand out the already loaded handle; pinning keeps that handle
-    /// alive even if the game later calls FreeLibrary on it.
+    /// alive even if the game later calls FreeLibrary on it. A failure throws
+    /// so the cloak orchestration can record this aspect as failed and still
+    /// run the PEB-hide aspect ( and keep the attach alive ).
     /// </summary>
     internal static void PinModule()
     {
@@ -86,7 +89,10 @@ public static unsafe partial class Native
             )
         )
         {
-            DebugLog("Module pinning failed; the module stays loadable only while references exist.");
+            throw new IOException(
+                $"Module pinning failed (Win32 {Marshal.GetLastWin32Error()}); "
+                    + "the module stays loadable only while references exist."
+            );
         }
     }
 

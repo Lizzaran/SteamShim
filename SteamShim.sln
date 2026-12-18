@@ -12,10 +12,18 @@ EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tools", "tools", "{07C2787E-EAC7-C090-1BA3-A61EC2A24D84}"
 	ProjectSection(SolutionItems) = preProject
 		tools\README.md = tools\README.md
-		tools\finalize_pe.py = tools\finalize_pe.py
-		tools\generate.py = tools\generate.py
-		tools\generate_flat_registry.py = tools\generate_flat_registry.py
-		tools\generate_legacy.py = tools\generate_legacy.py
+		tools\steam-tools.ps1 = tools\steam-tools.ps1
+		tools\internal\derive_abi_history.py = tools\internal\derive_abi_history.py
+		tools\internal\finalize_pe.py = tools\internal\finalize_pe.py
+		tools\internal\generate.py = tools\internal\generate.py
+		tools\internal\generate_flat_registry.py = tools\internal\generate_flat_registry.py
+		tools\internal\generate_legacy.py = tools\internal\generate_legacy.py
+		tools\internal\import_catalog.py = tools\internal\import_catalog.py
+		tools\internal\register_snapshot.py = tools\internal\register_snapshot.py
+		tools\internal\steam_abi.py = tools\internal\steam_abi.py
+		tools\internal\steam_catalog.py = tools\internal\steam_catalog.py
+		tools\internal\steam_sdk.py = tools\internal\steam_sdk.py
+		tools\internal\steam_sources.py = tools\internal\steam_sources.py
 	EndProjectSection
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ContractVerifier", "tools\ContractVerifier\ContractVerifier.csproj", "{2AFEB372-A9A7-4827-9313-8E3A23E5F042}"
@@ -67,7 +75,10 @@ EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "build", "build", "{9C1D1116-AC66-42A2-8A43-A8481C879CDF}"
 	ProjectSection(SolutionItems) = preProject
 		Directory.Build.props = Directory.Build.props
-		build-release.ps1 = build-release.ps1
+		build.ps1 = build.ps1
+		release.ps1 = release.ps1
+		steam.ps1 = steam.ps1
+		test.ps1 = test.ps1
 		build\BuildSupport.ps1 = build\BuildSupport.ps1
 		build\Desktop.props = build\Desktop.props
 		build\Desktop.targets = build\Desktop.targets

@@ -12,7 +12,23 @@ internal static class PeExports
 {
     private const long MaximumFileBytes = 256L * 1024 * 1024;
 
-    public static bool TryGetExportRva(string dllPath, string exportName, out uint rva)
+    public static bool TryGetExportRva(string dllPath, string exportName, out uint rva) =>
+        TryGetExportRvaCore(dllPath, exportName, 0, out rva);
+
+    /// <summary>
+    /// Resolves an export by ordinal ( EAT index + base ) for the final x64
+    /// SteamShim.dll whose control-export names are hidden from the name table.
+    /// Forwarded exports are rejected exactly like in the name-based lookup.
+    /// </summary>
+    public static bool TryGetExportRvaByOrdinal(string dllPath, uint exportOrdinal, out uint rva) =>
+        TryGetExportRvaCore(dllPath, null, exportOrdinal, out rva);
+
+    private static bool TryGetExportRvaCore(
+        string dllPath,
+        string? exportName,
+        uint exportOrdinal,
+        out uint rva
+    )
     {
         rva = 0;
         try
@@ -23,7 +39,7 @@ internal static class PeExports
                 return false;
             }
             byte[] data = File.ReadAllBytes(dllPath);
-            return TryParse(data, exportName, out rva);
+            return TryParse(data, exportName, exportOrdinal, out rva);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
@@ -31,7 +47,7 @@ internal static class PeExports
         }
     }
 
-    private static bool TryParse(byte[] data, string exportName, out uint rva)
+    private static bool TryParse(byte[] data, string? exportName, uint exportOrdinal, out uint rva)
     {
         rva = 0;
         long length = data.Length;
@@ -153,7 +169,8 @@ internal static class PeExports
             return false;
         }
         if (
-            !ReadU32(exportFile + 0x14, out var functionCount)
+            !ReadU32(exportFile + 0x10, out var exportBase)
+            || !ReadU32(exportFile + 0x14, out var functionCount)
             || !ReadU32(exportFile + 0x18, out var nameCount)
             || !ReadU32(exportFile + 0x1C, out var functionsRva)
             || !ReadU32(exportFile + 0x20, out var namesRva)
@@ -162,32 +179,51 @@ internal static class PeExports
         {
             return false;
         }
-        if (
-            nameCount == 0
-            || nameCount > 1_000_000
-            || functionCount == 0
-            || namesRva == 0
-            || functionsRva == 0
-            || ordinalsRva == 0
-        )
+        if (functionCount == 0 || functionCount > 1_000_000 || functionsRva == 0)
         {
             return false;
         }
-        if (
-            !RvaToFile(namesRva, out long namesFile)
-            || !RvaToFile(ordinalsRva, out long ordinalsFile)
-            || !RvaToFile(functionsRva, out long functionsFile)
-        )
+        if (!RvaToFile(functionsRva, out long functionsFile) || functionsFile > length)
+        {
+            return false;
+        }
+        if (functionCount > (length - functionsFile) / 4)
+        {
+            return false;
+        }
+
+        bool IsForwarder(uint value) =>
+            value == 0 || (value >= exportRva && (ulong)value < (ulong)exportRva + exportSize);
+
+        if (exportName is null)
+        {
+            if (exportOrdinal < exportBase || exportOrdinal - exportBase >= functionCount)
+            {
+                return false;
+            }
+            if (
+                !ReadU32(functionsFile + 4L * (exportOrdinal - exportBase), out var ordinalRva)
+                || IsForwarder(ordinalRva)
+            )
+            {
+                return false;
+            }
+            rva = ordinalRva;
+            return true;
+        }
+        if (nameCount == 0 || nameCount > 1_000_000 || namesRva == 0 || ordinalsRva == 0)
+        {
+            return false;
+        }
+        if (!RvaToFile(namesRva, out long namesFile) || !RvaToFile(ordinalsRva, out long ordinalsFile))
         {
             return false;
         }
         if (
             namesFile > length
             || ordinalsFile > length
-            || functionsFile > length
             || nameCount > (length - namesFile) / 4
             || nameCount > (length - ordinalsFile) / 2
-            || functionCount > (length - functionsFile) / 4
         )
         {
             return false;
@@ -223,13 +259,13 @@ internal static class PeExports
             {
                 return false;
             }
-            if (!ReadU32(functionsFile + 4L * ordinal, out var functionRva) || functionRva == 0)
+            if (!ReadU32(functionsFile + 4L * ordinal, out var functionRva))
             {
                 return false;
             }
             // A forwarder string lives inside the export directory: reject it
             // instead of handing its RVA to the target as a code address.
-            if (functionRva >= exportRva && (ulong)functionRva < (ulong)exportRva + exportSize)
+            if (IsForwarder(functionRva))
             {
                 return false;
             }

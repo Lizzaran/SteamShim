@@ -47,6 +47,9 @@ internal static unsafe class Program
     [DllImport("kernel32.dll", CharSet = CharSet.Ansi, EntryPoint = "GetProcAddress")]
     private static extern nint GetProcAddress(nint module, string name);
 
+    [DllImport("kernel32.dll", ExactSpelling = true, EntryPoint = "GetProcAddress")]
+    private static extern nint GetProcAddressOrdinal(nint module, nint ordinal);
+
     private static nint HkeyCurrentUser => unchecked((nint)(long)0x80000001);
 
     private static void Main(string[] args)
@@ -66,6 +69,11 @@ internal static unsafe class Program
             // a FreeLibrary would unmap live hook targets. The process exits
             // right after the measurement.
             var attach = GetProcAddress(shim, "SteamShim_Attach");
+            if (attach == 0)
+            {
+                // The final x64 shim hides the contract names; pinned ordinal 50.
+                attach = GetProcAddressOrdinal(shim, (nint)50);
+            }
             if (attach != 0)
             {
                 ((delegate* unmanaged[Cdecl]<nint, byte>)attach)(shim);

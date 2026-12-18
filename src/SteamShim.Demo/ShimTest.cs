@@ -34,6 +34,18 @@ internal static unsafe class ShimTest
     private const uint PageExecuteReadWrite = 0x40;
     private const int MaximumResultBytes = 1 << 20;
 
+    // Pinned ordinals of the shim-contract exports ( tools/internal/finalize_pe.py,
+    // tests/SteamShim.Native.Tests/verify_pe.py ). The final x64 image hides
+    // those names; x86 keeps them, so the helpers try the name first and fall
+    // back to the pinned ordinal.
+    private const int FactoryOrdinal = 8;
+    private const int AttachOrdinal = 50;
+    private const int BootstrapWorkerOrdinal = 51;
+    private const int InitializeOrdinal = 52;
+    private const int LastErrorOrdinal = 53;
+    private const int ResolveExportOrdinal = 54;
+    private const int WrapInterfaceOrdinal = 55;
+
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern nint GetModuleHandleW(string? name);
 
@@ -98,13 +110,17 @@ internal static unsafe class ShimTest
         }
     }
 
-    internal static ShimTestResult Run(SteamSession session, RuntimeProtection? runtime = null) =>
-        new Runner(session, runtime).Run();
+    internal static ShimTestResult Run(
+        SteamSession session,
+        RuntimeProtection? runtime = null,
+        bool compatibility = false
+    ) => new Runner(session, runtime, compatibility).Run();
 
     private sealed unsafe class Runner
     {
         private readonly SteamSession session;
         private readonly RuntimeProtection? runtime;
+        private readonly bool compatibility;
         private readonly List<ShimCheck> checks = [];
         private readonly List<ShimCheck> optionalChecks = [];
         private readonly Dictionary<ulong, ApiCallResult> callResults = [];
@@ -125,10 +141,11 @@ internal static unsafe class ShimTest
         private int apiCallCompletions;
         private int apiCallMismatches;
 
-        public Runner(SteamSession session, RuntimeProtection? runtime)
+        public Runner(SteamSession session, RuntimeProtection? runtime, bool compatibility)
         {
             this.session = session;
             this.runtime = runtime;
+            this.compatibility = compatibility;
         }
 
         public ShimTestResult Run()
@@ -176,20 +193,28 @@ internal static unsafe class ShimTest
             if (!inAppDirectory)
                 return Finish();
 
-            string[] requiredExports =
+            (string Name, int Ordinal)[] requiredExports =
             [
-                "SteamShim",
-                "SteamShim_Attach",
-                "SteamShim_Initialize",
-                "SteamShim_WrapInterface",
-                "SteamShim_LastError",
-                "SteamShim_ResolveExport",
-                "Steam_BGetCallback",
-                "Steam_FreeLastCallback",
-                "Steam_GetAPICallResult",
-                "CreateInterface",
+                ("SteamShim", FactoryOrdinal),
+                ("SteamShim_Attach", AttachOrdinal),
+                ("SteamShim_BootstrapWorker", BootstrapWorkerOrdinal),
+                ("SteamShim_Initialize", InitializeOrdinal),
+                ("SteamShim_WrapInterface", WrapInterfaceOrdinal),
+                ("SteamShim_LastError", LastErrorOrdinal),
+                ("SteamShim_ResolveExport", ResolveExportOrdinal),
+                ("Steam_BGetCallback", 0),
+                ("Steam_FreeLastCallback", 0),
+                ("Steam_GetAPICallResult", 0),
+                ("CreateInterface", 0),
             ];
-            string[] missingExports = requiredExports.Where(name => !TryExport(name, out _)).ToArray();
+            string[] missingExports = requiredExports
+                .Where(export =>
+                    export.Ordinal == 0
+                        ? !TryExport(export.Name, out _)
+                        : !TryExportContract(export.Name, export.Ordinal, out _)
+                )
+                .Select(export => export.Name)
+                .ToArray();
             Add(
                 "native",
                 "native.exports",
@@ -197,10 +222,10 @@ internal static unsafe class ShimTest
                 "All required native exports are present",
                 $"Missing exports: {string.Join(", ", missingExports)}"
             );
-            if (!TryExport("SteamShim", out nint shimExport))
+            if (!TryExportContract("SteamShim", FactoryOrdinal, out nint shimExport))
                 return Finish();
 
-            if (TryExport("SteamShim_Attach", out nint attachExport))
+            if (TryExportContract("SteamShim_Attach", AttachOrdinal, out nint attachExport))
             {
                 byte attached = ((delegate* unmanaged[Cdecl]<nint, byte>)attachExport)(module);
                 Trace($"SteamShim_Attach -> {attached}");
@@ -424,6 +449,14 @@ internal static unsafe class ShimTest
         private bool TryExport(string name, out nint address) =>
             NativeLibrary.TryGetExport(module, name, out address);
 
+        private bool TryExportContract(string name, int ordinal, out nint address)
+        {
+            if (TryExport(name, out address))
+                return true;
+            address = NativeWindows.GetProcAddressOrdinal(module, (nint)ordinal);
+            return address != 0;
+        }
+
         private string? ConfigString(string section, string key)
         {
             nint sectionPointer = Marshal.StringToCoTaskMemUTF8(section);
@@ -595,29 +628,37 @@ internal static unsafe class ShimTest
 
         private void RunExposureChecks()
         {
+            bool hideModule = ConfigFlag("Misc", "HideModule");
             var context = new ExposureContext(session, runtime, new NativeExposureProbe());
             foreach (var definition in ExposureAudit.Definitions)
             {
                 ExposureDefinition check = definition;
-                TestOptional(check.Category, check.Name, () =>
+                string category = check.Category;
+                string name = check.Name;
+                if (ExposureAudit.IsRequiredWithCompatibility(name, hideModule, compatibility))
                 {
-                    ExposureOutcome outcome = check.Run(context);
-                    AddOptional(
-                        check.Category,
-                        check.Name,
-                        outcome.Passed,
-                        outcome.PassDetail,
-                        outcome.FailDetail
-                    );
-                });
+                    Test(category, name, () =>
+                    {
+                        ExposureOutcome outcome = ExposureAudit.EvaluateSafely(check, context);
+                        Add(category, name, outcome.Passed, outcome.PassDetail, outcome.FailDetail);
+                    });
+                }
+                else
+                {
+                    TestOptional(category, name, () =>
+                    {
+                        ExposureOutcome outcome = ExposureAudit.EvaluateSafely(check, context);
+                        AddOptional(category, name, outcome.Passed, outcome.PassDetail, outcome.FailDetail);
+                    });
+                }
             }
         }
 
         private void InitializeGuard()
         {
             if (
-                !TryExport("SteamShim_Initialize", out nint initialize)
-                || !TryExport("SteamShim_LastError", out nint lastError)
+                !TryExportContract("SteamShim_Initialize", InitializeOrdinal, out nint initialize)
+                || !TryExportContract("SteamShim_LastError", LastErrorOrdinal, out nint lastError)
             )
             {
                 Fail(
@@ -895,7 +936,7 @@ internal static unsafe class ShimTest
 
         private void ResolveExportCheck()
         {
-            if (!TryExport("SteamShim_ResolveExport", out nint resolve))
+            if (!TryExportContract("SteamShim_ResolveExport", ResolveExportOrdinal, out nint resolve))
             {
                 Fail("native", "native.resolve-export", "SteamShim_ResolveExport is not exported");
                 return;

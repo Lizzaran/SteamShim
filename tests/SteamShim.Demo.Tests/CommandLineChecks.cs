@@ -3,13 +3,16 @@ public sealed partial class DemoTests
     [TestMethod]
     public void WindowAndProbeOptionsResolvePathsFromTheCaller()
     {
-        Check(Options.Parse([]) == new Options(false, null, 0, null, false), "Default interactive launch");
+        Check(
+            Options.Parse([]) == new Options(false, null, 0, null, false),
+            "Default interactive launch uses the default audit"
+        );
         const string report = "test output/Overview ★.JSON";
         const string image = "test output/flight.PnG";
         Check(
             Options.Parse(["--report", report, "--probe"])
                 == new Options(true, Path.GetFullPath(report), 0, null, false),
-            "Probe with report"
+            "Probe with report uses the default audit"
         );
         foreach (var seconds in new[] { 1, 3600 })
         {
@@ -66,6 +69,8 @@ public sealed partial class DemoTests
             ["--capture", "x.json"],
             ["--report", "--flag.json"],
             ["--capture", "--flag.png"],
+            ["--strict"],
+            ["--probe", "--strict"],
         ];
         foreach (var args in invalid)
             Throws<ArgumentException>(() => Options.Parse(args), $"Accepted {string.Join(' ', args)}");
@@ -76,31 +81,42 @@ public sealed partial class DemoTests
     {
         Check(
             Options.Parse(["--probe", "--shim-test", "--wait-shim", "1500"])
-                is { Probe: true, ShimTest: true, WaitShimMs: 1500, StartDelayMs: 0 },
+                is { Probe: true, ShimTest: true, Compatibility: false, WaitShimMs: 1500, StartDelayMs: 0 },
             "Probe accepts the shim test and a module wait"
         );
         Check(
             Options.Parse(["--shim-test", "--start-delay", "2000"])
-                is { Probe: false, ShimTest: true, WaitShimMs: 0, StartDelayMs: 2000 },
+                is { Probe: false, ShimTest: true, Compatibility: false, WaitShimMs: 0, StartDelayMs: 2000 },
             "Window test accepts a startup delay"
         );
         Check(!Options.Parse([]).ShimTest, "Normal launches do not run the shim test");
         Check(
-            Options.Parse(["--probe", "--strict"])
-                is { Probe: true, Strict: true, ShimTest: false, AllowShimModules: false },
-            "Strict is selectable without --shim-test and never whitelists shim modules"
-        );
-        Check(
-            Options.Parse(["--shim-test"]) is { ShimTest: true, Strict: false, AllowShimModules: true },
+            Options.Parse(["--shim-test"])
+                is { ShimTest: true, Compatibility: false, AllowShimModules: true },
             "The existing shim test keeps its module whitelist"
         );
         Check(
-            Options.Parse(["--strict"]) is { ShimTest: false, Strict: true, AllowShimModules: false },
-            "Strict alone never whitelists shim modules"
+            Options.Parse([]) is { ShimTest: false, Compatibility: false, AllowShimModules: false },
+            "Normal launches keep the shim whitelist off"
         );
         Check(
-            !Options.Parse([]).Strict && !Options.Parse([]).AllowShimModules,
-            "Normal launches keep strict off"
+            Options.Parse(["--probe"])
+                is { Probe: true, ShimTest: false, Compatibility: false, AllowShimModules: false },
+            "Probe launches keep the shim whitelist off"
+        );
+        Check(
+            Options.Parse(["--compat"]) is { ShimTest: false, Compatibility: true, AllowShimModules: false },
+            "--compat disables the default audit for functional compatibility runs"
+        );
+        Check(
+            Options.Parse(["--probe", "--compat"])
+                is { Probe: true, ShimTest: false, Compatibility: true, AllowShimModules: false },
+            "--compat is accepted with --probe"
+        );
+        Check(
+            Options.Parse(["--shim-test", "--compat"])
+                is { ShimTest: true, Compatibility: true, AllowShimModules: true },
+            "--compat with --shim-test restores the legacy optional exposure split"
         );
         string[][] invalid =
         [
@@ -113,9 +129,6 @@ public sealed partial class DemoTests
             ["--shim-test", "--start-delay"],
             ["--shim-test", "--start-delay", "-1"],
             ["--shim-test", "--start-delay", "60001"],
-            ["--strict", "--shim-test"],
-            ["--shim-test", "--strict"],
-            ["--strict", "--probe", "--shim-test"],
             ["--probe", "--shim-test", "--wait-shim", "1", "--start-delay", "1", "--seconds", "1"],
         ];
         foreach (var args in invalid)

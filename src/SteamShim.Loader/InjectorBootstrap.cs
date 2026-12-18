@@ -45,6 +45,17 @@ internal static unsafe partial class Injector
         && exportName.Length > 0
         && !exportName.Equals("off", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Default bootstrap export name ( the logical Loader/INI contract ).</summary>
+    private const string DefaultBootstrapName = "SteamShim_Attach";
+
+    /// <summary>
+    /// Pinned ordinal of the default attach export in the final x64
+    /// SteamShim.dll. The shipped image hides the contract names from the export
+    /// name table; tools/internal/finalize_pe.py pins and
+    /// tests/SteamShim.Native.Tests/verify_pe.py verifies this number.
+    /// </summary>
+    internal const uint DefaultAttachOrdinal = 50;
+
     /// <summary>
     /// After the DLL has been loaded, calls its bootstrap export inside the target
     /// (SteamShim contract: SteamShim_Attach(module) initializes runtime and hooks on
@@ -68,17 +79,38 @@ internal static unsafe partial class Injector
         bool required = BootstrapRequired(dllFile, exportName);
         if (!PeExports.TryGetExportRva(dllAbsPath, exportName, out uint rva))
         {
-            if (required)
+            // Only the default bootstrap of the finalized x64 shim falls back to
+            // its pinned ordinal. x86 images keep their names, and a custom
+            // --bootstrap export ( or 'off' ) stays strictly name-based.
+            bool ordinalFallback =
+                PeInfo.TryReadMachine(dllAbsPath) == PeMachine.Amd64
+                && string.Equals(
+                    Path.GetFileName(dllFile),
+                    "SteamShim.dll",
+                    StringComparison.OrdinalIgnoreCase
+                )
+                && exportName.Equals(DefaultBootstrapName, StringComparison.OrdinalIgnoreCase)
+                && PeExports.TryGetExportRvaByOrdinal(dllAbsPath, DefaultAttachOrdinal, out rva);
+            if (ordinalFallback)
             {
-                log.Error(
-                    $"Bootstrap: required export '{exportName}' not found in {dllFile} - the injection failed."
+                log.Detail(
+                    $"Bootstrap: '{exportName}' resolved by pinned ordinal {DefaultAttachOrdinal} ( export name hidden in {dllFile} )."
                 );
             }
             else
             {
-                log.Detail($"Bootstrap: export '{exportName}' not found in {dllFile} - skipped.");
+                if (required)
+                {
+                    log.Error(
+                        $"Bootstrap: required export '{exportName}' not found in {dllFile} - the injection failed."
+                    );
+                }
+                else
+                {
+                    log.Detail($"Bootstrap: export '{exportName}' not found in {dllFile} - skipped.");
+                }
+                return new BootstrapResult(BootstrapStatus.ExportNotFound, exportName, 0);
             }
-            return new BootstrapResult(BootstrapStatus.ExportNotFound, exportName, 0);
         }
 
         // Determine the full base address (the thread exit code only carries 32 bits).

@@ -458,29 +458,30 @@ public static unsafe partial class Native
             // releasing every gate and SynchronizationRoot. Blocking waiters
             // are the explicit attach/bootstrap threads; a DllMain-time
             // caller must never wait for a concurrent cloaker.
-            RunAttachStep("cloak", () => MaybeCloakModule(waitForCompletion: waitForLoaderSafeCompletion));
-            bool cloakReady = CloakCompleteOrNotRequired();
-            if (waitForLoaderSafeCompletion && !cloakReady)
+            try
             {
-                // HideModule is active but the module could not be cloaked.
-                // An explicit attach is the loader's synchronization barrier;
-                // reporting success here would let the loader resume a game
-                // while the shim remains visible. Fail closed instead of
-                // silently running uncloaked.
-                lock (SynchronizationRoot)
-                {
-                    // AttachPrepared commits this flag before the cloak runs.
-                    // Roll the commit back so a later Wrap/EnsureAttached call
-                    // cannot observe attached=true and report success without
-                    // retrying the cloak.
-                    attached = false;
-                }
-                DebugLog(
-                    "AttachCore: HideModule requested but module cloaking did not complete - failing closed."
+                RunAttachStep("cloak", () =>
+                    MaybeCloakModule(waitForCompletion: waitForLoaderSafeCompletion)
                 );
-                return AttachResult.Failed;
             }
-            if (waitForLoaderSafeCompletion || cloakReady)
+            catch (Exception error)
+            {
+                // MaybeCloakModule already isolates and records each aspect.
+                // This catch only covers an unexpected escape ( e.g. a faulty
+                // test seam ) and keeps the attach fail-open: a visibility
+                // problem must never prevent the emulation from starting.
+                RecordCloakStepFailure("cloak", error);
+            }
+
+            // Per-aspect failure isolation: a failed or partial cloak is
+            // recorded ( debug log, SteamShim_LastError and internal aspect
+            // status ), but the attach still succeeds. An explicit attach is
+            // the loader's synchronization barrier: it always signals
+            // readiness, even when one aspect could not be cloaked, so the
+            // game is not held back by a visibility problem. Other aspects
+            // and the emulation keep running.
+            bool cloakSettled = CloakCompleteOrNotRequired();
+            if (waitForLoaderSafeCompletion || cloakSettled)
             {
                 // Signal only after the optional cloak finished, as before:
                 // the loader resumes the game when the module is ready.
@@ -491,6 +492,12 @@ public static unsafe partial class Native
         return result != 0 ? AttachResult.Completed : AttachResult.Failed;
     }
 
+    /// <summary>
+    /// True when HideModule is off or the single cloak attempt has finished,
+    /// regardless of whether every aspect succeeded. Failures are tracked per
+    /// aspect ( and reported through the debug log / SteamShim_LastError ) and
+    /// never hold back the attach or the readiness barrier.
+    /// </summary>
     private static bool CloakCompleteOrNotRequired()
     {
         lock (SynchronizationRoot)

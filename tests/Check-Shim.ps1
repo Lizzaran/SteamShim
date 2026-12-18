@@ -74,7 +74,8 @@ function Start-CapturedProcess {
         [string[]] $Arguments,
         [string] $WorkingDirectory,
         [string] $TracePath,
-        [int] $TimeoutMs
+        [int] $TimeoutMs,
+        [switch] $CleanExposureEnvironment
     )
     $psi = [Diagnostics.ProcessStartInfo]::new($FilePath)
     foreach ($argument in $Arguments) { $psi.ArgumentList.Add($argument) }
@@ -82,8 +83,12 @@ function Start-CapturedProcess {
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
     $psi.WorkingDirectory = $WorkingDirectory
-    $psi.Environment['STEAMSHIM_QUIET'] = '1'
-    $psi.Environment['SHIM_TEST_LOG'] = $TracePath
+    # With HideModule=true the promoted exposure.client-path-env check requires
+    # a process environment free of product-named test instrumentation.
+    if (!$CleanExposureEnvironment) {
+        $psi.Environment['STEAMSHIM_QUIET'] = '1'
+        $psi.Environment['SHIM_TEST_LOG'] = $TracePath
+    }
     $process = [Diagnostics.Process]::Start($psi)
     $outTask = $process.StandardOutput.ReadToEndAsync()
     $errTask = $process.StandardError.ReadToEndAsync()
@@ -244,20 +249,20 @@ $demoX86Files = @(
 )
 foreach ($name in $demoX64Files) {
     if (!(Test-Path -LiteralPath (Join-Path $DemoX64 $name) -PathType Leaf)) {
-        throw "Missing x64 demo file: $(Join-Path $DemoX64 $name). Run ./build-release.ps1 Demo first."
+        throw "Missing x64 demo file: $(Join-Path $DemoX64 $name). Run ./steam.ps1 demo first."
     }
 }
 if (!$SkipX86) {
     foreach ($name in $demoX86Files) {
         if (!(Test-Path -LiteralPath (Join-Path $DemoX86 $name) -PathType Leaf)) {
-            throw "Missing x86 demo file: $(Join-Path $DemoX86 $name). Run ./build-release.ps1 Demo first."
+            throw "Missing x86 demo file: $(Join-Path $DemoX86 $name). Run ./steam.ps1 demo first."
         }
     }
 }
 
 $loaderX64 = Join-Path $LoaderDir 'SteamShim.Loader.exe'
 if (!(Test-Path -LiteralPath $loaderX64 -PathType Leaf)) {
-    throw "Missing x64 loader: $loaderX64. Run ./build-release.ps1 Build first."
+    throw "Missing x64 loader: $loaderX64. Run ./build.ps1 first."
 }
 $loaderX86 = $null
 foreach ($candidate in @(
@@ -280,13 +285,13 @@ $shimX86 = Join-Path $ShimDir 'x86/SteamShim.dll'
 $overlayX86 = Join-Path $ShimDir 'x86/SteamShim.Overlay.dll'
 foreach ($file in @($shimX64, $overlayX64, $license)) {
     if (!(Test-Path -LiteralPath $file -PathType Leaf)) {
-        throw "Missing SteamShim file: $file. Run ./build-release.ps1 Build first."
+        throw "Missing SteamShim file: $file. Run ./build.ps1 first."
     }
 }
 if (!$SkipX86) {
     foreach ($file in @($shimX86, $overlayX86)) {
         if (!(Test-Path -LiteralPath $file -PathType Leaf)) {
-            throw "Missing x86 SteamShim file: $file. Run ./build-release.ps1 Build first."
+            throw "Missing x86 SteamShim file: $file. Run ./build.ps1 first."
         }
     }
 }
@@ -315,6 +320,24 @@ $expectedChecks = @(
     'workshop.subscriptions', 'workshop.install', 'workshop.query',
     'workshop.details', 'workshop.details-query',
     'callbacks.api-results', 'callbacks.local-events'
+)
+
+$conditionallyRequiredExposureChecks = @(
+    'exposure.client-path-env',
+    'exposure.registry-redirect',
+    'exposure.steam-app-id',
+    'exposure.client-signature',
+    'exposure.client-exports',
+    'exposure.client-handle',
+    'exposure.hooks'
+)
+
+$permanentlyOptionalExposureChecks = @(
+    'exposure.interface-origin',
+    'exposure.hidden-image',
+    'exposure.overlay-thread',
+    'exposure.local-artifacts',
+    'exposure.loader'
 )
 
 function Assert-LoaderSuccess {
@@ -372,7 +395,8 @@ function Assert-SuccessReport {
         [string] $Architecture,
         [string] $GameDir,
         [string] $DataDir,
-        $Report
+        $Report,
+        [bool] $HideModule = $false
     )
     $errors = [Collections.Generic.List[string]]::new()
     if ($Report.status -cne 'ready') { $errors.Add("status=$($Report.status)") }
@@ -392,18 +416,47 @@ function Assert-SuccessReport {
         if ($Report.shim.passedCount -ne $checks.Count) {
             $errors.Add("shim.passedCount=$($Report.shim.passedCount) of $($checks.Count)")
         }
-        foreach ($name in $expectedChecks) {
+        $requiredChecks = if ($HideModule) {
+            @($expectedChecks + $conditionallyRequiredExposureChecks)
+        } else {
+            $expectedChecks
+        }
+        $optionalExposureChecks = if ($HideModule) {
+            $permanentlyOptionalExposureChecks
+        } else {
+            @($conditionallyRequiredExposureChecks + $permanentlyOptionalExposureChecks)
+        }
+        foreach ($name in $requiredChecks) {
             $check = @($checks | Where-Object { $_.name -ceq $name })
-            if ($check.Count -eq 0) {
-                $errors.Add("missing check $name")
+            if ($check.Count -ne 1) {
+                $errors.Add("check $name count=$($check.Count), expected 1")
             } elseif (@($check | Where-Object { $_.status -cne 'passed' }).Count -gt 0) {
                 $errors.Add("check $name=$($check[0].status): $($check[0].detail)")
             }
         }
         $optional = @($Report.shim.optionalChecks)
-        foreach ($name in @('exposure.hidden-image', 'exposure.loader', 'exposure.hooks')) {
-            if (@($optional | Where-Object { $_.name -ceq $name }).Count -ne 1) {
-                $errors.Add("missing optional exposure check $name")
+        if ($optional.Count -ne $optionalExposureChecks.Count) {
+            $errors.Add("optionalChecks count=$($optional.Count), expected $($optionalExposureChecks.Count)")
+        }
+        foreach ($name in $optionalExposureChecks) {
+            $optionalCount = @($optional | Where-Object { $_.name -ceq $name }).Count
+            if ($optionalCount -ne 1) {
+                $errors.Add("optional exposure check $name count=$optionalCount, expected 1")
+            }
+        }
+        if ($HideModule) {
+            foreach ($name in $conditionallyRequiredExposureChecks) {
+                if (@($optional | Where-Object { $_.name -ceq $name }).Count -ne 0) {
+                    $errors.Add("conditionally required exposure check $name must not be optional")
+                }
+            }
+        }
+        foreach ($check in $optional) {
+            if ($check.category -cne 'exposure') {
+                $errors.Add("optional check $($check.name) has category $($check.category)")
+            }
+            if ($requiredChecks -contains $check.name) {
+                $errors.Add("optional check $($check.name) is also registered as required")
             }
         }
         $expectedModule = [IO.Path]::GetFullPath((Join-Path $GameDir 'SteamShim.dll'))
@@ -549,7 +602,10 @@ try {
         Stop-ShimTestGames $work
 
         $demoArgs = [Collections.Generic.List[string]]::new()
+        # Functional harness: --compat opts out of the default strict/all-required
+        # exposure profile and keeps the legacy 7/5 split under HideModule=true.
         $demoArgs.Add('--probe')
+        $demoArgs.Add('--compat')
         if ($scenario.Mode -eq 'shim') { $demoArgs.Add('--shim-test') }
         if ($scenario.Attach) { $demoArgs.Add('--wait-shim'); $demoArgs.Add('15000') }
         if ($scenario.StartDelay -gt 0) {
@@ -591,8 +647,10 @@ try {
                 $demoPsi.RedirectStandardOutput = $true
                 $demoPsi.RedirectStandardError = $true
                 $demoPsi.WorkingDirectory = $gameDir
-                $demoPsi.Environment['STEAMSHIM_QUIET'] = '1'
-                $demoPsi.Environment['SHIM_TEST_LOG'] = $context.Trace
+                if (!$hideModule) {
+                    $demoPsi.Environment['STEAMSHIM_QUIET'] = '1'
+                    $demoPsi.Environment['SHIM_TEST_LOG'] = $context.Trace
+                }
                 $demoProcess = [Diagnostics.Process]::Start($demoPsi)
                 $demoOutTask = $demoProcess.StandardOutput.ReadToEndAsync()
                 $demoErrTask = $demoProcess.StandardError.ReadToEndAsync()
@@ -603,7 +661,7 @@ try {
                     '--ini', $ini,
                     '--verify', '--verbose'
                 )
-                $loaderCapture = Start-CapturedProcess $loader $loaderArguments $gameDir $context.Trace 30000
+                $loaderCapture = Start-CapturedProcess $loader $loaderArguments $gameDir $context.Trace 30000 -CleanExposureEnvironment:$hideModule
                 if ($loaderCapture.TimedOut) { throw 'Loader timed out during --attach.' }
                 $loaderOut = Get-TaskText $loaderCapture.StandardOutputTask
                 $loaderErr = Get-TaskText $loaderCapture.StandardErrorTask
@@ -636,7 +694,7 @@ try {
                     $loaderArguments.Add('--args')
                     foreach ($argument in $demoArgs) { $loaderArguments.Add($argument) }
                 }
-                $loaderCapture = Start-CapturedProcess $loader $loaderArguments.ToArray() $gameDir $context.Trace 60000
+                $loaderCapture = Start-CapturedProcess $loader $loaderArguments.ToArray() $gameDir $context.Trace 60000 -CleanExposureEnvironment:$hideModule
                 if ($loaderCapture.TimedOut) { throw 'Loader timed out.' }
                 if ($scenario.NoWait) {
                     if ($loaderCapture.ExitCode -ne 0) { throw "Loader exited with code $($loaderCapture.ExitCode)." }
@@ -655,7 +713,9 @@ try {
                     if ($loaderCapture.ExitCode -ne $expectedExit) {
                         throw "Loader exited with code $($loaderCapture.ExitCode); expected $expectedExit."
                     }
-                    $report = Wait-ForReport $context.Report 5000
+                    # HideModule direct launches let the loader detach after
+                    # injection; allow the target to finish its test run.
+                    $report = Wait-ForReport $context.Report 30000
                     if ($null -eq $report) { throw 'The demo did not write a report.' }
                 }
                 if ($scenario.Mode -eq 'reject') {
@@ -669,7 +729,7 @@ try {
             if ($scenario.Mode -eq 'reject') {
                 Assert-RejectReport $scenario.Name $scenario.Architecture $report
             } else {
-                Assert-SuccessReport $scenario.Name $scenario.Architecture $gameDir $context.DataDir $report
+                Assert-SuccessReport $scenario.Name $scenario.Architecture $gameDir $context.DataDir $report -HideModule $hideModule
             }
             if ($useMap) {
                 $detectionCheck = @($report.shim.checks | Where-Object { $_.name -ceq 'detection.ini-map' })

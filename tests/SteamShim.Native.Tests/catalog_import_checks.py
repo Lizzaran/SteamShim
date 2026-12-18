@@ -6,7 +6,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(0, str(ROOT / "tools/internal"))
 
 import import_catalog  # noqa: E402
 import generate  # noqa: E402
@@ -323,7 +323,7 @@ def main():
         if entry is None or not cached.is_dir():
             raise AssertionError(
                 "archive headers for snapshot 1.65a are missing from "
-                f"{cached}; run tools/derive_abi_history.py --download-only "
+                f"{cached}; run tools/steam-tools.ps1 abi-history --download-only "
                 "(build/Verify.ps1 fetches them before the tool checks)"
             )
         headers = steam_sources.verify_cached_snapshot(

@@ -121,6 +121,24 @@ idempotent synchronization barrier for any host that drives
 `SteamShim_Initialize` with its own paths ( e.g. the test suite ). Any
 injector that simply `LoadLibrary`s the DLL still gets a fully initialized
 shim — just two seconds later, well before a game reaches its Steam init.
+**The finalized x64 `SteamShim.dll` hides its control-export names.** The
+contract names (`SteamShim`, `SteamShim_Attach`, `SteamShim_BootstrapWorker`,
+`SteamShim_Initialize`, `SteamShim_LastError`, `SteamShim_ResolveExport`,
+`SteamShim_WrapInterface`) are product markers, so `tools/internal/finalize_pe.py`
+removes them from the export name table and keeps the functions reachable by
+pinned ordinals instead ( 8 for the historical `SteamShim` factory, 50–55 for
+Attach, BootstrapWorker, Initialize, LastError, ResolveExport and
+WrapInterface; `tests/SteamShim.Native.Tests/verify_pe.py` enforces them ).
+For a final x64 `SteamShim.dll` the loader therefore resolves the default
+`SteamShim_Attach` bootstrap by ordinal 50 when the name lookup fails; the
+logical default name, the CLI/INI `Bootstrap=SteamShim_Attach` value and all
+log output stay unchanged. **Custom bootstrap exports** (`--bootstrap NAME`,
+anything other than the default) are still resolved strictly by name, and
+the x86 image keeps its export names ( no name pinning and unaffected lookup
+). The NativeAOT debugger contract export (`DotNetRuntimeContractDescriptor`)
+is no longer emitted in Release (`DebuggerSupport=false` in the Native and
+Overlay projects). The overlay's `SteamShimOverlay_*` exports are the public
+host-driven C ABI and intentionally keep their names.
 **Custom bootstrap exports** are called by the loader on a Windows thread
 after the module is loaded, with the module base as their only argument.
 They must use the C calling convention (`__cdecl`) on **both** architectures:
@@ -189,7 +207,7 @@ never opens a competing session during startup.
   ( anchor instance obtained live from the original client ). Measured on
   Half-Life/SteamUser021: six verified intercepts, four pointer-anchored -
   zero legacy tables in active duty
-- **Flat slot registry ( automatic )**: `tools/generate_flat_registry.py`
+- **Flat slot registry ( automatic )**: `tools/internal/generate_flat_registry.py`
   extracts (interface, method) -> vtable slot fully automatically from the
   flat export thunks of real steam_api64.dll versions ( dispens8/disp32 JMP
   patterns ). The overlay takes over an emulated slot N only when the
@@ -250,7 +268,7 @@ never opens a competing session during startup.
   process instance ( PID + creation time ) and only accepts a fully qualified
   `steam_appid.txt` path / its `.steamshim-bak` sibling. A leftover backup from
   a crashed previous run is recovered automatically before the next launch.
-- **Automatic intercept registry**: `tools/generate_flat_registry.py`
+- **Automatic intercept registry**: `tools/internal/generate_flat_registry.py`
   extracts (interface, method) -> vtable slot fully automatically from a
   REAL steam_api64.dll ( the flat export thunks contain the slots in
   machine code ). 100 % ABI-conformant by definition - replaces
@@ -370,7 +388,10 @@ SteamShim.Loader.exe <game.exe> [--inject <pattern>] [options]
                     elevated: must pass the trust policy)
 --pollms <ms>       Watch poll interval, 10..5000 (INI: PollMs)
 --linger <sec>      Follow-up after process exit (INI: Linger; default 5)
---no-wait           Exit immediately after launch + injection (INI: NoWait)
+--no-wait           Exit immediately after launch + injection (INI: NoWait).
+                    A direct [Misc] HideModule=true launch detaches at the
+                    same point unless watch/--inject, --debug or
+                    --remove-steam-appid is active.
 --show-console      Keep the loader console window visible (INI: ShowConsole;
                     default off: the console is hidden after the start)
 --ini-map <name>    Read the configuration from a named in-memory mapping
@@ -391,8 +412,9 @@ After the start the loader brings the target's visible window to the foreground
 (also when it runs directly from a game folder). `--minimize` and `--no-wait`
 skip this.
 
-Exit codes: 0 OK (or the exit code of the launched process) · 2 usage (also
-for invalid combinations such as `--no-wait` + `--debug`) · 3 launch failed ·
+Exit codes: 0 OK (or the exit code of the launched process; `--no-wait` and
+the automatic HideModule direct-launch detach return 0 after injection) · 2
+usage (also for invalid combinations such as `--no-wait` + `--debug`) · 3 launch failed ·
 4 injection failed (or a failed `--verify`; in watch/debug mode also when
 injection attempts happened and ALL of them failed) · 99 unexpected error.
 
@@ -604,9 +626,11 @@ must report `status=ready`, `integrity.passed=true` and `dllInjection=clear`.
   every dynamically resolved interface version with its adapter decisions,
   skip reasons, the evidence upper bound (`abiEvidenceUpperBound`), and the
   live methods unknown to the catalog (`unrecognizedLiveMethods`).
-- The loader itself leaves nothing behind in the game folder and can vanish
-  right after launch + bootstrap via `--no-wait`; the injected module stays
-  active, cloaked.
+- The loader does not write files into the game folder and can vanish right
+  after launch + injection via `--no-wait`; a direct `[Misc] HideModule=true`
+  launch does so automatically unless watch/`--inject`, `--debug` or
+  `--remove-steam-appid` is active (those keep the loader for later injections
+  or deferred cleanup). The injected module stays active, cloaked.
 
 ## Troubleshooting
 

@@ -90,7 +90,7 @@ function Test-OfflineProbe {
     $relative = 'demo reports/state.json'
     $report = Join-Path $caller $relative
     if ([IO.File]::Exists($report)) { [IO.File]::Delete($report) }
-    $json = Invoke-DemoProcess $copy @('--probe', '--report', $relative) $code
+    $json = Invoke-DemoProcess $copy @('--probe', '--compat', '--report', $relative) $code
     if (!$json -or [IO.File]::ReadAllText($report) -cne $json) {
         throw 'Expected identical JSON on stdout and in the caller-relative report.'
     }
@@ -130,9 +130,9 @@ try {
     $idFile = Join-Path $fixture 'steam_appid.txt'
     Set-Content -LiteralPath $idFile -Value 'invalid test data'
 
-    $null = Invoke-DemoProcess $copy @('--probe', '--seconds', '1') 64
+    $null = Invoke-DemoProcess $copy @('--probe', '--compat', '--seconds', '1') 64
     Set-Content -LiteralPath (Join-Path $caller 'blocked') -Value 'file in place of directory'
-    $null = Invoke-DemoProcess $copy @('--probe', '--report', 'blocked/state.json') 1
+    $null = Invoke-DemoProcess $copy @('--probe', '--compat', '--report', 'blocked/state.json') 1
 
     Test-OfflineProbe -SteamApi missing
     Set-Content -LiteralPath $sample -Value 'invalid test data'
@@ -186,7 +186,7 @@ try {
     if ($LiveOverlay) {
         $report = Join-Path $caller 'window.json'
         $capture = Join-Path $caller 'window.png'
-        $null = Invoke-DemoProcess $exe @('--report', $report, '--capture', $capture, '--seconds', '8', '--open-overlay') 0
+        $null = Invoke-DemoProcess $exe @('--compat', '--report', $report, '--capture', $capture, '--seconds', '8', '--open-overlay') 0
         $window = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
         if ($window.architecture -cne $Architecture -or $window.status -cne 'ready' -or $window.exitCode -ne 0 -or !$window.playable -or
             !$window.steam.appLicensed -or $window.steam.appId -ne $result.expectedAppId -or

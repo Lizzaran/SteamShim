@@ -246,7 +246,7 @@ def merge_import(
 
     document = {
         "schema": steam_catalog.IMPORTED_SCHEMA,
-        "generatedBy": "tools/import_catalog.py",
+        "generatedBy": "tools/internal/import_catalog.py",
         "note": (
             "Generated interface versions. Kept separate from the curated base "
             "catalog; edit the importer or base evidence, not this file."

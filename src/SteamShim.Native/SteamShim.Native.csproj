@@ -13,6 +13,10 @@
         <!-- Framework exception-resource keys are stripped: all our messages
              are authored strings. -->
         <UseSystemResourceKeys>true</UseSystemResourceKeys>
+        <!-- The NativeAOT debugger contract export ( DotNetRuntimeContractDescriptor )
+             is a product-identifying marker and Release has no managed-debugger
+             support contract. Debug builds keep it for local diagnosis. -->
+        <DebuggerSupport Condition="'$(Configuration)' == 'Release'">false</DebuggerSupport>
         <NativeLib>Shared</NativeLib>
         <AssemblyName>SteamShim</AssemblyName>
         <!-- The generated calling convention and define depend on the target

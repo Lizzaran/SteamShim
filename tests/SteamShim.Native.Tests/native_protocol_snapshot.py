@@ -13,7 +13,7 @@ import struct
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/internal"))
 import generate
 
 parser = argparse.ArgumentParser()
@@ -46,15 +46,26 @@ def encoded(text):
 (folder / "Workshop/42").mkdir(parents=True, exist_ok=True)
 (folder / "Workshop/42/content.bin").write_bytes(b"123")
 dll = c.CDLL(str(folder / "SteamShim.dll"))
-dll.SteamShim.restype = c.c_void_p
-assert dll.SteamShim()
+# The final DLL hides the shim-contract names; pinned ordinals are the ABI
+# ( tools/internal/finalize_pe.py, verify_pe.py ). 8 factory, 53 LastError, 55 Wrap.
+kernel.GetProcAddress.argtypes = [c.c_void_p, c.c_void_p]
+kernel.GetProcAddress.restype = c.c_void_p
+
+
+def ordinal_function(ordinal, *argument_types, result_type=c.c_int):
+    address = kernel.GetProcAddress(c.c_void_p(dll._handle), c.c_void_p(ordinal))
+    assert address, f"pinned export ordinal {ordinal} missing"
+    return c.CFUNCTYPE(result_type, *argument_types)(address)
+
+
+fix = ordinal_function(8, result_type=c.c_void_p)
+assert fix()
 mock = c.CDLL(str(folder / "steamclient-mock.dll"))
 mock.CreateInterface.argtypes = [c.c_char_p, c.c_void_p]
 mock.CreateInterface.restype = c.c_void_p
 original = mock.CreateInterface(b"STEAMAPPS_INTERFACE_VERSION009", None)
-dll.SteamShim_WrapInterface.argtypes = [c.c_void_p, c.c_char_p]
-dll.SteamShim_WrapInterface.restype = c.c_void_p
-dll.SteamShim_LastError.restype = c.c_char_p
+wrap_interface = ordinal_function(55, c.c_void_p, c.c_char_p, result_type=c.c_void_p)
+last_error = ordinal_function(53, result_type=c.c_char_p)
 types = {
     "void": None,
     "nint": c.c_void_p,
@@ -88,7 +99,7 @@ for method in generate.METHODS:
         )
     )
 instances = {
-    d: dll.SteamShim_WrapInterface(original, v)
+    d: wrap_interface(original, v)
     for d, v in [
         ("Inventory", b"STEAMINVENTORY_INTERFACE_V003"),
         ("Workshop", b"STEAMUGC_INTERFACE_VERSION021"),
@@ -219,7 +230,7 @@ def snapshot(method, overrides=None):
         if method["domain"] == "Inventory" and method["slot"] == 3
         else returned,
         "buffers": observed,
-        "error": dll.SteamShim_LastError().decode(),
+        "error": last_error().decode(),
     }
 
 

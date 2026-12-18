@@ -432,8 +432,8 @@ MAIN OPTIONS
                       runs (GoldSrc games otherwise trigger a Steam relaunch
                       without emulation) and move it back afterwards (default
                       off; INI: RemoveSteamAppId)
-  --verbose            Detailed output
-  --quiet              Only print errors
+  --verbose, -v        Detailed output
+  --quiet, -q          Only print errors
   --log <file>        Additionally log to a file
   --ini <file>        Configuration file (default: SteamShim.ini next to the
                       loader; the actually used file is passed on to sibling
@@ -442,6 +442,7 @@ MAIN OPTIONS
                       (used by launcher-managed starts; no INI file is written).
                       The map is authoritative and overrides any SteamShim.ini
                       next to the injected shim, including [Misc] HideModule.
+  --help, -h, -?      Show this help and exit (never starts a game)
 
 ELEVATED LOADER (ADMIN) TRUST POLICY
   An elevated loader does not search the current directory. The target exe,

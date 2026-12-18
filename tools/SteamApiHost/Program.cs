@@ -17,6 +17,9 @@ internal static class Program
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Ansi)]
     private static extern nint GetProcAddress(nint module, string name);
 
+    [DllImport("kernel32.dll", SetLastError = true, ExactSpelling = true, EntryPoint = "GetProcAddress")]
+    private static extern nint GetProcAddressOrdinal(nint module, nint ordinal);
+
     [UnmanagedCallersOnly]
     private static byte AttachShim(nint module) => 0;
 
@@ -89,7 +92,12 @@ internal static class Program
         var attach = GetProcAddress(ours, "SteamShim_Attach");
         if (attach == 0)
         {
-            Console.WriteLine("ERROR: SteamShim_Attach is not exported.");
+            // The final x64 shim hides the contract names; pinned ordinal 50.
+            attach = GetProcAddressOrdinal(ours, (nint)50);
+        }
+        if (attach == 0)
+        {
+            Console.WriteLine("ERROR: SteamShim_Attach is not exported ( nor pinned ordinal 50 ).");
             return 1;
         }
 

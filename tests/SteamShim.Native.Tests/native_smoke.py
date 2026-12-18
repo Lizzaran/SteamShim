@@ -56,6 +56,27 @@ ini += "[BooleanCases]\n" + "".join(f"{key}={value}\n" for key, (value, _) in bo
 library = c.CDLL(str(args.dll.resolve()))
 checks = 0
 
+# The final DLL hides the shim-contract names; the pinned ordinals are the
+# calling contract ( tools/internal/finalize_pe.py, verify_pe.py, Loader, Demo ).
+PINNED_ORDINALS = {
+    "SteamShim": 8,
+    "SteamShim_Attach": 50,
+    "SteamShim_BootstrapWorker": 51,
+    "SteamShim_Initialize": 52,
+    "SteamShim_LastError": 53,
+    "SteamShim_ResolveExport": 54,
+    "SteamShim_WrapInterface": 55,
+}
+HIDDEN_EXPORTS = (*PINNED_ORDINALS, "DotNetRuntimeContractDescriptor")
+
+
+def export_ordinal(ordinal, prototype=None):
+    kernel.GetProcAddress.argtypes = [c.c_void_p, c.c_void_p]
+    kernel.GetProcAddress.restype = c.c_void_p
+    address = kernel.GetProcAddress(c.c_void_p(library._handle), c.c_void_p(ordinal))
+    assert address, f"pinned export ordinal {ordinal} missing"
+    return prototype(address) if prototype is not None else address
+
 
 def check(condition, label):
     global checks
@@ -81,8 +102,7 @@ def in_loader_lists(module):
     return False
 
 
-library.SteamShim.restype = c.c_void_p
-fix = library.SteamShim()
+fix = export_ordinal(8, c.CFUNCTYPE(c.c_void_p))()
 check(fix != 0, "SteamShim API object")
 fix_table = c.cast(fix, c.POINTER(c.POINTER(c.c_void_p)))[0]
 check(all(fix_table[i] for i in range(15)), "15 SteamShim API methods")
@@ -134,8 +154,7 @@ for section, key in [
 ]:
     check(read_flag(fix, section, key) == 0, f"INI boolean missing/null {section!r}/{key!r}")
 check(Path(returned(api(14, c.c_void_p)(fix))) == folder / "data", "public data path")
-get_error = library.SteamShim_LastError
-get_error.restype = c.c_char_p
+get_error = export_ordinal(53, c.CFUNCTYPE(c.c_char_p))
 keyname = "Software\\CodexSteamShimTests\\" + str(uuid.uuid4())
 key = None
 try:
@@ -315,17 +334,33 @@ try:
         "RegGetValueA returns the real path unchanged",
     )
 
+    kernel.GetProcAddress.argtypes = [c.c_void_p, c.c_char_p]
+    kernel.GetProcAddress.restype = c.c_void_p
+    for hidden_name in HIDDEN_EXPORTS:
+        check(
+            not kernel.GetProcAddress(c.c_void_p(library._handle), hidden_name.encode()),
+            "marker export name hidden: " + hidden_name,
+        )
+    for name, ordinal in PINNED_ORDINALS.items():
+        check(export_ordinal(ordinal) != 0, f"pinned control export {name} at ordinal {ordinal}")
     kernel.GetProcAddress.argtypes = [c.c_void_p, c.c_void_p]
     kernel.GetProcAddress.restype = c.c_void_p
     exports = json.loads(
         (Path(__file__).resolve().parents[2] / "build/metadata/original-exports.json").read_text()
     )
     for entry in exports:
-        check(
-            kernel.GetProcAddress(library._handle, entry["ordinal"])
-            == c.cast(getattr(library, entry["name"]), c.c_void_p).value,
-            "name/ordinal " + entry["name"],
-        )
+        resolved = kernel.GetProcAddress(library._handle, entry["ordinal"])
+        if entry["name"] in PINNED_ORDINALS:
+            # SteamShim is the one original ABI export whose name is hidden.
+            check(
+                resolved == export_ordinal(PINNED_ORDINALS[entry["name"]]),
+                "pinned ordinal " + entry["name"],
+            )
+        else:
+            check(
+                resolved == c.cast(getattr(library, entry["name"]), c.c_void_p).value,
+                "name/ordinal " + entry["name"],
+            )
     library.Steam_BConnected.argtypes = [c.c_int, c.c_int]
     library.Steam_BConnected.restype = c.c_uint8
     check(library.Steam_BConnected(17, 23) == 1, "legacy export forwarding")
@@ -357,6 +392,44 @@ try:
     steamid = c.c_uint64()
     owner(apps, c.byref(steamid))
     check(steamid.value == 0x110000100001234, "MSVC hidden return buffer")
+    if args.hide_module:
+        # The first successful CreateInterface is the shim's client hand-off:
+        # it hooks the real client's CreateInterface (MinHook with an original
+        # trampoline) and retires the LoadLibrary/registry redirect hooks. A
+        # later LoadLibrary must therefore return the already loaded real
+        # client again (like GetModuleHandle), and a late lookup of
+        # CreateInterface on that client handle must still reach the shim and
+        # return a wrapped interface.
+        check(
+            kernel.LoadLibraryW(mock) == loaded_client,
+            "HideModule: LoadLibrary returns the real client after hook retirement",
+        )
+        check(
+            kernel.GetModuleHandleW(Path(mock).name) == loaded_client,
+            "HideModule: LoadLibrary and GetModuleHandle agree on the real client after retirement",
+        )
+        kernel.GetProcAddress.argtypes = [c.c_void_p, c.c_char_p]
+        kernel.GetProcAddress.restype = c.c_void_p
+        late_create = kernel.GetProcAddress(loaded_client, b"CreateInterface")
+        check(
+            bool(late_create),
+            "HideModule: late GetProcAddress(CreateInterface) on the real client resolves",
+        )
+        late_apps = None
+        if late_create:
+            late_apps = c.CFUNCTYPE(c.c_void_p, c.c_char_p, c.c_void_p)(late_create)(
+                b"STEAMAPPS_INTERFACE_VERSION009", None
+            )
+        late_subscribed = False
+        if late_apps:
+            late_vtable = c.cast(late_apps, c.POINTER(c.POINTER(c.c_void_p)))[0]
+            late_subscribed = (
+                c.CFUNCTYPE(c.c_uint8, c.c_void_p)(late_vtable[0])(late_apps) == 1
+            )
+        check(
+            late_subscribed,
+            "HideModule: late GetProcAddress(CreateInterface) on the client reaches the shim and wraps",
+        )
     user = library.CreateInterface(b"SteamUser023", None)
     ut = c.cast(user, c.POINTER(c.POINTER(c.c_void_p)))[0]
     c.CFUNCTYPE(c.c_void_p, c.c_void_p, c.c_void_p)(ut[2])(user, c.byref(steamid))

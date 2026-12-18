@@ -36,7 +36,7 @@ param(
 # tests/SteamShim.Loader.Tests with its own fixtures.
 #
 # Requirements: a running, signed-in Steam client and the artifacts from
-# ./build-release.ps1 Build and ./build-release.ps1 Demo.
+# ./build.ps1 and ./steam.ps1 demo.
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3.0
 
@@ -370,20 +370,20 @@ $demoX86Files = @(
 )
 foreach ($name in $demoX64Files) {
     if (!(Test-Path -LiteralPath (Join-Path $DemoX64 $name) -PathType Leaf)) {
-        throw "Missing x64 demo file: $(Join-Path $DemoX64 $name). Run ./build-release.ps1 Demo first."
+        throw "Missing x64 demo file: $(Join-Path $DemoX64 $name). Run ./steam.ps1 demo first."
     }
 }
 if (!$SkipX86) {
     foreach ($name in $demoX86Files) {
         if (!(Test-Path -LiteralPath (Join-Path $DemoX86 $name) -PathType Leaf)) {
-            throw "Missing x86 demo file: $(Join-Path $DemoX86 $name). Run ./build-release.ps1 Demo first."
+            throw "Missing x86 demo file: $(Join-Path $DemoX86 $name). Run ./steam.ps1 demo first."
         }
     }
 }
 
 $loaderX64 = Join-Path $LoaderDir 'SteamShim.Loader.exe'
 if (!(Test-Path -LiteralPath $loaderX64 -PathType Leaf)) {
-    throw "Missing x64 loader: $loaderX64. Run ./build-release.ps1 Build first."
+    throw "Missing x64 loader: $loaderX64. Run ./build.ps1 first."
 }
 $loaderX86 = $null
 foreach ($candidate in @(
@@ -406,13 +406,13 @@ $shimX86 = Join-Path $ShimDir 'x86/SteamShim.dll'
 $overlayX86 = Join-Path $ShimDir 'x86/SteamShim.Overlay.dll'
 foreach ($file in @($shimX64, $overlayX64, $license)) {
     if (!(Test-Path -LiteralPath $file -PathType Leaf)) {
-        throw "Missing SteamShim file: $file. Run ./build-release.ps1 Build first."
+        throw "Missing SteamShim file: $file. Run ./build.ps1 first."
     }
 }
 if (!$SkipX86) {
     foreach ($file in @($shimX86, $overlayX86)) {
         if (!(Test-Path -LiteralPath $file -PathType Leaf)) {
-            throw "Missing x86 SteamShim file: $file. Run ./build-release.ps1 Build first."
+            throw "Missing x86 SteamShim file: $file. Run ./build.ps1 first."
         }
     }
 }
@@ -559,6 +559,9 @@ function Invoke-DemoScenario {
     $loaderArgs.Add('--args')
 
     $demoArgs = [Collections.Generic.List[string]]::new()
+    # Functional and stealth scenarios opt out of the demo's default exposure
+    # audit; the legacy optional exposure split stays available as diagnostics.
+    $demoArgs.Add('--compat')
     $demoArgs.Add('--report'); $demoArgs.Add($reportPath)
     if ($Mode -eq 'functional' -or $Mode -eq 'watch') {
         $demoArgs.Add('--shim-test')
@@ -587,7 +590,9 @@ function Invoke-DemoScenario {
             if ($null -eq $report) { throw 'The no-wait demo did not write a report.' }
             if (!(Wait-ForDemoExit $work 15000)) { throw 'The no-wait demo did not exit.' }
         } else {
-            $report = Wait-ForReport $reportPath 5000
+            # A HideModule direct launch detaches the loader after injection;
+            # the target may still be starting or running its probe.
+            $report = Wait-ForReport $reportPath 30000
             if ($null -eq $report) { throw 'The demo did not write a report.' }
         }
         if ($null -eq $report) { throw 'No demo report is available.' }
@@ -650,7 +655,7 @@ function Invoke-AttachScenario {
     # --wait-shim only proves the DLL is mapped; the loader runs the explicit
     # SteamShim_Attach call after the injection thread returns. Leave it time
     # to install the hooks before Steam initializes.
-    foreach ($argument in @('--probe', '--shim-test', '--wait-shim', '15000', '--start-delay', '2000', '--report', $reportPath)) {
+    foreach ($argument in @('--probe', '--compat', '--shim-test', '--wait-shim', '15000', '--start-delay', '2000', '--report', $reportPath)) {
         $psi.ArgumentList.Add($argument)
     }
     $psi.UseShellExecute = $false
@@ -827,7 +832,7 @@ try {
         Method = 'auto'
         Bootstrap = 'SteamShim_Attach'
         Verify = 'true'
-        Args = "--probe --report `"$iniOnlyReport`""
+        Args = "--probe --compat --report `"$iniOnlyReport`""
         WorkDir = $gameX64
         Log = $iniOnlyLog
         Verbose = 'true'
@@ -839,7 +844,7 @@ try {
         $capture = Start-CapturedProcess $iniOnlyLoader @() $gameX64 $iniOnlyTrace $iniOnlyShimTrace 120000
         if ($capture.TimedOut) { throw 'INI-only loader timed out.' }
         $iniOutput = (Get-TaskText $capture.StandardOutputTask) + "`n" + (Get-TaskText $capture.StandardErrorTask)
-        $iniReport = Wait-ForReport $iniOnlyReport 5000
+        $iniReport = Wait-ForReport $iniOnlyReport 30000
         if ($null -eq $iniReport) { throw 'The INI-only demo did not write a report.' }
         Assert-LoaderOutput $iniOnlyName $iniOutput $capture.ExitCode 'auto' 'x64' 'x64' $false $false $true
         Assert-StealthReport $iniOnlyName 'x64' $gameX64 $iniOnlyData $iniReport

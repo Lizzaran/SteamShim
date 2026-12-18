@@ -11,6 +11,30 @@ import struct
 from pathlib import Path
 
 
+# Public control exports the loader, the demo checks and the native tests call.
+# Their names are product markers and are removed from the final name table
+# (see HIDDEN_EXPORTS), so their ordinals become the stable calling contract.
+# 8 is the historical SteamShim factory ordinal from original-exports.json;
+# 50..55 are pinned here so adding or removing other NativeAOT exports ( for
+# example the debugger contract export ) can never move them.
+PINNED_ORDINALS = {
+    "SteamShim": 8,
+    "SteamShim_Attach": 50,
+    "SteamShim_BootstrapWorker": 51,
+    "SteamShim_Initialize": 52,
+    "SteamShim_LastError": 53,
+    "SteamShim_ResolveExport": 54,
+    "SteamShim_WrapInterface": 55,
+}
+
+# Every export name that exposes the shim contract. The EAT entries ( and thus
+# ordinal calls and the finalize-generated forwarders ) stay; only the name
+# pointer table entries are dropped. Keep in sync with
+# ExposureAudit.IsShimExportName, the loader/demo ordinal constants and
+# tests/SteamShim.Native.Tests/verify_pe.py.
+HIDDEN_EXPORTS = frozenset(PINNED_ORDINALS) | {"DotNetRuntimeContractDescriptor"}
+
+
 def u16(buffer, position):
     return struct.unpack_from("<H", buffer, position)[0]
 
@@ -66,6 +90,19 @@ class PE:
                 "Input must be NativeAOT, without PE forward strings"
             )
             result[name] = (base + ordinal, address)
+        return result
+
+    def export_ordinals(self):
+        """Ordinal -> RVA for every non-empty EAT slot ( names optional )."""
+        rva, size = self.directory(0)
+        o = self.off(rva)
+        base, nfunc, names, eat, npt, ordt = struct.unpack_from("<IIIIII", self.data, o + 16)
+        eat_off = self.off(eat)
+        result = {}
+        for index in range(nfunc):
+            address = u32(self.data, eat_off + index * 4)
+            if address != 0:
+                result[base + index] = address
         return result
 
 
@@ -142,9 +179,11 @@ def finalize(source, destination, attach=True):
     p = PE(data)
     exports = p.exports()
     originals = json.loads(
-        (Path(__file__).resolve().parents[1] / "build/metadata/original-exports.json").read_text()
+        (Path(__file__).resolve().parents[2] / "build/metadata/original-exports.json").read_text()
     )
     assert "SteamShim_ResolveExport" in exports and "SteamShim_Attach" in exports
+    steam_shim_rows = [row for row in originals if row["name"] == "SteamShim"]
+    assert steam_shim_rows and steam_shim_rows[0]["ordinal"] == PINNED_ORDINALS["SteamShim"]
     sec_align = u32(data, p.opt + 32)
     file_align = u32(data, p.opt + 36)
     end = max(
@@ -189,11 +228,29 @@ def finalize(source, destination, attach=True):
             append(code)
             ranges.append((address, end, "forward"))
         assigned[name] = (ordinal, address)
-    extra = max(ordinal for ordinal, _ in assigned.values()) + 1
-    for name, (_, address) in sorted(exports.items()):
-        if name not in assigned:
-            assigned[name] = (extra, address)
+    used = {ordinal for ordinal, _ in assigned.values()}
+    # Pin the control exports BEFORE the remaining NativeAOT extras so their
+    # ordinal numbers are a build contract rather than a side effect of the
+    # alphabetical export order ( DotNetRuntimeContractDescriptor used to sit
+    # below them and removed/added one ordinal when it disappeared ).
+    for name, ordinal in sorted(PINNED_ORDINALS.items()):
+        if name in assigned:
+            continue
+        assert name in exports, f"missing required export {name}"
+        assert ordinal not in used, f"pinned ordinal {ordinal} collides with an original export"
+        assigned[name] = (ordinal, exports[name][1])
+        used.add(ordinal)
+    # Non-pinned NativeAOT extras keep the historical allocation starting at
+    # 45 and skip the pinned slots 50..55.
+    extra = max(row["ordinal"] for row in originals) + 1
+    for name in sorted(exports):
+        if name in assigned:
+            continue
+        while extra in used:
             extra += 1
+        assigned[name] = (extra, exports[name][1])
+        used.add(extra)
+        extra += 1
     # AMD64 unwind metadata for generated stack allocations.
     unwind_forward = append(bytes.fromhex("01 07 02 00 07 01 11 00"), 4)
     unwind_bootstrap = append(bytes.fromhex("01 04 01 00 04 a2 00 00"), 4)
@@ -208,7 +265,21 @@ def finalize(source, destination, attach=True):
     pdata = append(b"".join(struct.pack("<III", *entry) for entry in entries), 4)
     struct.pack_into("<II", data, p.opt + 112 + 3 * 8, pdata, len(entries) * 12)
     # Names are sorted, ordinal numbers retain the original 1..44 mapping.
-    names = sorted(assigned)
+    # The shim's control exports remain reachable by ordinal only: their names
+    # are product markers and are omitted from the name pointer table.
+    missing = set(HIDDEN_EXPORTS) - set(assigned)
+    assert not missing - {"DotNetRuntimeContractDescriptor"}, (
+        f"required hidden exports missing from the image: {sorted(missing)}"
+    )
+    names = sorted(name for name in assigned if name not in HIDDEN_EXPORTS)
+    leaked = [
+        name
+        for name in names
+        if name.lower().startswith("steamshim")
+        or name.lower().startswith("shim_")
+        or name.lower() == "dotnetruntimecontractdescriptor"
+    ]
+    assert not leaked, f"marker export name still visible: {leaked}"
     base = 1
     nfunc = max(value[0] for value in assigned.values())
     export = reserve(40, 4)
@@ -216,9 +287,12 @@ def finalize(source, destination, attach=True):
     npt = reserve(len(names) * 4, 4)
     ordt = reserve(len(names) * 2, 2)
     dll_name = append(b"SteamShim.dll\0")
+    # EAT for every export, including the ordinal-only control exports whose
+    # names are omitted from the name pointer table below.
+    for _name, (ordinal, address) in assigned.items():
+        put32(eat + (ordinal - base) * 4, address)
     for i, name in enumerate(names):
         ordinal, address = assigned[name]
-        put32(eat + (ordinal - base) * 4, address)
         put32(npt + i * 4, append(name.encode() + b"\0"))
         struct.pack_into("<H", blob, ordt - new_rva + i * 2, ordinal - base)
     struct.pack_into(
@@ -253,16 +327,16 @@ def finalize(source, destination, attach=True):
         iat_blob.extend(imports)
         dll_rva = iat_rva + len(iat_blob)
         iat_blob.extend(b"kernel32.dll\0")
-        names = []
+        import_names = []
         for name in (b"CreateThread", b"CloseHandle"):
             iat_blob.extend(bytes(align(len(iat_blob), 2) - len(iat_blob)))
-            names.append(iat_rva + len(iat_blob))
+            import_names.append(iat_rva + len(iat_blob))
             iat_blob.extend(b"\0\0" + name + b"\0")
         iat_blob.extend(bytes(align(len(iat_blob), 8) - len(iat_blob)))
         lookup = iat_rva + len(iat_blob)
-        iat_blob.extend(struct.pack("<QQQ", *names, 0))
+        iat_blob.extend(struct.pack("<QQQ", *import_names, 0))
         iat = iat_rva + len(iat_blob)
-        iat_blob.extend(struct.pack("<QQQ", *names, 0))
+        iat_blob.extend(struct.pack("<QQQ", *import_names, 0))
         struct.pack_into("<IIIII", iat_blob, len(imports) - 40, lookup, 0, 0, dll_rva, iat)
         struct.pack_into("<II", data, p.opt + 112 + 8, iat_rva, len(imports))
         # Preserve the original IAT directory. Windows uses it when protecting
@@ -325,11 +399,21 @@ def finalize(source, destination, attach=True):
         data.extend(bytes(align(len(data), file_align) - len(data)))
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_bytes(data)
-    checked = PE(data).exports()
-    assert all(checked[row["name"]][0] == row["ordinal"] for row in originals)
+    final = PE(data)
+    checked = final.exports()
+    ordinals = final.export_ordinals()
+    for row in originals:
+        assert assigned[row["name"]][0] == row["ordinal"], row
+        if row["name"] in HIDDEN_EXPORTS:
+            assert ordinals.get(row["ordinal"]) == assigned[row["name"]][1], row
+        else:
+            assert checked[row["name"]][0] == row["ordinal"], row
     report = {
         "original_exports": len(originals),
         "total_exports": len(checked),
+        "named_exports": len(checked),
+        "hidden_exports": len(assigned) - len(checked),
+        "pinned_ordinals": {name: PINNED_ORDINALS[name] for name in sorted(PINNED_ORDINALS)},
         "forwarder_thunks": sum(kind == "forward" for _, _, kind in ranges),
         "bootstrap": attach,
         "exception_entries": len(entries),

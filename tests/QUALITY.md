@@ -12,10 +12,10 @@ Run these commands from the repository root in PowerShell 7.
 | `dotnet test tests/SteamShim.Demo.Tests -c Release` | Test the standalone demo offline. See the [demo instructions](../src/SteamShim.Demo/README.md#automated-tests) for NativeAOT and live overlay checks. |
 | `pwsh -File tests/Check-Shim.ps1` | Live x64/x86 checks of the published demo through `SteamShim.Loader.exe` plus the explicit Core/Native checks, including all nine Core interface groups, the AppTicket ownership-ticket path and the AppTicket-disabled pass-through scenario. Needs the `Build` and `Demo` artifacts and a running, signed-in Steam client; see the [demo instructions](../src/SteamShim.Demo/README.md). |
 | `pwsh -File tests/Check-Stealth.ps1` | Live stealth checks of the published demo in normal mode with the demo's anti-injection, anti-tamper and anti-debug protection active: every injection method on x64/x86, cloaking on/off, overlay, bootstrap, verify, no-wait, parent spoofing, an INI-only start, and the functional `--shim-test`/`--attach`/watch paths. Same Steam and artifact requirements. |
-| `./build-release.ps1 Test -Quick` | Launcher and Shell tests plus cleanup of temporary publish folders. No published EXEs or live services required. Add `-NoRestore` after restoring dependencies. |
+| `./test.ps1 -Quick` | Launcher and Shell tests plus cleanup of temporary publish folders. No published EXEs or live services required. Add `-NoRestore` after restoring dependencies. |
 | `dotnet test tests/Desktop.slnf -c Release` | Both MSTest projects in one build. Use `--filter Name=CheckParallelIniSaves` to select an individual case. |
 | `./tests/Check-Desktop.ps1` | The quick checks, performance checks and isolated window tests. Each application must accept its own build ID and reject the other build configuration. Publish both desktop applications first. |
-| `./build-release.ps1 Test` | Full verification, including code generation, formatting, build scripts and API checks. This can change source files. |
+| `./test.ps1` | Full verification, including code generation, formatting, build scripts and API checks. This can change source files. |
 
 [Desktop.slnf](Desktop.slnf) selects the two desktop suites from [Quality.slnx](Quality.slnx). A single test invocation builds their shared dependencies once. The quick task leaves the source tree and release folder alone.
 
@@ -72,7 +72,7 @@ The library round trip and `--seed` in SteamShim.Launcher.Tests use disposable l
 
 ## API snapshots
 
-The `Test` task runs [ContractVerifier](../tools/README.md#api-snapshots) in read-only mode against `tests/Shared/Contracts`. Run `pwsh -File tests/Check-ContractVerifier.ps1` to test its command line, comparisons and file updates independently. The checks use disposable snapshots and sample assemblies with distinct defaults for `null`, `""` and `"null"`.
+The full [test.ps1](../test.ps1) suite runs [ContractVerifier](../tools/README.md#api-snapshots) in read-only mode against `tests/Shared/Contracts`. Run `pwsh -File tests/Check-ContractVerifier.ps1` to test its command line, comparisons and file updates independently. The checks use disposable snapshots and sample assemblies with distinct defaults for `null`, `""` and `"null"`.
 
 ## Local data and callback checks
 
@@ -95,7 +95,7 @@ Run `pwsh -File tests/Check-Build.ps1` to check the entry point, argument handli
 
 The desktop check includes `pwsh -File tests/Check-DesktopStages.ps1`. Run this command alone to test publish cleanup without building either application. It creates isolated folders, keeps an active build open, simulates a terminated publisher and checks that cleanup preserves unmarked folders and invalid markers.
 
-Publish both independent desktop executables with `pwsh -File build-release.ps1 Desktop`. Each staged file must pass the isolated window check and match its source fingerprint before it replaces an earlier release. The hidden tests try to shrink each window to 400 × 300 logical units. They check the icons and minimum sizes of Launcher (880 × 580) and Configurator (880 × 600), adjusted for small displays. Launcher opens a temporary INI through **Open profile** and checks the same six tabs as the standalone editor. The Configurator test also covers validation, the reset button, duplicate IDs and section markers.
+Publish both independent desktop executables with `pwsh -File steam.ps1 desktop`. Each staged file must pass the isolated window check and match its source fingerprint before it replaces an earlier release. The hidden tests try to shrink each window to 400 × 300 logical units. They check the icons and minimum sizes of Launcher (880 × 580) and Configurator (880 × 600), adjusted for small displays. Launcher opens a temporary INI through **Open profile** and checks the same six tabs as the standalone editor. The Configurator test also covers validation, the reset button, duplicate IDs and section markers.
 
 The data suite uses a local HTTP test double for the artwork cache. It verifies offline reuse across restarts, explicit refresh, failed replacements, eviction limits and preservation of unrelated files. Local profile tests cover relinking, a replacement interrupted before the new file exists, damaged journals and concurrent rename attempts.
 

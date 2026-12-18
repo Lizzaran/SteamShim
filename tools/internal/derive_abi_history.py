@@ -24,8 +24,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "tools"))
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import steam_abi  # noqa: E402
 import steam_catalog  # noqa: E402
 import steam_sdk  # noqa: E402
@@ -457,7 +457,7 @@ def main(argv=None):
         help=(
             "Include a local SDK snapshot for this run only after the manifest "
             "snapshots. May be repeated; the label must be unique. Use "
-            "tools/register_snapshot.py to persist a local snapshot in the "
+            "tools/steam-tools.ps1 register-snapshot to persist a local snapshot in the "
             "manifest and header cache."
         ),
     )
@@ -618,7 +618,7 @@ def main(argv=None):
 
     output = {
         "schema": SCHEMA,
-        "generatedBy": "tools/derive_abi_history.py",
+        "generatedBy": "tools/internal/derive_abi_history.py",
         "catalogSource": "build/metadata/steam-methods.json",
         "importedCatalogSource": "build/metadata/imported-methods.json",
         "sources": sources,

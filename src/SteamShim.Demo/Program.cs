@@ -7,17 +7,17 @@ namespace SteamShim.Demo;
 internal sealed record Options(bool Probe, string? Report, int Seconds, string? Capture, bool OpenOverlay)
 {
     public bool ShimTest { get; init; }
-    public bool Strict { get; init; }
+    public bool Compatibility { get; init; }
     public int WaitShimMs { get; init; }
     public int StartDelayMs { get; init; }
-    public bool AllowShimModules => ShimTest && !Strict;
+    public bool AllowShimModules => ShimTest;
 
     public static Options Parse(string[] args)
     {
         bool probe = false;
         bool openOverlay = false;
         bool shimTest = false;
-        bool strict = false;
+        bool compatibility = false;
         int seconds = 0;
         int waitShim = 0;
         int startDelay = 0;
@@ -36,8 +36,8 @@ internal sealed record Options(bool Probe, string? Report, int Seconds, string? 
                 case "--shim-test":
                     shimTest = true;
                     break;
-                case "--strict":
-                    strict = true;
+                case "--compat":
+                    compatibility = true;
                     break;
                 case "--report" when i + 1 < args.Length:
                     report = OutputPath(args[++i], ".json");
@@ -65,23 +65,19 @@ internal sealed record Options(bool Probe, string? Report, int Seconds, string? 
                     break;
                 default:
                     throw new ArgumentException(
-                        "SteamShim.Demo [--probe | --seconds 1..3600] [--report FILE.json] [--capture FILE.png] [--open-overlay] [--shim-test] [--strict: mandatory exposure checks, exit 3, not combinable with --shim-test] [--wait-shim 1..60000] [--start-delay 0..60000]"
+                        "SteamShim.Demo [--probe | --seconds 1..3600] [--report FILE.json] [--capture FILE.png] [--open-overlay] [--shim-test] [--compat: functional compatibility profile; disables the default exposure audit and restores legacy optional exposure checks] [--wait-shim 1..60000] [--start-delay 0..60000]"
                     );
             }
         }
 
         if (probe && (seconds != 0 || capture != null || openOverlay))
             throw new ArgumentException("--probe does not create a window.");
-        if (strict && shimTest)
-            throw new ArgumentException(
-                "--strict and --shim-test select different profiles and cannot be combined."
-            );
         if (!shimTest && (waitShim != 0 || startDelay != 0))
             throw new ArgumentException("--wait-shim and --start-delay require --shim-test.");
         return new(probe, report, seconds, capture, openOverlay)
         {
             ShimTest = shimTest,
-            Strict = strict,
+            Compatibility = compatibility,
             WaitShimMs = waitShim,
             StartDelayMs = startDelay,
         };
@@ -122,9 +118,6 @@ internal sealed record Snapshot(
     public int LicenseEvents { get; init; }
     public ShimTestResult? Shim { get; init; }
 
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public StrictAuditResult? Strict { get; init; }
-
     public uint ExpectedAppId => Product.AppId;
     public uint DlcAppId => Product.DlcId;
     public string Architecture => Environment.Is64BitProcess ? "x64" : "x86";
@@ -132,9 +125,7 @@ internal sealed record Snapshot(
     public int ExitCode =>
         Status switch
         {
-            "ready" => Strict is { Passed: false } ? 3
-            : Shim is { Passed: false } ? ShimTest.FailureExitCode
-            : 0,
+            "ready" => Shim is { Passed: false } ? ShimTest.FailureExitCode : 0,
             "integrityFailed" => 3,
             "wrongApp"
             or "noLicense"
@@ -175,7 +166,6 @@ internal sealed record Snapshot(
             LicenseChecks = steam.LicenseChecks,
             LicenseEvents = steam.LicenseEvents,
             Shim = shim,
-            Strict = files.Strict,
         };
 
     public string Json() => JsonSerializer.Serialize(this, ReportJson.Default.Snapshot);
@@ -257,14 +247,14 @@ internal static class Program
             ShimTest.TraceStartup(
                 $"runtime protection post-Steam complete: finding={files.ProtectionFinding ?? "none"}, failure={files.Failure ?? "none"}"
             );
-            if (options.Strict)
+            if (!options.Compatibility && !options.ShimTest)
             {
-                StrictAuditResult strict = files.Passed
-                    ? ExposureAudit.RunStrict(steam, files.Runtime)
-                    : StrictAuditResult.NotRun($"integrity failed first ({files.Failure ?? "unknown"})");
-                files = files with { Strict = strict };
+                ExposureAuditResult audit = files.Passed
+                    ? ExposureAudit.RunAudit(steam, files.Runtime)
+                    : ExposureAuditResult.NotRun($"integrity failed first ({files.Failure ?? "unknown"})");
+                files = files with { Checks = audit.Checks };
                 ShimTest.TraceStartup(
-                    $"strict exposure profile complete: passed={strict.Passed}, failed={strict.FailedCount}"
+                    $"exposure audit complete: passed={audit.Passed}, failed={audit.FailedCount}"
                 );
             }
             if (!files.Passed)
@@ -274,7 +264,7 @@ internal static class Program
             {
                 ShimTest.TraceStartup("shim test stage");
                 shim = files.Passed
-                    ? ShimTest.Run(steam, files.Runtime)
+                    ? ShimTest.Run(steam, files.Runtime, options.Compatibility)
                     : ShimTest.NotRun($"integrity:{files.Failure}");
                 ShimTest.TraceStartup($"shim test stage complete: passed={shim.Passed}");
             }
@@ -295,12 +285,12 @@ internal static class Program
                                 + $"EXE {files.Executable} · Signature {files.Signature}\n"
                                 + $"Steam API {files.SteamApi} · raylib.dll {files.Raylib}\n"
                                 + $"DLL protection {windows.DllRestrictionsActive} · CFG {windows.ControlFlowGuard}"
-                        : files.Failure == "strict" && files.Strict is { Passed: false } strict
-                            ? $"Strict exposure profile detected {strict.FailedCount} problem(s).\n"
+                        : files.Failure == "exposure" && files.Checks is { Length: > 0 } auditChecks
+                            ? $"Exposure audit detected {auditChecks.Count(check => check.Status != "passed")} problem(s).\n"
                                 + string.Join(
                                     "\n",
-                                    strict
-                                        .Checks.Where(check => check.Status != "passed")
+                                    auditChecks
+                                        .Where(check => check.Status != "passed")
                                         .Select(check => $"{check.Name}: {check.Detail}")
                                         .Take(8)
                                 )

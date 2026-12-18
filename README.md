@@ -21,7 +21,8 @@ The offline tests provide no x86 compatibility guarantee.
 | `src/SteamShim.Launcher` | `SteamShim.Launcher.exe` owns the library window, game records, artwork cache and profile integration. |
 | `src/SteamShim.Shell` | Shared Avalonia editor, dialogs, styles, profile storage and store search. See the [desktop guide](src/SteamShim.Shell/README.md). |
 | `src/SteamShim.Common` | Shared INI models, key schema and atomic file writes used by the desktop and runtime projects without an Avalonia dependency |
-| [build-release.ps1](build-release.ps1) | Entry point for all build tasks |
+| [steam.ps1](steam.ps1) | Single entry point for build, test, release and tool commands |
+| [build.ps1](build.ps1), [test.ps1](test.ps1), [release.ps1](release.ps1) | Dedicated wrappers for the common workflows |
 | `build/` | Internal scripts, build settings and generator inputs |
 | `tests/` | One `SteamShim.<Component>.Tests` directory per suite. Shared helpers and contract snapshots live in `tests/Shared`. See [test notes](tests/QUALITY.md). |
 | [tools/](tools/README.md) | Code generators, API verification and optional development utilities |
@@ -76,19 +77,25 @@ Configurator and Launcher each own their entry point. They share the Avalonia co
 
 ## Build
 
-Run [build-release.ps1](build-release.ps1) from PowerShell 7 or later. Run
-`./build-release.ps1 Help` for the available tasks and options.
+Run [steam.ps1](steam.ps1) from PowerShell 7 or later. Run
+`./steam.ps1 help` for the available commands and options. The scripts
+[build.ps1](build.ps1), [test.ps1](test.ps1) and [release.ps1](release.ps1)
+can also be called directly and accept the same options.
 
-| Task | Result |
+| Command | Result |
 |---|---|
-| `./build-release.ps1` | Replace `release/` with the finished package. Add `-Zip` for an archive in the same folder or `-SkipGui` to omit both desktop apps. |
-| `./build-release.ps1 Build` | Update the development distributions and test fixtures in `artifacts/` without changing `release/`. |
-| `./build-release.ps1 Desktop` | Publish and verify both desktop apps, or select one with `-Application Launcher` or `-Application Configurator`. |
-| `./build-release.ps1 Test -Quick` | Run the isolated Launcher and Shell tests and check desktop staging. No desktop publish is required. |
-| `./build-release.ps1 Test` | Run the full verification pipeline. This includes generation and formatting and can change source files. |
-| `./build-release.ps1 Format -Check` | Check formatting. Omit `-Check` to apply the changes. |
-| `./build-release.ps1 Generate` | Refresh generated sources and format the project. |
-| `./build-release.ps1 Import -SdkDirectory <dir> -Label <label>` | Import a local SDK snapshot into the catalog and ABI history, regenerate generated sources, then run the full verification pipeline. Add `-SkipTest` to skip verification or `-DryRun` to inspect the import without writing. |
+| `./release.ps1` | Build and replace `release/` with the finished package. Add `-Zip` for an archive in the same folder or `-SkipGui` to omit both desktop apps. |
+| `./build.ps1` | Update the development distributions and test fixtures in `artifacts/` without changing `release/`. |
+| `./steam.ps1 desktop` | Publish and verify both desktop apps, or select one with `-Application Launcher` or `-Application Configurator`. |
+| `./test.ps1 -Quick` | Run the isolated Launcher and Shell tests and check desktop staging. No desktop publish is required. |
+| `./test.ps1` | Run the full verification pipeline. This includes generation and formatting and can change source files. |
+| `./test.ps1 -Offline` | Run the offline suites without a published desktop app; add `-CheckX86` for the managed and Native x86 suites. |
+| `./test.ps1 -Live` | Run the live shim checks against the demo and a signed-in Steam client. |
+| `./test.ps1 -Stealth` | Run the live stealth checks against the demo and a signed-in Steam client. |
+| `./test.ps1 -Loader` | Run the deterministic Loader option and INI checks. |
+| `./steam.ps1 format -Check` | Check formatting. Omit `-Check` to apply the changes. |
+| `./steam.ps1 generate` | Refresh generated sources and format the project. |
+| `./steam.ps1 import -SdkDirectory <dir> -Label <label>` | Import a local SDK snapshot into the catalog and ABI history, regenerate generated sources, then run the full verification pipeline. Add `-SkipTest` to skip verification or `-DryRun` to inspect the import without writing. |
 
 Keep personal files outside `release/`. The default task publishes in Release
 configuration, reuses up-to-date build intermediates and skips the development
@@ -108,7 +115,7 @@ Keep local settings outside the generated output directories.
   An explicit `-SkipGui` still excludes both apps. The options can be combined.
 - By default, missing optional x86 libraries produce warnings. A desktop
   publish failure omits both applications and prints a warning. The separate
-  `Desktop` task always treats a publish failure as an error.
+  `steam.ps1 desktop` command always treats a publish failure as an error.
 
 The desktop apps favor executable size and are compressed with the repository's
 [UPX 5.3.1](dependencies/UPX/dependency.json) tool when published.
@@ -166,7 +173,7 @@ The editor asks whether to save, discard or cancel before switching files or clo
 - **Native x86 checks** (`tests/Check-NativeX86.ps1`) run the generated Thiscall adapters and stack-arity variants in a real 32-bit process. The full pipeline and `Check-ManagedX86.ps1` include them.
 - **Overlay checks** (`tests/SteamShim.Overlay.Tests`) run offline with test doubles.
 - **Loader tests** are a separate suite. The offline checks do not run them.
-- **Full pipeline** (`./build-release.ps1 Test`) runs evidence checks → generation → build → contracts →
+- **Full pipeline** (`./test.ps1`) runs evidence checks → generation → build → contracts →
   NativeAOT publish → PE finalization/verification → native smoke, the SDK
   lifetime probe, the protocol snapshot against the frozen contract and the
   Native x86 runtime checks.
@@ -179,14 +186,28 @@ The editor asks whether to save, discard or cancel before switching files or clo
   injection method on x64/x86, `HideModule`, overlay, bootstrap, verify, no-wait, parent
   spoofing, an INI-driven start and the functional `--shim-test`/`--attach`/watch paths.
   They need the same artifacts and a running, signed-in Steam client.
-- **Exposure diagnostics and strict profile:** `SteamShim.Demo --shim-test` reports the
-  `exposure.*` checks (client signature/publisher, interface/vtable origin, exports,
+- **Exposure diagnostics:** `SteamShim.Demo --shim-test` reports the
+  12 `exposure.*` checks (client signature/publisher, interface/vtable origin, exports,
   `LoadLibraryW`/`GetModuleHandleW` consistency, client-path environment, registry redirect,
   mapped image, inline hooks, thread descriptions/start images, local artifacts, Steam App ID,
-  loader) as non-blocking optional findings. `SteamShim.Demo --strict` turns the same checks
-  plus `detection.environment`/`detection.ini-map` into mandatory findings without the
-  `--shim-test` whitelist; a hit yields `status="integrityFailed"` and exit code 3. The two
-  profiles are mutually exclusive.
+  loader). By default, `--shim-test` makes all 12 required `shim.checks` entries regardless of
+  `[Misc] HideModule`; a finding fails `shim.passed` and yields exit code 6, and
+  `optionalChecks` stays empty. Normal demo runs also execute the exposure audit by default
+  without a shim whitelist: all 12 exposure checks plus `detection.environment` and
+  `detection.ini-map` (14 checks) are mandatory and are serialized under `integrity.checks`;
+  a finding sets `integrity.failure="exposure"`, `status="integrityFailed"` and exit code 3.
+  There is no separate `--strict` profile or flag anymore. `--compat` explicitly opts out for
+  the functional test harnesses and disables the normal-run audit: with `HideModule=false`
+  all 12 exposure checks are non-blocking optional findings under `--shim-test`; with
+  `HideModule=true` exactly seven are required (`client-path-env`, `registry-redirect`,
+  `steam-app-id`, `client-signature`, `client-exports`, `client-handle` and `hooks`) and the
+  remaining five stay optional. Under `HideModule=true`, direct launches let the loader detach
+  after successful injection, so `exposure.loader` is clean by default; a clean stealth
+  deployment (payload and loader outside the game folder, explicit/Map configuration,
+  `DataDirectory` outside `%LOCALAPPDATA%\SteamShim`, no stale local data) keeps
+  `exposure.local-artifacts` clean. The structural checks `interface-origin`, `hidden-image`
+  and `overlay-thread` remain red by design on default hidden runs without rebranding the
+  modules/exports; `--compat` is intended only for functional test harnesses.
 - **HideModule and the Launcher test launch:** when a game profile sets
   `[Misc] HideModule=true`, the Add Game test launch suppresses `SHIM_DEBUG_LOG` /
   `STEAMSHIM_QUIET` and its temporary shim trace by default. It then checks loader health and

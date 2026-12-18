@@ -1,6 +1,6 @@
 {
   "schema": "steamshim.abi-history/2",
-  "generatedBy": "tools/derive_abi_history.py",
+  "generatedBy": "tools/internal/derive_abi_history.py",
   "catalogSource": "build/metadata/steam-methods.json",
   "importedCatalogSource": "build/metadata/imported-methods.json",
   "sources": [

@@ -6,7 +6,7 @@ public static unsafe partial class Native
 {
     // Live slot registry: extracts ( family, method ) -> vtable slot at RUNTIME
     // from the GAME'S OWN steam_api64.dll - the same thunk analysis as
-    // tools/generate_flat_registry.py, just inside the target process. Even
+    // tools/internal/generate_flat_registry.py, just inside the target process. Even
     // brand-new interface versions are handled correctly right away: the
     // authoritative source ( the flat thunks of the DLL the game links
     // against ) travels along in the game process. If it is missing, the

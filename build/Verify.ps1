@@ -52,7 +52,7 @@ try {
         & (Join-Path $PSScriptRoot 'Generate.ps1') -DotNetExecutable $DotNetExecutable -ArtifactsDirectory $ArtifactsDirectory -NoRestore
     }
     Invoke-BuildStep 'Evidence tool checks' {
-        Invoke-Checked python @((Join-Path $taskRoot 'tools\derive_abi_history.py'),'--download-only')
+        Invoke-Checked python @((Join-Path $taskRoot 'tools\internal\derive_abi_history.py'),'--download-only')
         Invoke-Checked python @((Join-Path $taskRoot 'tests\SteamShim.Native.Tests\catalog_import_checks.py'))
         Invoke-Checked python @((Join-Path $taskRoot 'tests\SteamShim.Native.Tests\struct_layout_checks.py'))
         Invoke-Checked python @((Join-Path $taskRoot 'tests\SteamShim.Native.Tests\snapshot_register_checks.py'))
@@ -83,7 +83,7 @@ try {
     $nativeDll = Join-Path $outputRoot 'SteamShim.dll'
     $overlayPublish = Join-Path $workRoot 'SteamShim.Overlay'
     Invoke-BuildStep 'Package and verify native DLLs' {
-        Invoke-Checked python @((Join-Path $taskRoot 'tools\finalize_pe.py'),(Join-Path $workRoot 'SteamShim.Native\SteamShim.dll'),$nativeDll)
+        Invoke-Checked python @((Join-Path $taskRoot 'tools\internal\finalize_pe.py'),(Join-Path $workRoot 'SteamShim.Native\SteamShim.dll'),$nativeDll)
         # MinHook is linked statically into SteamShim.dll - no hook DLL ships.
         Copy-Item -LiteralPath (Join-Path $workRoot 'SteamShim.Native\MinHook-LICENSE.txt') -Destination $outputRoot -Force
         Copy-Item -LiteralPath (Join-Path $overlayPublish 'SteamShim.Overlay.dll'),(Join-Path $taskRoot 'src\SteamShim.Overlay\SteamShim.Overlay.h') -Destination $outputRoot -Force

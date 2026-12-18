@@ -98,10 +98,7 @@ public sealed partial class DemoTests
             SubKeys.Add(subKey);
             Views.Add(viewFlags);
             RequestedValues.Add([.. valueNames]);
-            values =
-                subKey == @"Software\Valve\Steam\ActiveProcess" && viewFlags == 0x0100
-                    ? Values
-                    : [];
+            values = subKey == @"Software\Valve\Steam\ActiveProcess" && viewFlags == 0x0100 ? Values : [];
             return true;
         }
     }
@@ -122,24 +119,33 @@ public sealed partial class DemoTests
         "exposure.loader",
     ];
 
-    private static readonly string[] StrictCheckNames =
+    private static readonly string[] AuditCheckNames =
     [
         .. ExposureCheckNames,
         "detection.environment",
         "detection.ini-map",
     ];
 
-    private StrictAuditResult RunStrict(FakeExposureProbe probe)
+    private static readonly string[] PermanentOptionalExposureNames =
+    [
+        "exposure.interface-origin",
+        "exposure.hidden-image",
+        "exposure.overlay-thread",
+        "exposure.local-artifacts",
+        "exposure.loader",
+    ];
+
+    private ExposureAuditResult RunAudit(FakeExposureProbe probe)
     {
         using var session = new SteamSession();
-        return ExposureAudit.RunStrict(session, null, probe);
+        return ExposureAudit.RunAudit(session, null, probe);
     }
 
     private void CheckExposureFailure(string expectedName, Action<FakeExposureProbe> configure)
     {
         var probe = FakeExposureProbe.Clear();
         configure(probe);
-        var result = RunStrict(probe);
+        var result = RunAudit(probe);
         var failed = result.Checks.FirstOrDefault(check => check.Name == expectedName);
         Check(
             !result.Passed && failed is { Status: "failed" } && !string.IsNullOrWhiteSpace(failed.Detail),
@@ -157,16 +163,16 @@ public sealed partial class DemoTests
     }
 
     [TestMethod]
-    public void StrictAuditExposesAllSignalNamesAndPassesCleanState()
+    public void DefaultAuditExposesAllSignalNamesAndPassesCleanState()
     {
         var probe = FakeExposureProbe.Clear();
-        var result = RunStrict(probe);
+        var result = RunAudit(probe);
         Check(
             result.Passed,
-            $"Clean strict state failed: {string.Join(" | ", result.Checks.Where(check => check.Status != "passed").Select(check => $"{check.Name}={check.Detail}"))}"
+            $"Clean audit state failed: {string.Join(" | ", result.Checks.Where(check => check.Status != "passed").Select(check => $"{check.Name}={check.Detail}"))}"
         );
         Check(
-            result.Checks.Select(check => check.Name).SequenceEqual(StrictCheckNames),
+            result.Checks.Select(check => check.Name).SequenceEqual(AuditCheckNames),
             "All exposure and required detection checks are present in the documented order"
         );
         Check(
@@ -176,8 +182,8 @@ public sealed partial class DemoTests
             "Every clean check is a passed exposure or detection check"
         );
         Check(
-            result.PassedCount == StrictCheckNames.Length && result.FailedCount == 0,
-            "Strict summary counts"
+            result.PassedCount == AuditCheckNames.Length && result.FailedCount == 0,
+            "Audit summary counts"
         );
         Check(
             ExposureAudit.Definitions.Select(definition => definition.Name).SequenceEqual(ExposureCheckNames)
@@ -187,7 +193,224 @@ public sealed partial class DemoTests
     }
 
     [TestMethod]
-    public void StrictAuditDetectsEachExposureVector()
+    public void HideModulePromotesExactlyTheSevenConfiguredExposureChecks()
+    {
+        string[] expected =
+        [
+            "exposure.client-path-env",
+            "exposure.registry-redirect",
+            "exposure.steam-app-id",
+            "exposure.client-signature",
+            "exposure.client-exports",
+            "exposure.client-handle",
+            "exposure.hooks",
+        ];
+        Check(
+            ExposureAudit.HideModuleRequiredNames.SequenceEqual(expected),
+            "The HideModule promotion list is the confirmed seven-check set"
+        );
+        Check(
+            expected.All(name => ExposureAudit.Definitions.Any(definition => definition.Name == name)),
+            "Every promoted name exists in the exposure definitions"
+        );
+        Check(
+            ExposureAudit
+                .Definitions.Where(definition =>
+                    !ExposureAudit.IsRequiredWithHideModule(definition.Name, hideModule: true)
+                )
+                .Select(definition => definition.Name)
+                .SequenceEqual(PermanentOptionalExposureNames),
+            "The remaining five exposure checks stay permanently optional"
+        );
+        Check(
+            ExposureAudit.Definitions.All(definition =>
+                !ExposureAudit.IsRequiredWithHideModule(definition.Name, hideModule: false)
+            ),
+            "Without HideModule every exposure check remains optional"
+        );
+        Check(
+            ExposureAudit.HideModuleRequiredNames.All(name =>
+                ExposureAudit.IsRequiredWithHideModule(name, hideModule: true)
+            ),
+            "All seven promoted names query as required with HideModule"
+        );
+        Check(
+            ExposureAudit.Definitions.All(definition =>
+                ExposureAudit.IsRequiredWithCompatibility(
+                    definition.Name,
+                    hideModule: false,
+                    compatibility: true
+                ) == ExposureAudit.IsRequiredWithHideModule(definition.Name, hideModule: false)
+                && ExposureAudit.IsRequiredWithCompatibility(
+                    definition.Name,
+                    hideModule: true,
+                    compatibility: true
+                ) == ExposureAudit.IsRequiredWithHideModule(definition.Name, hideModule: true)
+            ),
+            "Compatibility mode preserves the legacy HideModule promotion rules"
+        );
+        Check(
+            ExposureAudit.Definitions.All(definition =>
+                ExposureAudit.IsRequiredWithCompatibility(
+                    definition.Name,
+                    hideModule: false,
+                    compatibility: false
+                )
+                && ExposureAudit.IsRequiredWithCompatibility(
+                    definition.Name,
+                    hideModule: true,
+                    compatibility: false
+                )
+            ),
+            "Default shim-test requires every exposure check regardless of HideModule"
+        );
+    }
+
+    [TestMethod]
+    public void HideModuleExposureRegistrationChangesBlockingAndExitCode()
+    {
+        ShimTestResult Build(FakeExposureProbe probe, bool hideModule, bool compatibility = true)
+        {
+            using var session = new SteamSession();
+            var context = new ExposureContext(session, null, probe);
+            var required = new List<ShimCheck> { new("native", "native.vtable", "passed", "All slots") };
+            var optional = new List<ShimCheck>();
+            foreach (var definition in ExposureAudit.Definitions)
+            {
+                ExposureOutcome outcome = ExposureAudit.EvaluateSafely(definition, context);
+                var check = new ShimCheck(
+                    definition.Category,
+                    definition.Name,
+                    outcome.Passed ? "passed" : "failed",
+                    outcome.Detail
+                );
+                if (ExposureAudit.IsRequiredWithCompatibility(definition.Name, hideModule, compatibility))
+                    required.Add(check);
+                else
+                    optional.Add(check);
+            }
+            return new(@"C:\Game\SteamShim.dll", null, [.. required]) { OptionalChecks = [.. optional] };
+        }
+
+        var clearHidden = Build(FakeExposureProbe.Clear(), hideModule: true);
+        Check(
+            clearHidden.Passed
+                && clearHidden.Checks.Length == 1 + ExposureAudit.HideModuleRequiredNames.Count
+                && clearHidden.OptionalChecks.Length == PermanentOptionalExposureNames.Length
+                && clearHidden.OptionalFailedCount == 0,
+            "HideModule=true registers 1 base + 7 required checks and 5 optional checks"
+        );
+        Check(
+            ExposureAudit.HideModuleRequiredNames.All(name =>
+                clearHidden.Checks.Count(check => check.Name == name) == 1
+                && clearHidden.OptionalChecks.All(check => check.Name != name)
+            ),
+            "Promoted checks are required exactly once and not duplicated in optionalChecks"
+        );
+        Check(
+            clearHidden
+                .OptionalChecks.Select(check => check.Name)
+                .SequenceEqual(PermanentOptionalExposureNames),
+            "Only the five permanent checks remain in optionalChecks under HideModule"
+        );
+        Check(
+            (ExampleReport() with { Shim = clearHidden }).ExitCode == 0,
+            "A clean HideModule shim test keeps exit code 0"
+        );
+
+        var hookProbe = FakeExposureProbe.Clear();
+        hookProbe.Hooks = new("detected", "inlineHook:kernel32.dll!LoadLibraryW");
+        var failedHidden = Build(hookProbe, hideModule: true);
+        Check(
+            !failedHidden.Passed
+                && failedHidden.FailedCount == 1
+                && failedHidden.Checks.Any(check =>
+                    check.Name == "exposure.hooks" && check.Status == "failed"
+                )
+                && failedHidden.OptionalChecks.All(check => check.Name != "exposure.hooks")
+                && failedHidden.OptionalChecks.Length == PermanentOptionalExposureNames.Length,
+            "A detected hook is a required failure under HideModule=true and is not optional"
+        );
+        Check(
+            (ExampleReport() with { Shim = failedHidden }).ExitCode == ShimTest.FailureExitCode,
+            "A failed promoted exposure check keeps the shim-test exit code 6"
+        );
+
+        var failedVisible = Build(hookProbe, hideModule: false);
+        Check(
+            failedVisible.Passed
+                && failedVisible.FailedCount == 0
+                && failedVisible.OptionalFailedCount == 1
+                && failedVisible.Checks.All(check => check.Name == "native.vtable")
+                && failedVisible.OptionalChecks.Length == ExposureAudit.Definitions.Count
+                && failedVisible.OptionalChecks.Any(check =>
+                    check.Name == "exposure.hooks" && check.Status == "failed"
+                ),
+            "The same hook finding stays optional under HideModule=false"
+        );
+        Check(
+            (ExampleReport() with { Shim = failedVisible }).ExitCode == 0,
+            "An optional exposure failure keeps exit code 0"
+        );
+
+        var defaultClean = Build(FakeExposureProbe.Clear(), hideModule: false, compatibility: false);
+        Check(
+            defaultClean.Passed
+                && defaultClean.Checks.Length == 1 + ExposureAudit.Definitions.Count
+                && defaultClean.OptionalChecks.Length == 0
+                && defaultClean.FailedCount == 0,
+            "Default shim-test requires all 12 exposure checks with no optional entries"
+        );
+        Check(
+            ExposureAudit.Definitions.All(definition =>
+                defaultClean.Checks.Any(check => check.Name == definition.Name && check.Status == "passed")
+            ),
+            "Every exposure check is a required shim.checks entry by default"
+        );
+        Check(
+            (ExampleReport() with { Shim = defaultClean }).ExitCode == 0,
+            "A clean default shim-test keeps exit code 0"
+        );
+        var defaultHook = Build(hookProbe, hideModule: false, compatibility: false);
+        Check(
+            !defaultHook.Passed
+                && defaultHook.OptionalChecks.Length == 0
+                && defaultHook.Checks.Any(check =>
+                    check.Name == "exposure.hooks" && check.Status == "failed"
+                ),
+            "A hook finding is required by default even without HideModule"
+        );
+        Check(
+            (ExampleReport() with { Shim = defaultHook }).ExitCode == ShimTest.FailureExitCode,
+            "A failed default exposure check yields shim-test exit code 6"
+        );
+        var compatVisible = Build(hookProbe, hideModule: false);
+        Check(
+            compatVisible.Passed && compatVisible.OptionalFailedCount == 1,
+            "Compatibility mode keeps non-HideModule exposure findings non-blocking"
+        );
+    }
+
+    [TestMethod]
+    public void ExposureEvaluationErrorsNeverLeakExceptionDetails()
+    {
+        using var session = new SteamSession();
+        var context = new ExposureContext(session, null, FakeExposureProbe.Clear());
+        var throwing = new ExposureDefinition(ExposureAudit.Category, "exposure.throwing", _ =>
+            throw new InvalidOperationException("secret-detail")
+        );
+        ExposureOutcome outcome = ExposureAudit.EvaluateSafely(throwing, context);
+        Check(
+            !outcome.Passed
+                && outcome.Detail == ExposureAudit.InternalFailureDetail
+                && !outcome.Detail.Contains("secret-detail", StringComparison.Ordinal)
+                && !outcome.Detail.Contains(nameof(InvalidOperationException), StringComparison.Ordinal),
+            "A throwing exposure check becomes a generic internal failure"
+        );
+    }
+
+    [TestMethod]
+    public void AuditDetectsEachExposureVector()
     {
         CheckExposureFailure("exposure.client-signature", probe =>
             probe.Client = probe.Client with
@@ -369,7 +592,7 @@ public sealed partial class DemoTests
             null
         );
         probe.Threads.Add(new(8, "Steam client", 0x9000, TestClientPath));
-        var result = RunStrict(probe);
+        var result = RunAudit(probe);
         Check(
             result.Passed,
             $"Legitimate artifacts must not fail: {string.Join(" | ", result.Checks.Where(check => check.Status != "passed").Select(check => $"{check.Name}={check.Detail}"))}"
@@ -388,7 +611,7 @@ public sealed partial class DemoTests
             )
         );
         Check(
-            RunStrict(heapTable).Passed,
+            RunAudit(heapTable).Passed,
             "A heap vtable whose methods are Valve-signed code is a legitimate wrapper"
         );
     }
@@ -445,13 +668,11 @@ public sealed partial class DemoTests
         var partial = new StringBuilder(32768);
         partial.Append("SteamShim.dll");
         Check(
-            NativeExposureProbe.ReportedPath(partial, (uint)partial.Length, 32768)
-                == "SteamShim.dll",
+            NativeExposureProbe.ReportedPath(partial, (uint)partial.Length, 32768) == "SteamShim.dll",
             "A consistent reported length is converted"
         );
         Check(
-            NativeExposureProbe.ReportedPath(partial, (uint)partial.Length + 4096, 32768)
-                == "",
+            NativeExposureProbe.ReportedPath(partial, (uint)partial.Length + 4096, 32768) == "",
             "A reported length longer than the written buffer is rejected"
         );
         Check(
@@ -469,7 +690,8 @@ public sealed partial class DemoTests
         try
         {
             Check(
-                NativeExposureProbe.ModulePathForTesting(kernel)
+                NativeExposureProbe
+                    .ModulePathForTesting(kernel)
                     .EndsWith("kernel32.dll", StringComparison.OrdinalIgnoreCase),
                 "A normal module still resolves through GetModuleFileNameW"
             );
@@ -491,25 +713,14 @@ public sealed partial class DemoTests
         {
             Values =
             [
-                new(
-                    "SteamClientDll",
-                    @"C:\Test\SteamShim.dll",
-                    @"C:\Test\steamclient.dll",
-                    null
-                ),
-                new(
-                    "SteamClientDll64",
-                    @"C:\Test\steamclient64.dll",
-                    @"D:\Other\steamclient64.dll",
-                    null
-                ),
+                new("SteamClientDll", @"C:\Test\SteamShim.dll", @"C:\Test\steamclient.dll", null),
+                new("SteamClientDll64", @"C:\Test\steamclient64.dll", @"D:\Other\steamclient64.dll", null),
             ],
         };
         var observations = new NativeExposureProbe(accessor).ObserveRegistry();
         Check(
             accessor.SubKeys.Count == 2
-                && accessor
-                    .SubKeys.All(key => key == @"Software\Valve\Steam\ActiveProcess"),
+                && accessor.SubKeys.All(key => key == @"Software\Valve\Steam\ActiveProcess"),
             "The registry probe opens ActiveProcess in both views"
         );
         Check(
@@ -536,7 +747,10 @@ public sealed partial class DemoTests
         var redirected = ExposureAudit.EvaluateRegistry(observations);
         Check(
             !redirected.Passed
-                && redirected.FailDetail.Contains("Win32 API returned SteamShim path", StringComparison.Ordinal)
+                && redirected.FailDetail.Contains(
+                    "Win32 API returned SteamShim path",
+                    StringComparison.Ordinal
+                )
                 && redirected.FailDetail.Contains("!= direct NtQueryValueKey", StringComparison.Ordinal),
             $"Shim path and API/direct mismatch fail: {redirected.FailDetail}"
         );
@@ -545,12 +759,7 @@ public sealed partial class DemoTests
         {
             Values =
             [
-                new(
-                    "SteamClientDll64",
-                    @"C:\Test\steamclient64.dll",
-                    @"D:\Other\steamclient64.dll",
-                    null
-                ),
+                new("SteamClientDll64", @"C:\Test\steamclient64.dll", @"D:\Other\steamclient64.dll", null),
             ],
         };
         var mismatchObservations = new NativeExposureProbe(mismatchAccessor).ObserveRegistry();
@@ -563,45 +772,39 @@ public sealed partial class DemoTests
     }
 
     [TestMethod]
-    public void StrictFailureBlocksAndSerializesWhileOptionalFailureDoesNot()
+    public void AuditFailureBlocksAndSerializesInIntegrityWhileOptionalFailureDoesNot()
     {
         var probe = FakeExposureProbe.Clear();
         probe.Hooks = new("detected", "inlineHook:kernel32.dll!LoadLibraryW");
-        var strict = RunStrict(probe);
-        Check(!strict.Passed && strict.FailedCount == 1, "One detected hook fails strict");
+        var audit = RunAudit(probe);
+        Check(!audit.Passed && audit.FailedCount == 1, "One detected hook fails the audit");
 
-        var files = Development with { Strict = strict };
-        Check(!files.Passed && files.Failure == "strict", "Strict failure blocks the demo");
-        Check(files.PackageFailure is null, "Strict is not a package failure");
-        var report = ExampleReport() with { Integrity = files, Status = "integrityFailed", Strict = strict };
-        Check(report.ExitCode == 3, "Strict failure uses the integrity exit code");
-        Check(report.Strict is { Passed: false }, "Strict result is retained in the snapshot");
+        var files = Development with { Checks = audit.Checks };
+        Check(!files.Passed && files.Failure == "exposure", "Audit failure blocks the demo");
+        Check(files.PackageFailure is null, "The audit is not a package failure");
+        var report = ExampleReport() with { Integrity = files, Status = "integrityFailed" };
+        Check(report.ExitCode == 3, "Audit failure uses the integrity exit code");
 
         using var document = JsonDocument.Parse(report.Json());
         var json = document.RootElement;
+        var integrity = json.GetProperty("integrity");
+        var checks = integrity.GetProperty("checks");
         Check(
-            json.GetProperty("integrity").GetProperty("passed").GetBoolean() == false
-                && json.GetProperty("integrity").GetProperty("failure").GetString() == "strict",
-            "Integrity reports the strict failure"
-        );
-        var strictJson = json.GetProperty("strict");
-        Check(
-            strictJson.GetProperty("passed").GetBoolean() == false
-                && strictJson.GetProperty("failedCount").GetInt32() == 1
-                && strictJson.GetProperty("checks")[0].GetProperty("name").GetString()
-                    == "exposure.client-signature",
-            "Strict checks are serialized"
+            integrity.GetProperty("passed").GetBoolean() == false
+                && integrity.GetProperty("failure").GetString() == "exposure",
+            "Integrity reports the exposure audit failure"
         );
         Check(
-            strictJson
-                .GetProperty("checks")
-                .EnumerateArray()
-                .Any(check =>
-                    check.GetProperty("name").GetString() == "exposure.hooks"
-                    && check.GetProperty("status").GetString() == "failed"
-                ),
-            "Failed hook check is serialized under strict"
+            checks.GetArrayLength() == AuditCheckNames.Length
+                && checks
+                    .EnumerateArray()
+                    .Any(check =>
+                        check.GetProperty("name").GetString() == "exposure.hooks"
+                        && check.GetProperty("status").GetString() == "failed"
+                    ),
+            "All required audit checks are serialized under integrity.checks"
         );
+        Check(!json.TryGetProperty("strict", out _), "There is no separate strict result in the report");
 
         var optional = new ShimTestResult(
             @"C:\Game\SteamShim.dll",
@@ -609,70 +812,66 @@ public sealed partial class DemoTests
             [new ShimCheck("native", "native.vtable", "passed", "All slots")]
         )
         {
-            OptionalChecks = strict.Checks.Where(check => check.Category == ExposureAudit.Category).ToArray(),
+            OptionalChecks = audit.Checks.Where(check => check.Category == ExposureAudit.Category).ToArray(),
         };
         Check(
             optional.Passed && optional.FailedCount == 0 && optional.OptionalFailedCount == 1,
-            "The same failed exposure stays non-blocking as an optional check"
+            "The same failed exposure stays non-blocking as an optional check under compatibility"
         );
         var optionalReport = ExampleReport() with { Shim = optional };
         Check(optionalReport.ExitCode == 0, "Optional exposure failure keeps exit code 0");
         using var optionalDocument = JsonDocument.Parse(optionalReport.Json());
         Check(
-            !optionalDocument.RootElement.TryGetProperty("strict", out _),
-            "Absent strict result is omitted from the JSON"
+            !optionalDocument.RootElement.TryGetProperty("strict", out _)
+                && !optionalDocument.RootElement.GetProperty("integrity").TryGetProperty("checks", out _),
+            "Without an audit, integrity.checks is omitted from the JSON"
         );
 
-        var clean = RunStrict(FakeExposureProbe.Clear());
-        var passingFiles = Development with { Strict = clean };
-        var passingReport = ExampleReport() with { Integrity = passingFiles, Strict = clean };
+        var clean = RunAudit(FakeExposureProbe.Clear());
+        var passingFiles = Development with { Checks = clean.Checks };
+        var passingReport = ExampleReport() with { Integrity = passingFiles };
         Check(
             clean.Passed && passingFiles.Passed && passingFiles.Failure is null,
-            "A clean strict profile passes"
+            "A clean exposure audit passes"
         );
-        Check(passingReport.ExitCode == 0, "A passing strict profile keeps exit code 0");
+        Check(passingReport.ExitCode == 0, "A passing audit keeps exit code 0");
         using var passingDocument = JsonDocument.Parse(passingReport.Json());
-        var passingJson = passingDocument.RootElement;
+        var passingJson = passingDocument.RootElement.GetProperty("integrity");
         Check(
-            passingJson.GetProperty("strict").GetProperty("passed").GetBoolean()
-                && passingJson.GetProperty("strict").GetProperty("failedCount").GetInt32() == 0
-                && passingJson.GetProperty("integrity").GetProperty("passed").GetBoolean(),
-            "Passing strict profile is serialized"
+            passingJson.GetProperty("passed").GetBoolean()
+                && passingJson.GetProperty("checks").GetArrayLength() == AuditCheckNames.Length
+                && passingJson
+                    .GetProperty("checks")
+                    .EnumerateArray()
+                    .All(check => check.GetProperty("status").GetString() == "passed"),
+            "Passing audit checks are serialized under integrity.checks"
         );
 
-        var skipped = StrictAuditResult.NotRun("integrity failed first (steamApi)");
-        var blocked = Development with { SteamApi = "mismatch", Strict = skipped };
+        var skipped = ExposureAuditResult.NotRun("integrity failed first (steamApi)");
+        var blocked = Development with { SteamApi = "mismatch", Checks = skipped.Checks };
         Check(
             !blocked.Passed && blocked.Failure == "steamApi",
-            "An earlier integrity failure keeps precedence over a strict not-run result"
+            "An earlier integrity failure keeps precedence over an audit not-run result"
         );
-        var skippedReport = ExampleReport() with
-        {
-            Integrity = blocked,
-            Status = "integrityFailed",
-            Strict = skipped,
-        };
-        Check(skippedReport.ExitCode == 3, "An integrity failure with strict not-run exits 3");
+        var skippedReport = ExampleReport() with { Integrity = blocked, Status = "integrityFailed" };
+        Check(skippedReport.ExitCode == 3, "An integrity failure with audit not-run exits 3");
         using var skippedDocument = JsonDocument.Parse(skippedReport.Json());
-        var skippedJson = skippedDocument.RootElement;
+        var skippedJson = skippedDocument.RootElement.GetProperty("integrity");
         Check(
-            skippedJson.GetProperty("integrity").GetProperty("failure").GetString() == "steamApi"
-                && skippedJson.GetProperty("strict").GetProperty("passed").GetBoolean() == false
-                && skippedJson.GetProperty("strict").GetProperty("checks")[0].GetProperty("name").GetString()
-                    == "strict.not-run"
+            skippedJson.GetProperty("failure").GetString() == "steamApi"
+                && skippedJson.GetProperty("checks")[0].GetProperty("name").GetString() == "audit.not-run"
                 && skippedJson
-                    .GetProperty("strict")
                     .GetProperty("checks")[0]
                     .GetProperty("detail")
                     .GetString()!
-                    .Contains("Strict profile not run", StringComparison.Ordinal)
+                    .Contains("Exposure audit not run", StringComparison.Ordinal)
                 && skippedJson
-                    .GetProperty("strict")
                     .GetProperty("checks")[0]
                     .GetProperty("detail")
                     .GetString()!
-                    .Contains("integrity failed first (steamApi)", StringComparison.Ordinal),
-            "A strict not-run result explains the earlier integrity failure in the report"
+                    .Contains("integrity failed first (steamApi)", StringComparison.Ordinal)
+                && !skippedDocument.RootElement.TryGetProperty("strict", out _),
+            "An audit not-run result explains the earlier integrity failure in the report"
         );
     }
 }

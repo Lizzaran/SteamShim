@@ -38,12 +38,12 @@ try {
     }
 
     $importArguments = @(
-        (Join-Path $taskRoot 'tools/import_catalog.py'),
+        (Join-Path $taskRoot 'tools/internal/import_catalog.py'),
         '--sdk', $sdkPath,
         '--label', $label
     )
     $registerArguments = @(
-        (Join-Path $taskRoot 'tools/register_snapshot.py'),
+        (Join-Path $taskRoot 'tools/internal/register_snapshot.py'),
         '--sdk', $sdkPath,
         '--label', $label
     )
@@ -83,7 +83,7 @@ try {
             Invoke-Checked python $importArguments
             Invoke-Checked python $registerArguments
             Invoke-Checked python @(
-                (Join-Path $taskRoot 'tools/derive_abi_history.py'),
+                (Join-Path $taskRoot 'tools/internal/derive_abi_history.py'),
                 '--download'
             )
             if ($SkipTest) {

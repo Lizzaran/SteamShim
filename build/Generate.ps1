@@ -25,8 +25,9 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Unable to select the .NET SDK.' }
     $inputs = @(
         'build\Generate.ps1','build\BuildSupport.ps1','build\Format.ps1','Directory.Build.props','global.json',
-        'tools\generate.py','tools\generate_legacy.py','tools\generate_flat_registry.py',
-        'tools\steam_abi.py','tools\steam_catalog.py',
+        'tools\internal\generate.py','tools\internal\generate_legacy.py','tools\internal\generate_flat_registry.py',
+        'tools\internal\steam_abi.py','tools\internal\steam_catalog.py','tools\internal\steam_sdk.py',
+        'tools\internal\steam_sources.py','tools\internal\import_catalog.py',
         '.editorconfig','.csharpierignore','.csharpierrc.json',
         '.config\dotnet-tools.json'
     ) | ForEach-Object { Join-Path $taskRoot $_ }
@@ -64,8 +65,8 @@ try {
     if ($cached) {
         Write-Host 'ABI adapters unchanged; reused verified generated sources.'
     } else {
-        Invoke-Checked python @((Join-Path $taskRoot 'tools\generate.py'))
-        Invoke-Checked python @((Join-Path $taskRoot 'tools\generate_legacy.py'))
+        Invoke-Checked python @((Join-Path $taskRoot 'tools\internal\generate.py'))
+        Invoke-Checked python @((Join-Path $taskRoot 'tools\internal\generate_legacy.py'))
         # Flat intercept-slot registry: merge the extracted steam_api64
         # registries into FlatSlotRegistry.g.cs. The file is consumed by the
         # runtime ( DynamicTables.cs ) and MUST be produced by this pipeline
@@ -75,7 +76,7 @@ try {
         if ($flatRegistries.Count -eq 0) { throw 'No flat-registry-*.json found under build\metadata.' }
         # Expression-mode concatenation keeps the argument list flat; a '+'
         # in argument mode would be parsed as a literal token.
-        $emitFlatRegistry = @((Join-Path $taskRoot 'tools\generate_flat_registry.py'), '--emit-cs') +
+        $emitFlatRegistry = @((Join-Path $taskRoot 'tools\internal\generate_flat_registry.py'), '--emit-cs') +
             $flatRegistries +
             @((Join-Path $taskRoot 'src\SteamShim.Native\Generated\FlatSlotRegistry.g.cs'))
         Invoke-Checked python $emitFlatRegistry

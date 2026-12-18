@@ -21,6 +21,9 @@ public static unsafe partial class Native
     [DllImport(MinHookLibrary, CallingConvention = CallingConvention.Winapi, EntryPoint = "MH_EnableHook")]
     private static extern int MH_EnableHook(nint target);
 
+    [DllImport(MinHookLibrary, CallingConvention = CallingConvention.Winapi, EntryPoint = "MH_DisableHook")]
+    private static extern int MH_DisableHook(nint target);
+
     [DllImport(MinHookLibrary, CallingConvention = CallingConvention.Winapi, EntryPoint = "MH_RemoveHook")]
     private static extern int MH_RemoveHook(nint target);
 }

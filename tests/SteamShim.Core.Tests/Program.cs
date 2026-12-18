@@ -40,6 +40,7 @@ partial class Program
             TestWorkshopBoundaries(root);
             TestPersistence(root);
             TestSchemaSnapshots(root);
+            TestFixConfiguration(root);
             TestRegressions(root);
             TestFileSafety(root);
             TestCoreRegressions(root);

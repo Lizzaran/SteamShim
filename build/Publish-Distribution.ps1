@@ -245,7 +245,7 @@ try {
     # contract. x86 stays raw BY DESIGN: the generated ABI glue is x64-only.
     $native64Dll = Join-Path $pubNative64 'SteamShim.dll'
     $native64Final = Join-Path $pubNative64 'SteamShim.final.dll'
-    & python (Join-Path $repo 'tools\finalize_pe.py') $native64Dll $native64Final
+    & python (Join-Path $repo 'tools\internal\finalize_pe.py') $native64Dll $native64Final
     if ($LASTEXITCODE -ne 0) {
         throw "finalize_pe.py failed for '$native64Dll' (exit $LASTEXITCODE)."
     }

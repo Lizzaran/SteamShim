@@ -479,6 +479,12 @@ internal static unsafe partial class Program
         }
         bool direct = o.InjectsStartedExe(exe) && !skipRoot;
         bool watch = o.InjectNames.Count > 0;
+        // HideModule direct launches already hide the shim and its map; do not
+        // leave the loader process visible for the rest of the game session.
+        // Watch/debug need the loader for later injections, and a deferred
+        // steam_appid removal needs it to restore the file when the target
+        // exits.
+        bool detachAfterInjection = o.HideModule && direct && !watch && !o.DebugFollow && !o.RemoveSteamAppId;
 
         // Direct launches of SteamShim.dll use the module's own initializer
         // bootstrap. The loader announces itself through a readiness event so
@@ -977,9 +983,11 @@ internal static unsafe partial class Program
             WindowFocus.Start(pid);
         }
 
-        if (o.NoWait)
+        if (o.NoWait || detachAfterInjection)
         {
-            log.Info("Loader exiting (--no-wait).");
+            log.Info(
+                o.NoWait ? "Loader exiting (--no-wait)." : "Loader detaching after injection (HideModule)."
+            );
             Native.CloseHandle(pi.hProcess);
             return ExitOk;
         }
