@@ -1059,7 +1059,10 @@ internal static unsafe partial class Program
         log.Info("Console window hidden - the loader keeps running in the background.");
     }
 
-    private static bool ShimConfigHidesModule(string dllAbsolutePath)
+    // Also used by InjectionService after a cross-bitness sibling injection:
+    // with [Misc] HideModule=true the shim removes itself from the PEB loader
+    // lists, so the parent must not re-enumerate the module by path (R5-L-02).
+    internal static bool ShimConfigHidesModule(string dllAbsolutePath)
     {
         try
         {

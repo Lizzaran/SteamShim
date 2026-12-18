@@ -143,4 +143,103 @@ internal static class Exports
             // Map already gone ( old 2 s release ) or not created: no marker.
         }
     }
+
+    // R5-L-02 fixture: hides the injected module from the PEB loader lists,
+    // exactly like the real shim's [Misc] HideModule cloak. A cross-bitness
+    // sibling injects and bootstraps this DLL; afterwards the parent loader's
+    // module enumeration must not turn that successful injection into a false
+    // failure. Returns 1 only after the unlink succeeded.
+    [UnmanagedCallersOnly(EntryPoint = "LoaderTestHideModule", CallConvs = [typeof(CallConvCdecl)])]
+    public static int HideModule(IntPtr module)
+    {
+        if (!OperatingSystem.IsWindows())
+            return 0;
+        try
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "SteamShim.Loader.Tests");
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(
+                Path.Combine(dir, $"hidden_{Environment.ProcessId}.txt"),
+                $"module=0x{module:X}"
+            );
+            return HideFromLoaderLists(module) ? 1 : 0;
+        }
+        catch
+        {
+            return 0;
+        }
+    }
+
+    [DllImport("ntdll.dll")]
+    private static extern int NtQueryInformationProcess(
+        IntPtr processHandle,
+        int processInformationClass,
+        IntPtr processInformation,
+        uint processInformationLength,
+        out uint returnLength
+    );
+
+    // Same PEB walk as the shim's ModuleVisibility helper ( x64 and x86
+    // offsets selected at runtime ). Managed pointer access via Marshal keeps
+    // the test DLL free of unsafe code; the structure layouts are documented
+    // by the native implementation.
+    private static bool HideFromLoaderLists(IntPtr module)
+    {
+        int pointerSize = IntPtr.Size;
+        int infoBytes = 6 * pointerSize;
+        IntPtr info = Marshal.AllocHGlobal(infoBytes);
+        try
+        {
+            Marshal.Copy(new byte[infoBytes], 0, info, infoBytes);
+            int status = NtQueryInformationProcess(
+                new IntPtr(-1), // NtCurrentProcess()
+                0, // ProcessBasicInformation
+                info,
+                (uint)infoBytes,
+                out _
+            );
+            if (status != 0)
+                return false;
+            // PROCESS_BASIC_INFORMATION: PebBaseAddress is the second pointer
+            // sized field on both architectures.
+            IntPtr peb = Marshal.ReadIntPtr(info, pointerSize);
+            if (peb == IntPtr.Zero)
+                return false;
+            bool is64 = pointerSize == 8;
+            IntPtr ldr = Marshal.ReadIntPtr(peb, is64 ? 0x18 : 0x0C);
+            if (ldr == IntPtr.Zero)
+                return false;
+            IntPtr head = ldr + (is64 ? 0x10 : 0x0C);
+            IntPtr entry = Marshal.ReadIntPtr(head);
+            for (int guard = 0; entry != IntPtr.Zero && entry != head && guard < 4096; guard++)
+            {
+                if (Marshal.ReadIntPtr(entry, is64 ? 0x30 : 0x18) == module)
+                {
+                    // Unlink InLoadOrderLinks, InMemoryOrderLinks and
+                    // InInitializationOrderLinks ( three LIST_ENTRYs ).
+                    int lastLinkOffset = is64 ? 0x20 : 0x10;
+                    int linkStride = is64 ? 0x10 : 0x08;
+                    for (int offset = 0; offset <= lastLinkOffset; offset += linkStride)
+                    {
+                        IntPtr link = entry + offset;
+                        IntPtr flink = Marshal.ReadIntPtr(link);
+                        IntPtr blink = Marshal.ReadIntPtr(link, pointerSize);
+                        if (flink == IntPtr.Zero || blink == IntPtr.Zero)
+                            return false;
+                        Marshal.WriteIntPtr(blink, 0, flink);
+                        Marshal.WriteIntPtr(flink, pointerSize, blink);
+                        Marshal.WriteIntPtr(link, 0, link);
+                        Marshal.WriteIntPtr(link, pointerSize, link);
+                    }
+                    return true;
+                }
+                entry = Marshal.ReadIntPtr(entry);
+            }
+            return false;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(info);
+        }
+    }
 }

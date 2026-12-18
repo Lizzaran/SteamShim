@@ -88,28 +88,38 @@ public static unsafe partial class Native
     /// registry epoch, which invalidates the dynamic-table cache ). A missing
     /// steam_api is not latched forever; a module that was present but
     /// unextractable ( e.g. x86 thunks ) is not rescanned.
+    ///
+    /// Returns false only when the caller owns the Windows loader lock and
+    /// another thread's scan is in flight. The caller must then defer ( Wrap
+    /// returns 0 ) instead of waiting or building a table from the pre-scan
+    /// state: games cache interface pointers for the process lifetime, so a
+    /// conservative wrapper handed out here can never be upgraded ( R5-N-02 ).
+    /// Normal callers still wait for the in-flight scan to publish ( R4-N-03 ).
     /// </summary>
-    internal static void EnsureLiveRegistry()
+    internal static bool EnsureLiveRegistry()
     {
-        // A loader-lock owner must never wait for a scanner: the scanner may
-        // be blocked on that very loader lock. It can still perform the scan
-        // itself when nobody else claimed it ( GetModuleHandleW is recursive
-        // for the owning thread ); otherwise it falls back conservatively to
-        // the checked-in registry.
-        var loaderLockSafe = !IsLoaderLockHeldByCurrentThread();
         while (true)
         {
             if (Volatile.Read(ref liveSlots) != null)
             {
-                return;
+                return true;
             }
 
             if (Volatile.Read(ref liveScanInProgress) == 0 && Volatile.Read(ref liveScanAttempted))
             {
                 // A previous scan finished ( or found a module without
                 // extractable slots ): the checked-in registry stays active.
-                return;
+                return true;
             }
+
+            // A loader-lock owner must never wait for a scanner: the scanner
+            // may be blocked on that very loader lock. It can still perform
+            // the scan itself when nobody else claimed it ( GetModuleHandleW
+            // is recursive for the owning thread ); if another thread's scan
+            // is already in flight it returns false so Wrap defers instead of
+            // blocking. Probed only after the fast paths keep the common
+            // published-registry Wrap off the PEB validation.
+            var loaderLockSafe = !IsLoaderLockHeldByCurrentThread();
 
             if (Interlocked.CompareExchange(ref liveScanInProgress, 1, 0) == 0)
             {
@@ -142,15 +152,16 @@ public static unsafe partial class Native
                     }
                 }
 
-                return;
+                return true;
             }
 
             if (!loaderLockSafe)
             {
                 // A loader-lock-constrained caller cannot wait for the in-flight
-                // scan ( R4-N-03 ); use the conservative dynamic table built
-                // from the checked-in/live-so-far state.
-                return;
+                // scan ( R4-N-03 ). R5-N-02: do not build a conservative
+                // wrapper from the pre-scan state - tell Wrap to defer ( 0 )
+                // so a later call after publication gets the verified table.
+                return false;
             }
 
             // Normal Wrap callers wait for the in-flight scan to publish so the

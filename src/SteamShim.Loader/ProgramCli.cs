@@ -401,7 +401,10 @@ MAIN OPTIONS
                       (debugger loop, earliest injection; omit for games with
                       anti-debug protection)
   --verify            After injection, check whether the DLL was really loaded
-                      (a failed verification counts as failed injection)
+                      (a failed verification counts as failed injection). With
+                      [Misc] HideModule the cross-bitness sibling verifies the
+                      load before cloaking and its successful result is
+                      authoritative for the hidden shim.
   --attach <pid>      Inject into an ALREADY RUNNING process (requires --dll;
                       with --remove-steam-appid a steam_appid.txt next to the
                       target exe is guarded as well; hijack is not available
@@ -453,7 +456,9 @@ ELEVATED LOADER (ADMIN) TRUST POLICY
   game inherits it as its current directory, so a user-writable directory is
   refused with exit code 2. In elevated --debug/--watch runs child image paths
   are validated as well: an untrusted child is never injected; in --debug it is
-  terminated before its first instruction.
+  terminated before its first instruction. The child trust decision is made
+  before the creation-time/DLL bitness filter, so it also applies when no
+  configured DLL is bitness-compatible with the child.
 
 EXIT CODES: 0 ok (or the game's exit code), 2 usage (also for an
 unreadable configuration file - access denied or a broken INI - so a clean

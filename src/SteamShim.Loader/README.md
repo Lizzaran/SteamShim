@@ -364,6 +364,14 @@ path and architecture are read from the open handle ( `QueryFullProcessImageName
 ), never from a fresh PID lookup. A reused PID therefore cannot redirect a
 deferred injection or a cross-bitness sibling attach to another process.
 
+`--verify` also works for cross-bitness sibling injections. The sibling
+verifies the load while the module is still visible; when
+`[Misc] HideModule=true` makes the shim cloak `SteamShim.dll` afterwards, the
+parent treats the successful, creation-time-bound sibling result as
+authoritative instead of re-enumerating the now hidden module. Non-hidden
+modules are still verified by the exact injected path, and a sibling failure
+or a missing module still reports exit code 4.
+
 ## Elevated runs (administrator): trust policy
 
 An elevated loader is a privilege boundary: code or configuration taken from a
@@ -393,11 +401,13 @@ token is elevated (UAC):
 - **Child images in `--debug` / `--watch`.** Every child that would be
   injected is validated too. In elevated `--debug` mode an untrusted child
   image is terminated before its first instruction instead of being allowed
-  to run with the inherited elevated token; in elevated `--watch` mode the
-  loader polls after creation and therefore refuses the injection into an
-  untrusted child image (the child was already started by the target itself
-  and polling cannot stop it before execution). The rejected injection is
-  logged and counted as failed.
+  to run with the inherited elevated token; the trust decision is made before
+  the creation-time lookup and the DLL bitness filter, so it applies even when
+  no configured DLL is bitness-compatible with the child. In elevated
+  `--watch` mode the loader polls after creation and therefore refuses the
+  injection into an untrusted child image (the child was already started by
+  the target itself and polling cannot stop it before execution). The rejected
+  injection is logged and counted as failed.
 - **TOCTOU hardening.** After validation the loader opens each validated file
   with read access and `FileShare.Read` — **no write or delete sharing** — and
   keeps that handle for the whole loader lifetime, i.e. across
@@ -445,6 +455,15 @@ correct-path case (accepted), plus the elevated working-directory refusal,
 the elevated positive launch with trusted system exe/DLL/config file/directory,
 and the elevated `--debug` child-image refusal with termination before the
 first instruction.
+The R5 regressions add an elevated `--debug` run with a bitness-mismatched
+untrusted child (x86 child, only an x64 DLL in the list) that must still be
+terminated before its first instruction, the positive elevated trusted-child
+injection, and the cross-bitness sibling + `HideModule` + `--verify` cases for
+`--attach`, `--debug` and watch. The fixture's `LoaderTestHideModule`
+bootstrap removes the injected module from the PEB loader lists (the same
+effect as the shim's cloak); a non-hidden control must still fail the exact
+path verification, and a sibling whose bootstrap fails must still report
+exit code 4.
 The suite must be run **non-elevated**: with a real elevated token the trust
 policy correctly refuses the user-writable `artifacts\loader-dist` fixtures.
 Test-only hooks: `STEAMSHIM_LOADER_TEST_ELEVATED=1` forces the elevated policy
@@ -493,6 +512,9 @@ must report `status=ready`, `integrity.passed=true` and `dllInjection=clear`.
   copy is mapped. The same x86 layout is supported. The overlay library is
   hidden as well. Failure-tolerant: if cloaking fails, the emulation simply
   continues uncloaked.
+  Cross-bitness `--verify` respects this: the parent accepts the sibling's
+  successful pre-cloak verification for the hidden `SteamShim.dll` instead of
+  looking for it in the loader lists afterwards (see `--verify` above).
 - **Configuration map cloaking** (the same opt-in [Misc] `HideModule=true`): the loader keeps
   `STEAMSHIM_INI_MAP` out of the game environment and creates an opaque
   per-process mapping derived from the target PID; the shim opens it under its

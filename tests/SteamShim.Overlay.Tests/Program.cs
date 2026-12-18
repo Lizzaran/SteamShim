@@ -143,6 +143,8 @@ internal static partial class Program
             CheckIdleDiscoveryCache,
             CheckLoadedClientWitnessFallback,
             CheckActiveProcessReadDeniedWitness,
+            CheckAuthenticatedClientWitness,
+            CheckClientPathChannel,
             CheckOwnedSessionContract,
             CheckStartFailureDisposal,
             CheckOwnedSessionPredecessor,

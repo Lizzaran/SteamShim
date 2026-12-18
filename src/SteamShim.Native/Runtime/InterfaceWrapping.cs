@@ -47,7 +47,18 @@ public static unsafe partial class Native
         // cache. This must stay outside SynchronizationRoot: the scan probes
         // loaded modules and must never wait for the Windows loader lock while
         // holding a lock a DllMain-time caller may need ( R3-N-02 ).
-        EnsureLiveRegistry();
+        //
+        // R5-N-02: a loader-lock-constrained caller defers ( 0 ) when another
+        // thread's scan is in flight. Waiting would deadlock; building the
+        // table from the pre-scan state would give the game a wrapper whose
+        // table can never be upgraded ( games cache interface pointers ).
+        // Callers that are not loader-lock constrained still wait for scan
+        // publication, so their wrapper carries the verified adapters.
+        if (!EnsureLiveRegistry())
+        {
+            DebugLog($"Wrap deferred: live-registry scan in flight ('{version}').");
+            return 0;
+        }
 
         var category = GetInterfaceCategory(version);
         if (category == null)

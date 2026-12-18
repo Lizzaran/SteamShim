@@ -4,10 +4,11 @@ using SteamShim.Overlay;
 
 internal static partial class Program
 {
-    // R4-O-01: a loaded client with its own renderer is a witness even when
-    // both HKLM InstallPath views are missing, stale or disagree. The
-    // registry keeps precedence while its usable views agree on a complete
-    // installation so a foreign module cannot displace it ( R3-O-01 ).
+    // R4-O-01 ( extended by R5-O-01 / R5-O-02 ): the Native client-path channel
+    // authenticates a loaded client as a witness even when both HKLM InstallPath
+    // views are missing, stale or disagree. Without that channel a module is
+    // not a witness, and the registry keeps precedence while its usable views
+    // agree on a complete installation ( R3-O-01 ).
     private static void CheckLoadedClientWitnessFallback()
     {
         const string old = @"C:\OldSteam";
@@ -33,7 +34,8 @@ internal static partial class Program
                 () => Client(current),
                 () => (true, @"C:\Injected\SteamShim.dll", (string?)null),
                 _ => null,
-                OnlyCurrent
+                OnlyCurrent,
+                () => Client(current)
             ),
             OverlayResult.Ok
         );
@@ -43,7 +45,14 @@ internal static partial class Program
         // and the directory path also accepts the loaded witness.
         loads.Clear();
         Expect(
-            OverlayInstallation.InspectInstallDirectory(_ => old, OnlyCurrent, Load, Client(current)),
+            OverlayInstallation.InspectInstallDirectory(
+                _ => old,
+                OnlyCurrent,
+                Load,
+                Client(current),
+                null,
+                () => Client(current)
+            ),
             OverlayResult.Ok
         );
         Expect(loads.Single(), Renderer(current));
@@ -54,7 +63,14 @@ internal static partial class Program
         bool OldClientOnly(string path) =>
             path == Client(old) || path == Client(current) || path == Renderer(current);
         Expect(
-            OverlayInstallation.InspectInstallDirectory(_ => old, OldClientOnly, Load, Client(current)),
+            OverlayInstallation.InspectInstallDirectory(
+                _ => old,
+                OldClientOnly,
+                Load,
+                Client(current),
+                null,
+                () => Client(current)
+            ),
             OverlayResult.Ok
         );
         Expect(loads.Single(), Renderer(current));
@@ -74,14 +90,16 @@ internal static partial class Program
                 view => view == RegistryView.Registry32 ? old : other,
                 All,
                 Load,
-                Client(current)
+                Client(current),
+                null,
+                () => Client(current)
             ),
             OverlayResult.Ok
         );
         Expect(loads.Single(), Renderer(current));
 
-        // Both views agree on a complete installation: the registry wins over
-        // a loaded witness elsewhere, exactly as R3-O-01 requires.
+        // Both views agree on a complete installation and the loaded client
+        // has no channel authentication: the registry wins ( R3-O-01, R5-O-01 ).
         loads.Clear();
         bool OldAndCurrent(string path) =>
             path == Client(old)
@@ -93,6 +111,22 @@ internal static partial class Program
             OverlayResult.Ok
         );
         Expect(loads.Single(), Renderer(old));
+
+        // The Native channel authenticates the loaded client, so it wins even
+        // though both views still agree on a complete older installation.
+        loads.Clear();
+        Expect(
+            OverlayInstallation.InspectInstallDirectory(
+                _ => old,
+                OldAndCurrent,
+                Load,
+                Client(current),
+                null,
+                () => Client(current)
+            ),
+            OverlayResult.Ok
+        );
+        Expect(loads.Single(), Renderer(current));
 
         // A foreign module with its own renderer must not displace a
         // consistent complete registry installation.
@@ -136,7 +170,8 @@ internal static partial class Program
         );
         Expect(loads.Single(), Renderer(old));
 
-        // An unmatched witness without its own renderer is no witness at all.
+        // Without a matching client-path channel an unmatched witness is no
+        // witness at all.
         loads.Clear();
         Expect(
             OverlayInstallation.InspectInstallDirectory(
@@ -192,7 +227,7 @@ internal static partial class Program
         );
         Expect(loads.Single(), Renderer(current));
 
-        // Even denied HKLM views must not hide the loaded witness.
+        // Even denied HKLM views must not hide an authenticated loaded witness.
         loads.Clear();
         Expect(
             OverlayInstallation.Inspect(
@@ -200,16 +235,25 @@ internal static partial class Program
                 () => Client(current),
                 Denied,
                 _ => throw new UnauthorizedAccessException("InstallPath denied"),
-                CurrentExists
+                CurrentExists,
+                () => Client(current)
             ),
             OverlayResult.Ok
         );
         Expect(loads.Single(), Renderer(current));
 
-        // The witness also stands on its own when both HKLM views are missing.
+        // The authenticated witness also stands on its own when both HKLM
+        // views are missing.
         loads.Clear();
         Expect(
-            OverlayInstallation.Inspect(Load, () => Client(current), Denied, _ => null, CurrentExists),
+            OverlayInstallation.Inspect(
+                Load,
+                () => Client(current),
+                Denied,
+                _ => null,
+                CurrentExists,
+                () => Client(current)
+            ),
             OverlayResult.Ok
         );
         Expect(loads.Single(), Renderer(current));

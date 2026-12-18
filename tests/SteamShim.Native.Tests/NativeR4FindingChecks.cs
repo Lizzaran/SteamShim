@@ -116,6 +116,8 @@ unsafe partial class Program
         readonly Action<string>? attachOverride;
         readonly Func<string, bool>? attachFilter;
         readonly Action? initializeHook;
+        readonly Func<bool?>? loaderLockDetectionHook;
+        readonly string? clientPathEnvironment;
 
         public R4NativeScope(
             bool isolateWrapState = false,
@@ -142,11 +144,16 @@ unsafe partial class Program
             attachOverride = Native.AttachLoaderStepOverride;
             attachFilter = Native.AttachLoaderStepFilter;
             initializeHook = Native.InitializeBeforePublishTestHook;
+            loaderLockDetectionHook = Native.LoaderLockDetectionTestHook;
+            clientPathEnvironment = Environment.GetEnvironmentVariable(
+                Native.SteamClientPathEnvironmentVariable
+            );
 
             Native.LoaderLockProbe = null;
             Native.AttachLoaderStepOverride = null;
             Native.AttachLoaderStepFilter = null;
             Native.InitializeBeforePublishTestHook = null;
+            Native.LoaderLockDetectionTestHook = null;
             if (isolateWrapState)
             {
                 NativePrivateField("liveSlots").SetValue(null, null);
@@ -171,6 +178,11 @@ unsafe partial class Program
             Native.AttachLoaderStepOverride = attachOverride;
             Native.AttachLoaderStepFilter = attachFilter;
             Native.InitializeBeforePublishTestHook = initializeHook;
+            Native.LoaderLockDetectionTestHook = loaderLockDetectionHook;
+            Environment.SetEnvironmentVariable(
+                Native.SteamClientPathEnvironmentVariable,
+                clientPathEnvironment
+            );
             Native.LiveRegistryModuleOverrideEnabled = overrideEnabled;
             Native.LiveRegistryModuleOverride = overrideModule;
             NativePrivateField("liveSlots").SetValue(null, slots);
@@ -676,7 +688,10 @@ unsafe partial class Program
             "a loader-lock Wrap returns without waiting for the in-flight registry scan"
         );
         Check(loaderLockAcquired && loaderLockHeld, "the scan-contention caller really held the loader lock");
-        Check(loaderLockWrap != 0, "the loader-lock caller gets a conservative dynamic wrapper");
+        Check(
+            loaderLockWrap == 0,
+            "the loader-lock caller defers ( 0 ) instead of receiving a stale conservative dynamic wrapper"
+        );
 
         using var wrapStarted = new ManualResetEventSlim(false);
         nint normalResult = 0;
@@ -702,6 +717,37 @@ unsafe partial class Program
         );
         Check(Native.GetLivePinnedVersion("ISteamUser") == "SteamUser021", "the scan publishes the live pin");
 
+        // R5-N-02: the deferred loader-lock caller can retry after publication
+        // and must then receive the verified table ( not a permanently
+        // unemulated wrapper ).
+        nint retryWrap = 0;
+        bool retryHeld = false;
+        var retryCaller = new Thread(() =>
+        {
+            var status = LdrLockLoaderLock(0, out _, out var cookie);
+            try
+            {
+                retryHeld = Native.IsLoaderLockHeldByCurrentThread();
+                retryWrap = Native.Wrap(original, "SteamUser021");
+            }
+            finally
+            {
+                if (status == 0)
+                {
+                    LdrUnlockLoaderLock(0, cookie);
+                }
+            }
+        });
+        retryCaller.Start();
+        Check(
+            retryCaller.Join(3000) && retryHeld,
+            "a loader-lock caller can wrap again after the scan published"
+        );
+        Check(
+            retryWrap != 0 && retryWrap != original,
+            "the deferred loader-lock caller gets a real wrapper after scan publication"
+        );
+
         var previousSteamId = Native.Runtime!.SteamId;
         try
         {
@@ -714,6 +760,17 @@ unsafe partial class Program
                     && steamId == 0x1122334455667788
                     && Native.Runtime.SteamId == 0x1122334455667788,
                 "the wrapper delivered after waiting mounts the newly published adapter"
+            );
+
+            Native.Runtime.SteamId = 0;
+            var retryTable = *(nint**)retryWrap;
+            var retryGetSteamId = (delegate* unmanaged[Cdecl]<nint, nint, nint>)retryTable[2];
+            ulong retrySteamId = 0;
+            Check(
+                retryGetSteamId(retryWrap, (nint)(&retrySteamId)) != 0
+                    && retrySteamId == 0x1122334455667788
+                    && Native.Runtime.SteamId == 0x1122334455667788,
+                "the loader-lock retry after publication mounts the verified adapter"
             );
         }
         finally

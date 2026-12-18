@@ -12,6 +12,7 @@ public static unsafe partial class Native
         nint loadedModule = 0;
         nint discardedModule = 0;
         var published = false;
+        var publishedClientModule = false;
         try
         {
             lock (SynchronizationRoot)
@@ -64,6 +65,11 @@ public static unsafe partial class Native
 
             FixConfiguration.ApplyEnvironment(config.InitialEnvironment());
             InitializeBeforePublishTestHook?.Invoke();
+            // R5-O-01 / R5-O-02: expose the loaded module's full path to the
+            // Overlay before the handle/runtime are published. If another
+            // initializer or loader wins the race below, the value is
+            // corrected to the module that actually became the client.
+            var publishedClientPathValue = loadedModule != 0 ? PublishSteamClientPath(loadedModule) : "";
             lock (SynchronizationRoot)
             {
                 // Revalidate: another initializer may have published while the
@@ -84,6 +90,7 @@ public static unsafe partial class Native
                     {
                         if (Interlocked.CompareExchange(ref steamClientHandle, loadedModule, 0) == 0)
                         {
+                            publishedClientModule = true;
                             loadedModule = 0;
                         }
                         else
@@ -104,6 +111,24 @@ public static unsafe partial class Native
                 var module = discardedModule;
                 discardedModule = 0;
                 NativeLibrary.Free(module);
+            }
+
+            if (!publishedClientModule && publishedClientPathValue.Length != 0)
+            {
+                var publishedHandle = Volatile.Read(ref steamClientHandle);
+                if (publishedHandle != 0)
+                {
+                    // Another thread's client is the active one: republish its
+                    // real module path over our discarded candidate.
+                    PublishSteamClientPath(publishedHandle);
+                }
+                else
+                {
+                    // No client was published at all ( e.g. the concurrent
+                    // initializer supplied no steamClientPath ). Do not leave
+                    // our candidate path behind as a stale witness.
+                    ClearSteamClientPathIfMatches(publishedClientPathValue);
+                }
             }
 
             if (published)

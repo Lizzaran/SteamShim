@@ -105,25 +105,119 @@ public static unsafe partial class Native
     // paths use it to decide whether blocking for another thread's work is
     // safe: a thread that already owns the loader lock must never wait for
     // a thread that may need that same lock ( R4-N-02 / R4-N-03 ).
-    // Both ntdll exports are undocumented but stable on the supported
-    // Windows 10/11 targets; any failure conservatively reports "not held"
-    // and the caller then uses the normal blocking path.
-    internal static bool IsLoaderLockHeldByCurrentThread()
+    //
+    // R5-N-01: the probe is fail-safe. Both ntdll exports are resolved once;
+    // a missing export, a null or unreadable PEB / loader-lock pointer, or
+    // any native failure means "unknown", which is treated as "held". Only a
+    // validated probe that positively reports "not owned" returns false. A
+    // wrong PEB offset therefore never reaches the ntdll call, and a Windows
+    // build without the exports makes every consumer choose its non-blocking
+    // path instead of silently re-enabling the ABBA deadlock class.
+    private const int LoaderLockPebOffset32 = 0xA0;
+    private const int LoaderLockPebOffset64 = 0x110;
+    private const int LoaderLockStructureBytes32 = 0x18; // sizeof( RTL_CRITICAL_SECTION ) on x86
+    private const int LoaderLockStructureBytes64 = 0x28; // sizeof( RTL_CRITICAL_SECTION ) on x64
+
+    private static int loaderLockProbeAvailability; // 0 = unresolved, 1 = available, 2 = unavailable
+
+    // Test seam: replaces the raw probe. true/false are validated answers;
+    // null simulates detection failure ( missing export, unreadable pointer,
+    // native error ) and must be handled exactly like a real failure.
+    // Production never sets it.
+    internal static Func<bool?>? LoaderLockDetectionTestHook { get; set; }
+
+    private static bool LoaderLockProbeAvailable()
     {
+        var availability = Volatile.Read(ref loaderLockProbeAvailability);
+        if (availability != 0)
+        {
+            return availability == 1;
+        }
+
+        var available = false;
         try
         {
-            var peb = RtlGetCurrentPeb();
-            if (peb == 0)
-            {
-                return false;
-            }
-
-            var loaderLock = *(nint*)(peb + (sizeof(nint) == 8 ? 0x110 : 0xA0));
-            return loaderLock != 0 && RtlIsCriticalSectionLockedByThread(loaderLock) != 0;
+            // ntdll is mapped for the process lifetime. GetModuleHandleW and
+            // GetProcAddress are recursive for a thread that already owns the
+            // loader lock ( the DllMain-time Wrap path ).
+            var ntdll = GetModuleHandleW("ntdll.dll");
+            available =
+                ntdll != 0
+                && NativeLibrary.TryGetExport(ntdll, "RtlGetCurrentPeb", out var getPeb)
+                && getPeb != 0
+                && NativeLibrary.TryGetExport(ntdll, "RtlIsCriticalSectionLockedByThread", out var isLocked)
+                && isLocked != 0;
         }
         catch
         {
-            return false;
+            available = false;
+        }
+
+        var newAvailability = available ? 1 : 2;
+        var previous = Interlocked.CompareExchange(ref loaderLockProbeAvailability, newAvailability, 0);
+        return (previous == 0 ? newAvailability : previous) == 1;
+    }
+
+    /// <summary>
+    /// Returns true when this thread owns the Windows loader lock. Detection
+    /// failures are treated as "held" ( fail-safe ), so callers never take a
+    /// blocking path on a thread whose loader-lock state is unknown.
+    /// </summary>
+    internal static bool IsLoaderLockHeldByCurrentThread()
+    {
+        bool? detected;
+        if (LoaderLockDetectionTestHook is { } hook)
+        {
+            try
+            {
+                detected = hook();
+            }
+            catch
+            {
+                detected = null;
+            }
+        }
+        else
+        {
+            detected = DetectLoaderLockHeldByCurrentThread();
+        }
+
+        return detected ?? true;
+    }
+
+    private static bool? DetectLoaderLockHeldByCurrentThread()
+    {
+        try
+        {
+            if (!LoaderLockProbeAvailable())
+            {
+                return null;
+            }
+
+            var peb = RtlGetCurrentPeb();
+            if (peb == 0)
+            {
+                return null;
+            }
+
+            var offset = sizeof(nint) == 8 ? LoaderLockPebOffset64 : LoaderLockPebOffset32;
+            if (!IsReadableRange(peb, (nuint)(offset + sizeof(nint))))
+            {
+                return null;
+            }
+
+            var loaderLock = *(nint*)(peb + offset);
+            var structureBytes = sizeof(nint) == 8 ? LoaderLockStructureBytes64 : LoaderLockStructureBytes32;
+            if (loaderLock == 0 || !IsReadableRange(loaderLock, (nuint)structureBytes))
+            {
+                return null;
+            }
+
+            return RtlIsCriticalSectionLockedByThread(loaderLock) != 0;
+        }
+        catch
+        {
+            return null;
         }
     }
 

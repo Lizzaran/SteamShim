@@ -213,6 +213,45 @@ internal sealed unsafe partial class DebugLoop
             );
         }
 
+        // R5-L-01: an elevated debugger intercepts children BEFORE their first
+        // instruction. A child whose own image lives in a user-writable location
+        // must not run with the inherited elevated token just because it matches
+        // the inject pattern, and the trusted DLL must not be injected into it.
+        // The trust decision is made directly after FilterOk - BEFORE the
+        // creation-time lookup and the bitness/DLL filters - so neither a
+        // missing GetProcessTimes value nor an ( almost ) empty injectable list
+        // can let an untrusted child continue elevated. The root was already
+        // preflighted via ResolveTargetExe, so only children are checked here.
+        if (!isRoot && TrustPolicy.Elevated)
+        {
+            bool childImageTrusted = false;
+            string childImageReason = "the image path could not be determined";
+            if (image is not null)
+            {
+                childImageTrusted = TrustPolicy.IsTrustedFile(image, out childImageReason);
+            }
+            if (!childImageTrusted)
+            {
+                _log.Error(
+                    $"Refusing to inject into child '{name}' (PID {pid}) while running elevated: "
+                        + $"{childImageReason}. "
+                        + "The child is terminated before its first instruction. "
+                        + TrustPolicy.ElevatedGuidance
+                );
+                Native.TerminateProcess(hProcess, 1);
+                // The refused target counts as one failed injection attempt even
+                // when the DLL list would have been empty after the bitness
+                // filter: the debug run must report exit 4, never a misleading
+                // success, and the decision must not depend on that filter.
+                BeginAttempt(out InjectionAttempt failedAttempt);
+                FinishAttempt(failedAttempt, failed: true);
+                Native.CloseHandle(hProcess);
+                Native.CloseHandle(hThread);
+                return;
+            }
+            _log.Detail($"Elevated trust policy: verified child image '{image}' (PID {pid}).");
+        }
+
         // Bind every later PID-based reopen ( deferred sibling run, deferred
         // APC/hijack/bootstrap step ) to this process INSTANCE, not to the
         // recyclable PID.
@@ -257,41 +296,6 @@ internal sealed unsafe partial class DebugLoop
             Native.CloseHandle(hProcess);
             Native.CloseHandle(hThread);
             return;
-        }
-
-        // R4-L-02: an elevated debugger intercepts children BEFORE their first
-        // instruction. A child whose own image lives in a user-writable location
-        // must not run with the inherited elevated token just because it matches
-        // the inject pattern, and the trusted DLL must not be injected into it.
-        // The root was already preflighted via ResolveTargetExe, so only children
-        // are checked here.
-        if (!isRoot && TrustPolicy.Elevated)
-        {
-            bool childImageTrusted = false;
-            string childImageReason = "the image path could not be determined";
-            if (image is not null)
-            {
-                childImageTrusted = TrustPolicy.IsTrustedFile(image, out childImageReason);
-            }
-            if (!childImageTrusted)
-            {
-                _log.Error(
-                    $"Refusing to inject into child '{name}' (PID {pid}) while running elevated: "
-                        + $"{childImageReason}. "
-                        + "The child is terminated before its first instruction. "
-                        + TrustPolicy.ElevatedGuidance
-                );
-                Native.TerminateProcess(hProcess, 1);
-                foreach (string _ in injectable)
-                {
-                    BeginAttempt(out InjectionAttempt failedAttempt);
-                    FinishAttempt(failedAttempt, failed: true);
-                }
-                Native.CloseHandle(hProcess);
-                Native.CloseHandle(hThread);
-                return;
-            }
-            _log.Detail($"Elevated trust policy: verified child image '{image}' (PID {pid}).");
         }
 
         // The target process is stopped while the event is being handled; the

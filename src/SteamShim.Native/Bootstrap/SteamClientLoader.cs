@@ -166,14 +166,27 @@ public static unsafe partial class Native
                 throw;
             }
 
+            // Publish the loaded module's full path for the Overlay's client
+            // witness check BEFORE the handle becomes visible ( R5-O-01 /
+            // R5-O-02 ). If another loader wins the publication race, its
+            // module is the authoritative client and its path replaces this
+            // candidate below.
+            PublishSteamClientPath(clientModule);
+
             // Publish the handle with one atomic exchange. Initialize uses the
             // same operation, so neither writer can erase a handle the other
             // published ( R4-N-02 ). The loser drops its own module reference
             // outside every lock.
             if (Interlocked.CompareExchange(ref steamClientHandle, clientModule, 0) != 0)
             {
-                // Another thread won the race: release our extra reference.
+                // Another thread won the race: release our extra reference and
+                // make sure the channel names the module that was published.
                 NativeLibrary.Free(clientModule);
+                var publishedHandle = Volatile.Read(ref steamClientHandle);
+                if (publishedHandle != 0)
+                {
+                    PublishSteamClientPath(publishedHandle);
+                }
                 return;
             }
 

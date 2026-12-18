@@ -31,6 +31,7 @@ $distTestsRecover = Join-Path $dist "tests\recover"
 $distTestsDecoy = Join-Path $dist "tests\decoy"
 $distTestsFakeShim = Join-Path $dist "tests\fakeshim"
 $distTestsHiddenMap = Join-Path $dist "tests\hiddenmap"
+$distTestsHiddenSibling = Join-Path $dist "tests\hiddensibling"
 $markerDir = Join-Path $env:TEMP "SteamShim.Loader.Tests"
 # R4-L-02 elevated scenarios: a trusted configuration file the unprivileged test
 # user can read but not modify ( win.ini / hosts are owned by SYSTEM /
@@ -93,7 +94,7 @@ function Get-PubDir([string]$ProjectName, [string]$Rid) {
     Join-Path $binMan "$ProjectName\$Configuration\$Tfm\$Rid\publish"
 }
 
-New-Item -ItemType Directory -Force -Path $dist, $distTests64, $distTests86, $distTestsIni, (Join-Path $distTestsSleep 'x86'), $distTestsW, $distTestsW2, $distTestsIni86, $distTestsAttach, $distTestsAppId, $distTestsChildDir, $distTestsChildOther, (Join-Path $distTestsMissingSib 'x86'), $distTestsRecover, $distTestsDecoy, $distTestsFakeShim, $distTestsHiddenMap | Out-Null
+New-Item -ItemType Directory -Force -Path $dist, $distTests64, $distTests86, $distTestsIni, (Join-Path $distTestsSleep 'x86'), $distTestsW, $distTestsW2, $distTestsIni86, $distTestsAttach, $distTestsAppId, $distTestsChildDir, $distTestsChildOther, (Join-Path $distTestsMissingSib 'x86'), $distTestsRecover, $distTestsDecoy, $distTestsFakeShim, $distTestsHiddenMap, $distTestsHiddenSibling | Out-Null
 
 Copy-Item (Join-Path (Get-PubDir 'SteamShim.Loader' 'win-x86') 'SteamShim.Loader.exe') (Join-Path $dist 'SteamShim.Loader.x86.exe') -Force
 Copy-Item (Join-Path (Get-PubDir 'SteamShim.Loader' 'win-x64') 'SteamShim.Loader.exe') (Join-Path $dist 'SteamShim.Loader.exe') -Force
@@ -182,6 +183,19 @@ Copy-Item (Join-Path $distTests86 'LoaderTestTarget.exe') $distTestsFakeShim -Fo
 # mapping only after 2.1 s ( beyond the old 2 s release timeout ).
 Copy-Item (Join-Path $distTests64 'LoaderTestDll.dll') (Join-Path $distTestsHiddenMap 'SteamShim.dll') -Force
 Copy-Item (Join-Path $distTests64 'LoaderTestTarget.exe') $distTestsHiddenMap -Force
+
+# R5-L-02: cross-bitness sibling + HideModule + --verify. The x86 fake
+# SteamShim.dll's LoaderTestHideModule bootstrap removes the module from the
+# PEB loader lists ( the same effect as the real shim's HideModule cloak ); the
+# adjacent SteamShim.ini opts in. The x64 loader attaches to the x86 target and
+# delegates to the x86 sibling.
+Copy-Item (Join-Path $distTests64 'LoaderTestLauncher.exe') $distTestsHiddenSibling -Force
+Copy-Item (Join-Path $distTests86 'LoaderTestTarget.exe') $distTestsHiddenSibling -Force
+Copy-Item (Join-Path $distTests86 'LoaderTestDll.dll') (Join-Path $distTestsHiddenSibling 'SteamShim.dll') -Force
+@"
+[Misc]
+HideModule=true
+"@ | Set-Content (Join-Path $distTestsHiddenSibling 'SteamShim.ini') -Encoding UTF8
 Copy-Item (Join-Path $distTests64 'LoaderTestTarget.exe') $distTestsAppId -Force
 Copy-Item (Join-Path $distTests64 'LoaderTestDll.dll') $distTestsAppId -Force
 
@@ -1069,6 +1083,149 @@ Invoke-Scenario 'R4-L-02: elevated debug terminates an untrusted child image' {
         else { $env:STEAMSHIM_LOADER_TEST_ELEVATED = $previousElevated }
     }
 } -ExpectInOutput @('Refusing to inject into child', 'while running elevated', 'terminated before its first instruction') -ExpectAbsentInOutput @('Injected:') -ExpectAbsentMarkers @('target_*.txt') -ExpectExitCode 4 -MaxSeconds 25
+
+# R5-L-01: the elevated child trust check runs directly after FilterOk and
+# BEFORE the creation-time and bitness/DLL filters. An untrusted x86 child is
+# matched by --inject, but the configured DLL list contains only an x64 DLL:
+# previously the empty "injectable" list returned before the trust check and
+# the child kept running with the inherited elevated token. It must now be
+# terminated before its first instruction; the refused attempt reports exit 4.
+Invoke-Scenario 'R5-L-01: elevated debug terminates a bitness-mismatched untrusted child' {
+    $untrustedX86Dir = Join-Path $markerDir 'untrusted-child-x86'
+    New-Item -ItemType Directory -Force -Path $untrustedX86Dir | Out-Null
+    $untrustedX86 = Join-Path $untrustedX86Dir 'LoaderTestTarget.exe'
+    Copy-Item (Join-Path $distTests86 'LoaderTestTarget.exe') $untrustedX86 -Force
+    & icacls $untrustedX86Dir /grant '*S-1-5-32-545:(OI)(CI)M' | Out-Null
+    & icacls $untrustedX86 /grant '*S-1-5-32-545:M' | Out-Null
+    $trustedIni = $trustedSystemIni
+    $previousElevated = $env:STEAMSHIM_LOADER_TEST_ELEVATED
+    try {
+        $env:STEAMSHIM_LOADER_TEST_ELEVATED = '1'
+        & $loader "--exe=$(Join-Path $env:WINDIR 'System32\cmd.exe')" "--dll=$(Join-Path $env:WINDIR 'System32\version.dll')" "--workdir=$(Join-Path $env:WINDIR 'System32')" "--ini=$trustedIni" '--debug' '--inject=LoaderTestTarget.exe' '--bootstrap=off' '--linger=1' "--args=/d /c `"$untrustedX86`""
+    }
+    finally {
+        if ($null -eq $previousElevated) { Remove-Item Env:STEAMSHIM_LOADER_TEST_ELEVATED -ErrorAction SilentlyContinue }
+        else { $env:STEAMSHIM_LOADER_TEST_ELEVATED = $previousElevated }
+    }
+} -ExpectInOutput @('Refusing to inject into child', 'while running elevated', 'terminated before its first instruction') -ExpectAbsentInOutput @('Injected:') -ExpectAbsentMarkers @('target_*.txt') -ExpectExitCode 4 -MaxSeconds 25
+
+# R5-L-01 positive control: a trusted child of a trusted elevated root still
+# receives the trusted DLL. Both the root (cmd.exe) and the child (cmd.exe)
+# match --inject, so two injections must be reported and the run exits 0.
+Invoke-Scenario 'R5-L-01: elevated debug injects a trusted child image' {
+    $trustedIni = $trustedSystemIni
+    $trustedIniExe = Join-Path $env:WINDIR 'System32\cmd.exe'
+    $previousElevated = $env:STEAMSHIM_LOADER_TEST_ELEVATED
+    try {
+        $env:STEAMSHIM_LOADER_TEST_ELEVATED = '1'
+        & $loader "--exe=$trustedIniExe" "--dll=$(Join-Path $env:WINDIR 'System32\version.dll')" "--workdir=$(Join-Path $env:WINDIR 'System32')" "--ini=$trustedIni" '--debug' '--inject=cmd.exe' '--bootstrap=off' '--verify' '--linger=1' '--verbose' "--args=/d /c `"$trustedIniExe /d /c ping -n 3 127.0.0.1 >nul`""
+    }
+    finally {
+        if ($null -eq $previousElevated) { Remove-Item Env:STEAMSHIM_LOADER_TEST_ELEVATED -ErrorAction SilentlyContinue }
+        else { $env:STEAMSHIM_LOADER_TEST_ELEVATED = $previousElevated }
+    }
+} -ExpectInOutput @('Elevated trust policy: verified child image', 'Injected:') -ExpectExitCode 0 -MinInjects 2 -MaxSeconds 30
+
+# R5-L-02: cross-bitness sibling + HideModule + --verify. The fake x86
+# SteamShim.dll's bootstrap removes the module from the PEB loader lists (the
+# same effect as the real shim's [Misc] HideModule cloak). The x64 parent
+# verifies the sibling's successful, identity-bound result and must not turn
+# the deliberately absent module into a false "not loaded from the injected
+# path" failure.
+Invoke-Scenario 'R5-L-02: cross-bitness sibling + HideModule + --verify succeeds' {
+    @"
+[Misc]
+HideModule=true
+"@ | Set-Content (Join-Path $distTestsHiddenSibling 'SteamShim.ini') -Encoding UTF8
+    $p = Start-Process -FilePath (Join-Path $distTestsHiddenSibling 'LoaderTestTarget.exe') -ArgumentList '-waitlong' -PassThru -WindowStyle Hidden
+    Start-Sleep -Milliseconds 600
+    & $loader "--attach=$($p.Id)" "--dll=$(Join-Path $distTestsHiddenSibling 'SteamShim.dll')" '--verify' '--bootstrap=LoaderTestHideModule' '--verbose'
+    $attachExit = $LASTEXITCODE
+    try { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } catch {}
+    $global:LASTEXITCODE = $attachExit
+} -ExpectInOutput @('Injected (via SteamShim.Loader.x86.exe)', 'Passing expected process creation time', 'cloaked from the module lists by HideModule') -ExpectAbsentInOutput @('is not loaded from the injected path') -ExpectMarkers @('hidden_*.txt') -ExpectExitCode 0 -MaxSeconds 30
+
+# R5-L-02: the same hidden cross-bitness case with HideModule carried by the
+# named configuration map (the loader then knows it from the hidden map, not
+# from the file next to the DLL). The adjacent INI deliberately says false.
+$hiddenSiblingMapText = @"
+[Misc]
+HideModule=true
+
+[Loader]
+Bootstrap=LoaderTestHideModule
+Verify=true
+"@
+$hiddenSiblingMap = New-TestIniMap $hiddenSiblingMapText
+try {
+    Invoke-Scenario 'R5-L-02: cross-bitness sibling + hidden ini-map + --verify succeeds' {
+        @"
+[Misc]
+HideModule=false
+"@ | Set-Content (Join-Path $distTestsHiddenSibling 'SteamShim.ini') -Encoding UTF8
+        $p = Start-Process -FilePath (Join-Path $distTestsHiddenSibling 'LoaderTestTarget.exe') -ArgumentList '-waitlong' -PassThru -WindowStyle Hidden
+        Start-Sleep -Milliseconds 600
+        & $loader "--attach=$($p.Id)" "--dll=$(Join-Path $distTestsHiddenSibling 'SteamShim.dll')" "--ini-map=$($hiddenSiblingMap.Name)" '--verify' '--verbose'
+        $attachExit = $LASTEXITCODE
+        try { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } catch {}
+        $global:LASTEXITCODE = $attachExit
+    } -ExpectInOutput @('Injected (via SteamShim.Loader.x86.exe)', 'cloaked from the module lists by HideModule') -ExpectAbsentInOutput @('is not loaded from the injected path') -ExpectMarkers @('hidden_*.txt') -ExpectExitCode 0 -MaxSeconds 30
+}
+finally {
+    Close-TestIniMap $hiddenSiblingMap
+}
+
+# R5-L-02 negative control: without the HideModule opt-in the parent's exact
+# path verification still runs. The module is absent (the same fake bootstrap
+# unlinks it), so the injection must be reported as failed - the exemption is
+# limited to a module the loader knows is cloaked.
+Invoke-Scenario 'R5-L-02: non-hidden sibling verification still requires the injected path' {
+    @"
+[Misc]
+HideModule=false
+"@ | Set-Content (Join-Path $distTestsHiddenSibling 'SteamShim.ini') -Encoding UTF8
+    $p = Start-Process -FilePath (Join-Path $distTestsHiddenSibling 'LoaderTestTarget.exe') -ArgumentList '-waitlong' -PassThru -WindowStyle Hidden
+    Start-Sleep -Milliseconds 600
+    & $loader "--attach=$($p.Id)" "--dll=$(Join-Path $distTestsHiddenSibling 'SteamShim.dll')" '--verify' '--bootstrap=LoaderTestHideModule' '--verbose'
+    $attachExit = $LASTEXITCODE
+    try { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } catch {}
+    $global:LASTEXITCODE = $attachExit
+} -ExpectInOutput @('is not loaded from the injected path', 'Verification:') -ExpectAbsentInOutput @('Injected (via SteamShim.Loader.x86.exe)') -ExpectMarkers @('hidden_*.txt') -ExpectExitCode 4 -MaxSeconds 30
+
+# R5-L-02: HideModule active must not mask a genuinely failed sibling
+# injection. The sibling's bootstrap returns 0, so the sibling exits 4 and the
+# parent must report the failure instead of accepting the sibling's result.
+Invoke-Scenario 'R5-L-02: HideModule does not mask a failed sibling injection' {
+    @"
+[Misc]
+HideModule=true
+"@ | Set-Content (Join-Path $distTestsHiddenSibling 'SteamShim.ini') -Encoding UTF8
+    $p = Start-Process -FilePath (Join-Path $distTestsHiddenSibling 'LoaderTestTarget.exe') -ArgumentList '-waitlong' -PassThru -WindowStyle Hidden
+    Start-Sleep -Milliseconds 600
+    & $loader "--attach=$($p.Id)" "--dll=$(Join-Path $distTestsHiddenSibling 'SteamShim.dll')" '--verify' '--bootstrap=LoaderTestBootstrapZero' '--verbose'
+    $attachExit = $LASTEXITCODE
+    try { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } catch {}
+    $global:LASTEXITCODE = $attachExit
+} -ExpectInOutput @('via SteamShim.Loader.x86.exe failed (exit code 4)') -ExpectAbsentInOutput @('Injected (via SteamShim.Loader.x86.exe)') -ExpectExitCode 4 -MaxSeconds 30
+
+# R5-L-02: the same hidden cross-bitness injection through the debug sibling
+# path (DebugLoopInject) must succeed as well.
+Invoke-Scenario 'R5-L-02: cross-bitness debug child + HideModule + --verify succeeds' {
+    @"
+[Misc]
+HideModule=true
+"@ | Set-Content (Join-Path $distTestsHiddenSibling 'SteamShim.ini') -Encoding UTF8
+    & $loader "--exe=$(Join-Path $distTestsHiddenSibling 'LoaderTestLauncher.exe')" "--dll=$(Join-Path $distTestsHiddenSibling 'SteamShim.dll')" '--inject=LoaderTestTarget.exe' '--debug' '--verify' '--bootstrap=LoaderTestHideModule' '--verbose' "--args=$distTestsHiddenSibling"
+} -ExpectInOutput @('Injected (via SteamShim.Loader.x86.exe)', 'cloaked from the module lists by HideModule') -ExpectAbsentInOutput @('is not loaded from the injected path') -ExpectMarkers @('hidden_*.txt') -ExpectExitCode 0 -MaxSeconds 30
+
+# R5-L-02: and through the watch sibling path (InjectWatch).
+Invoke-Scenario 'R5-L-02: cross-bitness watch child + HideModule + --verify succeeds' {
+    @"
+[Misc]
+HideModule=true
+"@ | Set-Content (Join-Path $distTestsHiddenSibling 'SteamShim.ini') -Encoding UTF8
+    & $loader "--exe=$(Join-Path $distTestsHiddenSibling 'LoaderTestLauncher.exe')" "--dll=$(Join-Path $distTestsHiddenSibling 'SteamShim.dll')" '--inject=LoaderTestTarget.exe' '--verify' '--bootstrap=LoaderTestHideModule' '--verbose' "--args=$distTestsHiddenSibling" '--linger=1'
+} -ExpectInOutput @('Injected (via SteamShim.Loader.x86.exe)', 'cloaked from the module lists by HideModule') -ExpectAbsentInOutput @('is not loaded from the injected path') -ExpectMarkers @('hidden_*.txt') -ExpectExitCode 0 -MaxSeconds 30
 
 Write-Host ""
 if ($script:Failed -gt 0) {

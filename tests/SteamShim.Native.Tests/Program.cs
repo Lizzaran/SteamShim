@@ -63,6 +63,7 @@ unsafe partial class Program
         TestNativeR2Findings();
         TestNativeR3Findings();
         TestNativeR4Findings();
+        TestNativeR5Findings();
         Console.WriteLine($"PASS: {checks} checks (configuration, tickets and native ABI)");
         return 0;
     }

@@ -67,6 +67,16 @@ internal sealed partial class InjectionService
         psi.ArgumentList.Add(Injector.MethodToName(Method));
         psi.ArgumentList.Add("--bootstrap");
         psi.ArgumentList.Add(BootstrapEnabled() ? _bootstrapName : "off");
+        if (verify)
+        {
+            // R5-L-02: the sibling can still verify while the module is visible.
+            // Its bootstrap may cloak SteamShim.dll afterwards (HideModule), at
+            // which point a module-list check in the parent would be a false
+            // negative. Forwarding --verify makes the sibling's successful exit
+            // a verified result; non-hidden modules are additionally checked by
+            // exact path in the parent below.
+            psi.ArgumentList.Add("--verify");
+        }
         if (expectedCreationTime != 0)
         {
             // Bind the sibling's --attach reopen to the exact process instance
@@ -131,6 +141,22 @@ internal sealed partial class InjectionService
             {
                 foreach (string dllAbs in dllAbsPaths)
                 {
+                    // R5-L-02: [Misc] HideModule=true removes SteamShim.dll from
+                    // the PEB loader lists during its attach/bootstrap. The sibling
+                    // already verified before that cloak and its successful exit
+                    // ( with the process identity bound via --expect-creation )
+                    // is authoritative here - re-enumerating the module list in
+                    // the parent can only produce a false failure. Non-hidden
+                    // modules stay subject to the exact-path identity check, so a
+                    // real failure or a same-named decoy is still rejected.
+                    if (IsCloakedByHideModule(dllAbs))
+                    {
+                        _log.Info(
+                            $"Verified: '{Path.GetFileName(dllAbs)}' is cloaked from the module lists by "
+                                + $"HideModule in PID {pid} - accepting the successful sibling injection."
+                        );
+                        continue;
+                    }
                     // R4-L-01: the sibling already proves the load by path
                     // identity. The parent's confirmation must not fall back to
                     // a same-named decoy either.
@@ -149,6 +175,28 @@ internal sealed partial class InjectionService
                 + $"(exit code {p.ExitCode})."
         );
         return false;
+    }
+
+    /// <summary>
+    /// R5-L-02: true when the injected module is SteamShim.dll and the loader
+    /// knows that the shim will engage [Misc] HideModule, i.e. remove itself
+    /// from the PEB loader lists. Two transports can carry that opt-in:
+    /// the per-process configuration map ( only built when HideModule is on )
+    /// or the shim's own SteamShim.ini next to the DLL. A module hidden that
+    /// way can no longer be found by exact path after the sibling exits.
+    /// </summary>
+    private bool IsCloakedByHideModule(string dllAbsPath)
+    {
+        if (!string.Equals(Path.GetFileName(dllAbsPath), "SteamShim.dll", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+        if (_hiddenIniText is not null)
+        {
+            // Per-process configuration map: built only when HideModule is on.
+            return true;
+        }
+        return Program.ShimConfigHidesModule(dllAbsPath);
     }
 
     /// <summary>
