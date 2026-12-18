@@ -32,7 +32,7 @@ internal static partial class Program
             true,
             "header describes the host-driven load contract"
         );
-        // R2-O-02: the old text claimed neither explicit call can create a
+        // the old text claimed neither explicit call can create a
         // session, but Initialize may open an overlay-owned session when the
         // game has no active pipe yet ( and tests exercise exactly that ).
         Expect(

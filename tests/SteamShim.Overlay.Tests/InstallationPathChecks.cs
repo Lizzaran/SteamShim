@@ -3,7 +3,7 @@ using SteamShim.Overlay;
 
 internal static partial class Program
 {
-    // R2-O-04: redirect detection must resolve canonical names and use the
+    // redirect detection must resolve canonical names and use the
     // loaded shim identity instead of trusting the bare "SteamShim.dll" text.
     private static void CheckShimRedirectDetection()
     {
@@ -52,7 +52,7 @@ internal static partial class Program
         );
     }
 
-    // R2-O-04: both registry views are candidates. A stale view must not hide
+    // both registry views are candidates. A stale view must not hide
     // a complete installation, while an actually loaded client is authoritative.
     private static void CheckInstallDirectoryCandidates()
     {
@@ -120,7 +120,7 @@ internal static partial class Program
         );
     }
 
-    // R2-O-04: 8.3 and short root paths resolve to the same canonical client
+    // 8.3 and short root paths resolve to the same canonical client
     // and renderer before any file probe or renderer load.
     private static void CheckInstallationShortPaths()
     {
@@ -167,7 +167,7 @@ internal static partial class Program
         );
     }
 
-    // R2-O-04 / R3-O-01: the loaded client is the witness for the active
+    // The loaded client is the witness for the active
     // installation, but only when its directory matches a registry resolution.
     private static void CheckRegisteredRunningClient()
     {

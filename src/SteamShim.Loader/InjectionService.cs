@@ -557,7 +557,7 @@ internal sealed partial class InjectionService : IDisposable
         }
         try
         {
-            // R3-L-06: bind all later PID-based work to the process instance
+            // bind all later PID-based work to the process instance
             // now. A known handle already guarantees the instance; an
             // expected creation time ( passed by watch/debug/sibling code )
             // is verified on the handle before anything is injected.
@@ -679,7 +679,7 @@ internal sealed partial class InjectionService : IDisposable
                 bool apcBaselineKnown = false;
                 if (knownThreadId == 0 && (Method == InjectionMethod.Auto || Method == InjectionMethod.Apc))
                 {
-                    // R4-L-01: the baseline is the identity of the EXACT injected
+                    // the baseline is the identity of the EXACT injected
                     // file path, not of a same-named module from any directory.
                     ProcessList.TryGetModuleBaseByPathDetailed(
                         pid,
@@ -807,7 +807,7 @@ internal sealed partial class InjectionService : IDisposable
 
                         if (apcUncertain)
                         {
-                            // R4-L-01: a running-thread APC has no completion
+                            // a running-thread APC has no completion
                             // signal. Success requires the module at the EXACT
                             // injected path; a same-named decoy never counts.
                             if (
@@ -869,7 +869,7 @@ internal sealed partial class InjectionService : IDisposable
                             allOk = false;
                         }
 
-                        // R4-L-01: never call the bootstrap export of a bad
+                        // never call the bootstrap export of a bad
                         // module. For a running-thread APC the bootstrap only
                         // runs after the path identity was confirmed.
                         if (BootstrapEnabled() && (!apcUncertain || dllOk))
@@ -942,7 +942,7 @@ internal sealed partial class InjectionService : IDisposable
                         );
                     }
 
-                    // R3-L-05: a running-thread APC has no waitable handle and
+                    // a running-thread APC has no waitable handle and
                     // no deferred cleanup. Only a NEW module instance ( baseline
                     // captured before queueing the APC ) proves that the queued
                     // call has consumed the UTF-16 path block - a same-named
@@ -1317,7 +1317,7 @@ internal sealed partial class InjectionService : IDisposable
     );
 
     /// <summary>
-    /// R4-L-01: proof for a running-thread APC. Only a module listed under the
+    /// proof for a running-thread APC. Only a module listed under the
     /// EXACT injected file path counts - a pre-existing same-named module from
     /// another directory ( decoy ) or a name-only "verified" cache entry proves
     /// nothing. "NewInstance" ( compared with the path baseline captured before

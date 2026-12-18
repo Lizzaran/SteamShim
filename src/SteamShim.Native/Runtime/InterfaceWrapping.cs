@@ -25,7 +25,7 @@ public static unsafe partial class Native
 
         if (Runtime == null)
         {
-            // R4-N-02: an attach/bootstrap/Initialize may be publishing Runtime
+            // an attach/bootstrap/Initialize may be publishing Runtime
             // on another thread. A normal caller waits for that publication
             // instead of receiving the raw original interface ( which the game
             // would cache unwrapped for the rest of the session ). A thread
@@ -40,15 +40,15 @@ public static unsafe partial class Native
         }
 
         // Refresh the live slot registry BEFORE any dynamic-table cache lookup
-        // ( R3-N-01: a table cached while no steam_api was visible used to be
+        // ( a table cached while no steam_api was visible used to be
         // returned forever because EnsureLiveRegistry only ran on a cache
         // miss ). A missing module leaves the registry unlatched, so the next
         // Wrap retries; a successful scan bumps the epoch and invalidates the
         // cache. This must stay outside SynchronizationRoot: the scan probes
         // loaded modules and must never wait for the Windows loader lock while
-        // holding a lock a DllMain-time caller may need ( R3-N-02 ).
+        // holding a lock a DllMain-time caller may need.
         //
-        // R5-N-02: a loader-lock-constrained caller defers ( 0 ) when another
+        // a loader-lock-constrained caller defers ( 0 ) when another
         // thread's scan is in flight. Waiting would deadlock; building the
         // table from the pre-scan state would give the game a wrapper whose
         // table can never be upgraded ( games cache interface pointers ).
@@ -203,7 +203,7 @@ public static unsafe partial class Native
             if (table != 0)
             {
                 // A catalog table contains adapters whose argument list may
-                // only exist from a newer interface version on ( R3-N-03 ).
+                // only exist from a newer interface version on.
                 // The append-only fallback must not serve such a table to an
                 // older requested version: e.g. SteamUser023's 4-argument
                 // GetAuthSessionTicket adapter must never reach an older

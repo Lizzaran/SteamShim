@@ -28,7 +28,7 @@ internal static unsafe class SteamApiLocator
     // the additional candidates discovered by a scan are reused for a bounded
     // window. Standard names are still probed on every call: a newly loaded
     // standard SDK is therefore always seen immediately. Renamed candidates
-    // loaded after a scan become visible when the window expires ( R3-O-03 ).
+    // loaded after a scan become visible when the window expires.
     internal static long SnapshotRefreshMilliseconds = 250;
     private static readonly Lock SnapshotGate = new();
     private static string[] renamedModules = [];
@@ -317,7 +317,7 @@ internal static unsafe class SteamApiLocator
     /// transfer into a binding or release; candidates that were never yielded
     /// were never pinned. Combining the standard names and the cached
     /// additional modules avoids the array/list that would break the idle-poll
-    /// allocation contract ( R2-O-03/R2-O-05 ).
+    /// allocation contract.
     /// </summary>
     internal struct AlternativeModuleEnumerator : ISteamApiModuleAlternatives, IDisposable
     {

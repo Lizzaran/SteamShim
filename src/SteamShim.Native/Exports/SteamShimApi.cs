@@ -89,7 +89,7 @@ public static unsafe partial class Native
             if (original == 0)
             {
                 client = Wrap(client, "SteamClient021");
-                // R5-N-02: Wrap returns 0 when a loader-lock caller cannot
+                // Wrap returns 0 when a loader-lock caller cannot
                 // wait for an in-flight live-registry scan. Never dereference
                 // a deferred result.
                 if (client == 0)

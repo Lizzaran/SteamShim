@@ -5,7 +5,7 @@ namespace SteamShim;
 
 public static unsafe partial class Native
 {
-    // R5-O-01 / R5-O-02 coordination channel for the Overlay. The value is
+    // Coordination channel for the Overlay. The value is
     // "<process id>|<full path of the original steamclient module the shim
     // actually loaded>". The process id ties the value to this process, so a
     // child that inherits the variable cannot match it with its own different

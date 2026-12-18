@@ -6,30 +6,30 @@ using SteamShim;
 
 unsafe partial class Program
 {
-    static void TestNativeR5Findings()
+    static void TestNativeLoaderLockChecks()
     {
-        TestR5LoaderLockDetectionFailSafe();
-        TestR5SteamClientPathEnvironmentChannel();
+        TestLoaderLockDetectionFailSafe();
+        TestSteamClientPathEnvironmentChannel();
     }
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     static extern uint GetModuleFileNameW(nint module, StringBuilder path, int count);
 
-    // ---- R5-N-01: loader-lock detection failure is fail-safe ----
+    // ---- loader-lock detection failure is fail-safe ----
 
-    static void TestR5LoaderLockDetectionFailSafe()
+    static void TestLoaderLockDetectionFailSafe()
     {
-        TestR5LoaderLockDetectionFailSafeDuringAttach();
-        TestR5LoaderLockDetectionFailSafeDuringScan();
-        TestR5MissingLoaderLockExportsFailSafe();
-        TestR5LoaderLockProbeStillDistinguishesNormalThreads();
+        TestLoaderLockDetectionFailSafeDuringAttach();
+        TestLoaderLockDetectionFailSafeDuringScan();
+        TestMissingLoaderLockExportsFailSafe();
+        TestLoaderLockProbeStillDistinguishesNormalThreads();
     }
 
-    static void TestR5LoaderLockDetectionFailSafeDuringAttach()
+    static void TestLoaderLockDetectionFailSafeDuringAttach()
     {
-        var directory = CreateR4FixtureDirectory();
+        var directory = CreateAbiFixtureDirectory();
         var previousDetectionHook = Native.LoaderLockDetectionTestHook;
-        using var scope = new R4NativeScope(isolateWrapState: true);
+        using var scope = new NativeIsolationScope(isolateWrapState: true);
         using var entered = new ManualResetEventSlim(false);
         using var release = new ManualResetEventSlim(false);
         try
@@ -52,11 +52,11 @@ unsafe partial class Program
             attaching.Start();
             try
             {
-                Check(entered.Wait(3000), "R5-N-01: the blocked attach reached Initialize publication");
+                Check(entered.Wait(3000), "the blocked attach reached Initialize publication");
                 Native.LoaderLockDetectionTestHook = () => null;
                 Check(
                     Native.IsLoaderLockHeldByCurrentThread(),
-                    "R5-N-01: a failed loader-lock probe reports 'held' ( fail-safe )"
+                    "a failed loader-lock probe reports 'held' ( fail-safe )"
                 );
 
                 var original = AllocateTestInstance(AllocateTestVtable(128));
@@ -65,7 +65,7 @@ unsafe partial class Program
                 wrapCaller.Start();
                 Check(
                     wrapCaller.Join(3000) && forcedWrap == 0,
-                    "R5-N-01: Wrap with failed detection defers ( 0 ) instead of blocking on the pending attach"
+                    "Wrap with failed detection defers ( 0 ) instead of blocking on the pending attach"
                 );
 
                 Exception? ensureError = null;
@@ -87,7 +87,7 @@ unsafe partial class Program
                 ensureCaller.Start();
                 Check(
                     ensureCaller.Join(3000) && ensureError is IOException,
-                    "R5-N-01: EnsureSteamClient with failed detection fails conservatively instead of blocking"
+                    "EnsureSteamClient with failed detection fails conservatively instead of blocking"
                 );
             }
             finally
@@ -96,20 +96,17 @@ unsafe partial class Program
                 release.Set();
             }
 
-            Check(
-                attaching.Join(5000) && attachResult == 1,
-                "R5-N-01: the blocked attach completes after release"
-            );
+            Check(attaching.Join(5000) && attachResult == 1, "the blocked attach completes after release");
         }
         finally
         {
             Native.LoaderLockDetectionTestHook = previousDetectionHook;
             release.Set();
-            DeleteR4FixtureDirectory(directory);
+            DeleteAbiFixtureDirectory(directory);
         }
     }
 
-    static void TestR5LoaderLockDetectionFailSafeDuringScan()
+    static void TestLoaderLockDetectionFailSafeDuringScan()
     {
         var synthetic = AllocateSyntheticSteamApiModule();
         var previousDetectionHook = Native.LoaderLockDetectionTestHook;
@@ -136,11 +133,11 @@ unsafe partial class Program
             scanner.Start();
             try
             {
-                Check(scanEntered.Wait(3000), "R5-N-01: the live-registry scan is in flight");
+                Check(scanEntered.Wait(3000), "the live-registry scan is in flight");
                 Native.LoaderLockDetectionTestHook = () => null;
                 Check(
                     Native.IsLoaderLockHeldByCurrentThread(),
-                    "R5-N-01: failed detection during an in-flight scan reports 'held'"
+                    "failed detection during an in-flight scan reports 'held'"
                 );
 
                 nint deferredResult = 0;
@@ -148,7 +145,7 @@ unsafe partial class Program
                 deferredCaller.Start();
                 Check(
                     deferredCaller.Join(3000) && deferredResult == 0,
-                    "R5-N-01: failed detection never blocks on the in-flight scan; Wrap defers ( 0 )"
+                    "failed detection never blocks on the in-flight scan; Wrap defers ( 0 )"
                 );
             }
             finally
@@ -157,13 +154,10 @@ unsafe partial class Program
                 releaseScan.Set();
             }
 
-            Check(
-                scanner.Join(5000) && scannerResult != 0,
-                "R5-N-01: the scan-completing Wrap still succeeds"
-            );
+            Check(scanner.Join(5000) && scannerResult != 0, "the scan-completing Wrap still succeeds");
             Check(
                 Native.GetLivePinnedVersion("ISteamUser") == "SteamUser021",
-                "R5-N-01: the scan publishes its live pin after the deferred caller"
+                "the scan publishes its live pin after the deferred caller"
             );
         }
         finally
@@ -173,7 +167,7 @@ unsafe partial class Program
         }
     }
 
-    static void TestR5LoaderLockProbeStillDistinguishesNormalThreads()
+    static void TestLoaderLockProbeStillDistinguishesNormalThreads()
     {
         var previousDetectionHook = Native.LoaderLockDetectionTestHook;
         try
@@ -181,7 +175,7 @@ unsafe partial class Program
             Native.LoaderLockDetectionTestHook = null;
             Check(
                 !Native.IsLoaderLockHeldByCurrentThread(),
-                "R5-N-01: the real probe reports 'not held' for a normal thread"
+                "the real probe reports 'not held' for a normal thread"
             );
 
             bool held = false;
@@ -203,10 +197,7 @@ unsafe partial class Program
                 }
             });
             caller.Start();
-            Check(
-                caller.Join(3000) && acquired && held,
-                "R5-N-01: the real probe still detects a held loader lock"
-            );
+            Check(caller.Join(3000) && acquired && held, "the real probe still detects a held loader lock");
         }
         finally
         {
@@ -214,7 +205,7 @@ unsafe partial class Program
         }
     }
 
-    static void TestR5MissingLoaderLockExportsFailSafe()
+    static void TestMissingLoaderLockExportsFailSafe()
     {
         var availabilityField = NativePrivateField("loaderLockProbeAvailability");
         var previousAvailability = (int)availabilityField.GetValue(null)!;
@@ -228,7 +219,7 @@ unsafe partial class Program
             availabilityField.SetValue(null, 2);
             Check(
                 Native.IsLoaderLockHeldByCurrentThread(),
-                "R5-N-01: missing ntdll loader-lock exports fail safe as 'held'"
+                "missing ntdll loader-lock exports fail safe as 'held'"
             );
         }
         finally
@@ -238,14 +229,14 @@ unsafe partial class Program
         }
     }
 
-    // ---- R5-O-01 / R5-O-02 coordination: original client path channel ----
+    // ---- client path channel coordination ----
 
-    static void TestR5SteamClientPathEnvironmentChannel()
+    static void TestSteamClientPathEnvironmentChannel()
     {
         nint loadedHandle = 0;
         try
         {
-            using (var scope = new R4NativeScope(forceClientHandle: true, newClientHandle: 0))
+            using (var scope = new NativeIsolationScope(forceClientHandle: true, newClientHandle: 0))
             {
                 Environment.SetEnvironmentVariable(Native.SteamClientPathEnvironmentVariable, null);
                 var loadSteamClient = typeof(Native).GetMethod(
@@ -270,7 +261,7 @@ unsafe partial class Program
                     loadError is IOException
                         && Environment.GetEnvironmentVariable(Native.SteamClientPathEnvironmentVariable)
                             is null,
-                    "R5-O: a failed client load does not publish STEAMSHIM_CLIENT_PATH"
+                    "a failed client load does not publish STEAMSHIM_CLIENT_PATH"
                 );
 
                 loadSteamClient.Invoke(
@@ -280,7 +271,7 @@ unsafe partial class Program
                 loadedHandle = (nint)NativePrivateField("steamClientHandle").GetValue(null)!;
                 Check(
                     loadedHandle != 0,
-                    "R5-O: LoadSteamClient publishes the loaded original client under the test fixture"
+                    "LoadSteamClient publishes the loaded original client under the test fixture"
                 );
 
                 var buffer = new StringBuilder(1024);
@@ -295,7 +286,7 @@ unsafe partial class Program
                 Check(
                     loadedPath.Length != 0
                         && string.Equals(value, expected, StringComparison.OrdinalIgnoreCase),
-                    "R5-O: STEAMSHIM_CLIENT_PATH is '<pid>|<full loaded steamclient path>' for this process"
+                    "STEAMSHIM_CLIENT_PATH is '<pid>|<full loaded steamclient path>' for this process"
                 );
             }
         }

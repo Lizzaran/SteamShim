@@ -13,7 +13,7 @@ internal static unsafe partial class Program
             return null;
         }
         // Elevated runs never resolve the target from the current directory
-        // (R3-L-07) - only from the loader directory unless an explicit path
+        // - only from the loader directory unless an explicit path
         // is given.
         string[] targetSearchDirs = TrustPolicy.Elevated
             ? new[] { AppContext.BaseDirectory }
@@ -35,7 +35,7 @@ internal static unsafe partial class Program
     {
         // One search order for the default DLL AND for '--dll' ( L7 ): game
         // folder, folder of the started exe, current directory, loader folder.
-        // An elevated loader drops the current directory (R3-L-07); every
+        // An elevated loader drops the current directory; every
         // remaining candidate still goes through the trust check.
         string[] searchDirs = TrustPolicy.Elevated
             ? new[] { workDir, exeDir, AppContext.BaseDirectory }
@@ -122,7 +122,7 @@ internal static unsafe partial class Program
     }
 
     /// <summary>
-    /// R3-L-07 preflight for every executable/code/configuration file the
+    /// Preflight for every executable/code/configuration file the
     /// loader uses. Normal runs are untouched; an elevated run requires the
     /// file and its path chain to pass the trust policy and keeps a handle
     /// ( no write/delete sharing ) for the rest of the loader lifetime.
@@ -171,7 +171,7 @@ internal static unsafe partial class Program
             dir = AppContext.BaseDirectory;
         }
         var candidates = new List<string> { Path.Combine(dir, "SteamShim.ini") };
-        // R3-L-07: the current directory is attacker-controlled in the
+        // the current directory is attacker-controlled in the
         // elevated threat model - it is not a configuration search path then.
         if (!TrustPolicy.Elevated)
         {

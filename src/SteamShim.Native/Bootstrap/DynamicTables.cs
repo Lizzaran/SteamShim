@@ -275,7 +275,7 @@ public static unsafe partial class Native
                         if (!IsEmulatedSlotAbiCompatible(interfaceName, slot, requestedVersionNumber))
                         {
                             // The catalog stub's argument list is newer than the
-                            // requested version's ABI ( R3-N-03: the 4-argument
+                            // requested version's ABI ( the 4-argument
                             // GetAuthSessionTicket adapter must never be mounted
                             // for an older 3-argument SteamUser, at any slot and
                             // from any verification source ). Pass-through keeps

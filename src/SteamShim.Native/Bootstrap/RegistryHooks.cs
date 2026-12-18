@@ -16,7 +16,7 @@ public static unsafe partial class Native
         // MinHook is linked statically - the MH_* P/Invokes resolve onto the
         // linked symbols at build time. NativeLibrary.Load below takes the
         // Windows loader lock: installers must never run under
-        // SynchronizationRoot ( R3-N-02 ).
+        // SynchronizationRoot.
         LoaderLockProbe?.Invoke("registry-hooks");
         var hookStatus = MH_Initialize();
         if (hookStatus is not (0 or 1))

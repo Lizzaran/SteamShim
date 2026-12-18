@@ -5,7 +5,7 @@ using SteamShim.Overlay;
 
 internal static partial class Program
 {
-    // R3-O-01: the native registry hook loads the real steamclient as a side
+    // the native registry hook loads the real steamclient as a side
     // effect of the SteamClientDll* read. The witness must be sampled after
     // that read, so the cold-start case still selects the loaded installation
     // over the stale first registry view.
@@ -101,7 +101,7 @@ internal static partial class Program
         );
     }
 
-    // R3-O-01: a module with the right base name is not a witness unless its
+    // a module with the right base name is not a witness unless its
     // directory matches a validated registry resolution.
     private static void CheckForeignRunningClientWitness()
     {
@@ -155,7 +155,7 @@ internal static partial class Program
         Expect(loads.Single(), oldRenderer);
     }
 
-    // R3-O-02: a renderer load exception in the first registry view must not
+    // a renderer load exception in the first registry view must not
     // abort the two-view fallback.
     private static void CheckRendererLoadFailureFallback()
     {
@@ -239,7 +239,7 @@ internal static partial class Program
         Expect(loads.Count, 2);
     }
 
-    // R3-O-03: idle status polls must not create a Toolhelp snapshot on every
+    // idle status polls must not create a Toolhelp snapshot on every
     // call. This asserts the cached path deterministically ( no wall-clock
     // window race ) and keeps a generous wall-clock budget as a second net.
     private static void CheckIdleDiscoveryCache()

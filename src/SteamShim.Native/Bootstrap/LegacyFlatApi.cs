@@ -35,7 +35,7 @@ public static unsafe partial class Native
         var create = (delegate* unmanaged[Cdecl]<nint, nint, nint>)
             NativeLibrary.GetExport(steamClientHandle, "CreateInterface");
         flatClient = Wrap(create(GetUtf8Pointer("SteamClient023"), 0), "SteamClient023");
-        // R5-N-02: Wrap defers ( 0 ) for a loader-lock caller while another
+        // Wrap defers ( 0 ) for a loader-lock caller while another
         // thread's live-registry scan is in flight. Fail this flat call
         // cleanly ( RunFlat maps the exception to 0/false ); the next call
         // retries once the scan has published.

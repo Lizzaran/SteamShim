@@ -3,10 +3,10 @@ using SteamShim.Overlay;
 
 internal static partial class Program
 {
-    // R5-O-01: the Native client-path channel authenticates the loaded client
+    // the Native client-path channel authenticates the loaded client
     // so it wins over complete registry views that still point at an older
     // installation. Without authentication the registry keeps precedence, and
-    // a foreign module with its own renderer is never a witness ( R5-O-02 ).
+    // a foreign module with its own renderer is never a witness.
     private static void CheckAuthenticatedClientWitness()
     {
         const string old = @"C:\OldSteam";
@@ -140,7 +140,7 @@ internal static partial class Program
         );
         Expect(loads.Count, 0);
 
-        // R5-O-02: a foreign module with its own renderer is not a witness when
+        // a foreign module with its own renderer is not a witness when
         // the HKLM views are missing and no channel authenticates it.
         loads.Clear();
         Expect(
@@ -240,7 +240,7 @@ internal static partial class Program
         );
         Expect(loads.Count, 0);
 
-        // R4-O-02 remains: a denied ActiveProcess read still samples an
+        // remains: a denied ActiveProcess read still samples an
         // authenticated witness, even while the views are complete and old.
         loads.Clear();
         Expect(
@@ -266,7 +266,7 @@ internal static partial class Program
         Expect(loads.Count, 0);
     }
 
-    // R5-O-01 / R5-O-02: Native publishes "<process id>|<full client path>" in
+    // Native publishes "<process id>|<full client path>" in
     // STEAMSHIM_CLIENT_PATH. Only a value for this process with an absolute
     // local path is usable; the path is normalized.
     private static void CheckClientPathChannel()

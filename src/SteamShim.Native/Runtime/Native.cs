@@ -6,7 +6,7 @@ namespace SteamShim;
 /// <summary>Windows x64 native ABI. Wrapper and returned string lifetimes: process.</summary>
 public static unsafe partial class Native
 {
-    // Volatile: Runtime is published outside SynchronizationRoot ( R4-N-02 )
+    // Volatile: Runtime is published outside SynchronizationRoot
     // and read by Wrap/CreateInterface on other threads. The volatile access
     // makes the fully constructed runtime's fields visible with the reference.
     internal static volatile FixRuntime Runtime = null!;
@@ -14,7 +14,7 @@ public static unsafe partial class Native
     private static readonly Dictionary<string, nint> InternedStrings = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Test seam for the R3-N-02 lock discipline: invoked immediately before
+    /// Test seam for the lock discipline: invoked immediately before
     /// an operation that may take the Windows loader lock ( LoadLibrary,
     /// GetModuleHandle, cloak wait ... ). The native tests assert with it that
     /// SynchronizationRoot is NOT held at that moment. Production never sets

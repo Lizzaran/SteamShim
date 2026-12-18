@@ -134,7 +134,7 @@ public static unsafe partial class Native
         // LoadLibraryExW ( and the renderer preload below ) take the Windows
         // loader lock. SynchronizationRoot must never be held across them: a
         // DllMain thread that holds the loader lock may call Wrap/CreateInterface
-        // and wait for this lock ( R3-N-02 ABBA deadlock ). There is therefore
+        // and wait for this lock (  ABBA deadlock ). There is therefore
         // no lock around the load itself. Concurrent callers may both load the
         // same module ( the loader reference-counts it ); only the first
         // publisher keeps its handle, the others drop their extra reference.
@@ -167,15 +167,15 @@ public static unsafe partial class Native
             }
 
             // Publish the loaded module's full path for the Overlay's client
-            // witness check BEFORE the handle becomes visible ( R5-O-01 /
-            // R5-O-02 ). If another loader wins the publication race, its
+            // witness check BEFORE the handle becomes visible. If another
+            // loader wins the publication race, its
             // module is the authoritative client and its path replaces this
             // candidate below.
             PublishSteamClientPath(clientModule);
 
             // Publish the handle with one atomic exchange. Initialize uses the
             // same operation, so neither writer can erase a handle the other
-            // published ( R4-N-02 ). The loser drops its own module reference
+            // published. The loser drops its own module reference
             // outside every lock.
             if (Interlocked.CompareExchange(ref steamClientHandle, clientModule, 0) != 0)
             {
@@ -224,7 +224,7 @@ public static unsafe partial class Native
             return;
         }
 
-        // R4-N-02: "attached" must mean Runtime/attach publication completed.
+        // "attached" must mean Runtime/attach publication completed.
         // A loader-lock-constrained caller ( DllMain-time CreateInterface ) may
         // not wait for an attacher that needs the loader lock it holds; it
         // fails conservatively instead of receiving an unwrapped interface.

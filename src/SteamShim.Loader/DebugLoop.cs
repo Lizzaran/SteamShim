@@ -135,7 +135,7 @@ internal sealed unsafe partial class DebugLoop
                 uint code = ev.ReadU32(0);
                 _log.Detail($"EXIT_PROCESS: PID {ev.dwProcessId} (exit code {code}).");
                 _members.Remove(ev.dwProcessId);
-                // R3-L-02: release this target's per-process HideModule
+                // release this target's per-process HideModule
                 // configuration mapping once the process is gone. A no-op if
                 // the process never owned one ( sibling-delegated children ).
                 _inject.ReleaseHiddenMapFor((int)ev.dwProcessId);
@@ -213,7 +213,7 @@ internal sealed unsafe partial class DebugLoop
             );
         }
 
-        // R5-L-01: an elevated debugger intercepts children BEFORE their first
+        // an elevated debugger intercepts children BEFORE their first
         // instruction. A child whose own image lives in a user-writable location
         // must not run with the inherited elevated token just because it matches
         // the inject pattern, and the trusted DLL must not be injected into it.
@@ -321,7 +321,7 @@ internal sealed unsafe partial class DebugLoop
             return;
         }
 
-        // R3-L-02: every debug target that receives SteamShim.dll needs its own
+        // every debug target that receives SteamShim.dll needs its own
         // per-process HideModule configuration mapping BEFORE the module
         // initializer reads it - children included. Cross-bitness targets are
         // delegated to the sibling loader, which creates the mapping itself.

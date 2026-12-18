@@ -225,7 +225,7 @@ internal sealed class InjectWatch
             );
             return;
         }
-        // R4-L-02: an elevated watch run validates the child image path too. A
+        // an elevated watch run validates the child image path too. A
         // poll-based watcher cannot intercept a process before it is created by
         // the parent, but it must never inject the trusted DLL into ( and run the
         // bootstrap in ) an image from a user-writable directory.
@@ -248,7 +248,7 @@ internal sealed class InjectWatch
         }
         // Bind the whole injection to this process instance: the handle proves
         // the identity, the creation time travels with the deferred work and
-        // the sibling delegation (R3-L-06).
+        // the sibling delegation.
         if (!ProcessList.TryGetCreationTime(detectedHandle, out long creationTime))
         {
             Native.CloseHandle(detectedHandle);

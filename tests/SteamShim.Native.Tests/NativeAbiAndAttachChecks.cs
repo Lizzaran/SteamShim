@@ -5,15 +5,15 @@ using SteamShim;
 
 unsafe partial class Program
 {
-    static void TestNativeR4Findings()
+    static void TestNativeAbiAndAttachChecks()
     {
-        TestR4AbiGateMatrix();
-        TestR4GetQuotaGateOldPins();
-        TestR4UserStatsAndFriendsGates();
-        TestR4InitializePreservesPublishedClientHandle();
-        TestR4InitializeRaceWithLoadSteamClient();
-        TestR4LoaderLockAttachDeferral();
-        TestR4LiveRegistryScanWaitAndLoaderLock();
+        TestAbiGateMatrix();
+        TestGetQuotaGateOldPins();
+        TestUserStatsAndFriendsGates();
+        TestInitializePreservesPublishedClientHandle();
+        TestInitializeRaceWithLoadSteamClient();
+        TestLoaderLockAttachDeferral();
+        TestLiveRegistryScanWaitAndLoaderLock();
     }
 
     [DllImport("ntdll.dll")]
@@ -54,11 +54,11 @@ unsafe partial class Program
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     static byte OriginalFriendGamePlayedTwoArg(nint self, ulong friend, nint gameInfo) => 0x77;
 
-    static string CreateR4FixtureDirectory()
+    static string CreateAbiFixtureDirectory()
     {
         var directory = Path.Combine(
             Path.GetTempPath(),
-            "steamshim-native-r4-" + Guid.NewGuid().ToString("N")
+            "steamshim-native-abi-" + Guid.NewGuid().ToString("N")
         );
         Directory.CreateDirectory(directory);
         Directory.CreateDirectory(Path.Combine(directory, "data"));
@@ -81,7 +81,7 @@ unsafe partial class Program
         return directory;
     }
 
-    static void DeleteR4FixtureDirectory(string directory)
+    static void DeleteAbiFixtureDirectory(string directory)
     {
         try
         {
@@ -92,10 +92,10 @@ unsafe partial class Program
     }
 
     /// <summary>
-    /// Saves and restores every Native global the R4 concurrency/ABI tests
+    /// Saves and restores every Native global the concurrency/ABI tests
     /// touch. Production never uses this helper.
     /// </summary>
-    sealed class R4NativeScope : IDisposable
+    sealed class NativeIsolationScope : IDisposable
     {
         readonly FixRuntime runtime;
         readonly bool attached;
@@ -119,7 +119,7 @@ unsafe partial class Program
         readonly Func<bool?>? loaderLockDetectionHook;
         readonly string? clientPathEnvironment;
 
-        public R4NativeScope(
+        public NativeIsolationScope(
             bool isolateWrapState = false,
             bool forceClientHandle = false,
             nint newClientHandle = 0
@@ -201,9 +201,9 @@ unsafe partial class Program
         }
     }
 
-    // ---- R4-N-01: ABI gate metadata and adapter mounting ----
+    // ---- ABI gate metadata and adapter mounting ----
 
-    static void TestR4AbiGateMatrix()
+    static void TestAbiGateMatrix()
     {
         var gates = new (string Interface, int Slot, int Minimum)[]
         {
@@ -265,9 +265,9 @@ unsafe partial class Program
         );
     }
 
-    static void TestR4GetQuotaGateOldPins()
+    static void TestGetQuotaGateOldPins()
     {
-        // R4-N-01: old RemoteStorage pins map GetQuota to their own slot and
+        // old RemoteStorage pins map GetQuota to their own slot and
         // pass uint32*; the 64-bit 016 adapter must not be mounted there, from
         // either the same catalog slot ( 013 -> 20 ) or a remount position
         // ( 001 -> 7 ). The original still runs and writes only 32 bits.
@@ -387,7 +387,7 @@ unsafe partial class Program
         }
     }
 
-    static void TestR4UserStatsAndFriendsGates()
+    static void TestUserStatsAndFriendsGates()
     {
         // UserStats001 still has the CGameID-era stat setters. A live pin
         // reporting SetStatFloat at the catalog slot must not let the
@@ -406,7 +406,7 @@ unsafe partial class Program
             var table = *(nint**)wrapper;
             var setStat = (delegate* unmanaged[Cdecl]<nint, nint, float, byte>)table[3];
             Check(
-                setStat(wrapper, Utf8("r4_setstat"), 2.5f) == 0x55,
+                setStat(wrapper, Utf8("setstat"), 2.5f) == 0x55,
                 "UserStats001 SetStat keeps the legacy original ( catalog adapter gated to 003 )"
             );
         }
@@ -436,16 +436,16 @@ unsafe partial class Program
         }
     }
 
-    // ---- R4-N-02: attach publication and steamClientHandle ownership ----
+    // ---- attach publication and steamClientHandle ownership ----
 
-    static void TestR4InitializePreservesPublishedClientHandle()
+    static void TestInitializePreservesPublishedClientHandle()
     {
-        var directory = CreateR4FixtureDirectory();
+        var directory = CreateAbiFixtureDirectory();
         var iniPath = Path.Combine(directory, "SteamShim.ini");
         var dataPath = Path.Combine(directory, "data");
         try
         {
-            using var scope = new R4NativeScope(forceClientHandle: true, newClientHandle: 0x1234);
+            using var scope = new NativeIsolationScope(forceClientHandle: true, newClientHandle: 0x1234);
             Native.Runtime = null!;
             var init = (delegate* unmanaged[Cdecl]<nint, nint, nint, byte>)&Native.Initialize;
             Check(init(Utf8(iniPath), Utf8(dataPath), 0) == 1, "Initialize publishes a fresh runtime");
@@ -457,19 +457,19 @@ unsafe partial class Program
         }
         finally
         {
-            DeleteR4FixtureDirectory(directory);
+            DeleteAbiFixtureDirectory(directory);
         }
     }
 
-    static void TestR4InitializeRaceWithLoadSteamClient()
+    static void TestInitializeRaceWithLoadSteamClient()
     {
-        var directory = CreateR4FixtureDirectory();
+        var directory = CreateAbiFixtureDirectory();
         var iniPath = Path.Combine(directory, "SteamShim.ini");
         var dataPath = Path.Combine(directory, "data");
         nint loadedClientHandle = 0;
         try
         {
-            using (var scope = new R4NativeScope(forceClientHandle: true, newClientHandle: 0))
+            using (var scope = new NativeIsolationScope(forceClientHandle: true, newClientHandle: 0))
             {
                 Native.Runtime = null!;
                 using var entered = new ManualResetEventSlim(false);
@@ -522,16 +522,16 @@ unsafe partial class Program
             {
                 NativeLibrary.Free(loadedClientHandle);
             }
-            DeleteR4FixtureDirectory(directory);
+            DeleteAbiFixtureDirectory(directory);
         }
     }
 
-    static void TestR4LoaderLockAttachDeferral()
+    static void TestLoaderLockAttachDeferral()
     {
-        var directory = CreateR4FixtureDirectory();
+        var directory = CreateAbiFixtureDirectory();
         try
         {
-            using var scope = new R4NativeScope(isolateWrapState: true);
+            using var scope = new NativeIsolationScope(isolateWrapState: true);
             Native.Runtime = null!;
             NativePrivateField("attached").SetValue(null, false);
             NativePrivateField("moduleHandle").SetValue(null, (nint)1);
@@ -631,13 +631,13 @@ unsafe partial class Program
         }
         finally
         {
-            DeleteR4FixtureDirectory(directory);
+            DeleteAbiFixtureDirectory(directory);
         }
     }
 
-    // ---- R4-N-03: live scan publication without a loader-lock inversion ----
+    // ---- live scan publication without a loader-lock inversion ----
 
-    static void TestR4LiveRegistryScanWaitAndLoaderLock()
+    static void TestLiveRegistryScanWaitAndLoaderLock()
     {
         var synthetic = AllocateSyntheticSteamApiModule();
         using var scope = new LiveRegistryTestScope(enableModuleOverride: true, overrideModule: synthetic);
@@ -717,7 +717,7 @@ unsafe partial class Program
         );
         Check(Native.GetLivePinnedVersion("ISteamUser") == "SteamUser021", "the scan publishes the live pin");
 
-        // R5-N-02: the deferred loader-lock caller can retry after publication
+        // the deferred loader-lock caller can retry after publication
         // and must then receive the verified table ( not a permanently
         // unemulated wrapper ).
         nint retryWrap = 0;

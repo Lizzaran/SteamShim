@@ -151,7 +151,7 @@ internal static partial class Program
         }
     }
 
-    // R2-O-02: the header now describes both halves of the contract. With no
+    // the header now describes both halves of the contract. With no
     // active pipe, Initialize may open an overlay-owned session; with a host
     // pipe it only attaches and Stop only detaches.
     private static void CheckOwnedSessionContract()
@@ -176,7 +176,7 @@ internal static partial class Program
         Expect(host.CurrentPipe, 42);
     }
 
-    // R2-O-06: exception paths must release the freshly bound client.
+    // exception paths must release the freshly bound client.
     private static void CheckStartFailureDisposal()
     {
         var session = new OverlaySession();
@@ -224,7 +224,7 @@ internal static partial class Program
         Expect(session.CheckOverlay(), OverlayResult.NotInitialized);
     }
 
-    // R2-O-06: replacing a predecessor must Shutdown a session we own before
+    // replacing a predecessor must Shutdown a session we own before
     // disposing the predecessor binding.
     private static void CheckOwnedSessionPredecessor()
     {
@@ -253,7 +253,7 @@ internal static partial class Program
         Expect(host.CurrentPipe, 11);
     }
 
-    // R2-O-06: a Shutdown that re-enters Start must not leave a disposed
+    // a Shutdown that re-enters Start must not leave a disposed
     // client installed; the replacement session stays usable.
     private static void CheckStopStartReentrancy()
     {
@@ -295,7 +295,7 @@ internal static partial class Program
         Expect(second.Stops, 1);
     }
 
-    // R2-O-06: a host discovery binding that throws before attachment is still
+    // a host discovery binding that throws before attachment is still
     // released by CheckOverlay.
     private static void CheckOverlayDiscoveryDisposal()
     {

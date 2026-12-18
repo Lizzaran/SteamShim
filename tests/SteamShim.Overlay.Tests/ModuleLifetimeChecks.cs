@@ -57,7 +57,7 @@ internal static partial class Program
         modules.Clear();
     }
 
-    // R2-O-03/R2-O-05: real steam_api-shaped modules are loaded under
+    // Real steam_api-shaped modules are loaded under
     // standard and renamed file names to prove that the fallback releases
     // every unhidden module reference and keeps searching past pipe 0.
     private static void ProbeCandidateSelection(string fixture)
@@ -90,7 +90,7 @@ internal static partial class Program
                     Expect(client!.CurrentPipe, 17);
                 }
                 // Initialize ( FromLoadedApi ) must prefer the active module
-                // over an earlier inactive binding ( R2-O-02/R2-O-05 ).
+                // over an earlier inactive binding.
                 using (var loaded = SteamClient.FromLoadedApi())
                 {
                     Expect(loaded != null, true);
@@ -229,7 +229,7 @@ internal static partial class Program
             }
             Expect(GC.GetAllocatedBytesForCurrentThread() - before, 0L);
             // The idle classification of a normal SDK must not build the
-            // 990-name table; its versioned getter is found directly ( R3-O-03 ).
+            // 990-name table; its versioned getter is found directly.
             Expect(SteamClient.UtilitiesTableBuilds, 0);
         }
         finally

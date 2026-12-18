@@ -82,7 +82,7 @@ internal static unsafe partial class Injector
         }
 
         // Determine the full base address (the thread exit code only carries 32 bits).
-        // A caller that already proved the module identity ( R4-L-01: running-thread
+        // A caller that already proved the module identity ( running-thread
         // APC path match ) passes that base so a same-named decoy from another
         // directory can never be picked by the name lookup.
         IntPtr baseAddress = knownModuleBase;

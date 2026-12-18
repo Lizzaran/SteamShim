@@ -5,7 +5,7 @@ using SteamShim;
 
 partial class Program
 {
-    static void TestFindingRegressions(string root)
+    static void TestCoreRegressions(string root)
     {
         CheckEventQueueBound(root);
         CheckWorkshopQueryBound(root);

@@ -54,7 +54,7 @@ try {
     $run.offline=[int]$counts.passed
     $testsDll=Join-Path $managed 'bin\SteamShim.Overlay.Tests\Release\net11.0-windows\win-x64\SteamShim.Overlay.Tests.dll'
     # The expected count is the runner's own inventory, not a hard-coded
-    # number that drifts whenever a scenario is added ( R2-O-07 ).
+    # number that drifts whenever a scenario is added.
     $scenarioLine=& $dotnet $testsDll --count
     if ($LASTEXITCODE -ne 0) {throw 'Scenario inventory failed.'}
     $expected=[int]($scenarioLine | Select-Object -Last 1)

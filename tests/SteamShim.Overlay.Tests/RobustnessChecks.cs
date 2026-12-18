@@ -309,7 +309,7 @@ internal static partial class Program
         }
         // The locator caches the Toolhelp discovery window; 20,000 idle polls
         // still prove the zero-allocation contract without a test that can
-        // outlive the hang timeout ( R3-O-03 ).
+        // outlive the hang timeout.
         Expect(MeasureExportPolling(20000), 0L);
     }
 

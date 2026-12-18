@@ -40,7 +40,7 @@ internal static class Exports
     [UnmanagedCallersOnly(EntryPoint = "LoaderTestBootstrapZero", CallConvs = [typeof(CallConvCdecl)])]
     public static int BootstrapZero(IntPtr module) => 0;
 
-    // R3-L-04 fixture: a bootstrap that delays only the FIRST deferred DLL of
+    // Regression fixture: a bootstrap that delays only the FIRST deferred DLL of
     // the process ( marker file keyed by PID ) and completes immediately for
     // the following ones. Two deferred DLLs therefore exceed the old global
     // 15 s budget while each entry stays inside its own 20 s startup gate.
@@ -96,7 +96,7 @@ internal static class Exports
         return 1;
     }
 
-    // R2-L-12 fixture: a bootstrap export that, when LOADERTEST_DELAYED_MAP=1
+    // Regression fixture: a bootstrap export that, when LOADERTEST_DELAYED_MAP=1
     // is set in the target's environment, reads the per-process HideModule
     // mapping only after 2.1 s ( beyond the old 2 s release timeout ) and marks
     // it consumed. A bootstrap export is used instead of a module initializer
@@ -144,7 +144,7 @@ internal static class Exports
         }
     }
 
-    // R5-L-02 fixture: hides the injected module from the PEB loader lists,
+    // Regression fixture: hides the injected module from the PEB loader lists,
     // exactly like the real shim's [Misc] HideModule cloak. A cross-bitness
     // sibling injects and bootstraps this DLL; afterwards the parent loader's
     // module enumeration must not turn that successful injection into a false

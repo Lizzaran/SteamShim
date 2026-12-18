@@ -69,7 +69,7 @@ internal sealed partial class InjectionService
         psi.ArgumentList.Add(BootstrapEnabled() ? _bootstrapName : "off");
         if (verify)
         {
-            // R5-L-02: the sibling can still verify while the module is visible.
+            // the sibling can still verify while the module is visible.
             // Its bootstrap may cloak SteamShim.dll afterwards (HideModule), at
             // which point a module-list check in the parent would be a false
             // negative. Forwarding --verify makes the sibling's successful exit
@@ -141,7 +141,7 @@ internal sealed partial class InjectionService
             {
                 foreach (string dllAbs in dllAbsPaths)
                 {
-                    // R5-L-02: [Misc] HideModule=true removes SteamShim.dll from
+                    // [Misc] HideModule=true removes SteamShim.dll from
                     // the PEB loader lists during its attach/bootstrap. The sibling
                     // already verified before that cloak and its successful exit
                     // ( with the process identity bound via --expect-creation )
@@ -157,7 +157,7 @@ internal sealed partial class InjectionService
                         );
                         continue;
                     }
-                    // R4-L-01: the sibling already proves the load by path
+                    // the sibling already proves the load by path
                     // identity. The parent's confirmation must not fall back to
                     // a same-named decoy either.
                     if (!VerifyModuleByIdentity(pid, Path.GetFileName(dllAbs), dllAbs, attempts: 6))
@@ -178,7 +178,7 @@ internal sealed partial class InjectionService
     }
 
     /// <summary>
-    /// R5-L-02: true when the injected module is SteamShim.dll and the loader
+    /// true when the injected module is SteamShim.dll and the loader
     /// knows that the shim will engage [Misc] HideModule, i.e. remove itself
     /// from the PEB loader lists. Two transports can carry that opt-in:
     /// the per-process configuration map ( only built when HideModule is on )
@@ -240,7 +240,7 @@ internal sealed partial class InjectionService
     }
 
     /// <summary>
-    /// R4-L-01: identity-based verification. The module must be listed under
+    /// identity-based verification. The module must be listed under
     /// the EXACT injected path; a same-named module from another directory
     /// ( decoy ) does not count and the name-keyed verification cache is not
     /// consulted ( it cannot distinguish two same-named files ).

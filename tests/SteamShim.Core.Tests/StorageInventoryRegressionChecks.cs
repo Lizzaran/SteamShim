@@ -4,7 +4,7 @@ using SteamShim;
 
 partial class Program
 {
-    static void TestRound2Core(string root)
+    static void TestStorageInventoryRegressions(string root)
     {
         CheckSharedStreamQuota(root);
         CheckExternalGrowthQuota(root);
@@ -21,7 +21,7 @@ partial class Program
     private static void CheckSharedStreamQuota(string root)
     {
         const int chunkSize = 1024 * 1024;
-        var path = Path.Combine(root, "round2-shared-streams");
+        var path = Path.Combine(root, "storage-shared-streams");
         var first = new LocalStorage(path);
         var second = new LocalStorage(path + Path.DirectorySeparatorChar);
         using (var fill = File.Create(Path.Combine(first.Root, "fill.bin")))
@@ -74,7 +74,7 @@ partial class Program
 
     private static void CheckExternalGrowthQuota(string root)
     {
-        var storage = new LocalStorage(Path.Combine(root, "round2-external-growth"));
+        var storage = new LocalStorage(Path.Combine(root, "storage-external-growth"));
         var stream = storage.OpenStream("target.bin");
         try
         {
@@ -99,13 +99,13 @@ partial class Program
 
     private static void CheckSubmitDestroyBaseline(string root)
     {
-        var definitions = Path.Combine(root, "round2-submit-definitions.json");
+        var definitions = Path.Combine(root, "storage-submit-definitions.json");
         File.WriteAllText(
             definitions,
             """{"item_definition_ids":[10],"items_count":1,"10":{"name":"FromDefinition"}}"""
         );
 
-        var saved = Path.Combine(root, "round2-submit-baseline.json");
+        var saved = Path.Combine(root, "storage-submit-baseline.json");
         var inventory = new LocalInventory(definitions, saved);
         var callbacks = new CallbackDispatcher();
         int handle = inventory.Create(callbacks);
@@ -132,7 +132,7 @@ partial class Program
             "a later save uses the advanced baseline after the destroyed submit"
         );
 
-        var freshPath = Path.Combine(root, "round2-submit-first.json");
+        var freshPath = Path.Combine(root, "storage-submit-first.json");
         var fresh = new LocalInventory(definitions, freshPath);
         var freshCallbacks = new CallbackDispatcher();
         int freshHandle = fresh.Create(freshCallbacks);
@@ -156,14 +156,14 @@ partial class Program
 
     private static void CheckLegacyInventoryMigration(string root)
     {
-        var definitions = Path.Combine(root, "round2-legacy-definitions.json");
+        var definitions = Path.Combine(root, "storage-legacy-definitions.json");
         File.WriteAllText(
             definitions,
             """
             {"item_definition_ids":[10,20,30,40],"items_count":4,"10":{"name":"DefinitionTen"},"20":{"name":"DefinitionTwenty"},"30":{"name":"DefinitionThirty"},"40":{"name":"DefinitionForty"}}
             """
         );
-        var saved = Path.Combine(root, "round2-legacy-properties.json");
+        var saved = Path.Combine(root, "storage-legacy-properties.json");
         File.WriteAllText(
             saved,
             """
@@ -217,7 +217,7 @@ partial class Program
             "the migrated inventory round-trips identically"
         );
 
-        var damagedPath = Path.Combine(root, "round2-damaged-properties.json");
+        var damagedPath = Path.Combine(root, "storage-damaged-properties.json");
         const string damagedText = """{"10":{"available_properties":"stale"},"10":{"name":"old"}}""";
         File.WriteAllText(damagedPath, damagedText);
         var damaged = new LocalInventory(definitions, damagedPath);
@@ -231,12 +231,12 @@ partial class Program
 
     private static void CheckPropertyTokenListing(string root)
     {
-        var definitions = Path.Combine(root, "round2-token-definitions.json");
+        var definitions = Path.Combine(root, "storage-token-definitions.json");
         File.WriteAllText(
             definitions,
             """{"item_definition_ids":[10],"items_count":1,"10":{"name":"FromDefinition"}}"""
         );
-        var saved = Path.Combine(root, "round2-token-properties.json");
+        var saved = Path.Combine(root, "storage-token-properties.json");
         var inventory = new LocalInventory(definitions, saved);
         var callbacks = new CallbackDispatcher();
         ulong id = (ulong)inventory.Create(callbacks);
@@ -269,14 +269,14 @@ partial class Program
 
     private static void CheckStorageVerification(string root)
     {
-        var target = Directory.CreateDirectory(Path.Combine(root, "round2-junction-target")).FullName;
+        var target = Directory.CreateDirectory(Path.Combine(root, "storage-junction-target")).FullName;
         var nested = Directory.CreateDirectory(Path.Combine(target, "saves")).FullName;
         File.WriteAllText(Path.Combine(target, "existing.txt"), "secret");
         File.WriteAllText(Path.Combine(nested, "slot.txt"), "slot");
-        var link = Path.Combine(root, "round2-junction-root");
+        var link = Path.Combine(root, "storage-junction-root");
         if (TryCreateJunction(link, target))
         {
-            var ancestor = Path.Combine(root, "round2-junction-ancestor");
+            var ancestor = Path.Combine(root, "storage-junction-ancestor");
             bool ancestorCreated = false;
             try
             {
@@ -349,14 +349,14 @@ partial class Program
             }
         }
 
-        var storageRoot = Path.Combine(root, "round2-error-kinds");
+        var storageRoot = Path.Combine(root, "storage-error-kinds");
         var errorStorage = new LocalStorage(storageRoot);
         Directory.CreateDirectory(Path.Combine(errorStorage.Root, "folder"));
         Check(
             !errorStorage.Delete("folder") && Directory.Exists(Path.Combine(errorStorage.Root, "folder")),
             "deleting a directory is reported as a missing file without throwing"
         );
-        var outside = Directory.CreateDirectory(Path.Combine(root, "round2-error-target")).FullName;
+        var outside = Directory.CreateDirectory(Path.Combine(root, "storage-error-target")).FullName;
         File.WriteAllText(Path.Combine(outside, "inside.txt"), "secret");
         var escape = Path.Combine(errorStorage.Root, "escape");
         if (TryCreateJunction(escape, outside))
@@ -409,10 +409,12 @@ partial class Program
 
     private static void CheckDirectoryRaceCleanup(string root)
     {
-        var storage = new LocalStorage(Path.Combine(root, "round2-directory-race"));
+        var storage = new LocalStorage(Path.Combine(root, "storage-directory-race"));
         var parent = Path.Combine(storage.Root, "parent");
         Directory.CreateDirectory(parent);
-        var outside = Directory.CreateDirectory(Path.Combine(root, "round2-directory-race-outside")).FullName;
+        var outside = Directory
+            .CreateDirectory(Path.Combine(root, "storage-directory-race-outside"))
+            .FullName;
         bool rejected = false;
         LocalStorage.BeforeDirectoryCreateForTests = path =>
         {

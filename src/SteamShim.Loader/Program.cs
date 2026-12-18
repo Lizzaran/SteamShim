@@ -128,7 +128,7 @@ internal static unsafe partial class Program
             var attachDirs = new List<string> { AppContext.BaseDirectory };
             if (!TrustPolicy.Elevated)
             {
-                // R3-L-07: the current directory is never a search path for an
+                // the current directory is never a search path for an
                 // elevated loader.
                 attachDirs.Insert(0, Environment.CurrentDirectory);
             }
@@ -212,9 +212,9 @@ internal static unsafe partial class Program
             log.Error($"Working directory does not exist: {workDir}");
             return ExitUsage;
         }
-        // R4-L-02: the elevated game inherits the elevated token and the working
+        // the elevated game inherits the elevated token and the working
         // directory as its CWD - a user-writable directory there is a DLL-search
-        // / configuration hijack. The default ( the target exe's directory ) is
+        // and configuration hijack. The default ( the target exe's directory ) is
         // already covered by the target-exe check; an explicit --workdir / INI
         // WorkDir must pass the trust policy as well.
         if (TrustPolicy.Elevated && !TrustPolicy.IsTrustedDirectory(workDir, out string workDirReason))
@@ -781,7 +781,7 @@ internal static unsafe partial class Program
 
         if (o.DebugFollow)
         {
-            // R3-L-03: the debuggee was started with DEBUG_PROCESS. Detach the
+            // the debuggee was started with DEBUG_PROCESS. Detach the
             // default kill-on-exit BEFORE the hidden-map setup so an error
             // below cannot end in the global "Unexpected error"/exit 99 path
             // with the debuggee left to the debugger teardown. On failure the
@@ -1061,7 +1061,7 @@ internal static unsafe partial class Program
 
     // Also used by InjectionService after a cross-bitness sibling injection:
     // with [Misc] HideModule=true the shim removes itself from the PEB loader
-    // lists, so the parent must not re-enumerate the module by path (R5-L-02).
+    // lists, so the parent must not re-enumerate the module by path.
     internal static bool ShimConfigHidesModule(string dllAbsolutePath)
     {
         try

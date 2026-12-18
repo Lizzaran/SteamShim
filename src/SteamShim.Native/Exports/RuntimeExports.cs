@@ -29,7 +29,7 @@ public static unsafe partial class Native
             // optional steamclient LoadLibrary and the environment rewrite -
             // runs OUTSIDE SynchronizationRoot: LoadLibrary takes the Windows
             // loader lock, and a DllMain thread holding that lock may call
-            // Wrap and wait for SynchronizationRoot ( R3-N-02 ). Nothing is
+            // Wrap and wait for SynchronizationRoot. Nothing is
             // published until the revalidated commit below.
             var config = FixConfiguration.LoadConfigured(ReadUtf8String(iniPath));
             var runtime = new FixRuntime(config, Path.GetFullPath(ReadUtf8String(dataPath)));
@@ -65,7 +65,7 @@ public static unsafe partial class Native
 
             FixConfiguration.ApplyEnvironment(config.InitialEnvironment());
             InitializeBeforePublishTestHook?.Invoke();
-            // R5-O-01 / R5-O-02: expose the loaded module's full path to the
+            // Expose the loaded module's full path to the
             // Overlay before the handle/runtime are published. If another
             // initializer or loader wins the race below, the value is
             // corrected to the module that actually became the client.
@@ -85,7 +85,7 @@ public static unsafe partial class Native
                     // Never overwrite a handle a concurrent LoadSteamClient
                     // published. Publish our own module reference with the same
                     // atomic exchange LoadSteamClient uses; the loser drops its
-                    // extra reference outside every lock ( R4-N-02 ).
+                    // extra reference outside every lock.
                     if (loadedModule != 0)
                     {
                         if (Interlocked.CompareExchange(ref steamClientHandle, loadedModule, 0) == 0)
@@ -135,7 +135,7 @@ public static unsafe partial class Native
             {
                 // A successful Initialize makes a still-scheduled bootstrap
                 // worker redundant; stop normal Wrap callers from waiting out
-                // its grace period ( R4-N-02 ).
+                // its grace period.
                 ReleaseBootstrapScheduled();
                 return 1;
             }
@@ -165,7 +165,7 @@ public static unsafe partial class Native
     /// Test seam used to hold an Initialize between its fallible work and its
     /// Runtime/steamClientHandle publication, so the handle-publication race
     /// with a concurrent LoadSteamClient can be tested deterministically.
-    /// Production never sets it ( R4-N-02 ).
+    /// Production never sets it.
     /// </summary>
     internal static Action? InitializeBeforePublishTestHook { get; set; }
 
@@ -463,7 +463,7 @@ public static unsafe partial class Native
             {
                 // Pinning and the PEB unlink take the Windows loader lock: a
                 // caller that holds SynchronizationRoot here would reintroduce
-                // the R3-N-02 inversion ( the probe lets the tests prove the
+                // the loader-lock inversion ( the probe lets the tests prove the
                 // lock is NOT held at this point ).
                 LoaderLockProbe?.Invoke("cloak");
                 PinModule();

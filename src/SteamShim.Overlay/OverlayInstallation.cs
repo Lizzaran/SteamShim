@@ -125,9 +125,9 @@ internal static partial class OverlayInstallation
     // AFTER those reads. Native also publishes the resolved original client
     // path in STEAMSHIM_CLIENT_PATH; a loaded module whose full path matches
     // that channel is authentic and wins regardless of the HKLM views
-    // ( R3-O-01, R4-O-01, R5-O-01, R5-O-02 ). A registry-matched witness is
+    // A registry-matched witness is
     // still accepted when the channel is absent. A denied ActiveProcess read
-    // still samples and validates the witness ( R4-O-02 ).
+    // still samples and validates the witness.
     internal static OverlayResult Inspect(
         Func<string, bool>? load,
         Func<string?> findRunningClient,
@@ -148,7 +148,7 @@ internal static partial class OverlayInstallation
         catch (Exception error) when (error is UnauthorizedAccessException or SecurityException)
         {
             // A denied HKCU read removes the ActiveProcess source but must not
-            // hide a client that is already loaded ( R4-O-02 ).
+            // hide a client that is already loaded.
             found = false;
             denied = true;
         }
@@ -211,7 +211,7 @@ internal static partial class OverlayInstallation
         );
     }
 
-    // R4-O-02: when HKCU cannot be read, a loaded client is the only usable
+    // when HKCU cannot be read, a loaded client is the only usable
     // source. Accept it when the Native channel authenticates it or the HKLM
     // views validate it, but never start an installation that the witness
     // does not back.
@@ -232,7 +232,7 @@ internal static partial class OverlayInstallation
             ?? OverlayResult.RegistryAccessDenied;
     }
 
-    // R5-O-01 / R5-O-02: Native publishes "<process id>|<full client path>"
+    // Native publishes "<process id>|<full client path>"
     // after resolving and loading the real original steamclient. The process
     // id ties the value to this process. Only a loaded client module whose
     // full path matches this channel is an authentic witness; a module that
@@ -384,7 +384,7 @@ internal static partial class OverlayInstallation
         return result is OverlayResult.ClientPathMissing or OverlayResult.ClientPathInvalid ? null : result;
     }
 
-    // R5-O-01 / R5-O-02: the Native channel authenticates one loaded module
+    // The Native channel authenticates one loaded module
     // by its full path. Directory equality alone is not enough: a module that
     // shares the base name but not the published path stays a foreign module.
     private static bool IsAuthenticatedClient(
@@ -443,7 +443,7 @@ internal static partial class OverlayInstallation
         try
         {
             // The authentic client owns the decision. In particular a missing
-            // renderer must not let an older registry renderer win ( R5-O-01 ).
+            // renderer must not let an older registry renderer win.
             return InspectInstallation(runningClient, directory, exists, load, canonicalize);
         }
         catch (Exception error) when (error is Win32Exception or BadImageFormatException)
@@ -613,7 +613,7 @@ internal static partial class OverlayInstallation
     // The redirection replaces the ActiveProcess client path with the shim
     // module. A loaded steamclient module is the authoritative witness when
     // the Native client-path channel authenticates it or when its directory
-    // matches a validated installation ( R3-O-01, R5-O-01, R5-O-02 ). An
+    // matches a validated installation. An
     // unmatched module is never a witness on its own. Otherwise both HKLM
     // views are considered ( never aborting at the first stale view ) and the
     // same local-path, existence and renderer checks apply.
@@ -630,7 +630,7 @@ internal static partial class OverlayInstallation
         var failure = denied ? OverlayResult.RegistryAccessDenied : OverlayResult.ClientPathMissing;
         // An authentic or registry-matched loaded client wins over every other
         // candidate and is never mixed with an older installation. An
-        // unmatched module is not a witness ( R5-O-02 ).
+        // unmatched module is not a witness.
         if (
             TryInspectLoadedClient(
                 runningClient,
@@ -663,13 +663,13 @@ internal static partial class OverlayInstallation
             catch (Exception error) when (error is Win32Exception or BadImageFormatException)
             {
                 // A renderer load error in one stale view must not hide a
-                // complete installation in the other ( R3-O-02 ).
+                // complete installation in the other.
                 loadFailure = error;
                 result = OverlayResult.InitializationFailed;
             }
             // Both registry views can be stale or point at different
             // installations. A missing renderer in one view must not hide a
-            // complete installation in the other ( R2-O-04 ).
+            // complete installation in the other.
             if (result == OverlayResult.Ok)
             {
                 return result;
@@ -684,7 +684,7 @@ internal static partial class OverlayInstallation
     }
 
     // Both registry views are read independently; a denied view must not abort
-    // the other ( R2-O-04 / R4-O-01 ).
+    // the other.
     private static (string?[] Directories, bool Denied) ReadInstallDirectories(
         Func<RegistryView, string?> installPath
     )
@@ -705,13 +705,13 @@ internal static partial class OverlayInstallation
         return (new[] { Read(RegistryView.Registry32), Read(RegistryView.Registry64) }, denied);
     }
 
-    // R5-O-01 / R5-O-02: a loaded client is a witness in exactly two cases:
+    // A loaded client is a witness in exactly two cases:
     // the Native channel authenticates its full path, or its directory matches
-    // a validated registry resolution ( R3-O-01 ). An unauthenticated module
+    // a validated registry resolution. An unauthenticated module
     // never displaces the registry, even when its directory contains a
     // renderer. An authentic witness is authoritative even when both HKLM
     // views agree on a complete older installation, including a missing
-    // renderer ( R5-O-01 ).
+    // renderer.
     private static OverlayResult? TryInspectLoadedClient(
         string? runningClient,
         Func<string, bool> exists,
@@ -805,7 +805,7 @@ internal static partial class OverlayInstallation
                 {
                     // A loader error can be specific to one registry view or
                     // active source. Keep trying the remaining candidates and
-                    // only surface the exception when none succeeds ( R3-O-02 ).
+                    // only surface the exception when none succeeds.
                     loadFailure = error;
                     keepSearching = true;
                     result = OverlayResult.InitializationFailed;

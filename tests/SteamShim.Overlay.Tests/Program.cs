@@ -54,7 +54,7 @@ internal static partial class Program
         if (args is ["--count"])
         {
             // Build-Overlay compares this with the test run so the expected
-            // scenario count cannot drift from Program.Cases ( R2-O-07 ).
+            // scenario count cannot drift from Program.Cases.
             Console.WriteLine(Cases.Count);
             return 0;
         }

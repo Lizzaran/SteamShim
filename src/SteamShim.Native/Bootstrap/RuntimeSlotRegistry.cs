@@ -18,17 +18,17 @@ public static unsafe partial class Native
     private static bool liveScanMissingLogged;
     private static long liveRegistryEpoch;
 
-    // R4-N-03: scans are claimed with an atomic state transition, NOT a monitor
+    // scans are claimed with an atomic state transition, NOT a monitor
     // held across the scan. The scan calls GetModuleHandleW ( Windows loader
     // lock ); holding any lock other threads can block on across that call
-    // reintroduces the R3-N-02 inversion: a DllMain-time Wrap would wait on
+    // reintroduces the monitor inversion: a DllMain-time Wrap would wait on
     // the monitor while the scanner waits on the loader lock the DllMain
     // thread holds. LiveScanSync is therefore only taken for the tiny
     // completion handshake, never around the loader-lock-using scan.
     private static readonly object LiveScanSync = new();
     private static int liveScanInProgress;
 
-    // Test seam: NativeR3FindingChecks exercises the real PE scan of slots
+    // Test seam: NativeRuntimeRegressionChecks exercises the real PE scan of slots
     // and pins on a synthetic steam_api image when no steam_api module is
     // loaded into the test host. Product code never sets these.
     internal static bool LiveRegistryModuleOverrideEnabled { get; set; }
@@ -93,8 +93,8 @@ public static unsafe partial class Native
     /// another thread's scan is in flight. The caller must then defer ( Wrap
     /// returns 0 ) instead of waiting or building a table from the pre-scan
     /// state: games cache interface pointers for the process lifetime, so a
-    /// conservative wrapper handed out here can never be upgraded ( R5-N-02 ).
-    /// Normal callers still wait for the in-flight scan to publish ( R4-N-03 ).
+    /// conservative wrapper handed out here can never be upgraded.
+    /// Normal callers still wait for the in-flight scan to publish.
     /// </summary>
     internal static bool EnsureLiveRegistry()
     {
@@ -158,7 +158,7 @@ public static unsafe partial class Native
             if (!loaderLockSafe)
             {
                 // A loader-lock-constrained caller cannot wait for the in-flight
-                // scan ( R4-N-03 ). R5-N-02: do not build a conservative
+                // scan. Do not build a conservative
                 // wrapper from the pre-scan state - tell Wrap to defer ( 0 )
                 // so a later call after publication gets the verified table.
                 return false;
@@ -166,7 +166,7 @@ public static unsafe partial class Native
 
             // Normal Wrap callers wait for the in-flight scan to publish so the
             // table they build ( and hand out for the wrapper's lifetime ) is
-            // not stale ( R4-N-03 ). The waiter does not hold any attach lock
+            // not stale. The waiter does not hold any attach lock
             // the scanner could need.
             lock (LiveScanSync)
             {

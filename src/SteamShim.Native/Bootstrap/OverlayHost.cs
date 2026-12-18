@@ -18,7 +18,7 @@ public static unsafe partial class Native
     /// to load and cloak the library ). A caller that may hold the Windows
     /// loader lock ( CreateInterface from a DllMain-time thread, or an
     /// EnsureAttached path ) must pass false: the worker's LoadLibraryExW
-    /// needs that lock, so waiting there would be an ABBA deadlock ( R3-N-02 ).
+    /// needs that lock, so waiting there would be an ABBA deadlock.
     /// </summary>
     internal static void EnsureOverlayStarted(bool waitForPrepared)
     {

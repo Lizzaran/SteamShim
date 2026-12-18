@@ -104,9 +104,9 @@ public static unsafe partial class Native
     // whether THIS thread owns the Windows loader lock. The attach/scan
     // paths use it to decide whether blocking for another thread's work is
     // safe: a thread that already owns the loader lock must never wait for
-    // a thread that may need that same lock ( R4-N-02 / R4-N-03 ).
+    // a thread that may need that same lock.
     //
-    // R5-N-01: the probe is fail-safe. Both ntdll exports are resolved once;
+    // the probe is fail-safe. Both ntdll exports are resolved once;
     // a missing export, a null or unreadable PEB / loader-lock pointer, or
     // any native failure means "unknown", which is treated as "held". Only a
     // validated probe that positively reports "not owned" returns false. A

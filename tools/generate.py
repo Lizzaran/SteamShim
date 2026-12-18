@@ -135,7 +135,7 @@ LOCAL_OPERATION_CONSTANTS = {
 # remounting an adapter, and the additive fallback refuses a whole catalog
 # table if any gated adapter in it is newer than the requested version.
 #
-# AUDIT ( R4-N-01 ): every generated recovered_local / recovered_constant /
+# ABI compatibility matrix: every generated recovered_local / recovered_constant /
 # adapted_forward adapter was checked against the repository's version
 # evidence: build/metadata/interface-tables.json ( per-version RVAs ),
 # tools/generate_legacy.py's special RVA map and Interfaces/Legacy/*.cs ( the
@@ -150,8 +150,7 @@ LOCAL_OPERATION_CONSTANTS = {
 #       The 64-bit ABI therefore starts at 014, not at the catalog 016.
 #   User023 GetAuthSessionTicket slot 13 -> 23
 #       User015-021 slot 13 is the 3-argument legacy stub ( no
-#       SteamNetworkingIdentity ); 023 is the 4-argument catalog signature
-#       ( R3-N-03 ).
+#       SteamNetworkingIdentity ); 023 is the 4-argument catalog signature.
 #   User023 GetVoice slot 10 -> 13
 #       User009-012 use a different implementation; the catalog function RVA
 #       0x59460 first appears in User013.
@@ -638,7 +637,7 @@ def rule(m, cs_call):
         if name == "GetAchievementName":
             # Achievement name and display attribute are distinct APIs whose
             # returned pointers are commonly held across a call to the other
-            # one; they must never share a scratch channel ( R3-N-04 ).
+            # one; they must never share a scratch channel.
             return (
                 'return GetScratchUtf8Pointer(p0 < Runtime.Schema.Achievements.Count ? Runtime.Schema.Achievements[(int)p0].Name : "", ScratchChannel.AchievementName);',
                 "recovered_local",
@@ -1071,7 +1070,7 @@ def main():
             continue
         index.append(f'("{entry["interface"]}", {entry["slot"]}) => "{entry["implementation"]}",')
     index += ["_ => null };"]
-    # ABI gate ( R3-N-03 ): a catalog adapter whose argument list/calling
+    # ABI gate: a catalog adapter whose argument list/calling
     # convention only exists from a certain family interface version on must
     # never be mounted for an older requested version. 0 = no version gate
     # ( the adapter's ABI is compatible with every version it is mounted for ).

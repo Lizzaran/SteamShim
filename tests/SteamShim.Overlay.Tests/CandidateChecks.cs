@@ -36,7 +36,7 @@ internal static unsafe partial class Program
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static int ZeroPipe() => 0;
 
-    // R2-O-03 / R2-O-05: candidate ownership and selection run through a
+    // Candidate ownership and selection run through a
     // test seam so alternatives can be simulated without native fixtures.
     private static void CheckCandidateSelection()
     {
@@ -126,7 +126,7 @@ internal static unsafe partial class Program
         Expect(SteamClient.BindCandidates(false, 1, ref failureThenInactive, FailureThenInactive), inactive1);
     }
 
-    // R2-O-05: the end result of the candidate loop is what the public
+    // the end result of the candidate loop is what the public
     // exports report ( -7 only for exports that are truly incompatible ).
     private static void CheckCandidateErrorMapping()
     {

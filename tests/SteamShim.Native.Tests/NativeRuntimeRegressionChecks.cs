@@ -6,7 +6,7 @@ using SteamShim;
 
 unsafe partial class Program
 {
-    static void TestNativeR3Findings()
+    static void TestNativeRuntimeRegressions()
     {
         TestLiveRegistryRetryReachesCachedDynamicTable();
         TestLiveRegistryScanDoesNotNeedSynchronizationRoot();
@@ -15,7 +15,7 @@ unsafe partial class Program
         TestAttachLoaderOperationsOutsideSynchronizationRoot();
     }
 
-    // ---- R3-N-01: live-registry retry reaches an already cached table ----
+    // ---- live-registry retry reaches an already cached table ----
 
     static void WriteAscii(nint module, int offset, string text)
     {
@@ -147,7 +147,7 @@ unsafe partial class Program
         // built conservatively and cached. When the module later appears
         // ( discovered by the REAL scan of a synthetic PE image ), the next
         // Wrap must rescan and rebuild the cached table instead of returning
-        // the stale pass-through table forever ( R3-N-01 ).
+        // the stale pass-through table forever.
         var synthetic = AllocateSyntheticSteamApiModule();
         using var scope = new LiveRegistryTestScope(enableModuleOverride: true, overrideModule: 0);
         var root = NativePrivateField("SynchronizationRoot").GetValue(null)!;
@@ -227,7 +227,7 @@ unsafe partial class Program
     {
         // A DllMain-time Wrap must not deadlock with a thread that holds
         // SynchronizationRoot: the scan ( GetModuleHandleW -> loader lock )
-        // runs BEFORE and independently of that lock ( R3-N-02 ). Hold the
+        // runs BEFORE and independently of that lock. Hold the
         // root on another thread and prove the scan probe fires while it is
         // still held.
         var synthetic = AllocateSyntheticSteamApiModule();
@@ -280,7 +280,7 @@ unsafe partial class Program
         locker.Join(5000);
     }
 
-    // ---- R3-N-03: ABI-version-gated catalog adapters ----
+    // ---- ABI-version-gated catalog adapters ----
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     static uint OriginalTicketAt13ThreeArgs(nint self, nint ticket, int cbMaxTicket, nint pcbTicket)
@@ -343,8 +343,7 @@ unsafe partial class Program
         // Older pin ( SteamUser021 ) whose live registry reports
         // GetAuthSessionTicket at the CATALOG slot 13. The 4-argument 023
         // adapter must not be mounted: the 3-argument original would see a
-        // stray identity argument and the adapter's ticket rewrite would run
-        // ( R3-N-03 ).
+        // stray identity argument and the adapter's ticket rewrite would run.
         var oldSlots = new Dictionary<string, Dictionary<string, int>>
         {
             ["ISteamUser"] = new() { ["GetAuthSessionTicket"] = 13 },
@@ -438,13 +437,13 @@ unsafe partial class Program
         }
     }
 
-    // ---- R3-N-04: sibling achievement APIs must not share a scratch buffer ----
+    // ---- sibling achievement APIs must not share a scratch buffer ----
 
     static void TestAchievementStringsSurviveSiblingApi()
     {
         var directory = Path.Combine(
             Path.GetTempPath(),
-            "steamshim-native-r3-" + Guid.NewGuid().ToString("N")
+            "steamshim-native-runtime-" + Guid.NewGuid().ToString("N")
         );
         Directory.CreateDirectory(directory);
         var previousRuntime = Native.Runtime;
@@ -492,7 +491,7 @@ unsafe partial class Program
             );
 
             // Alternate the two APIs repeatedly: both previously returned
-            // pointers must keep their content ( R3-N-04 ).
+            // pointers must keep their content.
             namePointer = getName(stats, 0);
             Check(
                 Marshal.PtrToStringUTF8(namePointer) == "ACH_ONE"
@@ -522,7 +521,7 @@ unsafe partial class Program
         }
     }
 
-    // ---- R3-N-02: no loader-lock operation under SynchronizationRoot ----
+    // ---- no loader-lock operation under SynchronizationRoot ----
 
     static void TestAttachLoaderOperationsOutsideSynchronizationRoot()
     {

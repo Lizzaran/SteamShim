@@ -4,11 +4,11 @@ using SteamShim.Overlay;
 
 internal static partial class Program
 {
-    // R4-O-01 ( extended by R5-O-01 / R5-O-02 ): the Native client-path channel
+    // The Native client-path channel
     // authenticates a loaded client as a witness even when both HKLM InstallPath
     // views are missing, stale or disagree. Without that channel a module is
     // not a witness, and the registry keeps precedence while its usable views
-    // agree on a complete installation ( R3-O-01 ).
+    // agree on a complete installation.
     private static void CheckLoadedClientWitnessFallback()
     {
         const string old = @"C:\OldSteam";
@@ -99,7 +99,7 @@ internal static partial class Program
         Expect(loads.Single(), Renderer(current));
 
         // Both views agree on a complete installation and the loaded client
-        // has no channel authentication: the registry wins ( R3-O-01, R5-O-01 ).
+        // has no channel authentication: the registry wins.
         loads.Clear();
         bool OldAndCurrent(string path) =>
             path == Client(old)
@@ -156,7 +156,7 @@ internal static partial class Program
         );
         Expect(loads.Single(), Renderer(old));
 
-        // The registered path keeps the same trust rule for the R3 case.
+        // The registered path keeps the same trust rule for the registered-path case.
         loads.Clear();
         Expect(
             OverlayInstallation.Inspect(
@@ -185,7 +185,7 @@ internal static partial class Program
         Expect(loads.Count, 0);
     }
 
-    // R4-O-02: a denied HKCU read must not hide a loaded valid client, but it
+    // a denied HKCU read must not hide a loaded valid client, but it
     // must also not fall back to a registry installation without a witness.
     private static void CheckActiveProcessReadDeniedWitness()
     {

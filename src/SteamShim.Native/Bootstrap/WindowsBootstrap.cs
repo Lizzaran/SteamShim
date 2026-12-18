@@ -150,7 +150,7 @@ public static unsafe partial class Native
         // Runtime, no interface may be handed out unwrapped with the excuse
         // that "another thread is attaching". Counted BEFORE the thread is
         // created so there is no publication gap; a failed CreateThread
-        // releases the credit again ( R4-N-02 ).
+        // releases the credit again.
         BeginScheduledAttach();
         var thread = CreateThread(
             0,
@@ -203,10 +203,10 @@ public static unsafe partial class Native
 
     private static void EnsureAttached()
     {
-        // Explicitly loader-safe entry point kept for the R3 lock tests and
+        // Explicitly loader-safe entry point kept for the lock tests and
         // any low-level caller that knows it may hold the loader lock. It
         // never waits for another attacher; AttachCore reports "Deferred"
-        // instead of pretending the attach succeeded ( R4-N-02 ).
+        // instead of pretending the attach succeeded.
         _ = EnsureAttachedInternal(waitForLoaderSafeCompletion: false);
     }
 
@@ -249,11 +249,11 @@ public static unsafe partial class Native
 
         // Another thread owns AttachGate and this caller is loader-lock
         // constrained. This is deliberately NOT a success: reporting success
-        // here is what used to hand the game a raw interface ( R4-N-02 ).
+        // here is what used to hand the game a raw interface.
         Deferred = 2,
     }
 
-    // R4-N-02: pending attach work. Wrap must not pass an interface through
+    // pending attach work. Wrap must not pass an interface through
     // unwrapped while an attach/initialization is publishing Runtime. The
     // count covers AttachCore operations, a scheduled bootstrap worker ( until
     // it starts or a successful attach makes it redundant ) and Initialize.
@@ -349,13 +349,13 @@ public static unsafe partial class Native
     /// its real state flow but calls this delegate INSTEAD of the loader-lock
     /// operations, receiving the step name ( "initialize", "registry-hooks",
     /// "overlay", "cloak" ). The native tests assert with it that
-    /// SynchronizationRoot is not held while those operations run ( R3-N-02 ).
+    /// SynchronizationRoot is not held while those operations run.
     /// Production never sets it.
     /// </summary>
     internal static Action<string>? AttachLoaderStepOverride { get; set; }
 
     /// <summary>
-    /// Test seam for R4-N-02: when set, steps for which the filter returns
+    /// Test seam: when set, steps for which the filter returns
     /// false are skipped ( used to run the real Initialize while suppressing
     /// registry hooks / overlay / cloak in the test host ). Returning true
     /// runs the real step. Production never sets it.
@@ -435,7 +435,7 @@ public static unsafe partial class Native
             // The attach ( and its readiness signal ) is completed by the
             // other thread. Do not report success for an incomplete attach:
             // the caller must either wait ( if it is not loader-lock
-            // constrained ) or fail conservatively ( R4-N-02 ).
+            // constrained ) or fail conservatively.
             return AttachResult.Deferred;
         }
 
@@ -452,12 +452,12 @@ public static unsafe partial class Native
         {
             // Any successful attach makes a still-scheduled bootstrap worker
             // redundant; release its credit so normal Wrap callers do not wait
-            // out the self-bootstrap grace period ( R4-N-02 ).
+            // out the self-bootstrap grace period.
             ReleaseBootstrapScheduled();
             // Cloaking acquires the Windows loader lock. This runs after
             // releasing every gate and SynchronizationRoot. Blocking waiters
             // are the explicit attach/bootstrap threads; a DllMain-time
-            // caller must never wait for a concurrent cloaker ( R3-N-02 ).
+            // caller must never wait for a concurrent cloaker.
             RunAttachStep("cloak", () => MaybeCloakModule(waitForCompletion: waitForLoaderSafeCompletion));
             if (waitForLoaderSafeCompletion || CloakCompleteOrNotRequired())
             {
@@ -484,7 +484,7 @@ public static unsafe partial class Native
     /// any loader-lock operation. Configuration/Initialize, the registry
     /// hooks ( LoadLibrary advapi32 ) and the overlay host ( its worker loads
     /// the overlay DLL; the optional wait ) all run outside the lock, and the
-    /// commit revalidates the state under the lock ( R3-N-02 ).
+    /// commit revalidates the state under the lock.
     /// </summary>
     private static byte AttachPrepared(nint module, bool waitForOverlay)
     {

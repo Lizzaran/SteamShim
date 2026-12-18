@@ -68,7 +68,7 @@ internal sealed unsafe partial class SteamClient : ISteamClient
     }
 
     // Allocation-free probe of the versioned getter, used to classify a
-    // loaded but inactive candidate ( R2-O-05 ). The names are built once;
+    // loaded but inactive candidate. The names are built once;
     // per-poll string construction would violate the idle-poll contract.
     private static string[] CreateUtilitiesExports()
     {
@@ -88,7 +88,7 @@ internal sealed unsafe partial class SteamClient : ISteamClient
 
     // The 990-name table is only needed when the common getters are missing
     // ( usually a future SDK ). Keeping it in a nested holder makes the first
-    // idle classification of a normal SDK build no table at all ( R3-O-03 ).
+    // idle classification of a normal SDK build no table at all.
     private static class UtilitiesNames
     {
         internal static readonly string[] All = CreateUtilitiesExports();

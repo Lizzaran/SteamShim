@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 namespace SteamShim.Loader;
 
 /// <summary>
-/// Trust policy for an ELEVATED loader (R3-L-07 / S-01).
+/// Trust policy for an ELEVATED loader.
 ///
 /// An elevated token must never load code or configuration from a location an
 /// unprivileged user can modify ( work directory, game directory, current

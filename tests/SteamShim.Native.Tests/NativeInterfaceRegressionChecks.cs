@@ -138,7 +138,7 @@ unsafe partial class Program
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     static nint ResolveFakeCatalogAnchor(nint self, int user, int pipe, nint version) => fakeAnchorInstance;
 
-    static void TestNativeR2Findings()
+    static void TestNativeInterfaceRegressions()
     {
         TestFlatRegistryPinSeparation();
         TestUserStats012HasNoCrossPinCollision();
@@ -194,7 +194,7 @@ unsafe partial class Program
     static void TestUserStats012HasNoCrossPinCollision()
     {
         // The game requests 012 while its live steam_api pins the newer 013
-        // ( the R2-N-01 trigger ). The exact flat pin 012 must win.
+        // ( the colliding pin case ). The exact flat pin 012 must win.
         var slots = new Dictionary<string, Dictionary<string, int>>
         {
             ["ISteamUserStats"] = new() { ["GetAchievementName"] = 14, ["RequestUserStats"] = 15 },

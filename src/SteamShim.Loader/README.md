@@ -439,7 +439,7 @@ pwsh -File tests\SteamShim.Loader.Tests\run-loader-checks.ps1
 The loader suite is separate from the desktop and offline checks.
 It does not verify the full lifecycle of `steam_appid.txt`.
 A successful offline run provides no evidence of x86 runtime compatibility.
-The suite covers, among others, the R3 loader regressions: debug-APC/hijack
+The suite covers, among others, these loader regressions: debug-APC/hijack
 decoy rejection, debug children with their own per-PID `HideModule` mapping,
 the handled hidden-map creation failure in the debug root, multiple deferred
 DLLs whose cumulative/bootstrap time exceeds the old global 15 s budget, the
@@ -448,14 +448,14 @@ creation-time mismatch test plus the cross-bitness sibling flow with
 `--expect-creation`, and elevated-policy preflight negatives (untrusted DLL,
 INI, CWD and sibling) using the test-only `STEAMSHIM_LOADER_TEST_ELEVATED=1`
 simulation — no administrator account is required for these tests.
-It also covers the R4 loader regressions: a running-thread APC against a
+It also covers these loader regressions: a running-thread APC against a
 pre-existing same-named decoy (rejected by full-path module identity, exit 4,
 no `Injected:` and no bootstrap call) and the already-correctly-loaded
 correct-path case (accepted), plus the elevated working-directory refusal,
 the elevated positive launch with trusted system exe/DLL/config file/directory,
 and the elevated `--debug` child-image refusal with termination before the
 first instruction.
-The R5 regressions add an elevated `--debug` run with a bitness-mismatched
+The suite also adds an elevated `--debug` run with a bitness-mismatched
 untrusted child (x86 child, only an x64 DLL in the list) that must still be
 terminated before its first instruction, the positive elevated trusted-child
 injection, and the cross-bitness sibling + `HideModule` + `--verify` cases for

@@ -2,7 +2,7 @@
 # Publishes the loader (x64/x86) plus test targets, assembles artifacts/loader-dist
 # and runs injection scenarios. Exit code 0 = all scenarios passed.
 # Run this suite NON-ELEVATED: an elevated loader correctly refuses the
-# user-writable artifacts/loader-dist fixtures. The R3-L-07/R4-L-02 scenarios
+# user-writable artifacts/loader-dist fixtures. The elevated scenarios
 # simulate an elevated token through STEAMSHIM_LOADER_TEST_ELEVATED=1 instead.
 
 param(
@@ -33,7 +33,7 @@ $distTestsFakeShim = Join-Path $dist "tests\fakeshim"
 $distTestsHiddenMap = Join-Path $dist "tests\hiddenmap"
 $distTestsHiddenSibling = Join-Path $dist "tests\hiddensibling"
 $markerDir = Join-Path $env:TEMP "SteamShim.Loader.Tests"
-# R4-L-02 elevated scenarios: a trusted configuration file the unprivileged test
+# Elevated scenarios: a trusted configuration file the unprivileged test
 # user can read but not modify ( win.ini / hosts are owned by SYSTEM /
 # Administrators, ACL read-only for Users ).
 $trustedSystemIni = Join-Path $env:WINDIR "win.ini"
@@ -160,31 +160,31 @@ Copy-Item (Join-Path $distTests64 'LoaderTestTarget.exe') $distTestsAttach -Forc
 Copy-Item (Join-Path $distTests64 'LoaderTestDll.dll') $distTestsAttach -Force
 Set-Content (Join-Path $distTestsAttach 'NotAPe.dll') 'this is not a PE image'
 
-# R2-L-03: an x86-only layout. The x86 loader sits in an x86\ subfolder while
+# an x86-only layout. The x86 loader sits in an x86\ subfolder while
 # the x64 sibling one level up is MISSING; resolving "the sibling" must never
 # yield the running executable itself.
 Copy-Item (Join-Path $dist 'SteamShim.Loader.x86.exe') (Join-Path $distTestsMissingSib 'x86\SteamShim.Loader.exe') -Force
 
-# R2-L-14: crash-recovery directory for a leftover steam_appid.txt backup.
+# crash-recovery directory for a leftover steam_appid.txt backup.
 Copy-Item (Join-Path $distTests64 'LoaderTestTarget.exe') $distTestsRecover -Force
 Copy-Item (Join-Path $distTests64 'LoaderTestDll.dll') $distTestsRecover -Force
 
-# R2-L-05: invalid file whose base name equals the debugged root executable -
+# invalid file whose base name equals the debugged root executable -
 # the module list contains that name from the main EXE, which must not count as
 # a successfully injected module.
 Set-Content (Join-Path $distTestsDecoy 'LoaderTestTarget.exe') 'this is not a PE image'
 
-# R2-L-06: x86 DLL named SteamShim.dll without the required SteamShim_Attach
+# x86 DLL named SteamShim.dll without the required SteamShim_Attach
 # export - the required bootstrap must fail.
 Copy-Item (Join-Path $distTests86 'LoaderTestDll.dll') (Join-Path $distTestsFakeShim 'SteamShim.dll') -Force
 Copy-Item (Join-Path $distTests86 'LoaderTestTarget.exe') $distTestsFakeShim -Force
 
-# R2-L-12: x64 fake SteamShim.dll that consumes the per-process HideModule
+# x64 fake SteamShim.dll that consumes the per-process HideModule
 # mapping only after 2.1 s ( beyond the old 2 s release timeout ).
 Copy-Item (Join-Path $distTests64 'LoaderTestDll.dll') (Join-Path $distTestsHiddenMap 'SteamShim.dll') -Force
 Copy-Item (Join-Path $distTests64 'LoaderTestTarget.exe') $distTestsHiddenMap -Force
 
-# R5-L-02: cross-bitness sibling + HideModule + --verify. The x86 fake
+# cross-bitness sibling + HideModule + --verify. The x86 fake
 # SteamShim.dll's LoaderTestHideModule bootstrap removes the module from the
 # PEB loader lists ( the same effect as the real shim's HideModule cloak ); the
 # adjacent SteamShim.ini opts in. The x64 loader attaches to the x86 target and
@@ -644,22 +644,22 @@ Invoke-Scenario 'I86: bitness delegation passes --ini ( INI-only Verify reaches 
     finally { Pop-Location }
 } -ExpectInOutput @('delegating the entire launch to SteamShim.Loader.x86.exe', 'Injected:', 'Verified:') -ExpectMarkers @('target_*.txt') -MaxInjects 1
 
-# R2-L-01: two DLLs through apc / hijack on the suspended startup thread. Each
+# two DLLs through apc / hijack on the suspended startup thread. Each
 # pending DLL carries its own startup gate; both must be injected, bootstrapped
 # and verified without the old 20-40 s gate timeouts or leaked gate handles.
 $twoDlls = "$(Join-Path $distTests64 'LoaderTestDll.dll');$(Join-Path $distTests64 'LoaderTestDll2.dll')"
-Invoke-Scenario 'R2-L-01: two DLLs via --method=apc (per-DLL startup gates)' {
+Invoke-Scenario 'two DLLs via --method=apc (per-DLL startup gates)' {
     & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" "--dll=$twoDlls" '--method=apc' '--bootstrap=LoaderTestBootstrap' '--verify' '--linger=1' '--verbose'
 } -ExpectInOutput @('Injected:', "Bootstrap: 'LoaderTestBootstrap' executed", 'Verified:') -ExpectMarkers @('target_*.txt', 'bootstrap_*.txt') -MinInjects 2 -MaxInjects 2 -MaxSeconds 25
 
-Invoke-Scenario 'R2-L-01: two DLLs via --method=hijack (nested stubs, per-DLL gates)' {
+Invoke-Scenario 'two DLLs via --method=hijack (nested stubs, per-DLL gates)' {
     & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" "--dll=$twoDlls" '--method=hijack' '--bootstrap=LoaderTestBootstrap' '--verify' '--linger=1' '--verbose'
 } -ExpectInOutput @('Injected:', "Bootstrap: 'LoaderTestBootstrap' executed", 'Verified:') -ExpectMarkers @('target_*.txt', 'bootstrap_*.txt') -MinInjects 2 -MaxInjects 2 -MaxSeconds 25
 
-# R2-L-03: x86-only layout ( no x64 sibling one level up ). The running x86
+# x86-only layout ( no x64 sibling one level up ). The running x86
 # loader must never be selected as its own sibling - expected usage error and
 # no self-delegation chain.
-Invoke-Scenario 'R2-L-03: missing x64 sibling is reported instead of self-delegation' {
+Invoke-Scenario 'missing x64 sibling is reported instead of self-delegation' {
     $outFile = Join-Path $env:TEMP ("missingsib-" + [guid]::NewGuid().ToString('N') + ".out")
     $errFile = "$outFile.err"
     $sw = [Diagnostics.Stopwatch]::StartNew()
@@ -681,9 +681,9 @@ Invoke-Scenario 'R2-L-03: missing x64 sibling is reported instead of self-delega
     Remove-Item $outFile, $errFile -Force -ErrorAction SilentlyContinue
 } -ExpectInOutput @('Please also provide the matching sibling', 'missing-sibling-timeout=False', 'missing-sibling-elapsed-ok=True') -ExpectExitCode 2 -MaxSeconds 20
 
-# R2-L-03: an already-recursive loader start is refused through the inherited
+# an already-recursive loader start is refused through the inherited
 # environment marker.
-Invoke-Scenario 'R2-L-03: delegation depth marker stops recursive loader starts' {
+Invoke-Scenario 'delegation depth marker stops recursive loader starts' {
     $previousDepth = $env:STEAMSHIM_DELEGATION_DEPTH
     try {
         $env:STEAMSHIM_DELEGATION_DEPTH = '4'
@@ -695,37 +695,37 @@ Invoke-Scenario 'R2-L-03: delegation depth marker stops recursive loader starts'
     }
 } -ExpectInOutput @('Delegation depth limit', 'refusing to start another loader') -ExpectExitCode 2
 
-# R2-L-06/R2-L-07: explicit bootstrap failures must fail the injection and
+# Explicit bootstrap failures must fail the injection and
 # suppress the "Injected:" success line ( direct, deferred APC and debug path ).
-Invoke-Scenario 'R2-L-06: bootstrap return value 0 fails the direct injection' {
+Invoke-Scenario 'bootstrap return value 0 fails the direct injection' {
     & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--bootstrap=LoaderTestBootstrapZero' '--linger=1'
 } -ExpectInOutput @("Bootstrap 'LoaderTestBootstrapZero' reported failure (return value 0)", 'Injection into the main process failed') -ExpectAbsentInOutput @('Injected:') -ExpectExitCode 4
 
-Invoke-Scenario 'R2-L-06: bootstrap timeout fails the direct injection' {
+Invoke-Scenario 'bootstrap timeout fails the direct injection' {
     & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--bootstrap=LoaderTestBootstrapSlow' '--linger=1'
 } -ExpectInOutput @("Bootstrap 'LoaderTestBootstrapSlow'", 'did not finish (timeout)', 'Injection into the main process failed') -ExpectAbsentInOutput @('Injected:') -ExpectExitCode 4 -MaxSeconds 35
 
-Invoke-Scenario 'R2-L-06: deferred apc bootstrap failure fails and suppresses Injected' {
+Invoke-Scenario 'deferred apc bootstrap failure fails and suppresses Injected' {
     & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--method=apc' '--bootstrap=LoaderTestBootstrapZero' '--linger=1'
 } -ExpectInOutput @("Bootstrap: 'LoaderTestDll.dll' failed (ReturnedZero)", 'The deferred load/bootstrap did not complete', 'terminating the target') -ExpectAbsentInOutput @('Injected:') -ExpectExitCode 4 -MaxSeconds 25
 
-Invoke-Scenario 'R2-L-06: debug bootstrap failure suppresses Injected and returns exit 4' {
+Invoke-Scenario 'debug bootstrap failure suppresses Injected and returns exit 4' {
     & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--debug' '--bootstrap=LoaderTestBootstrapZero' '--linger=1'
 } -ExpectInOutput @("Bootstrap: 'LoaderTestDll.dll' failed (ReturnedZero)") -ExpectAbsentInOutput @('Injected:') -ExpectExitCode 4
 
-Invoke-Scenario 'R2-L-06: x86 SteamShim.dll without required SteamShim_Attach export fails' {
+Invoke-Scenario 'x86 SteamShim.dll without required SteamShim_Attach export fails' {
     & $loader86 "--exe=$(Join-Path $distTestsFakeShim 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTestsFakeShim 'SteamShim.dll')" '--linger=1' '--verbose'
 } -ExpectInOutput @("required export 'SteamShim_Attach' not found", "Bootstrap: 'SteamShim.dll' failed (ExportNotFound)", 'Injection into the main process failed') -ExpectAbsentInOutput @('Injected:') -ExpectExitCode 4
 
-# R2-L-05: LoadLibraryW returns NULL, but a pre-existing same-named module (the
+# LoadLibraryW returns NULL, but a pre-existing same-named module (the
 # main EXE has the injected file's base name) exists in the module list. It
 # must not be accepted as the injected module.
-Invoke-Scenario 'R2-L-05: debug loop rejects a pre-existing same-named module as load success' {
+Invoke-Scenario 'debug loop rejects a pre-existing same-named module as load success' {
     & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTestsDecoy 'LoaderTestTarget.exe')" '--debug' '--method=loadlib' '--linger=1'
 } -ExpectInOutput @('LoadLibraryW returned NULL', 'same-named module') -ExpectAbsentInOutput @('Injected:') -ExpectExitCode 4 -MaxSeconds 25
 
-# R2-L-14: a leftover backup from a crashed run is recovered before launch.
-Invoke-Scenario 'R2-L-14: crashed-run steam_appid backup is recovered before launch' {
+# a leftover backup from a crashed run is recovered before launch.
+Invoke-Scenario 'crashed-run steam_appid backup is recovered before launch' {
     $recoverAppId = Join-Path $distTestsRecover 'steam_appid.txt'
     Remove-Item $recoverAppId -Force -ErrorAction SilentlyContinue
     Remove-Item ($recoverAppId + '.steamshim-bak') -Force -ErrorAction SilentlyContinue
@@ -733,9 +733,9 @@ Invoke-Scenario 'R2-L-14: crashed-run steam_appid backup is recovered before lau
     & $loader "--exe=$(Join-Path $distTestsRecover 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTestsRecover 'LoaderTestDll.dll')" '--linger=1'
 } -ExpectInOutput @('Recovered leftover backup', 'Injected:') -ExpectMarkers @('target_*.txt', 'appid_*.txt') -MaxInjects 1
 
-# R2-L-14: the deferred helper mode must only accept a fully qualified
+# the deferred helper mode must only accept a fully qualified
 # steam_appid.txt path, never an arbitrary .steamshim-bak rename.
-Invoke-Scenario 'R2-L-14: restore helper rejects a non-steam_appid path' {
+Invoke-Scenario 'restore helper rejects a non-steam_appid path' {
     $victim = Join-Path $env:TEMP ("steamshim-helper-victim-" + [guid]::NewGuid().ToString('N') + ".txt")
     $backup = "$victim.steamshim-bak"
     Set-Content $backup 'secret'
@@ -745,7 +745,7 @@ Invoke-Scenario 'R2-L-14: restore helper rejects a non-steam_appid path' {
     Remove-Item $backup -Force -ErrorAction SilentlyContinue
 } -ExpectInOutput @('Invalid --restore-appid-after-exit invocation', 'helper-exit=2', 'victim-renamed=False') -ExpectExitCode 2
 
-# R2-L-12: HideModule + Bootstrap=off + attach on x64. The fake SteamShim.dll
+# HideModule + Bootstrap=off + attach on x64. The fake SteamShim.dll
 # consumes the per-process mapping only after 2.1 s; the loader must wait for
 # that confirmed consumption ( 2 s grace + margin ) instead of releasing the
 # mapping at 2 s.
@@ -774,7 +774,7 @@ $hiddenMapView.WriteArray(0, $hiddenMapHeader, 0, 8)
 $hiddenMapView.WriteArray(8, $hiddenMapPayload, 0, $hiddenMapPayload.Length)
 $hiddenMapView.Flush()
 try {
-    Invoke-Scenario 'R2-L-12: hidden-map wait covers delayed shim consumption' {
+    Invoke-Scenario 'hidden-map wait covers delayed shim consumption' {
         $previousMapFlag = $env:LOADERTEST_CONSUME_MAP
         $env:LOADERTEST_CONSUME_MAP = '1'
         try {
@@ -798,19 +798,19 @@ finally {
     $hiddenMapFile.Dispose()
 }
 
-# R3-L-01: debug APC must not accept a pre-existing same-named module (the
+# debug APC must not accept a pre-existing same-named module (the
 # main EXE base name equals the injected decoy file name) as load success.
-Invoke-Scenario 'R3-L-01: debug APC rejects a pre-existing same-named module' {
+Invoke-Scenario 'debug APC rejects a pre-existing same-named module' {
     & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTestsDecoy 'LoaderTestTarget.exe')" '--debug' '--method=apc' '--linger=1'
 } -ExpectInOutput @('NEW module instance') -ExpectAbsentInOutput @('Injected:') -ExpectExitCode 4 -MaxSeconds 25
 
-# R3-L-01: same decoy case through the hijack stub (completion flag alone must
+# same decoy case through the hijack stub (completion flag alone must
 # not prove that LoadLibraryW succeeded).
-Invoke-Scenario 'R3-L-01: debug hijack rejects a pre-existing same-named module' {
+Invoke-Scenario 'debug hijack rejects a pre-existing same-named module' {
     & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTestsDecoy 'LoaderTestTarget.exe')" '--debug' '--method=hijack' '--linger=1'
 } -ExpectInOutput @('NEW module instance') -ExpectAbsentInOutput @('Injected:') -ExpectExitCode 4 -MaxSeconds 25
 
-# R3-L-02: debug children receive their OWN per-process HideModule mapping.
+# debug children receive their OWN per-process HideModule mapping.
 # The launcher starts the target in tests\hiddenmap; the fake SteamShim.dll is
 # injected and the target consumes its PID-derived mapping and writes a marker.
 $debugMapText = @"
@@ -822,7 +822,7 @@ Bootstrap=off
 "@
 $debugMap = New-TestIniMap $debugMapText
 try {
-    Invoke-Scenario 'R3-L-02: debug child gets its own per-process hidden map' {
+    Invoke-Scenario 'debug child gets its own per-process hidden map' {
         $previousConsume = $env:LOADERTEST_CONSUME_MAP
         $previousFast = $env:LOADERTEST_CONSUME_MAP_FAST
         $env:LOADERTEST_CONSUME_MAP = '1'
@@ -842,7 +842,7 @@ finally {
     Close-TestIniMap $debugMap
 }
 
-# R3-L-03: a failed per-process mapping in the debug ROOT must be handled:
+# a failed per-process mapping in the debug ROOT must be handled:
 # clear error, explicit termination of the DEBUG_PROCESS child, exit 4 instead
 # of "Unexpected error"/99. The mapping name is redirected by the test hook to
 # a pre-created mapping ( the real name is derived from an unpredictable PID ).
@@ -850,7 +850,7 @@ $collisionName = 'Local\SteamShim.LoaderTests.HiddenCollision.' + [Guid]::NewGui
 $collisionFile = [IO.MemoryMappedFiles.MemoryMappedFile]::CreateNew($collisionName, 4096)
 $rootMap = New-TestIniMap $debugMapText
 try {
-    Invoke-Scenario 'R3-L-03: debug root hidden-map failure is handled cleanly' {
+    Invoke-Scenario 'debug root hidden-map failure is handled cleanly' {
         $previousMapName = $env:STEAMSHIM_LOADER_TEST_HIDDEN_MAP_NAME
         $env:STEAMSHIM_LOADER_TEST_HIDDEN_MAP_NAME = $collisionName
         try {
@@ -867,14 +867,14 @@ finally {
     Close-TestIniMap $rootMap
 }
 
-# R3-L-04: two deferred DLLs whose cumulative time exceeds the old global 15 s
+# two deferred DLLs whose cumulative time exceeds the old global 15 s
 # budget. Only the FIRST bootstrap sleeps ( 16 s, inside the 20 s startup
 # gate / 20 s bootstrap timeout ); the second module appears afterwards and
 # must still get its own fresh budget.
 $previousDelay = $env:LOADERTEST_BOOTSTRAP_FIRST_DELAY_MS
 $env:LOADERTEST_BOOTSTRAP_FIRST_DELAY_MS = '16000'
 try {
-    Invoke-Scenario 'R3-L-04: deferred multi-DLL bootstrap beyond 15 s cumulative succeeds' {
+    Invoke-Scenario 'deferred multi-DLL bootstrap beyond 15 s cumulative succeeds' {
         & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" "--dll=$twoDlls" '--method=apc' '--bootstrap=LoaderTestBootstrapDelayFirst' '--verify' '--linger=1' '--verbose'
     } -ExpectInOutput @('Injected:', "Bootstrap: 'LoaderTestBootstrapDelayFirst' executed", 'Verified:') -ExpectMarkers @('target_*.txt') -MinInjects 2 -MaxInjects 2 -ExpectExitCode 0 -MaxSeconds 35
 }
@@ -883,10 +883,10 @@ finally {
     else { $env:LOADERTEST_BOOTSTRAP_FIRST_DELAY_MS = $previousDelay }
 }
 
-# R3-L-05: a running-thread APC ( --attach, no startup gate, no deferred
+# a running-thread APC ( --attach, no startup gate, no deferred
 # bootstrap ) must release its UTF-16 path block once the module load is
 # confirmed by verification.
-Invoke-Scenario 'R3-L-05: running-thread APC releases its path block after confirmed load' {
+Invoke-Scenario 'running-thread APC releases its path block after confirmed load' {
     $p = Start-Process -FilePath (Join-Path $distTests64 'LoaderTestTarget.exe') -ArgumentList '-waitlong' -PassThru -WindowStyle Hidden
     Start-Sleep -Milliseconds 600
     & $loader "--attach=$($p.Id)" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--method=apc' '--verify' '--verbose'
@@ -895,10 +895,10 @@ Invoke-Scenario 'R3-L-05: running-thread APC releases its path block after confi
     $global:LASTEXITCODE = $attachExit
 } -ExpectInOutput @('Injected:', 'Verified:', 'was loaded as a new module instance from the injected path', 'Running-thread APC DLL path block', 'was released after the module load was confirmed') -ExpectMarkers @('target_*.txt') -ExpectExitCode 0 -MaxSeconds 25
 
-# R3-L-05: if the running-thread APC does not demonstrably load the module,
+# if the running-thread APC does not demonstrably load the module,
 # the path block is retained (the APC might still run later) instead of being
 # freed under a pending call.
-Invoke-Scenario 'R3-L-05: running-thread APC retains its path block when unconfirmed' {
+Invoke-Scenario 'running-thread APC retains its path block when unconfirmed' {
     $p = Start-Process -FilePath (Join-Path $distTestsAttach 'LoaderTestTarget.exe') -ArgumentList '-waitlong' -PassThru -WindowStyle Hidden
     Start-Sleep -Milliseconds 600
     & $loader "--attach=$($p.Id)" "--dll=$(Join-Path $distTestsAttach 'NotAPe.dll')" '--method=apc' '--verify' '--verbose'
@@ -907,12 +907,12 @@ Invoke-Scenario 'R3-L-05: running-thread APC retains its path block when unconfi
     $global:LASTEXITCODE = $attachExit
 } -ExpectInOutput @('only QUEUED', 'Verification:', 'is retained because execution of the APC was not confirmed') -ExpectAbsentInOutput @('Injected:') -ExpectExitCode 4 -MaxSeconds 25
 
-# R4-L-01: a running-thread APC must not accept a pre-existing same-named
+# a running-thread APC must not accept a pre-existing same-named
 # module as load success. Here the target's own main EXE has the same file
 # name as the injected decoy file (which is not a PE, so LoadLibraryW fails
 # in the target). The loader must require the module to be listed under the
 # EXACT injected path: exit 4, no "Injected:" and no bootstrap call.
-Invoke-Scenario 'R4-L-01: running-thread APC rejects a pre-existing same-named module' {
+Invoke-Scenario 'running-thread APC rejects a pre-existing same-named module' {
     $p = Start-Process -FilePath (Join-Path $distTests64 'LoaderTestTarget.exe') -ArgumentList '-waitlong' -PassThru -WindowStyle Hidden
     Start-Sleep -Milliseconds 600
     & $loader "--attach=$($p.Id)" "--dll=$(Join-Path $distTestsDecoy 'LoaderTestTarget.exe')" '--method=apc' '--bootstrap=LoaderTestBootstrap' '--verify' '--verbose'
@@ -921,12 +921,12 @@ Invoke-Scenario 'R4-L-01: running-thread APC rejects a pre-existing same-named m
     $global:LASTEXITCODE = $attachExit
 } -ExpectInOutput @('is not loaded from the injected path', 'only QUEUED') -ExpectAbsentInOutput @('Injected:', 'Bootstrap:') -ExpectAbsentMarkers @('bootstrap_*.txt') -ExpectExitCode 4 -MaxSeconds 25
 
-# R4-L-01: the explicit "already correctly loaded" case must still succeed by
+# the explicit "already correctly loaded" case must still succeed by
 # path identity: the second running-thread APC targets the very same file that
 # is already loaded from that exact path ( LoadLibraryW returns the existing
 # module; no NEW module instance appears ). Exit 0 / "Injected:" is allowed
 # only because the full path matches - not because of the file name.
-Invoke-Scenario 'R4-L-01: running-thread APC accepts an already-correctly-loaded DLL path' {
+Invoke-Scenario 'running-thread APC accepts an already-correctly-loaded DLL path' {
     $p = Start-Process -FilePath (Join-Path $distTests64 'LoaderTestTarget.exe') -ArgumentList '-waitlong' -PassThru -WindowStyle Hidden
     Start-Sleep -Milliseconds 600
     & $loader "--attach=$($p.Id)" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--method=loadlib' '--verify' '--bootstrap=off' '--verbose'
@@ -938,9 +938,9 @@ Invoke-Scenario 'R4-L-01: running-thread APC accepts an already-correctly-loaded
     $global:LASTEXITCODE = $secondExit
 } -ExpectInOutput @('is already loaded from the injected path', 'first-exit=0 second-exit=0') -ExpectMarkers @('target_*.txt') -ExpectExitCode 0 -MaxSeconds 25
 
-# R3-L-06: a wrong expected creation time must refuse the attach before any
+# a wrong expected creation time must refuse the attach before any
 # injection ( deterministic PID-identity check; no PID reuse required ).
-Invoke-Scenario 'R3-L-06: attach with a mismatched creation time is refused' {
+Invoke-Scenario 'attach with a mismatched creation time is refused' {
     $p = Start-Process -FilePath (Join-Path $distTests64 'LoaderTestTarget.exe') -ArgumentList '-waitlong' -PassThru -WindowStyle Hidden
     Start-Sleep -Milliseconds 600
     & $loader "--attach=$($p.Id)" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--expect-creation=1' '--method=loadlib' '--verify'
@@ -949,17 +949,17 @@ Invoke-Scenario 'R3-L-06: attach with a mismatched creation time is refused' {
     $global:LASTEXITCODE = $attachExit
 } -ExpectInOutput @('does not match the expected identity', 'PID was reused') -ExpectAbsentInOutput @('Injected:') -ExpectExitCode 4 -MaxSeconds 20
 
-# R3-L-06: the watch path delegates an x86 child to the sibling loader and
+# the watch path delegates an x86 child to the sibling loader and
 # carries the captured creation time along ( --expect-creation ). The sibling
 # verifies the identity before its own PID-based work.
-Invoke-Scenario 'R3-L-06: x86 child via sibling carries the process identity' {
+Invoke-Scenario 'x86 child via sibling carries the process identity' {
     & $loader "--exe=$(Join-Path $distTests64 'LoaderTestLauncher.exe')" "--dll=$(Join-Path $distTests86 'LoaderTestDll.dll')" '--inject=LoaderTestTarget.exe' "--args=$distTests86" '--linger=1' '--verbose'
 } -ExpectInOutput @("Process identity for 'LoaderTestTarget.exe'", 'Passing expected process creation time', 'Injected (via SteamShim.Loader.x86.exe)') -ExpectMarkers @('launcher_*.txt', 'target_*.txt') -MaxSeconds 30
 
-# R3-L-07 / S-01: elevated runs reject untrusted inputs. The test-only
+# Elevated runs reject untrusted inputs. The test-only
 # environment hook simulates an elevated token, so no administrator account is
 # needed. The untrusted directory is explicitly made writable for BUILTIN\Users.
-Invoke-Scenario 'R3-L-07: elevated loader refuses an untrusted DLL' {
+Invoke-Scenario 'elevated loader refuses an untrusted DLL' {
     $untrusted = Join-Path $markerDir 'untrusted-dll'
     New-Item -ItemType Directory -Force -Path $untrusted | Out-Null
     $untrustedDll = Join-Path $untrusted 'untrusted.dll'
@@ -977,7 +977,7 @@ Invoke-Scenario 'R3-L-07: elevated loader refuses an untrusted DLL' {
     }
 } -ExpectInOutput @('Refusing to use DLL', 'while running elevated') -ExpectAbsentInOutput @('Injected:') -ExpectExitCode 2 -MaxSeconds 20
 
-Invoke-Scenario 'R3-L-07: elevated loader refuses an untrusted default INI' {
+Invoke-Scenario 'elevated loader refuses an untrusted default INI' {
     $untrustedDir = Join-Path $markerDir 'untrusted-ini'
     New-Item -ItemType Directory -Force -Path $untrustedDir | Out-Null
     Copy-Item $loader (Join-Path $untrustedDir 'SteamShim.Loader.exe') -Force
@@ -994,7 +994,7 @@ Invoke-Scenario 'R3-L-07: elevated loader refuses an untrusted default INI' {
     }
 } -ExpectInOutput @('Refusing to read configuration', 'while running elevated') -ExpectExitCode 2 -MaxSeconds 20
 
-Invoke-Scenario 'R3-L-07: elevated loader does not search CWD for the DLL' {
+Invoke-Scenario 'elevated loader does not search CWD for the DLL' {
     $untrustedCwd = Join-Path $markerDir 'untrusted-cwd'
     New-Item -ItemType Directory -Force -Path $untrustedCwd | Out-Null
     Copy-Item (Join-Path $distTests64 'LoaderTestDll.dll') (Join-Path $untrustedCwd 'SteamShim.dll') -Force
@@ -1011,7 +1011,7 @@ Invoke-Scenario 'R3-L-07: elevated loader does not search CWD for the DLL' {
     }
 } -ExpectInOutput @("No DLL specified and no 'SteamShim.dll' found") -ExpectExitCode 2 -MaxSeconds 20
 
-Invoke-Scenario 'R3-L-07: elevated loader refuses an untrusted sibling loader' {
+Invoke-Scenario 'elevated loader refuses an untrusted sibling loader' {
     $sysWow64 = Join-Path $env:WINDIR 'SysWOW64'
     $previousElevated = $env:STEAMSHIM_LOADER_TEST_ELEVATED
     try {
@@ -1024,11 +1024,11 @@ Invoke-Scenario 'R3-L-07: elevated loader refuses an untrusted sibling loader' {
     }
 } -ExpectInOutput @('Refusing to use sibling loader', 'while running elevated') -ExpectExitCode 2 -MaxSeconds 20
 
-# R4-L-02: the elevated game inherits the working directory as its CWD.
+# the elevated game inherits the working directory as its CWD.
 # Trusted system exe + DLL + a trusted configuration file, but a directory the
 # unprivileged user can modify as --workdir: the loader must refuse with exit 2
 # before launching anything.
-Invoke-Scenario 'R4-L-02: elevated loader refuses an untrusted working directory' {
+Invoke-Scenario 'elevated loader refuses an untrusted working directory' {
     $untrustedWork = Join-Path $markerDir 'untrusted-workdir'
     New-Item -ItemType Directory -Force -Path $untrustedWork | Out-Null
     & icacls $untrustedWork /grant '*S-1-5-32-545:(OI)(CI)M' | Out-Null
@@ -1044,10 +1044,10 @@ Invoke-Scenario 'R4-L-02: elevated loader refuses an untrusted working directory
     }
 } -ExpectInOutput @('Refusing to use working directory', 'while running elevated') -ExpectAbsentInOutput @('Injected:') -ExpectExitCode 2 -MaxSeconds 20
 
-# R4-L-02: the positive control - trusted system exe/DLL/config file and a
+# the positive control - trusted system exe/DLL/config file and a
 # trusted work directory must still launch and inject. This also proves the new
 # workdir preflight does not reject a trusted directory.
-Invoke-Scenario 'R4-L-02: elevated loader still starts with trusted files and workdir' {
+Invoke-Scenario 'elevated loader still starts with trusted files and workdir' {
     $trustedIni = $trustedSystemIni
     $previousElevated = $env:STEAMSHIM_LOADER_TEST_ELEVATED
     try {
@@ -1060,12 +1060,12 @@ Invoke-Scenario 'R4-L-02: elevated loader still starts with trusted files and wo
     }
 } -ExpectInOutput @('Elevated trust policy: verified working directory', 'Injected:', 'Verified:') -ExpectExitCode 0 -MaxSeconds 25
 
-# R4-L-02: elevated --debug validates child image paths. A trusted root
+# elevated --debug validates child image paths. A trusted root
 # (System32\cmd.exe) starts a child from a user-writable directory; the child
 # would run with the inherited elevated token. The debugger must terminate it
 # before its first instruction (no marker) instead of injecting into it, and
 # the rejected injection attempt makes the run report exit code 4.
-Invoke-Scenario 'R4-L-02: elevated debug terminates an untrusted child image' {
+Invoke-Scenario 'elevated debug terminates an untrusted child image' {
     $untrustedChildDir = Join-Path $markerDir 'untrusted-child'
     New-Item -ItemType Directory -Force -Path $untrustedChildDir | Out-Null
     $untrustedChild = Join-Path $untrustedChildDir 'LoaderTestTarget.exe'
@@ -1084,13 +1084,13 @@ Invoke-Scenario 'R4-L-02: elevated debug terminates an untrusted child image' {
     }
 } -ExpectInOutput @('Refusing to inject into child', 'while running elevated', 'terminated before its first instruction') -ExpectAbsentInOutput @('Injected:') -ExpectAbsentMarkers @('target_*.txt') -ExpectExitCode 4 -MaxSeconds 25
 
-# R5-L-01: the elevated child trust check runs directly after FilterOk and
+# the elevated child trust check runs directly after FilterOk and
 # BEFORE the creation-time and bitness/DLL filters. An untrusted x86 child is
 # matched by --inject, but the configured DLL list contains only an x64 DLL:
 # previously the empty "injectable" list returned before the trust check and
 # the child kept running with the inherited elevated token. It must now be
 # terminated before its first instruction; the refused attempt reports exit 4.
-Invoke-Scenario 'R5-L-01: elevated debug terminates a bitness-mismatched untrusted child' {
+Invoke-Scenario 'elevated debug terminates a bitness-mismatched untrusted child' {
     $untrustedX86Dir = Join-Path $markerDir 'untrusted-child-x86'
     New-Item -ItemType Directory -Force -Path $untrustedX86Dir | Out-Null
     $untrustedX86 = Join-Path $untrustedX86Dir 'LoaderTestTarget.exe'
@@ -1109,10 +1109,10 @@ Invoke-Scenario 'R5-L-01: elevated debug terminates a bitness-mismatched untrust
     }
 } -ExpectInOutput @('Refusing to inject into child', 'while running elevated', 'terminated before its first instruction') -ExpectAbsentInOutput @('Injected:') -ExpectAbsentMarkers @('target_*.txt') -ExpectExitCode 4 -MaxSeconds 25
 
-# R5-L-01 positive control: a trusted child of a trusted elevated root still
+# Positive control: a trusted child of a trusted elevated root still
 # receives the trusted DLL. Both the root (cmd.exe) and the child (cmd.exe)
 # match --inject, so two injections must be reported and the run exits 0.
-Invoke-Scenario 'R5-L-01: elevated debug injects a trusted child image' {
+Invoke-Scenario 'elevated debug injects a trusted child image' {
     $trustedIni = $trustedSystemIni
     $trustedIniExe = Join-Path $env:WINDIR 'System32\cmd.exe'
     $previousElevated = $env:STEAMSHIM_LOADER_TEST_ELEVATED
@@ -1126,13 +1126,13 @@ Invoke-Scenario 'R5-L-01: elevated debug injects a trusted child image' {
     }
 } -ExpectInOutput @('Elevated trust policy: verified child image', 'Injected:') -ExpectExitCode 0 -MinInjects 2 -MaxSeconds 30
 
-# R5-L-02: cross-bitness sibling + HideModule + --verify. The fake x86
+# cross-bitness sibling + HideModule + --verify. The fake x86
 # SteamShim.dll's bootstrap removes the module from the PEB loader lists (the
 # same effect as the real shim's [Misc] HideModule cloak). The x64 parent
 # verifies the sibling's successful, identity-bound result and must not turn
 # the deliberately absent module into a false "not loaded from the injected
 # path" failure.
-Invoke-Scenario 'R5-L-02: cross-bitness sibling + HideModule + --verify succeeds' {
+Invoke-Scenario 'cross-bitness sibling + HideModule + --verify succeeds' {
     @"
 [Misc]
 HideModule=true
@@ -1145,7 +1145,7 @@ HideModule=true
     $global:LASTEXITCODE = $attachExit
 } -ExpectInOutput @('Injected (via SteamShim.Loader.x86.exe)', 'Passing expected process creation time', 'cloaked from the module lists by HideModule') -ExpectAbsentInOutput @('is not loaded from the injected path') -ExpectMarkers @('hidden_*.txt') -ExpectExitCode 0 -MaxSeconds 30
 
-# R5-L-02: the same hidden cross-bitness case with HideModule carried by the
+# the same hidden cross-bitness case with HideModule carried by the
 # named configuration map (the loader then knows it from the hidden map, not
 # from the file next to the DLL). The adjacent INI deliberately says false.
 $hiddenSiblingMapText = @"
@@ -1158,7 +1158,7 @@ Verify=true
 "@
 $hiddenSiblingMap = New-TestIniMap $hiddenSiblingMapText
 try {
-    Invoke-Scenario 'R5-L-02: cross-bitness sibling + hidden ini-map + --verify succeeds' {
+    Invoke-Scenario 'cross-bitness sibling + hidden ini-map + --verify succeeds' {
         @"
 [Misc]
 HideModule=false
@@ -1175,11 +1175,11 @@ finally {
     Close-TestIniMap $hiddenSiblingMap
 }
 
-# R5-L-02 negative control: without the HideModule opt-in the parent's exact
+# Negative control: without the HideModule opt-in the parent's exact
 # path verification still runs. The module is absent (the same fake bootstrap
 # unlinks it), so the injection must be reported as failed - the exemption is
 # limited to a module the loader knows is cloaked.
-Invoke-Scenario 'R5-L-02: non-hidden sibling verification still requires the injected path' {
+Invoke-Scenario 'non-hidden sibling verification still requires the injected path' {
     @"
 [Misc]
 HideModule=false
@@ -1192,10 +1192,10 @@ HideModule=false
     $global:LASTEXITCODE = $attachExit
 } -ExpectInOutput @('is not loaded from the injected path', 'Verification:') -ExpectAbsentInOutput @('Injected (via SteamShim.Loader.x86.exe)') -ExpectMarkers @('hidden_*.txt') -ExpectExitCode 4 -MaxSeconds 30
 
-# R5-L-02: HideModule active must not mask a genuinely failed sibling
+# HideModule active must not mask a genuinely failed sibling
 # injection. The sibling's bootstrap returns 0, so the sibling exits 4 and the
 # parent must report the failure instead of accepting the sibling's result.
-Invoke-Scenario 'R5-L-02: HideModule does not mask a failed sibling injection' {
+Invoke-Scenario 'HideModule does not mask a failed sibling injection' {
     @"
 [Misc]
 HideModule=true
@@ -1208,9 +1208,9 @@ HideModule=true
     $global:LASTEXITCODE = $attachExit
 } -ExpectInOutput @('via SteamShim.Loader.x86.exe failed (exit code 4)') -ExpectAbsentInOutput @('Injected (via SteamShim.Loader.x86.exe)') -ExpectExitCode 4 -MaxSeconds 30
 
-# R5-L-02: the same hidden cross-bitness injection through the debug sibling
+# the same hidden cross-bitness injection through the debug sibling
 # path (DebugLoopInject) must succeed as well.
-Invoke-Scenario 'R5-L-02: cross-bitness debug child + HideModule + --verify succeeds' {
+Invoke-Scenario 'cross-bitness debug child + HideModule + --verify succeeds' {
     @"
 [Misc]
 HideModule=true
@@ -1218,8 +1218,8 @@ HideModule=true
     & $loader "--exe=$(Join-Path $distTestsHiddenSibling 'LoaderTestLauncher.exe')" "--dll=$(Join-Path $distTestsHiddenSibling 'SteamShim.dll')" '--inject=LoaderTestTarget.exe' '--debug' '--verify' '--bootstrap=LoaderTestHideModule' '--verbose' "--args=$distTestsHiddenSibling"
 } -ExpectInOutput @('Injected (via SteamShim.Loader.x86.exe)', 'cloaked from the module lists by HideModule') -ExpectAbsentInOutput @('is not loaded from the injected path') -ExpectMarkers @('hidden_*.txt') -ExpectExitCode 0 -MaxSeconds 30
 
-# R5-L-02: and through the watch sibling path (InjectWatch).
-Invoke-Scenario 'R5-L-02: cross-bitness watch child + HideModule + --verify succeeds' {
+# and through the watch sibling path (InjectWatch).
+Invoke-Scenario 'cross-bitness watch child + HideModule + --verify succeeds' {
     @"
 [Misc]
 HideModule=true
