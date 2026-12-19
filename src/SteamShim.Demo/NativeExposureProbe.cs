@@ -449,11 +449,19 @@ internal sealed class NativeExposureProbe : IExposureProbe
         if (address == 0)
             return new(0, null, null, null);
         nint module = ModuleBaseForAddress(address);
-        if (module == 0)
+        string path = module == 0 ? "" : ModulePath(module);
+        if (path.Length == 0)
+        {
+            // PEB-unlinked (hidden) images are not reachable through the loader
+            // lists that GetModuleHandleExW and RtlPcToFileHeader consult. The
+            // mapped-file name still attributes the address to the image, which
+            // is what the interface and thread exposure checks need.
+            path = MappedPath(address) ?? "";
+        }
+        if (path.Length == 0)
             return new(address, null, null, null);
-        string path = ModulePath(module);
         SignedModuleObservation? signed = InspectSigned(path);
-        return new(address, path.Length == 0 ? null : path, signed?.Signature, signed?.Publisher);
+        return new(address, path, signed?.Signature, signed?.Publisher);
     }
 
     private static nint ModuleBaseForAddress(nint address)

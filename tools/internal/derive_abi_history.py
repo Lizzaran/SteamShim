@@ -36,6 +36,10 @@ OUTPUT = ROOT / "build/metadata/abi-history.json"
 CACHE = ROOT / "artifacts/sdk-headers"
 STRUCT_TARGETS = ROOT / "build/metadata/struct-targets.json"
 SCHEMA = "steamshim.abi-history/2"
+RERUN_HISTORY = (
+    "rerun tools/steam-tools.ps1 abi-history --download, then "
+    "tools/steam-tools.ps1 generate"
+)
 
 
 def parse_snapshot(label, directory, header_names, warnings):
@@ -44,6 +48,44 @@ def parse_snapshot(label, directory, header_names, warnings):
 
 def load_manifest(path):
     return steam_sources.load_manifest(path)
+
+
+def validate_history_output(output, manifest):
+    """Verify that an existing history output still matches the manifest."""
+    output = Path(output)
+    try:
+        text = output.read_text(encoding="utf-8-sig")
+    except FileNotFoundError as error:
+        raise steam_sources.SourceError(
+            f"{output}: ABI history evidence is missing; {RERUN_HISTORY}"
+        ) from error
+    except (OSError, UnicodeError) as error:
+        raise steam_sources.SourceError(
+            f"{output}: ABI history evidence cannot be read: {error}; "
+            f"{RERUN_HISTORY}"
+        ) from error
+    try:
+        history = json.loads(text)
+    except json.JSONDecodeError as error:
+        raise steam_sources.SourceError(
+            f"{output}: ABI history evidence is not valid JSON: {error}; "
+            f"{RERUN_HISTORY}"
+        ) from error
+    if not isinstance(history, dict) or history.get("schema") != SCHEMA:
+        raise steam_sources.SourceError(
+            f"{output}: ABI history evidence has unsupported schema "
+            f"{history.get('schema') if isinstance(history, dict) else None!r}; "
+            f"{RERUN_HISTORY}"
+        )
+    try:
+        steam_sources.validate_history_sources(
+            manifest, history.get("sources"), str(output)
+        )
+    except steam_sources.SourceError as error:
+        raise steam_sources.SourceError(
+            "ABI history evidence is stale or inconsistent with the SDK "
+            f"manifest: {error}; {RERUN_HISTORY}"
+        ) from error
 
 
 def raw_header_url(manifest, snapshot, name):
@@ -443,8 +485,9 @@ def main(argv=None):
         "--download-only",
         action="store_true",
         help=(
-            "Fetch and verify the manifest snapshot headers in --cache, then "
-            "exit without writing the history"
+            "Fetch and verify the manifest snapshot headers in --cache, verify "
+            "the existing history output against the manifest, then exit "
+            "without writing the history"
         ),
     )
     parser.add_argument(
@@ -466,6 +509,11 @@ def main(argv=None):
     manifest = load_manifest(args.manifest)
     warnings = []
     snapshots = []
+
+    if args.download_only:
+        # Verify existing evidence before fetching or deriving anything; a
+        # stale history needs a derive run, not a refreshed cache.
+        validate_history_output(args.output, manifest)
 
     if args.headers_root:
         if not args.headers_root.is_dir():
@@ -494,22 +542,24 @@ def main(argv=None):
     else:
         if args.download or args.download_only:
             download_headers(manifest, args.cache, warnings)
-        verified_local = 0
+        verified = 0
         skipped_local = []
         for entry in manifest["snapshots"]:
             label = entry["label"]
             directory = args.cache / label
             if args.download_only:
-                # Local snapshots are deliberately not versioned and their
-                # header cache is absent in a fresh checkout. Fetching and
-                # verifying the archive evidence does not need them.
-                if entry.get("local") is True:
+                # Local snapshots are deliberately not versioned, so a fresh
+                # checkout normally has no cache directory for them. That is
+                # the only case this pass may skip: when the cache exists its
+                # provenance and header hashes must match the manifest just
+                # like archive evidence.
+                if entry.get("local") is True and not directory.exists():
                     skipped_local.append(label)
                     continue
                 steam_sources.verify_cached_snapshot(
                     label, directory, manifest, entry
                 )
-                verified_local += 1
+                verified += 1
                 continue
             header_names = steam_sources.verify_cached_snapshot(
                 label, directory, manifest, entry
@@ -518,7 +568,7 @@ def main(argv=None):
                 (label, directory, header_names, entry.get("commit"))
             )
         if args.download_only:
-            message = f"Verified {verified_local} SDK snapshots in {args.cache}"
+            message = f"Verified {verified} SDK snapshots in {args.cache}"
             if skipped_local:
                 message += (
                     "; skipped local snapshots without a cache directory: "
@@ -565,6 +615,8 @@ def main(argv=None):
         source = {"label": label, "headers": result["files"]}
         if commit:
             source["commit"] = commit
+        else:
+            source["local"] = True
         sources.append(source)
         for interface_id, entry in result["interfaces"].items():
             family = entry["family"]

@@ -395,24 +395,34 @@ internal sealed partial class RuntimeProtection
                 findings.Add($"missingModule:{dll}");
                 continue;
             }
-            if (
-                !TryResolveCleanTarget(
-                    rootModule.Base,
-                    name,
-                    0,
-                    modules,
-                    allowApiSetLookup: true,
-                    out CleanExportTarget target,
-                    out string error
-                )
-            )
+            try
             {
-                incomplete = true;
-                findings.Add($"exportSetup:{dll}!{name}:{error}");
-                continue;
+                if (
+                    !TryResolveCleanTarget(
+                        rootModule.Base,
+                        name,
+                        0,
+                        modules,
+                        allowApiSetLookup: true,
+                        out CleanExportTarget target,
+                        out string error
+                    )
+                )
+                {
+                    incomplete = true;
+                    findings.Add($"exportSetup:{dll}!{name}:{error}");
+                    continue;
+                }
+                if (CheckAuditedExport(new CriticalExport(dll, name, target), modules, findings))
+                    detected = true;
             }
-            if (CheckAuditedExport(new CriticalExport(dll, name, target), modules, findings))
-                detected = true;
+            catch (Exception error)
+            {
+                // A malformed module or hook must become an unavailable audit
+                // result rather than unwind the exposure check.
+                incomplete = true;
+                findings.Add($"hookAudit:{dll}!{name}:{error.GetType().Name}");
+            }
         }
 
         string status =

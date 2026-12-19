@@ -62,13 +62,17 @@ internal static unsafe partial class Injector
     /// The target's hard-error mode is suppressed and restored by the caller
     /// (InjectionService) around the whole per-process injection pass, so the
     /// previous mode is captured once even when several DLLs are injected and
-    /// asynchronous ( APC / hijack ) loads are involved. <paramref name="targetErrorMode"/>
-    /// carries that captured state; <paramref name="apcCompletionStub"/> is true
-    /// when the running-thread APC stage queued an in-target stub that tracks
-    /// its LoadLibraryW completion with a flag. Such a stub does NOT restore the
-    /// error mode itself: the caller keeps the suppression while any queued stub
-    /// is still outstanding and restores the captured mode once every stub
-    /// completed ( or the bounded wait timed out ).
+    /// asynchronous ( APC / hijack ) loads are involved.
+    /// <paramref name="apcCompletionStub"/> is true
+    /// when the APC stage queued an in-target load stub that tracks its
+    /// LoadLibraryW completion with a flag; the caller may accept the load and
+    /// release the path block only after that completion ( and, for a deferred
+    /// startup load, a new module instance at the exact injected path ).
+    /// <paramref name="apcLoadCleanup"/> is the completion stub of the queued
+    /// load ( running or startup ); <paramref name="apcWaitCleanup"/> is the
+    /// optional startup-gate wait stub queued behind it. For a running-thread
+    /// pass <paramref name="errorModeGuard"/> receives the shared guard page
+    /// whose target-side last completion restores the captured error mode.
     /// </summary>
     public static bool TryInjectRemote(
         IntPtr hProcess,
@@ -76,7 +80,7 @@ internal static unsafe partial class Injector
         uint knownThreadId,
         string dllAbsPath,
         InjectionMethod method,
-        TargetErrorMode targetErrorMode,
+        ApcGuard? errorModeGuard,
         Logger log,
         out IntPtr moduleBase,
         out InjectionMethod usedMethod,
@@ -85,7 +89,8 @@ internal static unsafe partial class Injector
         out HijackCleanup? hijackCleanup,
         out IntPtr startupGateLoader,
         out IntPtr apcPathBlock,
-        out ApcCleanup? apcCleanup,
+        out ApcCleanup? apcLoadCleanup,
+        out ApcCleanup? apcWaitCleanup,
         out bool apcCompletionStub
     )
     {
@@ -96,7 +101,8 @@ internal static unsafe partial class Injector
         hijackCleanup = null;
         startupGateLoader = IntPtr.Zero;
         apcPathBlock = IntPtr.Zero;
-        apcCleanup = null;
+        apcLoadCleanup = null;
+        apcWaitCleanup = null;
         apcCompletionStub = false;
 
         byte[] payload = Encoding.Unicode.GetBytes(dllAbsPath + "\0");
@@ -114,7 +120,8 @@ internal static unsafe partial class Injector
         string? labelLocal = null;
         string? lastError = null;
         HijackCleanup? hijackLocal = null;
-        ApcCleanup? apcLocal = null;
+        ApcCleanup? apcLoadLocal = null;
+        ApcCleanup? apcWaitLocal = null;
         bool apcCompletionStubLocal = false;
         IntPtr successfulPathBlock = IntPtr.Zero;
 
@@ -162,7 +169,8 @@ internal static unsafe partial class Injector
             baseLocal = IntPtr.Zero;
             labelLocal = null;
             hijackLocal = null;
-            apcLocal = null;
+            apcLoadLocal = null;
+            apcWaitLocal = null;
             apcCompletionStubLocal = false;
             string? err = null;
 
@@ -242,11 +250,12 @@ internal static unsafe partial class Injector
                         remote,
                         waitFunction,
                         targetGate,
-                        targetErrorMode,
+                        errorModeGuard,
                         log,
                         out labelLocal,
                         out err,
-                        out apcLocal,
+                        out apcLoadLocal,
+                        out apcWaitLocal,
                         out bool stubTracksCompletion
                     );
                     if (ok && stubTracksCompletion)
@@ -344,7 +353,8 @@ internal static unsafe partial class Injector
         methodLabel = labelLocal;
         error = success ? null : lastError;
         hijackCleanup = hijackLocal;
-        apcCleanup = success ? apcLocal : null;
+        apcLoadCleanup = success ? apcLoadLocal : null;
+        apcWaitCleanup = success ? apcWaitLocal : null;
         apcCompletionStub = success && apcCompletionStubLocal;
         if (success)
         {

@@ -4,10 +4,15 @@ namespace SteamShim.Demo;
 
 internal static class ModulePolicy
 {
-    // Only the OS installation's own directories are trusted without a
-    // signature. Other Windows subdirectories, including writable ones such
-    // as %WINDIR%\Temp, need a valid signature like any external module.
-    internal static readonly string[] TrustedSystemDirectories = ["System32", "SysWOW64", "WinSxS"];
+    // Only OS installation locations that standard users cannot modify are
+    // trusted without a signature: files directly in System32/SysWOW64 (the
+    // directory ACL allows users read/execute only) and the WinSxS component
+    // store. System32/SysWOW64 subdirectories such as spool\drivers\color or
+    // Tasks can allow standard users to create files, so modules there need a
+    // valid signature like any external module. Other Windows subdirectories,
+    // including writable ones such as %WINDIR%\Temp, are handled the same way.
+    internal static readonly string[] TrustedSystemDirectories = ["System32", "SysWOW64"];
+    internal static readonly string[] TrustedSystemTrees = ["WinSxS"];
 
     internal static string? Suspicion(
         string? fullPath,
@@ -52,11 +57,24 @@ internal static class ModulePolicy
     {
         if (string.IsNullOrEmpty(path) || string.IsNullOrEmpty(windowsRoot))
             return false;
-        string root = windowsRoot.TrimEnd('\\');
+        string normalized = ModuleAudit.Normalize(path);
+        string root = ModuleAudit.Normalize(windowsRoot);
+        if (normalized.Length == 0 || root.Length == 0)
+            return false;
+        root = root.Length > 3 ? root.TrimEnd('\\') : root;
+        // Only direct children of System32/SysWOW64 are trusted; the parent
+        // directory is the OS-protected one. Any nested path is matched below
+        // as a generic Windows path and therefore requires a signature.
+        string? parent = Path.GetDirectoryName(normalized);
         foreach (string directory in TrustedSystemDirectories)
         {
             string trusted = root + "\\" + directory;
-            if (IsUnder(path, trusted))
+            if (string.Equals(parent, trusted, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        foreach (string tree in TrustedSystemTrees)
+        {
+            if (IsUnder(normalized, root + "\\" + tree))
                 return true;
         }
         return false;

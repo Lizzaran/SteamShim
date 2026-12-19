@@ -23,6 +23,19 @@ internal static unsafe partial class Injector
     internal const uint QuietErrorMode = SemFailCriticalErrors | SemNoOpenFileErrorBox;
 
     private const uint ErrorModeRemoteThreadTimeoutMs = 2000;
+    private const int DefaultLoadLibraryThreadTimeoutMs = 20000;
+
+    // Test-only override ( inert without the explicit loader test mode ): lets
+    // the E2E suite exercise the loadlib/nt timeout fallbacks in a short time.
+    // Production and test defaults are the historic 20 s.
+    private static uint LoadLibraryThreadTimeoutMs() =>
+        (uint)
+            LoaderTestHooks.GetInt(
+                "STEAMSHIM_LOADER_TEST_LOADLIB_TIMEOUT_MS",
+                DefaultLoadLibraryThreadTimeoutMs,
+                minimum: 100,
+                maximum: DefaultLoadLibraryThreadTimeoutMs
+            );
 
     /// <summary>
     /// Result of suppressing the target's hard-error mode. <see cref="PreviousMode"/>
@@ -242,7 +255,8 @@ internal static unsafe partial class Injector
     )
     {
         moduleBase = IntPtr.Zero;
-        uint wait = Native.WaitForSingleObject(hThread, 20000);
+        uint timeoutMs = LoadLibraryThreadTimeoutMs();
+        uint wait = Native.WaitForSingleObject(hThread, timeoutMs);
         IntPtr hmod = IntPtr.Zero;
         if (wait == 0)
         {
@@ -252,7 +266,8 @@ internal static unsafe partial class Injector
         Native.CloseHandle(hThread);
         if (wait != 0)
         {
-            error = "Injection thread did not finish (20 s timeout) - the target may be blocked right now.";
+            error =
+                $"Injection thread did not finish ({timeoutMs} ms timeout) - the target may be blocked right now.";
             return false;
         }
 

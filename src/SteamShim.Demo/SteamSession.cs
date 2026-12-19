@@ -74,6 +74,16 @@ internal sealed class SteamSession : IDisposable
     internal nint Friends => friends;
     internal nint Utils => utils;
 
+    // Test seam: lets native probe fixtures supply real interface wrappers
+    // without starting Steam. Production code never calls this.
+    internal void SetInterfacesForTesting(nint apps, nint user, nint friends, nint utils)
+    {
+        this.apps = apps;
+        this.user = user;
+        this.friends = friends;
+        this.utils = utils;
+    }
+
     public void Start(Integrity integrity, bool probe)
     {
         if (!integrity.Passed)

@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 
 namespace SteamShim.Demo;
@@ -9,15 +10,33 @@ namespace SteamShim.Demo;
 /// loaded, Valve-signed gameoverlayrenderer or steamclient module. The shim's
 /// own hooks, private trampolines, other detours and unbacked targets remain
 /// findings.
+///
+/// Every read of hook bytes, jump slots and jump targets goes through bounded
+/// ReadProcessMemory calls. A jump instruction is decoded only when its full
+/// prologue is readable; unmapped, no-access or execute-only pages, partially
+/// readable page crossings and malformed prologues therefore end the chain
+/// instead of dereferencing an invalid address in the audit process.
 /// </summary>
 internal static class HookAudit
 {
     private const int MaxJumpHops = 8;
+    private const int MemCommit = 0x1000;
+    private const uint PageGuard = 0x100;
+    private const uint PageNoAccess = 0x01;
+    private const uint ReadableProtections = 0x02 | 0x04 | 0x08 | 0x20 | 0x40 | 0x80;
 
     internal static bool IsValveOverlayHook(
         nint address,
         LoadedModule[] modules,
         Func<string, bool> isValveSigned,
+        out string? owner
+    ) => IsValveOverlayHook(address, modules, isValveSigned, is64Bit: IntPtr.Size == 8, out owner);
+
+    internal static bool IsValveOverlayHook(
+        nint address,
+        LoadedModule[] modules,
+        Func<string, bool> isValveSigned,
+        bool is64Bit,
         out string? owner
     )
     {
@@ -27,7 +46,7 @@ internal static class HookAudit
         nint current = address;
         for (int hop = 0; hop < MaxJumpHops; hop++)
         {
-            if (!TryReadJumpTarget(current, modules, out nint target))
+            if (!TryReadJumpTarget(current, modules, is64Bit, out nint target))
                 return false;
             LoadedModule? module = FindModule(modules, target);
             if (module is not { } targetModule)
@@ -52,47 +71,218 @@ internal static class HookAudit
         fileName.StartsWith("gameoverlayrenderer", StringComparison.OrdinalIgnoreCase)
         || fileName.StartsWith("steamclient", StringComparison.OrdinalIgnoreCase);
 
-    private static bool TryReadJumpTarget(nint address, LoadedModule[] modules, out nint target)
+    /// <summary>
+    /// Reads exactly <paramref name="buffer"/>.Length bytes from the current
+    /// process. The range must be committed and carry an explicit read
+    /// protection according to VirtualQuery (no-access, guard and execute-only
+    /// pages are rejected), and ReadProcessMemory must return the full length.
+    /// The hook audit performs no raw pointer dereferences.
+    /// </summary>
+    internal static bool TryReadBytes(nint address, Span<byte> buffer)
+    {
+        if (address == 0 || buffer.IsEmpty)
+            return false;
+        if (!IsReadableRange(address, buffer.Length))
+            return false;
+        byte[] data = new byte[buffer.Length];
+        if (
+            !ReadProcessMemory(GetCurrentProcess(), address, data, (nuint)data.Length, out nuint read)
+            || read != (nuint)data.Length
+        )
+            return false;
+        data.CopyTo(buffer);
+        return true;
+    }
+
+    private static bool IsReadableRange(nint address, int length)
+    {
+        ulong start = unchecked((ulong)address);
+        ulong end = start + (ulong)length;
+        if (end < start)
+            return false;
+        ulong cursor = start;
+        while (cursor < end)
+        {
+            if (
+                VirtualQuery(
+                    unchecked((nint)cursor),
+                    out MemoryBasicInformation info,
+                    (nuint)Marshal.SizeOf<MemoryBasicInformation>()
+                ) == 0
+            )
+                return false;
+            if (info.State != MemCommit)
+                return false;
+            uint protection = info.Protect;
+            if ((protection & PageGuard) != 0 || (protection & PageNoAccess) != 0)
+                return false;
+            // PAGE_EXECUTE alone is not a readable range; only protections with
+            // an explicit read component are dereferenced.
+            if ((protection & ReadableProtections) == 0)
+                return false;
+            ulong regionEnd = unchecked((ulong)info.BaseAddress + (ulong)info.RegionSize);
+            if (regionEnd <= cursor)
+                return false;
+            cursor = Math.Min(regionEnd, end);
+        }
+        return true;
+    }
+
+    private static bool TryReadJumpTarget(nint address, LoadedModule[] modules, bool is64Bit, out nint target)
     {
         target = 0;
-        byte first = Marshal.ReadByte(address);
-        byte second = first == 0x48 ? Marshal.ReadByte(address + 1) : (byte)0;
+        if (!TryReadByte(address, out byte first))
+            return false;
+
         if (first == 0xE9)
         {
-            int relative = Marshal.ReadInt32(address + 1);
+            if (!TryReadInt32(address + 1, out int relative))
+                return false;
             target = unchecked(address + 5 + relative);
             return target != 0;
         }
         if (first == 0xEB)
         {
-            sbyte relative = unchecked((sbyte)Marshal.ReadByte(address + 1));
-            target = unchecked(address + 2 + relative);
+            if (!TryReadByte(address + 1, out byte relative))
+                return false;
+            target = unchecked(address + 2 + (sbyte)relative);
             return target != 0;
         }
-        if (
-            first == 0x48
-            && second == 0xB8
-            && Marshal.ReadByte(address + 10) == 0xFF
-            && Marshal.ReadByte(address + 11) == 0xE0
-        )
+        if (is64Bit && first == 0x48)
         {
-            target = Marshal.ReadIntPtr(address + 2);
+            if (!TryReadByte(address + 1, out byte second))
+                return false;
+            if (second == 0xB8)
+            {
+                // mov rax, imm64; jmp rax
+                if (!TryReadInt64(address + 2, out long absolute))
+                    return false;
+                if (!TryReadByte(address + 10, out byte ff) || ff != 0xFF)
+                    return false;
+                if (!TryReadByte(address + 11, out byte e0) || e0 != 0xE0)
+                    return false;
+                target = unchecked((nint)absolute);
+                return target != 0;
+            }
+            if (second == 0xFF)
+                return TryReadIndirectSlot(address, offset: 1, is64Bit: true, modules, out target);
+            return false;
+        }
+        if (first == 0xFF)
+            return TryReadIndirectSlot(address, offset: 0, is64Bit, modules, out target);
+        if (first == 0xB8)
+        {
+            // mov eax, imm32; jmp rax/eax. On x64 the immediate is zero-extended,
+            // on x86 it is the absolute 32-bit target.
+            if (!TryReadUInt32(address + 1, out uint absolute))
+                return false;
+            if (!TryReadByte(address + 5, out byte ff) || ff != 0xFF)
+                return false;
+            if (!TryReadByte(address + 6, out byte e0) || e0 != 0xE0)
+                return false;
+            target = unchecked((nint)absolute);
             return target != 0;
         }
-        int offset;
-        if (first == 0xFF)
-            offset = 0;
-        else if (first == 0x48 && second == 0xFF)
-            offset = 1;
-        else
+        if (!is64Bit && first == 0x68)
+        {
+            // push imm32; ret (x86 absolute jump).
+            if (!TryReadUInt32(address + 1, out uint absolute))
+                return false;
+            if (!TryReadByte(address + 5, out byte ret) || ret != 0xC3)
+                return false;
+            target = unchecked((nint)absolute);
+            return target != 0;
+        }
+        return false;
+    }
+
+    private static bool TryReadIndirectSlot(
+        nint address,
+        int offset,
+        bool is64Bit,
+        LoadedModule[] modules,
+        out nint target
+    )
+    {
+        target = 0;
+        if (!TryReadByte(address + offset + 1, out byte modrm) || modrm != 0x25)
             return false;
-        if (Marshal.ReadByte(address + offset + 1) != 0x25)
+        if (!TryReadInt32(address + offset + 2, out int displacement))
             return false;
-        int displacement = Marshal.ReadInt32(address + offset + 2);
-        nint slot = unchecked(address + offset + 6 + displacement);
-        if (FindModule(modules, slot) is null)
+        // x64 FF 25 is RIP-relative; x86 FF 25 addresses an absolute 32-bit slot.
+        nint slot = is64Bit
+            ? unchecked(address + offset + 6 + displacement)
+            : unchecked((nint)(uint)displacement);
+        // Only slots that belong to a loaded module are dereferenced. Unbacked
+        // or unreadable slots remain findings and are never followed.
+        if (slot == 0 || FindModule(modules, slot) is null)
             return false;
-        return TryReadPointer(slot, out target) && target != 0;
+        return TryReadPointer(slot, is64Bit, out target) && target != 0;
+    }
+
+    private static bool TryReadByte(nint address, out byte value)
+    {
+        Span<byte> buffer = stackalloc byte[1];
+        if (!TryReadBytes(address, buffer))
+        {
+            value = 0;
+            return false;
+        }
+        value = buffer[0];
+        return true;
+    }
+
+    private static bool TryReadInt32(nint address, out int value)
+    {
+        Span<byte> buffer = stackalloc byte[4];
+        if (!TryReadBytes(address, buffer))
+        {
+            value = 0;
+            return false;
+        }
+        value = BinaryPrimitives.ReadInt32LittleEndian(buffer);
+        return true;
+    }
+
+    private static bool TryReadUInt32(nint address, out uint value)
+    {
+        Span<byte> buffer = stackalloc byte[4];
+        if (!TryReadBytes(address, buffer))
+        {
+            value = 0;
+            return false;
+        }
+        value = BinaryPrimitives.ReadUInt32LittleEndian(buffer);
+        return true;
+    }
+
+    private static bool TryReadInt64(nint address, out long value)
+    {
+        Span<byte> buffer = stackalloc byte[8];
+        if (!TryReadBytes(address, buffer))
+        {
+            value = 0;
+            return false;
+        }
+        value = BinaryPrimitives.ReadInt64LittleEndian(buffer);
+        return true;
+    }
+
+    private static bool TryReadPointer(nint address, bool is64Bit, out nint value)
+    {
+        value = 0;
+        if (is64Bit)
+        {
+            if (!TryReadInt64(address, out long raw))
+                return false;
+            value = unchecked((nint)raw);
+            return true;
+        }
+        if (!TryReadUInt32(address, out uint raw32))
+            return false;
+        // x86 pointers are 32 bits; zero-extend them on a 64-bit test host.
+        value = unchecked((nint)raw32);
+        return true;
     }
 
     private static LoadedModule? FindModule(LoadedModule[] modules, nint address)
@@ -107,18 +297,16 @@ internal static class HookAudit
         return null;
     }
 
-    private static bool TryReadPointer(nint address, out nint value)
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MemoryBasicInformation
     {
-        value = 0;
-        var buffer = new byte[IntPtr.Size];
-        if (
-            !ReadProcessMemory(GetCurrentProcess(), address, buffer, (nuint)buffer.Length, out nuint read)
-            || read != (nuint)buffer.Length
-        )
-            return false;
-        value =
-            IntPtr.Size == 8 ? (nint)BitConverter.ToInt64(buffer, 0) : (nint)BitConverter.ToInt32(buffer, 0);
-        return true;
+        public nint BaseAddress;
+        public nint AllocationBase;
+        public uint AllocationProtect;
+        public nuint RegionSize;
+        public int State;
+        public uint Protect;
+        public int Type;
     }
 
     [DllImport("kernel32.dll", SetLastError = true)]
@@ -133,4 +321,7 @@ internal static class HookAudit
         nuint size,
         out nuint read
     );
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern nuint VirtualQuery(nint address, out MemoryBasicInformation buffer, nuint length);
 }

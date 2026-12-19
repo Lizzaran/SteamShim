@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -145,7 +144,7 @@ internal sealed partial class RuntimeProtection
         return true;
     }
 
-    private static unsafe bool CheckCriticalExports(CriticalExport[] exports, List<string> findings)
+    private static bool CheckCriticalExports(CriticalExport[] exports, List<string> findings)
     {
         bool detected = false;
         foreach (var export in exports)
@@ -153,8 +152,8 @@ internal sealed partial class RuntimeProtection
             nint address = export.Target.Module + (nint)export.Target.Rva;
             string label = $"{export.RootDll}!{export.ExportName}";
             byte[] expected = export.Target.Bytes;
-            ReadOnlySpan<byte> memory = new((void*)address, expected.Length);
-            if (!memory.SequenceEqual(expected))
+            byte[] actual = new byte[expected.Length];
+            if (!HookAudit.TryReadBytes(address, actual) || !actual.AsSpan().SequenceEqual(expected))
             {
                 detected = true;
                 findings.Add($"inlineHook:{label}");
@@ -163,16 +162,21 @@ internal sealed partial class RuntimeProtection
         return detected;
     }
 
-    private unsafe bool CheckAuditedExport(
-        CriticalExport export,
-        LoadedModule[] modules,
-        List<string> findings
-    )
+    private bool CheckAuditedExport(CriticalExport export, LoadedModule[] modules, List<string> findings)
     {
         nint address = export.Target.Module + (nint)export.Target.Rva;
         string label = $"{export.RootDll}!{export.ExportName}";
-        ReadOnlySpan<byte> memory = new((void*)address, export.Target.Bytes.Length);
-        if (memory.SequenceEqual(export.Target.Bytes))
+        byte[] expected = export.Target.Bytes;
+        byte[] actual = new byte[expected.Length];
+        if (!HookAudit.TryReadBytes(address, actual))
+        {
+            // A hook that made the audited export unreadable is not evidence of
+            // a clean prologue; report it as a finding instead of touching the
+            // page with a raw read.
+            findings.Add($"unreadableExport:{label}");
+            return true;
+        }
+        if (actual.AsSpan().SequenceEqual(expected))
             return false;
         if (HookAudit.IsValveOverlayHook(address, modules, IsValveSignedModule, out _))
             return false;

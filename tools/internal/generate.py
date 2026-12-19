@@ -13,6 +13,7 @@ from pathlib import Path
 import steam_abi
 from steam_abi import TOLERANT_ARGUMENTS, annotations, parse
 from steam_catalog import flatten_imported, load_base_methods, load_imported_document
+import steam_sources
 
 ROOT = Path(__file__).resolve().parents[2]
 REPORTS = Path(os.environ.get("STEAMSHIM_GENERATION_REPORTS", ROOT / "artifacts/reports/generation"))
@@ -210,6 +211,25 @@ if ABI_HISTORY_PATH.exists():
                     f"{( _history_interface, _history_slot_number )}"
                 )
             ABI_HISTORY_GATES[(_history_interface, _history_slot_number)] = _history_entry
+
+# Bind the header evidence recorded in abi-history.json to the current snapshot
+# manifest. A history derived from other snapshot commits, header sets or local
+# snapshots must never feed gates into the generated tables.
+SDK_SOURCES_PATH = ROOT / "build/metadata/sdk-sources.json"
+if ABI_HISTORY is not None:
+    try:
+        _sdk_sources = steam_sources.load_manifest(SDK_SOURCES_PATH)
+        steam_sources.validate_history_sources(
+            _sdk_sources,
+            ABI_HISTORY.get("sources"),
+            str(ABI_HISTORY_PATH),
+        )
+    except (steam_sources.SourceError, OSError, UnicodeError) as error:
+        raise ValueError(
+            "ABI history evidence sources are stale or inconsistent with "
+            f"{SDK_SOURCES_PATH}: {error}; rerun tools/steam-tools.ps1 "
+            "abi-history --download, then tools/steam-tools.ps1 generate."
+        ) from error
 
 # Interface versions covered by header evidence or the audited/imported
 # catalog. Strict ABI mode ( opt-in ) uses this as an upper bound: newer

@@ -88,6 +88,8 @@ unsafe partial class Program
         TestModuleLifetimeAndRedirectBalance();
         TestOverlayCloakBeforeExportResolution();
         TestRedirectHookRetirement();
+        TestRedirectHookRetirementAcrossThreads();
+        TestRedirectHookRetirementFailurePathsReleaseGate();
         TestNativeOptionEnv();
         Console.WriteLine($"PASS: {checks} checks (configuration, tickets and native ABI)");
         return 0;

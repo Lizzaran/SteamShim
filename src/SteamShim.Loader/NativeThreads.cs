@@ -115,6 +115,44 @@ internal static unsafe partial class Native
         }
     }
 
+    /// <summary>
+    /// True only when a Toolhelp thread snapshot proves that <paramref name="tid"/>
+    /// exists and is owned by <paramref name="pid"/>. A failed snapshot or an
+    /// unknown thread is reported as false so callers can refuse the operation.
+    /// </summary>
+    public static bool IsThreadInProcess(uint tid, int pid)
+    {
+        if (tid == 0 || pid <= 0)
+        {
+            return false;
+        }
+        IntPtr snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+        if (snap == IntPtr.Zero || snap == new IntPtr(-1))
+        {
+            return false;
+        }
+        try
+        {
+            var e = new ThreadEntry32 { dwSize = (uint)sizeof(ThreadEntry32) };
+            if (!Thread32First(snap, ref e))
+            {
+                return false;
+            }
+            do
+            {
+                if (e.th32ThreadID == tid)
+                {
+                    return e.th32OwnerProcessID == (uint)pid;
+                }
+            } while (Thread32Next(snap, ref e));
+            return false;
+        }
+        finally
+        {
+            CloseHandle(snap);
+        }
+    }
+
     public static int ContextSize => sizeof(IntPtr) == 8 ? CONTEXT_X64_SIZE : CONTEXT_X86_SIZE;
 
     /// <summary>Allocate a 16-byte-aligned CONTEXT buffer (x64 requires alignment).</summary>

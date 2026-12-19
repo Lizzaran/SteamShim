@@ -17,11 +17,13 @@ internal sealed partial class InjectionService : IDisposable
 
         // Deferred ( suspended-start ) APC/hijack identity baseline: captured
         // for the EXACT injected path BEFORE the load was queued. Only a NEW
-        // module instance at that path proves the queued load; a pre-existing
-        // same-named module ( main EXE/import ) from another directory - or
-        // the pre-existing instance at the same path - must neither count as
-        // load success nor let the path block be released while the queued
-        // APC may still read it.
+        // module instance at that path AND the completion marker of the
+        // queued call prove the queued load; a pre-existing same-named module
+        // ( main EXE/import ) from another directory, the pre-existing instance
+        // at the same path, or a target self-load / late auto-stage load that
+        // appeared before the queued call completed must neither count as load
+        // success nor let the path block be released while the queued APC may
+        // still read it.
         public IntPtr BaselineBase;
         public bool BaselineKnown;
 
@@ -34,6 +36,26 @@ internal sealed partial class InjectionService : IDisposable
         // suspended startup thread ). The target thread blocks on the duplicated
         // handle after LoadLibraryW until this entry's bootstrap completed.
         public IntPtr StartupGate;
+
+        // Method that queued the deferred load ( APC or hijack ). The completion
+        // marker of the queued call is required before the entry may be
+        // accepted and its path block released.
+        public InjectionMethod Method;
+
+        // In-target completion stub of the queued startup APC. The flag is set
+        // only after the queued APC's LoadLibraryW returned; a new module
+        // instance at the exact path that appeared independently ( target
+        // self-load, an earlier loadlib/nt stage that loaded late ) never
+        // counts before this completion.
+        public Injector.ApcCleanup? ApcLoadCleanup;
+
+        // Completion flag of the queued hijack stub. The stub sets it right
+        // after its LoadLibraryW returned, before the optional startup gate.
+        public Injector.HijackCleanup? HijackCompletion;
+
+        // Avoids repeating the "module visible but completion marker missing"
+        // detail line on every 50 ms poll.
+        public bool CompletionWaitLogged;
     }
 
     // Deferred hijack cleanup: the stub of a suspended startup thread runs only
@@ -156,7 +178,7 @@ internal sealed partial class InjectionService : IDisposable
             // per-process mapping with a pre-created one ( the real name is
             // derived from the target PID and therefore not predictable before
             // CreateProcess ). It never relaxes the trust policy.
-            string? testName = Environment.GetEnvironmentVariable("STEAMSHIM_LOADER_TEST_HIDDEN_MAP_NAME");
+            string? testName = LoaderTestHooks.Get("STEAMSHIM_LOADER_TEST_HIDDEN_MAP_NAME");
             _hiddenMaps[pid] = string.IsNullOrEmpty(testName)
                 ? IniMap.CreateForProcess(pid, _hiddenIniText)
                 : IniMap.Create(testName, _hiddenIniText);
@@ -395,53 +417,82 @@ internal sealed partial class InjectionService : IDisposable
     }
 
     // Bounded wait for the completion flags of EVERY running-thread APC stub
-    // queued in this target pass ( default 3 s ). The process-wide error mode
-    // stays suppressed until all queued loads returned from LoadLibraryW, so a
-    // later DLL's load never runs under the restored 'Bad Image' dialog mode.
-    // Stubs that never reported completion ( a classic QueueUserAPC that did not
-    // run on a non-alertable thread ) are treated as not outstanding after the
-    // timeout so the suppression is not left active forever.
+    // queued in this target pass ( 3 s ). The process-wide error mode must stay
+    // suppressed until all queued loads returned from LoadLibraryW, so a later
+    // DLL's load never runs under the restored 'Bad Image' dialog mode. A stub
+    // that does not complete inside this window is NOT treated as absent: the
+    // loader keeps the suppression and hands the restore to the target-side
+    // completion guard, which restores only after the last queued load.
     private const int ApcCompletionWaitMs = 3000;
 
-    private void WaitForQueuedApcCompletions(
+    // Extra bounded window in which the loader still polls for the late
+    // completions so it can clean the stubs itself. If it expires, the target
+    // side guard remains responsible for the restore and the stubs stay mapped
+    // until the target exits ( they are never freed under a pending call ).
+    private const int ApcDeferredCleanupWaitMs = 20000;
+
+    private static int CountPendingApcStubs(IntPtr hProcess, IReadOnlyList<Injector.ApcCleanup> stubs)
+    {
+        int pending = 0;
+        foreach (Injector.ApcCleanup stub in stubs)
+        {
+            if (!Injector.IsApcStubComplete(hProcess, stub))
+            {
+                pending++;
+            }
+        }
+        return pending;
+    }
+
+    private static int WaitForQueuedApcCompletions(
         IntPtr hProcess,
-        int pid,
         IReadOnlyList<Injector.ApcCleanup> stubs,
-        uint previousMode
+        int timeoutMs
     )
     {
         var waited = System.Diagnostics.Stopwatch.StartNew();
-        int pending = 0;
+        int pending;
         while (true)
         {
-            pending = 0;
-            foreach (Injector.ApcCleanup stub in stubs)
+            pending = CountPendingApcStubs(hProcess, stubs);
+            if (pending == 0 || waited.ElapsedMilliseconds >= timeoutMs)
             {
-                if (!Injector.IsApcStubComplete(hProcess, stub))
-                {
-                    pending++;
-                }
-            }
-            if (pending == 0 || waited.ElapsedMilliseconds >= ApcCompletionWaitMs)
-            {
-                break;
+                return pending;
             }
             Thread.Sleep(25);
         }
-        if (pending == 0)
+    }
+
+    // Polls a late completion until the deadline. Returns false when the target
+    // exited first or the window expired; the caller then leaves the stubs and
+    // the target-side restore in place.
+    private const uint StillActiveExitCode = 259;
+
+    private static bool TargetExited(IntPtr hProcess) =>
+        Native.GetExitCodeProcess(hProcess, out uint exitCode) && exitCode != StillActiveExitCode;
+
+    private static bool WaitForDeferredApcCleanup(
+        IntPtr hProcess,
+        IReadOnlyList<Injector.ApcCleanup> stubs,
+        int timeoutMs
+    )
+    {
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (true)
         {
-            _log.Detail(
-                $"SetErrorMode: all {stubs.Count} queued APC load(s) in PID {pid} completed - the loader "
-                    + $"restores the target's previous hard-error mode (0x{previousMode:X}) after LoadLibraryW."
-            );
-        }
-        else
-        {
-            _log.Warn(
-                $"SetErrorMode: {pending} of {stubs.Count} queued APC load(s) in PID {pid} did not confirm "
-                    + $"completion within {ApcCompletionWaitMs} ms - the loader restores the target's previous "
-                    + $"hard-error mode (0x{previousMode:X}) anyway; the unconfirmed stub(s) stay in the target."
-            );
+            if (CountPendingApcStubs(hProcess, stubs) == 0)
+            {
+                return true;
+            }
+            if (TargetExited(hProcess))
+            {
+                return false;
+            }
+            if (waited.ElapsedMilliseconds >= timeoutMs)
+            {
+                return false;
+            }
+            Thread.Sleep(25);
         }
     }
 
@@ -876,22 +927,49 @@ internal sealed partial class InjectionService : IDisposable
             // synchronous loadlib/nt loads in the finally below, suspended-start
             // apc/hijack loads in RunPendingBootstrap, running-thread APC loads
             // only after every queued completion stub of the pass reported
-            // LoadLibraryW returned ( or the bounded wait timed out ). A single
-            // stub must never restore the mode while later loads are pending.
+            // LoadLibraryW returned. While any running-thread stub is still
+            // outstanding the suppression stays active; the shared target-side
+            // guard restores the captured mode after the last queued load, even
+            // if the loader has already left its bounded wait. A single stub
+            // must never restore the mode while later loads are pending.
             Injector.TargetErrorMode errorMode = Injector.SuppressTargetHardErrors(hProcess, _log);
             bool restoreErrorModeInFinally = errorMode.Suppressed;
             bool deferredErrorModeHandoff = false;
-            bool unconfirmedApcLoad = false;
             var apcRestoreCleanups = new List<Injector.ApcCleanup>();
+            Injector.ApcGuard? apcGuard = null;
+            if (
+                errorMode.Suppressed
+                && knownThreadId == 0
+                && (Method == InjectionMethod.Auto || Method == InjectionMethod.Apc)
+            )
+            {
+                if (
+                    !Injector.TryCreateApcGuard(
+                        hProcess,
+                        errorMode.PreviousMode,
+                        out apcGuard,
+                        out string? guardError
+                    )
+                )
+                {
+                    _log.Detail(
+                        $"APC: target-side error-mode completion guard could not be prepared ({guardError}) - "
+                            + "the loader keeps the captured mode suppressed on its own until every completion "
+                            + "stub reported."
+                    );
+                    apcGuard = null;
+                }
+            }
             try
             {
                 foreach (string dllAbs in injectable)
                 {
                     string dllFile = Path.GetFileName(dllAbs);
                     bool isShim = string.Equals(dllFile, "SteamShim.dll", StringComparison.OrdinalIgnoreCase);
-                    // Running-thread APC has no waitable completion handle: its
-                    // path block may only be freed after a NEW module instance is
-                    // listed. Capture the baseline before queueing the APC.
+                    // Running-thread APC has no waitable handle: its path block
+                    // may only be freed after the queued completion marker AND a
+                    // matching module instance at the exact path. Capture the
+                    // baseline before queueing the APC.
                     IntPtr apcBaselineBase = IntPtr.Zero;
                     bool apcBaselineKnown = false;
                     if (
@@ -910,9 +988,10 @@ internal sealed partial class InjectionService : IDisposable
                     }
                     // Deferred ( suspended-start ) APC/hijack loads run only after
                     // ResumeThread. Also capture the identity baseline of the EXACT
-                    // injected path before the load is queued: only a NEW module
-                    // instance at that path proves the queued load ( the self-bootstrap
-                    // path uses the readiness handshake instead ).
+                    // injected path before the load is queued: a NEW module instance
+                    // at that path plus the queued completion marker proves the
+                    // queued load ( the self-bootstrap path uses the readiness
+                    // handshake instead ).
                     IntPtr deferredBaselineBase = IntPtr.Zero;
                     bool deferredBaselineKnown = false;
                     if (
@@ -938,7 +1017,7 @@ internal sealed partial class InjectionService : IDisposable
                             knownThreadId,
                             dllAbs,
                             Method,
-                            errorMode,
+                            apcGuard,
                             _log,
                             out IntPtr moduleBase,
                             out InjectionMethod usedMethod,
@@ -947,7 +1026,8 @@ internal sealed partial class InjectionService : IDisposable
                             out Injector.HijackCleanup? hijack,
                             out IntPtr startupGateLoader,
                             out IntPtr apcPathBlock,
-                            out Injector.ApcCleanup? apcWait,
+                            out Injector.ApcCleanup? apcLoadCleanup,
+                            out Injector.ApcCleanup? apcWaitCleanup,
                             out bool apcCompletionStub
                         )
                     )
@@ -972,14 +1052,14 @@ internal sealed partial class InjectionService : IDisposable
                     bool deferredLoad =
                         knownThreadId != 0
                         && (usedMethod == InjectionMethod.Apc || usedMethod == InjectionMethod.Hijack);
-                    if (apcWait is not null && !deferredLoad)
+                    if (apcLoadCleanup is not null && !deferredLoad)
                     {
                         // Running-thread APC completion stub: its memory is
                         // released once the stub demonstrably ran ( guarded by
                         // its completion flag ). The stub does not restore the
                         // error mode; the pass waits for ALL queued stubs before
                         // restoring the captured mode below.
-                        apcRestoreCleanups.Add(apcWait);
+                        apcRestoreCleanups.Add(apcLoadCleanup);
                     }
                     // Classic APC on a RUNNING thread reports success already at
                     // enqueueing - the call runs only at the next alertable wait.
@@ -1000,11 +1080,13 @@ internal sealed partial class InjectionService : IDisposable
                             holdHiddenMap = true;
                             deferredHiddenMap = true;
                         }
-                        if (apcWait is not null)
+                        if (apcWaitCleanup is not null)
                         {
                             lock (_pendingSync)
                             {
-                                _pendingApcWait.Add(new PendingApcWait { Pid = pid, Cleanup = apcWait });
+                                _pendingApcWait.Add(
+                                    new PendingApcWait { Pid = pid, Cleanup = apcWaitCleanup }
+                                );
                             }
                         }
                         lock (_pendingSync)
@@ -1023,6 +1105,10 @@ internal sealed partial class InjectionService : IDisposable
                                     BaselineKnown = deferredBaselineKnown,
                                     SelfBootstrap = selfBootstrap,
                                     StartupGate = startupGateLoader,
+                                    Method = usedMethod,
+                                    ApcLoadCleanup =
+                                        usedMethod == InjectionMethod.Apc ? apcLoadCleanup : null,
+                                    HijackCompletion = usedMethod == InjectionMethod.Hijack ? hijack : null,
                                 }
                             );
                         }
@@ -1040,9 +1126,9 @@ internal sealed partial class InjectionService : IDisposable
                         BootstrapResult boot = new(BootstrapStatus.Disabled, _bootstrapName, 0);
                         bool selfBootstrapReady = false;
                         bool dllOk = true;
-                        // Running-thread APC: was a NEW module instance listed after
-                        // the verification ( before any bootstrap can cloak it )?
-                        bool apcExecutedConfirmed = false;
+                        // Running-thread APC: has the queued call confirmed its
+                        // completion and is the module listed at the exact path?
+                        bool apcLoadConfirmed = false;
                         IntPtr apcConfirmedBase = IntPtr.Zero;
                         if (selfBootstrap)
                         {
@@ -1069,19 +1155,25 @@ internal sealed partial class InjectionService : IDisposable
 
                             if (apcUncertain)
                             {
-                                // a running-thread APC has no completion
-                                // signal. Success requires the module at the EXACT
-                                // injected path; a same-named decoy never counts.
+                                // A running-thread APC is asynchronous. Success
+                                // requires the queued call's completion marker AND
+                                // the module at the EXACT injected path; a
+                                // same-named decoy never counts, and a target
+                                // self-load that appeared before the queued call
+                                // completed is not accepted on its own.
                                 if (
                                     !VerifyRunningApcLoad(
+                                        hProcess,
                                         pid,
                                         dllFile,
                                         dllAbs,
                                         apcBaselineBase,
                                         apcBaselineKnown,
+                                        apcCompletionStub,
+                                        apcLoadCleanup,
                                         attempts: verifyAttempts,
-                                        out apcExecutedConfirmed,
-                                        out apcConfirmedBase
+                                        out apcConfirmedBase,
+                                        out apcLoadConfirmed
                                     )
                                 )
                                 {
@@ -1110,14 +1202,17 @@ internal sealed partial class InjectionService : IDisposable
                             {
                                 if (
                                     !VerifyRunningApcLoad(
+                                        hProcess,
                                         pid,
                                         dllFile,
                                         dllAbs,
                                         apcBaselineBase,
                                         apcBaselineKnown,
+                                        apcCompletionStub,
+                                        apcLoadCleanup,
                                         attempts: verifyAttempts,
-                                        out apcExecutedConfirmed,
-                                        out apcConfirmedBase
+                                        out apcConfirmedBase,
+                                        out apcLoadConfirmed
                                     )
                                 )
                                 {
@@ -1204,35 +1299,16 @@ internal sealed partial class InjectionService : IDisposable
                             );
                         }
 
-                        if (
-                            usedMethod == InjectionMethod.Apc
-                            && knownThreadId == 0
-                            && errorMode.Suppressed
-                            && !apcCompletionStub
-                            && !dllOk
-                        )
-                        {
-                            // Running-thread APC without the in-target completion
-                            // stub ( stub could not be prepared ) and without a
-                            // confirmed load: no completion is observable. The pass
-                            // still restores the captured mode after the
-                            // verification window ( the APC may run later ) and
-                            // reports the weaker evidence.
-                            unconfirmedApcLoad = true;
-                        }
-
-                        // a running-thread APC has no waitable handle and
-                        // no deferred cleanup. Only a NEW module instance ( baseline
-                        // captured before queueing the APC ) proves that the queued
-                        // call has consumed the UTF-16 path block - a same-named
-                        // module that already existed, a cached verification or a
-                        // Tolerated bootstrap is NOT proof. Then free it. If a new
-                        // instance is not confirmed, retain the block: the APC may
-                        // still run at a later alertable wait and would read a freed
-                        // pointer otherwise.
+                        // A running-thread APC's UTF-16 path block may only be
+                        // freed after the queued call confirmed completion ( flag
+                        // set after LoadLibraryW returned ) AND the module is
+                        // listed at the exact injected path. A target self-load
+                        // or a cached verification alone is NOT proof. Without
+                        // both, retain the block: the APC may still run at a
+                        // later alertable wait and would read a freed pointer.
                         if (!deferredLoad && usedMethod == InjectionMethod.Apc && apcPathBlock != IntPtr.Zero)
                         {
-                            if (apcExecutedConfirmed)
+                            if (apcLoadConfirmed)
                             {
                                 if (
                                     Native.VirtualFreeEx(
@@ -1307,6 +1383,14 @@ internal sealed partial class InjectionService : IDisposable
                     // in RunPendingBootstrap; a verification failure makes the
                     // injection a FAILURE ( exit 4 ).
                 }
+                // Seal the target-side completion guard after the LAST load stub
+                // of this pass was queued: only a sealed pass lets the last
+                // completing stub restore the captured error mode.
+                bool apcGuardSealed = false;
+                if (apcGuard is not null && apcGuard.Queued > 0)
+                {
+                    apcGuardSealed = Injector.SealApcGuard(hProcess, apcGuard, _log);
+                }
                 if (errorMode.Suppressed)
                 {
                     if (deferredErrorModeHandoff && allOk)
@@ -1324,28 +1408,82 @@ internal sealed partial class InjectionService : IDisposable
                     }
                     else
                     {
-                        // Running-thread APC stubs track completion but never
-                        // restore the error mode themselves: wait ( bounded ) for
-                        // every queued stub of this pass, then the finally restores
-                        // the captured mode once no APC is outstanding. Unexecuted
-                        // stubs count as not outstanding after the timeout.
+                        // Running-thread APC stubs never restore the error mode
+                        // individually. Wait ( bounded ) for every queued stub of
+                        // this pass; the finally restores only once every stub
+                        // confirmed completion. While a stub is still
+                        // outstanding the suppression stays active and the
+                        // target-side guard takes over the restore after the last
+                        // queued load - a timeout never re-enables the modal
+                        // 'Bad Image' dialog mode for a pending load.
                         if (apcRestoreCleanups.Count > 0)
                         {
-                            WaitForQueuedApcCompletions(
+                            int pending = WaitForQueuedApcCompletions(
                                 hProcess,
-                                pid,
                                 apcRestoreCleanups,
-                                errorMode.PreviousMode
+                                ApcCompletionWaitMs
                             );
-                        }
-                        if (unconfirmedApcLoad)
-                        {
-                            _log.Warn(
-                                $"SetErrorMode: the queued APC load in PID {pid} was not confirmed by a "
-                                    + "completion stub - the loader restores the target's previous hard-error "
-                                    + $"mode (0x{errorMode.PreviousMode:X}) after the verification window; the "
-                                    + "APC may still run later."
-                            );
+                            if (pending == 0)
+                            {
+                                _log.Detail(
+                                    $"SetErrorMode: all {apcRestoreCleanups.Count} queued APC load(s) in PID {pid} "
+                                        + "completed - the loader restores the target's previous hard-error mode "
+                                        + $"(0x{errorMode.PreviousMode:X}) after LoadLibraryW."
+                                );
+                            }
+                            else
+                            {
+                                string guardNote =
+                                    apcGuard is not null && apcGuardSealed
+                                        ? "the target-side completion guard restores it after the last queued load"
+                                        : "no target-side completion guard is armed, so the mode stays suppressed until every queued APC completed or the target exits";
+                                _log.Warn(
+                                    $"SetErrorMode: {pending} of {apcRestoreCleanups.Count} queued APC load(s) in "
+                                        + $"PID {pid} did not confirm completion within {ApcCompletionWaitMs} ms - "
+                                        + $"keeping the target's previous hard-error mode (0x{errorMode.PreviousMode:X}) "
+                                        + $"suppressed until every queued APC completed; {guardNote}."
+                                );
+                                var deferred = System.Diagnostics.Stopwatch.StartNew();
+                                if (
+                                    WaitForDeferredApcCleanup(
+                                        hProcess,
+                                        apcRestoreCleanups,
+                                        ApcDeferredCleanupWaitMs
+                                    )
+                                )
+                                {
+                                    _log.Detail(
+                                        $"SetErrorMode: all {apcRestoreCleanups.Count} queued APC load(s) in PID "
+                                            + $"{pid} confirmed completion after {deferred.ElapsedMilliseconds} ms - "
+                                            + "cleaning up the completion stubs and restoring the target's previous "
+                                            + $"hard-error mode (0x{errorMode.PreviousMode:X})."
+                                    );
+                                    restoreErrorModeInFinally = true;
+                                }
+                                else if (TargetExited(hProcess))
+                                {
+                                    // The target is gone; there is nothing left
+                                    // to restore and no stub to free.
+                                    restoreErrorModeInFinally = false;
+                                    _log.Detail(
+                                        $"SetErrorMode: the target in PID {pid} exited before every queued APC "
+                                            + "confirmed completion - nothing to restore."
+                                    );
+                                }
+                                else
+                                {
+                                    restoreErrorModeInFinally = false;
+                                    int still = CountPendingApcStubs(hProcess, apcRestoreCleanups);
+                                    _log.Warn(
+                                        $"SetErrorMode: {still} of {apcRestoreCleanups.Count} queued APC load(s) in "
+                                            + $"PID {pid} still did not confirm completion after "
+                                            + $"{deferred.ElapsedMilliseconds} ms - keeping the target's previous "
+                                            + $"hard-error mode (0x{errorMode.PreviousMode:X}) suppressed and leaving "
+                                            + "the completion stub(s) in the target; the guard restores the mode "
+                                            + "after the last queued load."
+                                    );
+                                }
+                            }
                         }
                     }
                 }
@@ -1357,12 +1495,23 @@ internal sealed partial class InjectionService : IDisposable
                     Injector.RestoreTargetErrorMode(hProcess, errorMode, _log);
                 }
             }
+            bool allApcStubsComplete =
+                apcRestoreCleanups.Count == 0
+                || Injector.AreAllApcStubsComplete(hProcess, apcRestoreCleanups);
             foreach (Injector.ApcCleanup cleanup in apcRestoreCleanups)
             {
-                // The completion wait above already covered the bounded window;
-                // release only stubs that reported completion ( and leave the
-                // thread safely outside the stub page ).
-                Injector.TryCompleteApcWaitCleanup(hProcess, cleanup, _log, 0);
+                // Release only load stubs that reported completion ( and leave
+                // the thread safely outside the stub page ); a stub that still
+                // runs or whose flag is not set stays mapped.
+                Injector.TryCompleteApcLoadCleanup(hProcess, cleanup, _log);
+            }
+            if (apcGuard is not null && allApcStubsComplete)
+            {
+                // The guard is no longer referenced once every queued stub wrote
+                // its completion flag ( the flag write is the stub's last memory
+                // access ). With a pending stub the guard stays for the
+                // target-side restore after the last load.
+                Injector.ReleaseApcGuard(hProcess, apcGuard, _log);
             }
             if (!deferredHiddenMap && (releaseHiddenMap || holdHiddenMap || !allOk || shimMayConsume))
             {
@@ -1447,12 +1596,25 @@ internal sealed partial class InjectionService : IDisposable
                         // the readiness event once it has initialized the shim.
                         if (WaitForReady(0))
                         {
-                            moduleLoaded = true;
-                            entryOk = true;
-                            MarkVerified(pid, b.DllFile);
-                            _log.Info(
-                                $"Bootstrap: '{b.DllFile}' module-initializer completed in the target (PID {pid})."
-                            );
+                            if (TryConfirmDeferredCompletion(hProcess, b, out string? pendingReason))
+                            {
+                                moduleLoaded = true;
+                                entryOk = true;
+                                MarkVerified(pid, b.DllFile);
+                                _log.Info(
+                                    $"Bootstrap: '{b.DllFile}' module-initializer completed in the target (PID {pid})."
+                                );
+                            }
+                            else if (!b.CompletionWaitLogged)
+                            {
+                                b.CompletionWaitLogged = true;
+                                _log.Detail(
+                                    $"Bootstrap: '{b.DllFile}' reported module-initializer readiness in PID {pid} "
+                                        + $"but the queued {Injector.MethodToName(b.Method)} has not completed "
+                                        + $"({pendingReason}) - waiting for the completion marker before accepting "
+                                        + "the load or releasing its path block."
+                                );
+                            }
                         }
                     }
                     else if (
@@ -1465,41 +1627,58 @@ internal sealed partial class InjectionService : IDisposable
                         )
                     )
                     {
-                        moduleLoaded = true;
-                        entryOk = true;
-                        // A NEW module instance at the EXACT injected path is the
-                        // load confirmation ( later the attach call may cloak it
-                        // away ). A same-named pre-existing module from the main
-                        // EXE/another directory or the pre-existing instance at
-                        // the same path is never accepted.
-                        MarkVerified(pid, b.DllFile);
-                        _log.Detail(
-                            $"Bootstrap: '{b.DllFile}' is loaded as a new module instance from the injected path "
-                                + $"in PID {pid} - running the bootstrap ..."
-                        );
-                        if (BootstrapEnabled())
+                        if (TryConfirmDeferredCompletion(hProcess, b, out string? pendingReason))
                         {
-                            boot = Injector.TryCallBootstrap(
-                                hProcess,
-                                pid,
-                                b.DllAbsPath,
-                                b.DllFile,
-                                _bootstrapName,
-                                _log,
-                                knownModuleBase: baseAddress
+                            moduleLoaded = true;
+                            entryOk = true;
+                            // A NEW module instance at the EXACT injected path AND
+                            // the queued APC/hijack completion marker are the load
+                            // confirmation ( later the attach call may cloak the
+                            // module away ). A same-named pre-existing module from
+                            // the main EXE/another directory, the pre-existing
+                            // instance at the same path, and a target self-load or
+                            // late auto-stage load without the queued completion
+                            // are never accepted.
+                            MarkVerified(pid, b.DllFile);
+                            _log.Detail(
+                                $"Bootstrap: '{b.DllFile}' is loaded as a new module instance from the injected path "
+                                    + $"in PID {pid} and the queued {Injector.MethodToName(b.Method)} confirmed "
+                                    + "completion - running the bootstrap ..."
                             );
-                            bool required = Injector.BootstrapRequired(b.DllFile, _bootstrapName);
-                            if (boot.Succeeded)
+                            if (BootstrapEnabled())
                             {
-                                MarkVerified(pid, b.DllFile);
-                            }
-                            else if (boot.Failed(required))
-                            {
-                                _log.Error(
-                                    $"Bootstrap: '{b.DllFile}' failed ({boot.Status}) - the injection failed."
+                                boot = Injector.TryCallBootstrap(
+                                    hProcess,
+                                    pid,
+                                    b.DllAbsPath,
+                                    b.DllFile,
+                                    _bootstrapName,
+                                    _log,
+                                    knownModuleBase: baseAddress
                                 );
-                                entryOk = false;
+                                bool required = Injector.BootstrapRequired(b.DllFile, _bootstrapName);
+                                if (boot.Succeeded)
+                                {
+                                    MarkVerified(pid, b.DllFile);
+                                }
+                                else if (boot.Failed(required))
+                                {
+                                    _log.Error(
+                                        $"Bootstrap: '{b.DllFile}' failed ({boot.Status}) - the injection failed."
+                                    );
+                                    entryOk = false;
+                                }
                             }
+                        }
+                        else if (!b.CompletionWaitLogged)
+                        {
+                            b.CompletionWaitLogged = true;
+                            _log.Detail(
+                                $"Bootstrap: '{b.DllFile}' appeared as a new module instance from the injected path "
+                                    + $"in PID {pid} but the queued {Injector.MethodToName(b.Method)} has not "
+                                    + $"completed ({pendingReason}) - waiting for the completion marker before "
+                                    + "accepting the load or releasing its path block."
+                            );
                         }
                     }
                     if (!moduleLoaded)
@@ -1509,13 +1688,21 @@ internal sealed partial class InjectionService : IDisposable
 
                     if (entryOk)
                     {
+                        if (b.ApcLoadCleanup is not null)
+                        {
+                            // The completion flag was observed above and the
+                            // target thread is parked on the wait stub or the
+                            // startup gate, so the load stub can be released.
+                            Injector.TryCompleteApcLoadCleanup(hProcess, b.ApcLoadCleanup, _log);
+                        }
                         if (b.RemotePath != IntPtr.Zero)
                         {
                             // Only a NEW module instance at the exact injected path
-                            // ( or the self-bootstrap readiness handshake ) reached
-                            // here: the queued APC has demonstrably consumed the
-                            // UTF-16 path block, so releasing it cannot race a
-                            // still-pending load.
+                            // AND the queued completion marker ( or the
+                            // self-bootstrap readiness handshake plus that marker )
+                            // reached here: the queued load has demonstrably
+                            // consumed the UTF-16 path block, so releasing it cannot
+                            // race a still-pending load.
                             Native.VirtualFreeEx(hProcess, b.RemotePath, UIntPtr.Zero, Native.MEM_RELEASE);
                         }
                         _log.Info(
@@ -1562,21 +1749,47 @@ internal sealed partial class InjectionService : IDisposable
                     double seconds = idle.Elapsed.TotalSeconds;
                     foreach (PendingBootstrap b in remaining)
                     {
+                        bool moduleVisible;
+                        if (b.SelfBootstrap)
+                        {
+                            moduleVisible = WaitForReady(0);
+                        }
+                        else
+                        {
+                            moduleVisible = TryGetDeferredModuleInstance(
+                                pid,
+                                b.DllAbsPath,
+                                b.BaselineBase,
+                                b.BaselineKnown,
+                                out _
+                            );
+                        }
                         if (b.SelfBootstrap)
                         {
                             _log.Error(
-                                $"Bootstrap: '{b.DllFile}' module initializer did not report readiness within "
-                                    + $"{seconds:0.0} s without progress (idle limit {TimeoutMs / 1000} s, "
-                                    + "per-entry budget) - the injection failed."
+                                moduleVisible
+                                    ? $"Bootstrap: '{b.DllFile}' module initializer reported readiness within "
+                                        + $"{seconds:0.0} s but the queued {Injector.MethodToName(b.Method)} did "
+                                        + "not confirm completion (idle limit "
+                                        + $"{TimeoutMs / 1000} s, per-entry budget) - the injection failed."
+                                    : $"Bootstrap: '{b.DllFile}' module initializer did not report readiness within "
+                                        + $"{seconds:0.0} s without progress (idle limit {TimeoutMs / 1000} s, "
+                                        + "per-entry budget) - the injection failed."
                             );
                         }
                         else
                         {
                             _log.Error(
-                                $"Bootstrap: '{b.DllFile}' was not loaded as a new module instance from the "
-                                    + $"injected path '{b.DllAbsPath}' in PID {pid} within {seconds:0.0} s without "
-                                    + $"progress (idle limit {TimeoutMs / 1000} s, per-entry budget) - the "
-                                    + "injection failed."
+                                moduleVisible
+                                    ? $"Bootstrap: '{b.DllFile}' is loaded as a new module instance from the "
+                                        + $"injected path '{b.DllAbsPath}' in PID {pid} but the queued "
+                                        + $"{Injector.MethodToName(b.Method)} did not confirm completion within "
+                                        + $"{seconds:0.0} s without progress (idle limit {TimeoutMs / 1000} s, "
+                                        + "per-entry budget) - the injection failed; the path block stays retained."
+                                    : $"Bootstrap: '{b.DllFile}' was not loaded as a new module instance from the "
+                                        + $"injected path '{b.DllAbsPath}' in PID {pid} within {seconds:0.0} s without "
+                                        + $"progress (idle limit {TimeoutMs / 1000} s, per-entry budget) - the "
+                                        + "injection failed."
                             );
                         }
                         allOk = false;
@@ -1612,6 +1825,48 @@ internal sealed partial class InjectionService : IDisposable
             waitForConsumption: shimLoaded && !shimConsumed && ShimCanSelfBootstrap()
         );
         return allOk;
+    }
+
+    /// <summary>
+    /// True only when the queued deferred call of this entry reported its own
+    /// completion. That flag is written after the queued LoadLibraryW returned,
+    /// so it proves the queued APC/hijack consumed the DLL path block. A module
+    /// instance that appeared independently before this marker never counts.
+    /// </summary>
+    private static bool TryConfirmDeferredCompletion(
+        IntPtr hProcess,
+        PendingBootstrap b,
+        out string? pendingReason
+    )
+    {
+        if (b.Method == InjectionMethod.Apc)
+        {
+            if (b.ApcLoadCleanup is null)
+            {
+                pendingReason = "the queued APC has no completion marker";
+                return false;
+            }
+            if (!Injector.IsApcStubComplete(hProcess, b.ApcLoadCleanup))
+            {
+                pendingReason = "the queued APC has not reported completion";
+                return false;
+            }
+        }
+        else if (b.Method == InjectionMethod.Hijack)
+        {
+            if (b.HijackCompletion is null)
+            {
+                pendingReason = "the queued hijack has no completion marker";
+                return false;
+            }
+            if (!Injector.IsHijackStubComplete(hProcess, b.HijackCompletion))
+            {
+                pendingReason = "the queued hijack has not reported completion";
+                return false;
+            }
+        }
+        pendingReason = null;
+        return true;
     }
 
     private void ReleaseStartupGate(PendingBootstrap entry)
@@ -1670,57 +1925,14 @@ internal sealed partial class InjectionService : IDisposable
         }
     }
 
-    private readonly record struct ApcModuleIdentity(
-        bool IdentityConfirmed,
-        bool NewInstance,
-        IntPtr BaseAddress
-    );
-
-    /// <summary>
-    /// proof for a running-thread APC. Only a module listed under the
-    /// EXACT injected file path counts - a pre-existing same-named module from
-    /// another directory ( decoy ) or a name-only "verified" cache entry proves
-    /// nothing. "NewInstance" ( compared with the path baseline captured before
-    /// the APC was queued ) additionally proves that THIS APC has consumed its
-    /// path block; an already-correctly-loaded module ( same base, same path )
-    /// is a valid success but not proof of APC execution.
-    /// </summary>
-    private static ApcModuleIdentity WaitForApcModuleIdentity(
-        int pid,
-        string dllAbsPath,
-        IntPtr baselineBase,
-        bool baselineKnown,
-        int attempts
-    )
-    {
-        for (int i = 0; i < attempts; i++)
-        {
-            if (
-                ProcessList.TryGetModuleBaseByPathDetailed(
-                    pid,
-                    dllAbsPath,
-                    out IntPtr listedBase,
-                    out bool snapshotSucceeded
-                )
-                && snapshotSucceeded
-                && listedBase != IntPtr.Zero
-            )
-            {
-                bool newInstance =
-                    baselineKnown && (baselineBase == IntPtr.Zero || baselineBase != listedBase);
-                return new ApcModuleIdentity(true, newInstance, listedBase);
-            }
-            Thread.Sleep(100);
-        }
-        return default;
-    }
-
     /// <summary>
     /// Identity proof for a deferred ( suspended-start ) APC/hijack load: only a
     /// module listed under the EXACT injected path that is a NEW instance
-    /// compared with the baseline captured before the load was queued proves the
-    /// queued load. A pre-existing same-named module from another directory ( the
-    /// main EXE/import ) or the pre-existing instance at the same path proves
+    /// compared with the baseline captured before the load was queued can
+    /// contribute to the proof; the queued call's own completion marker is
+    /// required on top of it ( see TryConfirmDeferredCompletion ). A
+    /// pre-existing same-named module from another directory ( the main
+    /// EXE/import ) or the pre-existing instance at the same path proves
     /// nothing; without a usable baseline the load stays unconfirmed.
     /// </summary>
     private static bool TryGetDeferredModuleInstance(
@@ -1754,39 +1966,111 @@ internal sealed partial class InjectionService : IDisposable
     }
 
     private bool VerifyRunningApcLoad(
+        IntPtr hProcess,
         int pid,
         string dllFile,
         string dllAbsPath,
         IntPtr baselineBase,
         bool baselineKnown,
+        bool completionExpected,
+        Injector.ApcCleanup? completionStub,
         int attempts,
-        out bool newInstance,
-        out IntPtr confirmedBase
+        out IntPtr confirmedBase,
+        out bool loadConfirmed
     )
     {
-        ApcModuleIdentity proof = WaitForApcModuleIdentity(
-            pid,
-            dllAbsPath,
-            baselineBase,
-            baselineKnown,
-            attempts
-        );
-        newInstance = proof.NewInstance;
-        confirmedBase = proof.BaseAddress;
-        if (!proof.IdentityConfirmed)
+        confirmedBase = IntPtr.Zero;
+        loadConfirmed = false;
+        bool identityConfirmed = false;
+        bool newInstance = false;
+        bool waitingLogged = false;
+        IntPtr identifiedBase = IntPtr.Zero;
+        bool markerAvailable = completionExpected && completionStub is not null;
+        for (int i = 0; i < attempts; i++)
         {
+            if (!identityConfirmed)
+            {
+                if (
+                    ProcessList.TryGetModuleBaseByPathDetailed(
+                        pid,
+                        dllAbsPath,
+                        out IntPtr listedBase,
+                        out bool snapshotSucceeded
+                    )
+                    && snapshotSucceeded
+                    && listedBase != IntPtr.Zero
+                )
+                {
+                    identityConfirmed = true;
+                    identifiedBase = listedBase;
+                    newInstance =
+                        baselineKnown && (baselineBase == IntPtr.Zero || baselineBase != listedBase);
+                }
+            }
+            bool completed = markerAvailable && Injector.IsApcStubComplete(hProcess, completionStub!);
+            if (identityConfirmed && completed)
+            {
+                confirmedBase = identifiedBase;
+                loadConfirmed = true;
+                _log.Info(
+                    newInstance
+                        ? $"Verified: '{dllFile}' was loaded as a new module instance from the injected path in PID {pid}."
+                        : $"Verified: '{dllFile}' is already loaded from the injected path in PID {pid}."
+                );
+                return true;
+            }
+            if (identityConfirmed && !waitingLogged)
+            {
+                waitingLogged = true;
+                if (markerAvailable)
+                {
+                    // The module is at the exact path, but the queued call has
+                    // not confirmed that IT consumed the path block. This is
+                    // exactly the target-self-load / late auto-stage window:
+                    // neither accept nor release anything yet.
+                    _log.Detail(
+                        $"Verification: '{dllFile}' is listed at the injected path '{dllAbsPath}' in PID "
+                            + $"{pid} but the queued APC has not confirmed completion yet - waiting for the "
+                            + "queued call before accepting the load or releasing its path block."
+                    );
+                }
+                else
+                {
+                    _log.Warn(
+                        $"Verification: '{dllFile}' is listed at the injected path '{dllAbsPath}' in PID "
+                            + $"{pid} but the queued APC has no completion marker - the load cannot be confirmed."
+                    );
+                }
+            }
+            if (identityConfirmed && !markerAvailable)
+            {
+                break;
+            }
+            if (i + 1 < attempts)
+            {
+                Thread.Sleep(100);
+            }
+        }
+        if (identityConfirmed)
+        {
+            confirmedBase = identifiedBase;
             _log.Warn(
-                $"Verification: '{dllFile}' is not loaded from the injected path '{dllAbsPath}' in PID {pid} "
-                    + "(a pre-existing same-named module from another location does not count) - counted as a "
-                    + "failed injection."
+                markerAvailable
+                    ? $"Verification: '{dllFile}' is loaded from the injected path '{dllAbsPath}' in PID {pid} "
+                        + "but the queued APC did not confirm completion within the verification window (it may "
+                        + "still run at a later alertable wait) - counted as a failed injection; the APC path "
+                        + "block is retained."
+                    : $"Verification: '{dllFile}' is loaded from the injected path '{dllAbsPath}' in PID {pid} "
+                        + "but the queued APC has no completion marker - counted as a failed injection; the APC "
+                        + "path block is retained."
             );
             return false;
         }
-        _log.Info(
-            proof.NewInstance
-                ? $"Verified: '{dllFile}' was loaded as a new module instance from the injected path in PID {pid}."
-                : $"Verified: '{dllFile}' is already loaded from the injected path in PID {pid}."
+        _log.Warn(
+            $"Verification: '{dllFile}' is not loaded from the injected path '{dllAbsPath}' in PID {pid} "
+                + "(a pre-existing same-named module from another location does not count) - counted as a "
+                + "failed injection."
         );
-        return true;
+        return false;
     }
 }

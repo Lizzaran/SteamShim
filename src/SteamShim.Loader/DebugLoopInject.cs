@@ -65,6 +65,7 @@ internal sealed unsafe partial class DebugLoop
         public string? DllAbsPath;
         public string? DllFile;
         public Injector.HijackCleanup? Cleanup;
+        public Injector.ApcCleanup? ApcLoadCleanup;
         public IntPtr RemoteMem;
         public InjectionAttempt? Attempt;
         public string MethodLabel = "";
@@ -391,13 +392,33 @@ internal sealed unsafe partial class DebugLoop
                     // CLASSIC APC is delivered before the start address. The
                     // special user APC proved unreliable on debug-stopped threads
                     // ( queued, but never executed ), so classic comes first.
-                    bool queued = Native.QueueUserAPC(loadLibraryW, hThread, remote);
+                    // Queue an in-target completion stub instead of the raw
+                    // LoadLibraryW so a new module instance at the path can only
+                    // be accepted after the queued APC itself consumed the path.
+                    if (
+                        !Injector.TryBuildLoadApcStub(
+                            hProcess,
+                            loadLibraryW,
+                            IntPtr.Zero,
+                            IntPtr.Zero,
+                            out IntPtr stubMem,
+                            out IntPtr stubData,
+                            out int stubSize,
+                            out string? stubError
+                        )
+                    )
+                    {
+                        lastError = $"APC completion stub could not be prepared: {stubError}";
+                        Native.VirtualFreeEx(hProcess, remote, UIntPtr.Zero, Native.MEM_RELEASE);
+                        break;
+                    }
+                    bool queued = Native.QueueUserAPC(stubMem, hThread, remote);
                     if (!queued)
                     {
                         try
                         {
                             queued = Native.QueueUserAPC2(
-                                loadLibraryW,
+                                stubMem,
                                 hThread,
                                 remote,
                                 Native.QUEUE_USER_APC_FLAGS_SPECIAL_USER_APC
@@ -411,6 +432,9 @@ internal sealed unsafe partial class DebugLoop
                     if (!queued)
                     {
                         lastError = Injector.Describe(Injector.Err(), "QueueUserAPC");
+                        Native.VirtualFreeEx(hProcess, stubMem, UIntPtr.Zero, Native.MEM_RELEASE);
+                        Native.VirtualFreeEx(hProcess, stubData, UIntPtr.Zero, Native.MEM_RELEASE);
+                        Native.VirtualFreeEx(hProcess, remote, UIntPtr.Zero, Native.MEM_RELEASE);
                         break;
                     }
                     // No waitable handle: the completion check polls the module
@@ -424,6 +448,7 @@ internal sealed unsafe partial class DebugLoop
                             DllAbsPath = dllAbs,
                             DllFile = dllFile,
                             RemoteMem = remote,
+                            ApcLoadCleanup = new Injector.ApcCleanup(stubMem, stubData, tid, stubSize),
                             Attempt = attempt,
                             CreationTime = group.CreationTime,
                             BaselineBase = baselineBase,
@@ -737,30 +762,40 @@ internal sealed unsafe partial class DebugLoop
                     break;
                 }
                 bool loaded = false;
+                bool completed = false;
                 IntPtr listedBase = IntPtr.Zero;
                 try
                 {
-                    for (
-                        int k = 0;
-                        k < 150
-                            && !(
-                                loaded = HasNewModuleInstance(
-                                    w.Pid,
-                                    w.DllFile!,
-                                    w.BaselineBase,
-                                    w.BaselineKnown,
-                                    out listedBase
-                                )
-                            );
-                        k++
-                    )
+                    for (int k = 0; k < 150; k++)
                     {
+                        completed =
+                            w.ApcLoadCleanup is not null
+                            && Injector.IsApcStubComplete(hProcess, w.ApcLoadCleanup);
+                        loaded = HasNewModuleInstance(
+                            w.Pid,
+                            w.DllFile!,
+                            w.BaselineBase,
+                            w.BaselineKnown,
+                            out listedBase
+                        );
+                        if (loaded && completed)
+                        {
+                            break;
+                        }
                         Thread.Sleep(100);
                     }
-                    if (loaded)
+                    if (loaded && completed)
                     {
-                        // The queued APC has consumed the UTF-16 path block.
+                        // The queued APC confirmed completion ( its LoadLibraryW
+                        // returned ) AND a new module instance is listed - only
+                        // then was the UTF-16 path block consumed by the queued
+                        // call. A target self-load at the path before the queued
+                        // APC ran never reaches this branch on its own.
                         Native.VirtualFreeEx(hProcess, w.RemoteMem, UIntPtr.Zero, Native.MEM_RELEASE);
+                        if (w.ApcLoadCleanup is not null)
+                        {
+                            Injector.TryCompleteApcLoadCleanup(hProcess, w.ApcLoadCleanup, _log);
+                        }
                         if (_o.Verify)
                         {
                             _log.Info($"Verified: '{w.DllFile}' is loaded in PID {w.Pid}.");
@@ -785,9 +820,14 @@ internal sealed unsafe partial class DebugLoop
                     else
                     {
                         _log.Warn(
-                            $"Injection of '{w.DllFile}' into '{w.Name}' (PID {w.Pid}) via APC: the module did not "
-                                + "appear within 15 s as a NEW module instance (a pre-existing same-named module "
-                                + "does not count) - counted as a failed injection."
+                            loaded
+                                ? $"Injection of '{w.DllFile}' into '{w.Name}' (PID {w.Pid}) via APC: the module "
+                                    + "appeared as a NEW module instance but the queued APC did not confirm "
+                                    + "completion within 15 s - counted as a failed injection; the path block stays "
+                                    + "retained."
+                                : $"Injection of '{w.DllFile}' into '{w.Name}' (PID {w.Pid}) via APC: the module did "
+                                    + "not appear within 15 s as a NEW module instance (a pre-existing same-named "
+                                    + "module does not count) - counted as a failed injection."
                         );
                         FailAttempt(w.Attempt);
                     }

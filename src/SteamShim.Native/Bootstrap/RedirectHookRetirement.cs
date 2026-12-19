@@ -154,6 +154,12 @@ public static unsafe partial class Native
             );
             RecordError(error);
         }
+        finally
+        {
+            // Early returns, install/disable failures and exceptions must all
+            // release the gate so a later hand-off on another thread can retry.
+            Monitor.Exit(RedirectRetirementGate);
+        }
     }
 
     private static bool InstallClientCreateInterfaceRedirect(out string error)

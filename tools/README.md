@@ -76,19 +76,26 @@ The `steam.ps1 import` command runs the whole chain ( see below ). For backgroun
 files into the local artifacts cache, writes each file through a temporary
 sibling and verifies the manifest hash before replacing anything. Local
 manifest entries (`"local": true`, without a commit) are skipped by
-`--download` and read from the same cache. A cache directory carries a
+`--download` and read from the same cache; their history sources record
+`"local": true` and no commit. A cache directory carries a
 provenance record with its label, commit and header hashes; reuse is refused
 when the manifest hash, commit or provenance record differs, and a missing
 required header or download `404` is an error. Different copies of the same
 header under one snapshot directory are rejected instead of choosing one.
-`./tools/steam-tools.ps1 abi-history --download-only` fetches and verifies the
-manifest snapshot headers without writing history; `build/Verify.ps1` runs it
-before the tool checks so the archive slot validation is always available.
-Archive snapshots must be present and are verified. Local snapshot entries
-are skipped in this verification pass: the header cache is not versioned, so a
-fresh checkout normally has no local snapshot cache, while the checked-in
-history already records their evidence. `--download` keeps requiring the
-local cache because it derives that snapshot's evidence.
+`./tools/steam-tools.ps1 abi-history --download-only` verifies existing
+evidence without writing history; `build/Verify.ps1` runs it before the tool
+checks so the archive slot validation is always available. It first binds the
+history output's `sources` to the manifest: every snapshot must have one
+source with the same label, commit (archive) or `"local": true` without a
+commit (local snapshot), the same per-header SHA-256 map and no missing or
+additional headers, in manifest order. A mismatch fails with the command that
+reruns the derive step. The pass then fetches and verifies the manifest
+snapshot headers. Archive snapshots must be present and are verified. A local
+snapshot cache is verified when its cache directory exists and is skipped only
+when that directory is absent, so a fresh checkout with local manifest entries
+still verifies while a present cache is checked like archive evidence.
+`--download` keeps requiring the local cache because it derives that
+snapshot's evidence.
 [register_snapshot.py](internal/register_snapshot.py) validates every tracked SDK header,
 copies it to `artifacts/sdk-headers/<label>` and appends or replaces the local
 entry in `sdk-sources.json`. Every discovered `isteam*.h` is copied and
@@ -108,9 +115,12 @@ the public headers. For a one-off local snapshot that should not be persisted,
 pass `--snapshot <label>=<directory>` to the history tool. Such a snapshot
 uses the baseline headers present in the directory plus every discovered
 `isteam*.h`, so a directory with only the headers relevant to one interface
-works as a partial snapshot. The generator
-validates the history file's schema and checks its ABI-stability and
-tolerance flags against the catalog signatures on every generation.
+works as a partial snapshot. The generator validates the history file's
+schema, binds every history source to a current `sdk-sources.json` snapshot
+(label, commit or local entry without a commit, per-file header hashes and
+source order), and checks its ABI-stability and tolerance flags against the
+catalog signatures on every generation. Stale or incomplete header evidence
+stops generation with the rerun command for `abi-history --download`.
 
 ## PE finalization
 

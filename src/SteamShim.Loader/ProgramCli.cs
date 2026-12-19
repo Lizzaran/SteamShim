@@ -388,7 +388,12 @@ MAIN OPTIONS
                       wrong-bitness or dependency-missing DLL) stops the chain
                       immediately and reports a failed injection. Or fixed:
                       loadlib | nt | apc | hijack (honored in the --debug loop
-                      as well; hijack refuses a live running thread)
+                      as well; hijack refuses a live running thread). apc and
+                      hijack loads are accepted only after the queued call
+                      confirmed completion AND the module matches the
+                      pre-injection baseline (deferred loads: a new instance at
+                      the exact injected path); the target's hard-error mode
+                      stays suppressed until every queued APC load completed.
   --spoof-parent <x>  Spoof the parent process (default explorer.exe; 'off'
                       disables)
   --bootstrap <name>  Export the loader calls in the target after the DLL is
@@ -408,7 +413,9 @@ MAIN OPTIONS
   --attach <pid>      Inject into an ALREADY RUNNING process (requires --dll;
                       with --remove-steam-appid a steam_appid.txt next to the
                       target exe is guarded as well; hijack is not available
-                      for a running thread)
+                      for a running thread). A running-thread apc injection
+                      may wait (bounded) for the queued completion so the
+                      completion stub can be cleaned up.
   --expect-creation <FILETIME>
                       Helper/advanced: bind --attach to one exact process
                       instance (creation time as a Windows FILETIME). Sibling

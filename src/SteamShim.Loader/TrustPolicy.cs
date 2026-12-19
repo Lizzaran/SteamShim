@@ -126,10 +126,16 @@ internal static unsafe class TrustPolicy
     /// </summary>
     internal static bool Elevated => RealElevatedState.Value || SimulatedElevatedState.Value;
 
+    /// <summary>
+    /// True only for a real elevated token (never for the test simulation).
+    /// Environment-only test hooks are disabled while this is true.
+    /// </summary>
+    internal static bool RealElevated => RealElevatedState.Value;
+
     private static bool DetectSimulatedElevated()
     {
-        string? simulated = Environment.GetEnvironmentVariable(TestElevatedVariable);
-        return simulated == "1" || string.Equals(simulated, "true", StringComparison.OrdinalIgnoreCase);
+        string? simulated = LoaderTestHooks.Get(TestElevatedVariable);
+        return LoaderTestHooks.IsTrue(simulated);
     }
 
     private static bool DetectRealElevated()
@@ -170,8 +176,7 @@ internal static unsafe class TrustPolicy
         {
             return false;
         }
-        string? flag = Environment.GetEnvironmentVariable(TestTrustedUserVariable);
-        return flag == "1" || string.Equals(flag, "true", StringComparison.OrdinalIgnoreCase);
+        return LoaderTestHooks.IsTrue(LoaderTestHooks.Get(TestTrustedUserVariable));
     }
 
     private static string? DetectCurrentUserSid()

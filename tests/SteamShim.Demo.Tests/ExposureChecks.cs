@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -563,25 +564,61 @@ public sealed partial class DemoTests
         );
     }
 
-    [TestMethod]
-    public void NativeProbeDetectsMappedHiddenImageFixture()
+    private static nint MapHiddenFixture(string fileName, out string directory, out string fixture)
     {
-        string directory = Path.Combine(
-            Path.GetTempPath(),
-            "SteamShim-Image-" + Guid.NewGuid().ToString("N")
-        );
-        string fixture = Path.Combine(directory, "SteamShim.MappedFixture.dll");
-        string source = Path.Combine(Environment.SystemDirectory, "version.dll");
-        nint image = 0;
+        directory = Path.Combine(Path.GetTempPath(), "SteamShim-Hidden-" + Guid.NewGuid().ToString("N"));
+        fixture = Path.Combine(directory, fileName);
         Directory.CreateDirectory(directory);
         try
         {
-            File.Copy(source, fixture);
-            image = LoadLibraryExW(fixture, 0, LoadLibraryAsImageResource);
-            Check(
-                image != 0,
-                $"Image-resource fixture maps into the current process (error {Marshal.GetLastWin32Error()})"
-            );
+            File.Copy(Path.Combine(Environment.SystemDirectory, "version.dll"), fixture);
+            nint image = LoadLibraryExW(fixture, 0, LoadLibraryAsImageResource);
+            if (image == 0)
+                throw new InvalidOperationException(
+                    $"Image-resource fixture mapping failed (error {Marshal.GetLastWin32Error()})."
+                );
+            return image;
+        }
+        catch
+        {
+            DeleteFixtureDirectory(directory);
+            throw;
+        }
+    }
+
+    private static void DeleteFixtureDirectory(string directory)
+    {
+        try
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+        catch (IOException)
+        {
+            // Best-effort cleanup of the temporary fixture.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Best-effort cleanup of the temporary fixture.
+        }
+    }
+
+    private static nint FixtureEntryPoint(nint image, string fixture)
+    {
+        byte[] file = File.ReadAllBytes(fixture);
+        int pe = BinaryPrimitives.ReadInt32LittleEndian(file.AsSpan(0x3C));
+        int entryRva = BinaryPrimitives.ReadInt32LittleEndian(file.AsSpan(pe + 24 + 16));
+        return image + entryRva;
+    }
+
+    [TestMethod]
+    public void NativeProbeDetectsMappedHiddenImageFixture()
+    {
+        nint image = 0;
+        string directory = "";
+        string fixture = "";
+        try
+        {
+            image = MapHiddenFixture("SteamShim.MappedFixture.dll", out directory, out fixture);
             Check(
                 GetModuleHandleW(Path.GetFileName(fixture)) == 0,
                 "The image-resource fixture is hidden from the PEB module list"
@@ -598,23 +635,158 @@ public sealed partial class DemoTests
                 ),
                 $"The mapped hidden image is reported: {string.Join(" | ", images.Select(item => item.Summary))}"
             );
+
+            var probe = FakeExposureProbe.Clear();
+            probe.Images.AddRange(images);
+            var result = RunAudit(probe);
+            var hiddenImage = result.Checks.FirstOrDefault(item => item.Name == "exposure.hidden-image");
+            Check(
+                hiddenImage is { Status: "failed" },
+                $"The hidden-image check fails for the mapped fixture: {hiddenImage?.Detail}"
+            );
         }
         finally
         {
             if (image != 0)
                 _ = FreeLibrary(image);
-            try
+            if (directory.Length != 0)
+                DeleteFixtureDirectory(directory);
+        }
+    }
+
+    [TestMethod]
+    public void NativeProbeDetectsHiddenInterfaceFixture()
+    {
+        nint image = 0;
+        nint wrapper = 0;
+        nint vtable = 0;
+        string directory = "";
+        string fixture = "";
+        try
+        {
+            image = MapHiddenFixture("SteamShim.HiddenInterfaceFixture.dll", out directory, out fixture);
+            nint code = FixtureEntryPoint(image, fixture);
+            wrapper = Marshal.AllocHGlobal(IntPtr.Size);
+            vtable = Marshal.AllocHGlobal(IntPtr.Size * 4);
+            Marshal.WriteIntPtr(wrapper, vtable);
+            for (int slot = 0; slot < 4; slot++)
+                Marshal.WriteIntPtr(vtable + slot * IntPtr.Size, code + slot);
+
+            using var session = new SteamSession();
+            session.SetInterfacesForTesting(wrapper, 0, 0, 0);
+            InterfaceObservation[] observations = [.. new NativeExposureProbe().ObserveInterfaces(session)];
+            Check(
+                observations.Length == 1 && observations[0].Name == "SteamApps",
+                "The fixture wrapper is observed as the SteamApps interface"
+            );
+            Check(
+                observations[0].VtableOrigin is { ModulePath: null },
+                "The fixture vtable is heap memory, which the interface check allows for wrappers"
+            );
+            Check(
+                observations[0].MethodOrigins.Length == 4
+                    && observations[0]
+                        .MethodOrigins.All(origin =>
+                            origin.ModulePath is not null
+                            && string.Equals(
+                                Path.GetFileName(origin.ModulePath),
+                                Path.GetFileName(fixture),
+                                StringComparison.OrdinalIgnoreCase
+                            )
+                        ),
+                $"Vtable methods resolve to the hidden mapped fixture: {string.Join(" | ", observations[0].MethodOrigins.Select(origin => origin.ModulePath ?? "<null>"))}"
+            );
+            Check(
+                observations[0]
+                    .MethodOrigins.All(origin => ExposureAudit.IsShimModulePath(origin.ModulePath)),
+                "The hidden fixture methods are classified as shim-module code"
+            );
+
+            var probe = FakeExposureProbe.Clear();
+            probe.Interfaces.Clear();
+            probe.Interfaces.AddRange(observations);
+            var result = RunAudit(probe);
+            var interfaceOrigin = result.Checks.FirstOrDefault(item =>
+                item.Name == "exposure.interface-origin"
+            );
+            Check(
+                interfaceOrigin is { Status: "failed" } failedInterface
+                    && failedInterface.Detail?.Contains(
+                        Path.GetFileName(fixture),
+                        StringComparison.OrdinalIgnoreCase
+                    ) == true,
+                $"The interface-origin check fails for methods in the hidden fixture: {interfaceOrigin?.Detail}"
+            );
+        }
+        finally
+        {
+            if (wrapper != 0)
+                Marshal.FreeHGlobal(wrapper);
+            if (vtable != 0)
+                Marshal.FreeHGlobal(vtable);
+            if (image != 0)
+                _ = FreeLibrary(image);
+            if (directory.Length != 0)
+                DeleteFixtureDirectory(directory);
+        }
+    }
+
+    [TestMethod]
+    public void NativeProbeDetectsHiddenThreadFixture()
+    {
+        nint image = 0;
+        nint thread = 0;
+        string directory = "";
+        string fixture = "";
+        try
+        {
+            image = MapHiddenFixture("SteamShim.HiddenThreadFixture.dll", out directory, out fixture);
+            nint code = FixtureEntryPoint(image, fixture);
+            thread = CreateThread(0, 0, code, 0, CreateSuspended, out uint threadId);
+            Check(
+                thread != 0,
+                $"The hidden-image thread fixture starts suspended (error {Marshal.GetLastWin32Error()})"
+            );
+
+            var threads = new NativeExposureProbe().ObserveThreads();
+            var observed = threads.FirstOrDefault(item => item.ThreadId == threadId);
+            Check(observed is not null, "The suspended fixture thread is enumerated");
+            Check(
+                observed!.StartModulePath is not null
+                    && string.Equals(
+                        Path.GetFileName(observed.StartModulePath),
+                        Path.GetFileName(fixture),
+                        StringComparison.OrdinalIgnoreCase
+                    ),
+                $"The thread start address is attributed to the hidden mapped fixture: {observed.StartModulePath ?? "<null>"}"
+            );
+            Check(
+                ExposureAudit.IsShimModulePath(observed.StartModulePath),
+                "A thread start in the hidden fixture is classified as a shim-owned thread"
+            );
+
+            var probe = FakeExposureProbe.Clear();
+            probe.Threads.Clear();
+            probe.Threads.AddRange(threads);
+            var result = RunAudit(probe);
+            var overlayThread = result.Checks.FirstOrDefault(item => item.Name == "exposure.overlay-thread");
+            Check(
+                overlayThread is { Status: "failed" },
+                $"The overlay-thread check fails for the hidden fixture thread: {overlayThread?.Detail}"
+            );
+        }
+        finally
+        {
+            if (thread != 0)
             {
-                Directory.Delete(directory, recursive: true);
+                _ = TerminateThread(thread, 0);
+                _ = WaitForSingleObject(thread, 5000);
+                _ = CloseHandle(thread);
             }
-            catch (IOException)
-            {
-                // Best-effort cleanup of the temporary fixture.
-            }
-            catch (UnauthorizedAccessException)
-            {
-                // Best-effort cleanup of the temporary fixture.
-            }
+            if (image != 0)
+                _ = FreeLibrary(image);
+            if (directory.Length != 0)
+                DeleteFixtureDirectory(directory);
         }
     }
 

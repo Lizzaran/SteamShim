@@ -21,9 +21,10 @@ param(
 # attach scenarios do pass --shim-test and run the Core/Native check suite.
 # The mandatory exposure audit is enforced in the dedicated `x64-clean-audit`
 # (no shim; every check must pass, except pre-existing host LocalAppData Library
-# tokens that are classified separately and explicitly) and `x64-exposure-audit`
-# (shim injected with HideModule=true, the audit must detect the mapped shim and
-# block) scenarios.
+# tokens that are classified separately and explicitly) and the hidden-shim
+# audit scenarios `x64-exposure-audit` and `x86-exposure-audit` (shim injected
+# with HideModule=true; the audit must detect the mapped shim, interface
+# provenance outside Valve-signed code and shim-owned threads, and block).
 # The PEB/functional scenarios keep the test-only suppression switch so they
 # exercise injection and stealth behavior without turning the known mapped
 # image, interface and thread exposures into failures; each suppressed child
@@ -40,7 +41,8 @@ param(
 #     loader's --attach and --inject ( watch ) modes
 #   - the mandatory exposure audit without suppression: a clean no-shim run
 #     where every check except classified pre-existing host LocalAppData tokens
-#     must pass, and a hidden-shim run that must fail integrity with exposure
+#     must pass, and hidden-shim x64/x86 runs that must fail the mapped image,
+#     interface provenance and shim-thread checks and block with exposure
 #
 # Deliberately out of scope for the demo: --debug ( the demo's anti-debug
 # checks detect the loader's debug loop by design ) and RemoveSteamAppId ( the
@@ -283,9 +285,14 @@ function Assert-AuditNegativeReport {
                 $errors.Add("audit check $name count=$($check.Count), expected 1")
             }
         }
-        $hiddenImage = @($checks | Where-Object { $_.name -ceq 'exposure.hidden-image' })
-        if ($hiddenImage.Count -eq 1 -and $hiddenImage[0].status -cne 'failed') {
-            $errors.Add("exposure.hidden-image=$($hiddenImage[0].status): $($hiddenImage[0].detail)")
+        # A hidden shim must surface the mapped image, the shim-owned interface
+        # provenance and the shim-owned threads. Other checks can legitimately
+        # fail as well in a shimmed normal run, so only these are required.
+        foreach ($required in $hiddenShimAuditFailures) {
+            $check = @($checks | Where-Object { $_.name -ceq $required })
+            if ($check.Count -eq 1 -and $check[0].status -cne 'failed') {
+                $errors.Add("$required=$($check[0].status): $($check[0].detail)")
+            }
         }
         if (@($checks | Where-Object { $_.status -cne 'passed' }).Count -eq 0) {
             $errors.Add('no audit check reported a failure')
@@ -851,6 +858,10 @@ try {
         $scenarios.Add(@{
             Name = 'x86-loadlib-visible'; Architecture = 'x86'; LoaderArchitecture = 'x86'; Mode = 'detected'
             Method = 'loadlib'; HideModule = $false; Overlay = $false; SpoofParent = $true
+        })
+        $scenarios.Add(@{
+            Name = 'x86-exposure-audit'; Architecture = 'x86'; LoaderArchitecture = 'x86'; Mode = 'audit'
+            Method = 'loadlib'; HideModule = $true; Overlay = $true; SpoofParent = $true; SuppressAudit = $false
         })
         if (!$SkipFunctional) {
             $scenarios.Add(@{

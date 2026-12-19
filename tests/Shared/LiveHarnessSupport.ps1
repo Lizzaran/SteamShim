@@ -36,6 +36,15 @@ $expectedAuditChecks = @(
     'detection.environment', 'detection.ini-map'
 )
 
+# A hidden shim must fail all three runtime exposure classes in the
+# unsuppressed audit: the mapped image is found by the memory scan, interface
+# pointers resolve into the shim instead of Valve-signed code, and shim-owned
+# threads start in a hidden shim image. Other checks may also fail for a shimmed
+# normal run; these three are required.
+$hiddenShimAuditFailures = @(
+    'exposure.hidden-image', 'exposure.interface-origin', 'exposure.overlay-thread'
+)
+
 $demoX64Files = @(
     'SteamShim.Demo.exe', 'SteamShim.Demo.exe.sha256', 'SteamShim.Demo.exe.sig',
     'steam_api64.dll', 'raylib.dll', 'steam_appid.txt'

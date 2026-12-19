@@ -126,8 +126,49 @@ public sealed partial class DemoTests
             "OS module in WinSxS"
         );
         Check(
-            Classify(@"C:\Windows\System32\DriverStore\FileRepository\vendor.dll", signature: false) == null,
-            "OS module in a System32 subdirectory"
+            Classify(@"C:\Windows\System32\DriverStore\FileRepository\vendor.dll", signature: false)
+                == "untrustedWindowsModule",
+            "Unsigned module in the DriverStore tree is not trusted without a signature"
+        );
+        Check(
+            Classify(@"C:\Windows\System32\DriverStore\FileRepository\vendor.dll", signature: true) == null,
+            "Signed vendor module in the DriverStore tree is allowed"
+        );
+        Check(
+            Classify(@"C:\Windows\System32\spool\drivers\color\payload.dll", signature: false)
+                == "untrustedWindowsModule",
+            "Unsigned module in the user-writable System32 color profile directory is not trusted"
+        );
+        Check(
+            Classify(@"C:\Windows\System32\spool\drivers\color\payload.dll", signature: true) == null,
+            "Validly signed vendor module in the System32 color profile directory is allowed"
+        );
+        Check(
+            Classify(@"C:\Windows\System32\spool\drivers\color\vendor.dll", signature: true) == null,
+            "Signed vendor driver DLL in a System32 subdirectory is allowed"
+        );
+        Check(
+            Classify(@"C:\Windows\System32\Tasks\payload.dll", signature: false) == "untrustedWindowsModule",
+            "Unsigned module in the System32 Tasks directory is not trusted"
+        );
+        Check(
+            Classify(@"C:\Windows\SysWOW64\spool\drivers\color\payload.dll", signature: false)
+                == "untrustedWindowsModule",
+            "Unsigned module in a SysWOW64 subdirectory is not trusted"
+        );
+        Check(
+            Classify(@"C:\Windows\System32\spool\..\..\Temp\payload.dll", signature: false)
+                == "untrustedWindowsModule",
+            "Traversal through a System32 subdirectory into Windows Temp is normalized"
+        );
+        Check(
+            Classify(@"C:\Windows\System32\spool\..\ntdll.dll", signature: false) == null,
+            "Traversal back to a direct System32 child is evaluated as a system module"
+        );
+        Check(
+            Classify(@"C:/Windows/System32/spool/drivers/color/payload.dll", signature: false)
+                == "untrustedWindowsModule",
+            "Forward slashes are normalized before the System32 subdirectory decision"
         );
         Check(
             Classify(@"C:\Windows\Temp\payload.dll", signature: false) == "untrustedWindowsModule",
@@ -340,6 +381,234 @@ public sealed partial class DemoTests
         finally
         {
             Marshal.FreeHGlobal(code);
+        }
+    }
+
+    [TestMethod]
+    public void HookAuditDecodesX86Encodings()
+    {
+        nint code = AllocateLowPages(0x2000);
+        try
+        {
+            const string overlayPath = @"C:\Program Files (x86)\Steam\gameoverlayrenderer.dll";
+            LoadedModule[] modules =
+            [
+                new(code, 0x100, "kernel32.dll", @"C:\Windows\System32\kernel32.dll"),
+                new(code + 0x400, 0x300, "gameoverlayrenderer.dll", overlayPath),
+                new(code + 0xC00, 0x300, "steamclient.dll", @"C:\Program Files (x86)\Steam\steamclient.dll"),
+                new(code + 0x1000, 0x100, "SteamShim.dll", @"C:\Game\SteamShim.dll"),
+            ];
+            nint target = code + 0x440;
+            nint shim = code + 0x1040;
+
+            void Clear() => Marshal.Copy(new byte[12], 0, code, 12);
+            void AbsoluteSlot(nint slot)
+            {
+                Clear();
+                Marshal.WriteByte(code, 0xFF);
+                Marshal.WriteByte(code + 1, 0x25);
+                Marshal.WriteInt32(code + 2, unchecked((int)(uint)slot));
+            }
+            void MovEaxJump(nint destination)
+            {
+                Clear();
+                Marshal.WriteByte(code, 0xB8);
+                Marshal.WriteInt32(code + 1, unchecked((int)(uint)destination));
+                Marshal.WriteByte(code + 5, 0xFF);
+                Marshal.WriteByte(code + 6, 0xE0);
+            }
+
+            Clear();
+            Marshal.WriteByte(code, 0xE9);
+            Marshal.WriteInt32(code + 1, unchecked((int)(target - (code + 5))));
+            Check(
+                HookAudit.IsValveOverlayHook(code, modules, _ => true, is64Bit: false, out string? nearOwner)
+                    && nearOwner == overlayPath,
+                "An x86 near jump into the signed overlay is attributed to the overlay"
+            );
+
+            Clear();
+            Marshal.WriteByte(code, 0xEB);
+            Marshal.WriteByte(code + 1, 0x1E);
+            LoadedModule[] nearOverlay =
+            [
+                new(code + 0x20, 0x20, "GameOverlayRenderer.dll", @"C:\Steam\GameOverlayRenderer.dll"),
+            ];
+            Check(
+                HookAudit.IsValveOverlayHook(code, nearOverlay, _ => true, is64Bit: false, out _),
+                "An x86 short jump into the 32-bit overlay renderer is allowed"
+            );
+
+            nint slot = code + 0x80;
+            Marshal.WriteInt32(slot, unchecked((int)(uint)target));
+            AbsoluteSlot(slot);
+            Check(
+                HookAudit.IsValveOverlayHook(code, modules, _ => true, is64Bit: false, out string? slotOwner)
+                    && slotOwner == overlayPath,
+                "An x86 FF 25 jump uses the absolute 32-bit slot address, not a rip-relative displacement"
+            );
+
+            Marshal.WriteInt32(slot, unchecked((int)(uint)shim));
+            Check(
+                !HookAudit.IsValveOverlayHook(code, modules, _ => true, is64Bit: false, out _),
+                "An x86 FF 25 slot pointing into the shim remains a finding"
+            );
+
+            nint unbackedSlot = code + 0x300;
+            Marshal.WriteInt32(unbackedSlot, unchecked((int)(uint)target));
+            AbsoluteSlot(unbackedSlot);
+            Check(
+                !HookAudit.IsValveOverlayHook(code, modules, _ => true, is64Bit: false, out _),
+                "An x86 FF 25 slot outside loaded modules is not dereferenced"
+            );
+
+            MovEaxJump(target);
+            Check(
+                HookAudit.IsValveOverlayHook(code, modules, _ => true, is64Bit: false, out string? movOwner)
+                    && movOwner == overlayPath,
+                "An x86 mov eax, imm32; jmp eax sequence into the overlay is allowed"
+            );
+            MovEaxJump(shim);
+            Check(
+                !HookAudit.IsValveOverlayHook(code, modules, _ => true, is64Bit: false, out _),
+                "An x86 mov eax, imm32; jmp eax sequence into the shim remains a finding"
+            );
+
+            Clear();
+            Marshal.WriteByte(code, 0x68);
+            Marshal.WriteInt32(code + 1, unchecked((int)(uint)target));
+            Marshal.WriteByte(code + 5, 0xC3);
+            Check(
+                HookAudit.IsValveOverlayHook(code, modules, _ => true, is64Bit: false, out _),
+                "An x86 push imm32; ret sequence into the overlay is allowed"
+            );
+
+            Clear();
+            Marshal.WriteByte(code, 0x48);
+            Marshal.WriteByte(code + 1, 0xB8);
+            Marshal.WriteInt64(code + 2, unchecked((long)(uint)target));
+            Marshal.WriteByte(code + 10, 0xFF);
+            Marshal.WriteByte(code + 11, 0xE0);
+            Check(
+                !HookAudit.IsValveOverlayHook(code, modules, _ => true, is64Bit: false, out _),
+                "The x64 48 B8 form is not decoded as an x86 jump"
+            );
+
+            MovEaxJump(target);
+            Check(
+                HookAudit.IsValveOverlayHook(code, modules, _ => true, is64Bit: true, out _),
+                "A zero-extended mov eax, imm32; jmp eax target is decoded for the x64 decoder"
+            );
+        }
+        finally
+        {
+            FreePages(code);
+        }
+    }
+
+    [TestMethod]
+    public void HookAuditReadsUnmappedExecuteOnlyAndPageCrossingTargetsSafely()
+    {
+        nint pages = AllocatePages(0x2000);
+        nint executeOnlyPage = 0;
+        nint freedPage = 0;
+        try
+        {
+            const string overlayPath = @"C:\Steam\gameoverlayrenderer64.dll";
+            LoadedModule[] modules =
+            [
+                new(pages, 0x100, "kernel32.dll", @"C:\Windows\System32\kernel32.dll"),
+                new(pages + 0x400, 0x300, "gameoverlayrenderer64.dll", overlayPath),
+            ];
+            nint target = pages + 0x440;
+
+            Marshal.WriteByte(pages, 0xAB);
+            byte[] bytes = new byte[4];
+            Check(
+                HookAudit.TryReadBytes(pages, bytes) && bytes[0] == 0xAB,
+                "A readable range is read with a full-length copy"
+            );
+            Check(
+                !HookAudit.TryReadBytes(pages, Span<byte>.Empty) && !HookAudit.TryReadBytes(0, bytes),
+                "Empty buffers and null addresses are rejected"
+            );
+
+            freedPage = AllocatePages(0x1000);
+            nint unmapped = freedPage;
+            FreePages(freedPage);
+            freedPage = 0;
+            Check(!HookAudit.TryReadBytes(unmapped, new byte[4]), "A freed (unmapped) page is not read");
+            Marshal.WriteByte(pages, 0xE9);
+            Marshal.WriteInt32(pages + 1, unchecked((int)(unmapped - (pages + 5))));
+            Check(
+                !HookAudit.IsValveOverlayHook(pages, modules, _ => true, out _),
+                "A jump to an unmapped target ends the chain without crashing the audit"
+            );
+
+            // A jump whose displacement starts in the readable page and ends in
+            // the next, no-access page. Its full prologue is not readable.
+            Marshal.WriteByte(pages + 0xFFE, 0xE9);
+            Marshal.WriteInt32(pages + 0xFFF, unchecked((int)(target - (pages + 0xFFE + 5))));
+            ProtectPages(pages + 0x1000, 0x1000, PageNoAccess);
+            Check(
+                !HookAudit.IsValveOverlayHook(pages + 0xFFE, modules, _ => true, out _),
+                "A jump whose displacement crosses into an inaccessible page is not decoded"
+            );
+
+            // A complete jump that ends exactly at the page boundary must not
+            // be rejected by an over-read into the protected page.
+            Marshal.WriteByte(pages + 0xFFB, 0xE9);
+            Marshal.WriteInt32(pages + 0xFFC, unchecked((int)(target - (pages + 0xFFB + 5))));
+            Check(
+                HookAudit.IsValveOverlayHook(pages + 0xFFB, modules, _ => true, out string? edgeOwner)
+                    && edgeOwner == overlayPath,
+                "A complete jump ending at the page boundary is decoded without over-reading"
+            );
+            Check(
+                !HookAudit.TryReadBytes(pages + 0xFFC, new byte[8]),
+                "A read that spans an inaccessible page fails the full-read check"
+            );
+
+            executeOnlyPage = AllocatePages(0x1000);
+            Marshal.WriteByte(executeOnlyPage, 0xE9);
+            Marshal.WriteInt32(executeOnlyPage + 1, unchecked((int)(target - (executeOnlyPage + 5))));
+            ProtectPages(executeOnlyPage, 0x1000, PageExecute);
+            Check(
+                !HookAudit.IsValveOverlayHook(executeOnlyPage, modules, _ => true, out _),
+                "An execute-only prologue is not treated as readable"
+            );
+            Check(
+                !HookAudit.TryReadBytes(executeOnlyPage, new byte[1]),
+                "A read from an execute-only page fails instead of faulting"
+            );
+            Marshal.WriteByte(pages + 0x200, 0xE9);
+            Marshal.WriteInt32(pages + 0x201, unchecked((int)(executeOnlyPage - (pages + 0x205))));
+            Check(
+                !HookAudit.IsValveOverlayHook(pages + 0x200, modules, _ => true, out _),
+                "A jump chain ending in an execute-only page ends without crashing"
+            );
+
+            Marshal.WriteByte(pages + 0x300, 0xCC);
+            Check(
+                !HookAudit.IsValveOverlayHook(pages + 0x300, modules, _ => true, out _),
+                "An unrecognized prologue remains a finding"
+            );
+            Marshal.WriteByte(pages + 0x320, 0xE9);
+            Marshal.WriteInt32(pages + 0x321, unchecked((int)(pages + 0x300 - (pages + 0x325))));
+            Check(
+                !HookAudit.IsValveOverlayHook(pages + 0x320, modules, _ => true, out _),
+                "A jump chain ending in a garbage prologue ends without a match"
+            );
+            Check(
+                !HookAudit.IsValveOverlayHook(0, modules, _ => true, out _),
+                "A null hook address is rejected"
+            );
+        }
+        finally
+        {
+            FreePages(pages);
+            FreePages(executeOnlyPage);
+            FreePages(freedPage);
         }
     }
 

@@ -4,6 +4,7 @@
 import contextlib
 import io
 import json
+import shutil
 import sys
 import tempfile
 import urllib.error
@@ -114,6 +115,13 @@ def write_archive_manifest(path, snapshots, headers=None):
     }
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     return data
+
+
+def write_history(path, sources, schema="steamshim.abi-history/2"):
+    path.write_text(
+        json.dumps({"schema": schema, "sources": sources}, indent=2) + "\n",
+        encoding="utf-8",
+    )
 
 
 def interface_header(class_name, version, method):
@@ -548,7 +556,18 @@ public:
         "failed atomic write left a temporary file",
     )
 
-    verify_output = root / "verify-only.json"
+    verify_history = root / "verify-history.json"
+    write_history(
+        verify_history,
+        [
+            {
+                "label": "download",
+                "commit": "d" * 40,
+                "headers": {"isteamtest.h": digest},
+            }
+        ],
+    )
+    verify_history_before = verify_history.read_bytes()
     with contextlib.redirect_stdout(io.StringIO()):
         derive_abi_history.main(
             [
@@ -557,11 +576,14 @@ public:
                 "--cache",
                 str(download_cache),
                 "--output",
-                str(verify_output),
+                str(verify_history),
                 "--download-only",
             ]
         )
-    require(not verify_output.exists(), "--download-only wrote history output")
+    require(
+        verify_history.read_bytes() == verify_history_before,
+        "--download-only rewrote history output",
+    )
 
 
 def test_snapshot_header_inventories(temp):
@@ -852,7 +874,7 @@ def test_invalid_discovered_headers(temp):
     )
 
 
-def test_download_only_skips_local_snapshots(temp):
+def test_download_only_verifies_local_snapshot_cache(temp):
     root = temp / "download-only-local"
     root.mkdir(parents=True)
     manifest_path = root / "sdk-sources.json"
@@ -866,8 +888,13 @@ def test_download_only_skips_local_snapshots(temp):
         "files": {"isteamtest.h": digest},
     }
     write_archive_manifest(manifest_path, [local_entry], headers=["isteamtest.h"])
+    write_history(
+        output,
+        [{"label": "local-x", "local": True, "headers": {"isteamtest.h": digest}}],
+    )
+    output_before = output.read_bytes()
 
-    # An empty cache with only a local manifest entry must not fail Verify.
+    # An absent local cache is the only case the verification pass may skip.
     with contextlib.redirect_stdout(io.StringIO()) as captured:
         derive_abi_history.main(
             [
@@ -880,13 +907,19 @@ def test_download_only_skips_local_snapshots(temp):
                 "--download-only",
             ]
         )
-    require(not output.exists(), "--download-only wrote history output")
+    require(
+        output.read_bytes() == output_before,
+        "--download-only rewrote the history output",
+    )
     require("Verified 0" in captured.getvalue(), captured.getvalue())
     require(
         "local-x" in captured.getvalue() and "skipped" in captured.getvalue(),
         captured.getvalue(),
     )
-    require(not cache.exists(), "download-only created a cache directory for a local snapshot")
+    require(
+        not cache.exists(),
+        "download-only created a cache directory for a local snapshot",
+    )
 
     archive_entry = {
         "label": "archive",
@@ -898,6 +931,17 @@ def test_download_only_skips_local_snapshots(temp):
         manifest_path,
         [archive_entry, local_entry],
         headers=["isteamtest.h"],
+    )
+    write_history(
+        output,
+        [
+            {
+                "label": "archive",
+                "commit": "a" * 40,
+                "headers": {"isteamtest.h": digest},
+            },
+            {"label": "local-x", "local": True, "headers": {"isteamtest.h": digest}},
+        ],
     )
     archive_cache = cache / "archive"
     archive_cache.mkdir(parents=True)
@@ -921,10 +965,12 @@ def test_download_only_skips_local_snapshots(temp):
             ]
         )
     require("Verified 1" in captured.getvalue(), captured.getvalue())
-    require("local-x" in captured.getvalue(), captured.getvalue())
+    require(
+        "local-x" in captured.getvalue() and "skipped" in captured.getvalue(),
+        captured.getvalue(),
+    )
 
-    # Local entries are outside the download-only verification pass, even
-    # when their cache happens to exist on this machine.
+    # A present local cache is verified and counted like archive evidence.
     local_cache = cache / "local-x"
     local_cache.mkdir(parents=True)
     (local_cache / "isteamtest.h").write_text(HEADER, encoding="utf-8")
@@ -946,10 +992,288 @@ def test_download_only_skips_local_snapshots(temp):
                 "--download-only",
             ]
         )
-    require("Verified 1" in captured.getvalue(), captured.getvalue())
+    require("Verified 2" in captured.getvalue(), captured.getvalue())
+    require("skipped" not in captured.getvalue(), captured.getvalue())
+
+    # Provenance that disagrees with the manifest is stale, not merely a
+    # mismatched file; the local cache must be refreshed before reuse.
+    steam_sources.write_snapshot_metadata(
+        local_cache,
+        steam_sources.build_snapshot_metadata(
+            "local-x", None, True, {"isteamtest.h": "0" * 64}
+        ),
+    )
+    expect_source_error(
+        lambda: derive_abi_history.main(
+            [
+                "--manifest",
+                str(manifest_path),
+                "--cache",
+                str(cache),
+                "--output",
+                str(output),
+                "--download-only",
+            ]
+        ),
+        "provenance does not match",
+    )
+    steam_sources.write_snapshot_metadata(
+        local_cache,
+        steam_sources.build_snapshot_metadata(
+            "local-x", None, True, {"isteamtest.h": digest}
+        ),
+    )
+
+    # A changed header in the present local cache is corrupt evidence.
+    (local_cache / "isteamtest.h").write_text(
+        HEADER.replace("Ping", "Pong"), encoding="utf-8"
+    )
+    expect_source_error(
+        lambda: derive_abi_history.main(
+            [
+                "--manifest",
+                str(manifest_path),
+                "--cache",
+                str(cache),
+                "--output",
+                str(output),
+                "--download-only",
+            ]
+        ),
+        "failed integrity verification",
+    )
+
+
+def test_download_only_rejects_stale_history(temp):
+    root = temp / "download-only-history"
+    root.mkdir(parents=True)
+    manifest_path = root / "sdk-sources.json"
+    history_path = root / "history.json"
+    cache = root / "cache"
+    digest = steam_sdk.header_digest(HEADER)
+    snapshots = [
+        {
+            "label": "first",
+            "commit": "a" * 40,
+            "headers": ["isteamtest.h"],
+            "files": {"isteamtest.h": digest},
+        },
+        {
+            "label": "second",
+            "commit": "b" * 40,
+            "headers": ["isteamtest.h"],
+            "files": {"isteamtest.h": digest},
+        },
+    ]
+    sources = [
+        {"label": "first", "commit": "a" * 40, "headers": {"isteamtest.h": digest}},
+        {"label": "second", "commit": "b" * 40, "headers": {"isteamtest.h": digest}},
+    ]
+    write_archive_manifest(manifest_path, snapshots, headers=["isteamtest.h"])
+    write_history(history_path, sources)
+    for label, commit in (("first", "a" * 40), ("second", "b" * 40)):
+        directory = cache / label
+        directory.mkdir(parents=True)
+        (directory / "isteamtest.h").write_text(HEADER, encoding="utf-8")
+        steam_sources.write_snapshot_metadata(
+            directory,
+            steam_sources.build_snapshot_metadata(
+                label, commit, False, {"isteamtest.h": digest}
+            ),
+        )
+
+    def verify():
+        with contextlib.redirect_stdout(io.StringIO()) as captured:
+            derive_abi_history.main(
+                [
+                    "--manifest",
+                    str(manifest_path),
+                    "--cache",
+                    str(cache),
+                    "--output",
+                    str(history_path),
+                    "--download-only",
+                ]
+            )
+        return captured.getvalue()
+
+    history_before = history_path.read_bytes()
+    require("Verified 2" in verify(), "matching history and cache were not verified")
     require(
-        "local-x" in captured.getvalue() and "skipped" in captured.getvalue(),
-        captured.getvalue(),
+        history_path.read_bytes() == history_before,
+        "--download-only rewrote the history output",
+    )
+
+    def clone(value):
+        return json.loads(json.dumps(value))
+
+    def expect_stale(changed_snapshots, changed_sources, fragment):
+        write_archive_manifest(
+            manifest_path, changed_snapshots, headers=["isteamtest.h"]
+        )
+        write_history(history_path, changed_sources)
+        try:
+            verify()
+        except steam_sources.SourceError as error:
+            text = str(error)
+            require(fragment in text, f"expected {fragment!r} in {text!r}")
+            require(
+                "rerun tools/steam-tools.ps1 abi-history" in text,
+                f"missing rerun guidance in {text!r}",
+            )
+            return
+        raise AssertionError(f"stale history was accepted: {fragment}")
+
+    changed = clone(snapshots)
+    changed[0]["commit"] = "c" * 40
+    expect_stale(changed, clone(sources), "commit")
+
+    changed = clone(snapshots)
+    changed[0]["files"]["isteamtest.h"] = "0" * 64
+    expect_stale(changed, clone(sources), "does not match manifest digest")
+
+    changed = clone(sources)
+    changed[0]["headers"]["isteamtest.h"] = "1" * 64
+    expect_stale(clone(snapshots), changed, "does not match manifest digest")
+
+    changed = clone(snapshots)
+    changed[0]["headers"].append("isteamother.h")
+    changed[0]["files"]["isteamother.h"] = "2" * 64
+    expect_stale(changed, clone(sources), "missing from the history source")
+
+    changed = clone(sources)
+    changed[0]["headers"]["isteamother.h"] = "2" * 64
+    expect_stale(clone(snapshots), changed, "manifest does not list")
+
+    changed = clone(sources)
+    changed[0]["headers"] = {}
+    expect_stale(clone(snapshots), changed, "non-empty header hash map")
+
+    expect_stale(
+        clone(snapshots),
+        clone(sources)[1:],
+        "missing from the history sources",
+    )
+
+    changed = clone(sources)
+    changed.append(
+        {
+            "label": "third",
+            "commit": "c" * 40,
+            "headers": {"isteamtest.h": digest},
+        }
+    )
+    expect_stale(clone(snapshots), changed, "matches no snapshot")
+
+    expect_stale(clone(snapshots)[:1], clone(sources), "matches no snapshot")
+
+    expect_stale(
+        [clone(snapshots)[1], clone(snapshots)[0]],
+        clone(sources),
+        "order",
+    )
+
+    changed = clone(snapshots)
+    changed[0] = {
+        "label": "first",
+        "local": True,
+        "headers": ["isteamtest.h"],
+        "files": {"isteamtest.h": digest},
+    }
+    expect_stale(changed, clone(sources), "is local without a commit")
+
+    changed = clone(sources)
+    changed[0] = {
+        "label": "first",
+        "local": True,
+        "headers": {"isteamtest.h": digest},
+    }
+    expect_stale(clone(snapshots), changed, "is marked local")
+
+    history_path.unlink()
+    write_archive_manifest(manifest_path, snapshots, headers=["isteamtest.h"])
+    expect_source_error(verify, "ABI history evidence is missing")
+
+    write_history(history_path, sources, schema="steamshim.abi-history/1")
+    expect_source_error(verify, "unsupported schema")
+
+    history_path.write_text(
+        json.dumps({"schema": "steamshim.abi-history/2"}) + "\n", encoding="utf-8"
+    )
+    expect_source_error(verify, "sources must be a list")
+
+
+def test_history_binding_and_local_cache(temp):
+    root = temp / "history-binding"
+    root.mkdir(parents=True)
+    manifest = root / "sdk-sources.json"
+    cache = root / "cache"
+    targets = root / "struct-targets.json"
+    output = root / "abi-history.json"
+    write_empty_targets(targets)
+    write_manifest(manifest, [])
+    sdk = root / "sdk"
+    write_sdk(sdk)
+    register_snapshot.register_snapshot(sdk, "local-one", manifest, cache)
+
+    run_history(manifest, output, targets, ["--download"], cache)
+    history = json.loads(output.read_text(encoding="utf-8"))
+    source = history["sources"][0]
+    require(
+        source["label"] == "local-one"
+        and source.get("local") is True
+        and "commit" not in source,
+        source,
+    )
+    require(
+        "Verified 1" in run_history(
+            manifest, output, targets, ["--download-only"], cache
+        ),
+        "local cache was not verified",
+    )
+
+    # Re-registering the local snapshot changes the manifest and cache while
+    # the history still records the old header digest. The verification pass
+    # must reject that stale history and point at the derive command.
+    local_header = next(sdk.rglob("isteamlocal.h"))
+    local_header.write_text(HEADER.replace("Ping", "Pong"), encoding="utf-8")
+    register_snapshot.register_snapshot(sdk, "local-one", manifest, cache)
+    expect_source_error(
+        lambda: run_history(
+            manifest, output, targets, ["--download-only"], cache
+        ),
+        "rerun tools/steam-tools.ps1 abi-history",
+    )
+
+    run_history(manifest, output, targets, ["--download"], cache)
+    refreshed = json.loads(output.read_text(encoding="utf-8"))["sources"][0]
+    require(
+        refreshed["headers"]["isteamlocal.h"]
+        == steam_sdk.header_digest(HEADER.replace("Ping", "Pong")),
+        refreshed,
+    )
+    require(
+        "Verified 1" in run_history(
+            manifest, output, targets, ["--download-only"], cache
+        ),
+        "refreshed history was not verified",
+    )
+
+    cached_header = cache / "local-one" / "isteamlocal.h"
+    cached_header.write_text("tampered", encoding="utf-8")
+    expect_source_error(
+        lambda: run_history(
+            manifest, output, targets, ["--download-only"], cache
+        ),
+        "failed integrity verification",
+    )
+
+    shutil.rmtree(cache / "local-one")
+    captured = run_history(manifest, output, targets, ["--download-only"], cache)
+    require("Verified 0" in captured, captured)
+    require(
+        "local-one" in captured and "skipped" in captured,
+        captured,
     )
 
 
@@ -1030,7 +1354,9 @@ def main():
         test_cache_integrity_and_downloads(temp)
         test_snapshot_header_inventories(temp)
         test_invalid_discovered_headers(temp)
-        test_download_only_skips_local_snapshots(temp)
+        test_download_only_verifies_local_snapshot_cache(temp)
+        test_download_only_rejects_stale_history(temp)
+        test_history_binding_and_local_cache(temp)
         test_register_rollback(temp)
         manifest = temp / "sdk-sources.json"
         cache = temp / "sdk-headers"

@@ -7,13 +7,21 @@ internal static unsafe partial class Injector
 {
     private const uint PAGE_EXECUTE_READWRITE = 0x40;
 
+    internal static bool IsHijackStubComplete(IntPtr hProcess, HijackCleanup cleanup)
+    {
+        byte done = 0;
+        return Native.ReadProcessMemory(hProcess, cleanup.FlagAddr, &done, 1, out _) && done == 1;
+    }
+
     // hijack: redirect the (suspended) target thread to a small rescue stub that
     // calls LoadLibraryW, then restores all VOLATILE registers ( GPRs, flags,
     // XMM0-5 and the x87 control word - XMM6-15 are nonvolatile and preserved by
     // the ABI-conforming callee ) and jumps back to the original instruction -
-    // the thread continues normally afterwards. A completion flag at the end of
-    // the stub lets the loader release stub + path block once the call has
-    // demonstrably run ( TryCompleteHijackCleanup ).
+    // the thread continues normally afterwards. A completion flag written
+    // right after LoadLibraryW returned ( before the optional startup-gate
+    // wait ) lets the loader accept the load and release the path block once
+    // the queued call has demonstrably run; the stub page is freed only after
+    // the loader verified the thread left it ( TryCompleteHijackCleanup ).
     private static bool TryHijack(
         IntPtr hProcess,
         int pid,
@@ -364,6 +372,15 @@ internal static unsafe partial class Injector
             B(0x48, 0xB8);
             U64((ulong)loadLibraryW.ToInt64()); // movabs rax, LoadLibraryW
             B(0xFF, 0xD0); // call rax ( rsp 16-aligned, shadow space present )
+            // Completion flag for the loader-side acceptance and cleanup. It is
+            // written right after LoadLibraryW returned ( the path block is
+            // consumed then ), BEFORE the optional startup gate keeps the
+            // thread parked - a target self-load at the same path must not be
+            // mistaken for the queued stub having run.
+            int flagOff = (int)s.Length;
+            B(0xC6, 0x05); // mov byte ptr [rip+disp32], 1
+            U32((uint)(flagAddr.ToInt64() - (stubMem.ToInt64() + flagOff + 7)));
+            B(0x01);
             // Optional startup gate: block the target thread until the loader's
             // deferred bootstrap has completed. The frame still has the aligned
             // stack and shadow space, and the volatile registers are already saved.
@@ -403,12 +420,6 @@ internal static unsafe partial class Injector
             B(0x5D); // pop rbp
             B(0x41, 0x5B, 0x41, 0x5A, 0x41, 0x59, 0x41, 0x58); // pop r11, r10, r9, r8
             B(0x5A, 0x59, 0x58); // pop rdx, rcx, rax
-            // Completion flag for the loader-side cleanup ( RIP-relative, so it
-            // works wherever the stub was allocated ). 'mov' leaves flags alone.
-            int flagOff = (int)s.Length;
-            B(0xC6, 0x05); // mov byte ptr [rip+disp32], 1
-            U32((uint)(flagAddr.ToInt64() - (stubMem.ToInt64() + flagOff + 7)));
-            B(0x01);
             B(0x9D); // popfq
             B(0xC3); // ret -> original instruction
         }
@@ -436,6 +447,10 @@ internal static unsafe partial class Injector
             B(0xB8);
             U32(unchecked((uint)loadLibraryW.ToInt32())); // mov eax, LoadLibraryW
             B(0xFF, 0xD0); // call eax (stdcall pops the argument)
+            // Completion flag: see the x64 note - written before the gate wait.
+            B(0xC6, 0x05); // mov byte ptr [abs32], 1
+            U32(unchecked((uint)flagAddr.ToInt32()));
+            B(0x01);
             if (waitHandle != IntPtr.Zero && waitFunction != IntPtr.Zero)
             {
                 B(0x68);
@@ -470,10 +485,6 @@ internal static unsafe partial class Injector
             B(0xF3, 0x0F, 0x6F, 0x7C, 0x24, 0x70); // movdqu xmm7, [esp+0x70]
             B(0x81, 0xC4, 0x84, 0x00, 0x00, 0x00); // add esp, 0x84
             B(0x61); // popad
-            // Completion flag ( absolute addressing is fine on x86 ).
-            B(0xC6, 0x05); // mov byte ptr [abs32], 1
-            U32(unchecked((uint)flagAddr.ToInt32()));
-            B(0x01);
             B(0x9D); // popfd
             B(0xC3); // ret -> original instruction
         }

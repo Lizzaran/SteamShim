@@ -308,8 +308,14 @@ downloads and without on-disk shellcode files:
 | `auto`    | `loadlib`, on method failure `nt`, `apc` ( then `hijack` only for a suspended startup / debug-stopped thread; a running target's auto chain stops at `apc` ) | Default; a definitive `LoadLibraryW` NULL in the target ( corrupt / wrong-bitness / dependency-missing DLL ) stops the chain at once and counts as failed injection; the previous real error is kept |
 | `loadlib` | `CreateRemoteThread` + `LoadLibraryW`               | The classic; returns the HMODULE |
 | `nt`      | `NtCreateThreadEx` + `LoadLibraryW`                 | Also works when CreateRemoteThread is blocked |
-| `apc`     | `QueueUserAPC2` (special user APC) / `QueueUserAPC` | With the suspended startup thread the DLL runs before the first instruction; a deferred load is accepted only as a NEW module instance at the EXACT injected path (a pre-existing same-named module/main EXE from another directory never counts and its path block is never released while the APC may still run). On a running thread success requires the module to be listed under the EXACT injected full path (a pre-existing same-named module from another directory does not count; an already-correctly-loaded module from that path is accepted explicitly); the UTF-16 path block is freed only after a NEW module instance at that path is confirmed, otherwise it is retained (the APC may still run at a later alertable wait). The target's hard-error mode stays suppressed for ALL queued APC loads of a pass and is restored by the loader only after every completion stub reported (or the bounded wait timed out); a stub that never executes therefore cannot keep the suppression active forever |
-| `hijack`  | Thread-context hijack with a register-saving stub    | Only for a suspended startup thread or a stopped debug-event thread; a live running thread is refused. No new thread; the stub saves/restores GPRs, flags, XMM0-5 (x64) or XMM0-7 (x86) and the x87 control word, then jumps back. A deferred startup-thread hijack load is accepted only as a NEW module instance at the EXACT injected path; the path block is released once the stub has run; the stub page itself is freed only after the loader has verified the thread left it ( otherwise it is retained, never freed under a live thread ) |
+| `apc`     | `QueueUserAPC2` (special user APC) / `QueueUserAPC` | Both the suspended startup-thread and the running-thread path queue an in-target completion stub: it calls LoadLibraryW and only then sets a completion flag. A deferred startup load is accepted only after that flag AND a NEW module instance at the EXACT injected path (a pre-existing same-named module/main EXE from another directory never counts; neither does a target self-load or a late auto-stage load that appeared before the queued APC completed), and its path block is never released before both. On a running thread success requires the completion flag AND the module listed under the EXACT injected full path (a pre-existing same-named module from another directory does not count; an already-correctly-loaded module from that path is accepted explicitly once the queued call confirmed completion); the UTF-16 path block is freed only after that completion, otherwise it is retained (the APC may still run at a later alertable wait). The target's hard-error mode stays suppressed for ALL queued APC loads of a pass: the loader waits (3 s) for every completion stub, and if any is still outstanding it keeps the suppression and relies on the shared target-side completion guard, which restores the captured mode after the LAST queued load returned. The loader keeps polling for a bounded deferred window to clean the stubs when they complete at a later alertable wait; if it exits first, the target-side guard still restores the mode and the stub pages stay mapped until the target exits - a pending or never-executing stub never lets a later load run under the restored 'Bad Image' dialog mode |
+| `hijack`  | Thread-context hijack with a register-saving stub    | Only for a suspended startup thread or a stopped debug-event thread; a live running thread is refused. No new thread; the stub saves/restores GPRs, flags, XMM0-5 (x64) or XMM0-7 (x86) and the x87 control word, then jumps back. The stub sets its completion flag right after LoadLibraryW returned (before its optional startup-gate wait). A deferred startup-thread hijack load is accepted only after that completion marker AND a NEW module instance at the EXACT injected path; the path block is released by the completion cleanup once the stub ran; the stub page itself is freed only after the loader has verified the thread left it ( otherwise it is retained, never freed under a live thread ) |
+
+Both `apc` paths refuse to queue an unverifiable APC: if the in-target
+completion stub cannot be prepared, that stage fails (the `auto` chain then
+tries the next method where one is available; a running target's chain ends at
+`apc`). The debug loop's `apc` stage uses the same completion stub and only
+accepts a new module instance after that flag was observed.
 
 `--method` (INI `Method`) is honored by the `--debug` loop as well: `loadlib`
 and `nt` run as a pending remote thread, `apc` and `hijack` use the stopped
@@ -317,12 +323,15 @@ debug-event thread; `auto` walks the same fallback chain ( a definitive
 `LoadLibraryW` NULL also stops that chain immediately ). Before the first
 injection attempt the target's `SetErrorMode` is set to
 `SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX` so a modal "Bad Image"
-system dialog cannot block the remote `LoadLibraryW` thread. For a pass with
-several running-thread APC loads it stays suppressed until every queued
-completion stub reported that `LoadLibraryW` returned; a stub that never
-executed (classic `QueueUserAPC` on a thread without alertable waits) counts
-as not outstanding after the bounded wait, and the loader then restores the
-captured mode itself.
+system dialog cannot block the remote `LoadLibraryW` thread. For running-thread
+APC loads the suppression is never lifted while a completion stub is
+outstanding: after the 3 s completion wait the loader keeps the quiet mode, a
+shared target-side guard restores the captured mode only after the last queued
+`LoadLibraryW` returned (even if the loader already exited), and the loader
+continues to poll for a bounded 20 s window to clean the stubs when they
+complete at a later alertable wait. A stub that never executes keeps the
+suppression active; it can therefore never cause a later load to run under the
+restored dialog mode.
 
 For `apc` and `hijack` on a suspended startup thread the loader inserts a
 per-DLL startup gate: the APC path queues a small wait stub after the `LoadLibraryW`
@@ -567,20 +576,41 @@ call), the effective `HideModule` source for the automatic direct-launch
 detach (sidecar-only detaches, loader-INI-only with a non-hiding sidecar does
 not), and the multi-DLL running-thread APC error-mode lifecycle: the target
 stays suppressed while the second (broken) DLL is still being loaded, the
-loader restores the captured mode after every completion stub reported, and a
-classic `QueueUserAPC` that never executes is counted as not outstanding after
-the bounded wait instead of keeping the suppression active forever.
+loader restores the captured mode after every completion stub reported. A
+classic `QueueUserAPC` that is still parked on a non-alertable thread when the
+3 s completion wait expires keeps the target suppressed; the target's later
+alertable wait runs the queued APC, the target-side completion guard restores
+the previous mode, and the loader cleans the completion stub up.
+Two further scenarios prove the queued-call completion rule: the target loads
+the DLL at the exact injected path itself while the queued classic APC is still
+parked, and an earlier `auto` loadlib/nt stage (held up by the target's loader
+lock) completes late after the loader already fell back to the running-thread
+APC. In both cases the new module instance must not be accepted and the path
+block must not be released before the queued completion flag; once the target
+becomes alertable the APC completes and the loader cleans up. Negative APC hook
+scenarios cover a forced thread ID from another process (rejected by a Toolhelp
+owner check; the foreign target stays alive) and the same hooks without the
+explicit test mode (ignored; the special user APC is used).
 The suite must be run **non-elevated**: with a real elevated token the trust
 policy correctly refuses the user-writable `artifacts\loader-dist` fixtures.
-Test-only hooks: `STEAMSHIM_LOADER_TEST_ELEVATED=1` forces the elevated policy
-on (never off), and `STEAMSHIM_LOADER_TEST_HIDDEN_MAP_NAME=<name>` redirects
-the per-process mapping name so the E2E suite can deterministically collide it
-with a pre-created mapping. `STEAMSHIM_LOADER_TEST_FORCE_CLASSIC_APC=1` makes
-the running-thread APC path use classic `QueueUserAPC` instead of
+Test-only hooks are **inert by default** in every build: a hook is honored only
+while the loader inherits `STEAMSHIM_LOADER_TEST_MODE=1` and does not run with a
+real elevated token. The E2E suite sets this mode for its loader processes;
+production runs leave it unset. `STEAMSHIM_LOADER_TEST_ELEVATED=1` forces the
+elevated policy on (never off), and `STEAMSHIM_LOADER_TEST_HIDDEN_MAP_NAME=<name>`
+redirects the per-process mapping name so the E2E suite can deterministically
+collide it with a pre-created mapping. `STEAMSHIM_LOADER_TEST_FORCE_CLASSIC_APC=1`
+makes the running-thread APC path use classic `QueueUserAPC` instead of
 `QueueUserAPC2`, so the suite can exercise an APC that is never delivered to a
 thread without alertable waits; `STEAMSHIM_LOADER_TEST_APC_THREAD_ID=<tid>`
 pins that APC to one exact target thread (used together with the test target's
-`-spinms` non-alertable CPU loop).
+`-spinms` non-alertable CPU loop). The forced thread ID must be proven by a
+Toolhelp thread snapshot to belong to the target PID; a foreign or unknown
+thread ID is refused before `OpenThread`/`QueueUserAPC`.
+`STEAMSHIM_LOADER_TEST_LOADLIB_TIMEOUT_MS=<ms>` lowers the loadlib/nt
+remote-thread wait (100..20000 ms, default 20000) so the suite can make an
+earlier auto stage time out and still load late after the loader switched to
+the APC.
 `STEAMSHIM_LOADER_TEST_TRUSTED_USER=1` is the companion for elevated fixture
 tests: **only** while elevation is simulated on a token that is not actually
 elevated, it accepts the invoking user's SID as a trusted owner and ACE

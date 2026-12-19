@@ -8,6 +8,8 @@
 # a private user-owned fixture directory can stand in for an
 # administrator-owned one while elevation is simulated (never honored by a
 # real elevated token).
+# The suite enables the loader's test-only hooks explicitly through
+# STEAMSHIM_LOADER_TEST_MODE=1; without it every hook is inert.
 
 param(
     [string]$Configuration = "Release",
@@ -51,6 +53,12 @@ if (-not (Test-Path $trustedSystemIni)) {
 }
 
 Initialize-NativeAotEnvironment
+
+# The loader's test-only environment hooks ( elevation simulation, forced APC
+# thread / classic path, loader-lock timeout override, ... ) are inert unless
+# this explicit mode is inherited by the loader process. The suite must run
+# NON-ELEVATED: a real elevated loader never honors these hooks.
+$env:STEAMSHIM_LOADER_TEST_MODE = '1'
 
 function Publish-Aot([string]$Project, [string]$Rid) {
     [void](Invoke-NativeAotPublish -RepositoryRoot $repo -Project $Project -Rid $Rid -Configuration $Configuration)
@@ -1889,11 +1897,20 @@ Invoke-Scenario 'SetErrorMode: multi-DLL running-thread APC keeps suppression ac
     'multi-apc-exit=4'
 ) -ExpectMarkers @('target_*.txt', 'bootstrap_*.txt', 'error_final_*.txt') -ExpectExitCode 4 -MaxSeconds 35
 
-# A classic QueueUserAPC that is never delivered ( the only target thread is
-# busy in a non-alertable CPU loop ) must not leave the target's hard-error
-# mode suppressed forever: after the bounded completion wait the loader
-# restores the captured mode and reports the unconfirmed stub.
-Invoke-Scenario 'SetErrorMode: running APC that never executes still restores the target mode' {
+function Get-MarkerTextByPid {
+    param([int]$ProcessId, [string]$Kind)
+    $file = Join-Path $markerDir "${Kind}_${ProcessId}.txt"
+    if (Test-Path -LiteralPath $file) { return (Get-Content -LiteralPath $file -Raw).Trim() }
+    return ''
+}
+
+# A classic QueueUserAPC queued on a non-alertable thread is still pending when
+# the loader's bounded completion wait expires. The loader must NOT restore the
+# target's hard-error mode then: the non-alertable phase ends with the quiet
+# mode still active, the queued APC runs at the later alertable wait, the
+# target-side completion guard restores the previous mode after the last load,
+# and the loader cleans the completion stub up.
+Invoke-Scenario 'SetErrorMode: classic APC after the 3 s wait keeps suppression until delayed execution' {
     $previousTrack = $env:LOADERTEST_TRACK_ERRORMODE
     $previousClassic = $env:STEAMSHIM_LOADER_TEST_FORCE_CLASSIC_APC
     $previousApcThread = $env:STEAMSHIM_LOADER_TEST_APC_THREAD_ID
@@ -1901,20 +1918,25 @@ Invoke-Scenario 'SetErrorMode: running APC that never executes still restores th
     $env:STEAMSHIM_LOADER_TEST_FORCE_CLASSIC_APC = '1'
     $target = $null
     try {
-        $target = Start-Process -FilePath (Join-Path $distTests64 'LoaderTestTarget.exe') -ArgumentList @('-spinms=14000', '-errormode=2') -PassThru -WindowStyle Hidden
-        $null = Wait-MarkerFile -Pattern 'error_initial_*.txt' -TimeoutMs 5000
-        $spinTid = Wait-MarkerFile -Pattern 'spintid_*.txt' -TimeoutMs 5000
+        $target = Start-Process -FilePath (Join-Path $distTests64 'LoaderTestTarget.exe') -ArgumentList @('-spinms=11000', '-alertablewait=500', '-errormode=2') -PassThru -WindowStyle Hidden
+        $null = Wait-MarkerFile -Pattern "error_initial_$($target.Id).txt" -TimeoutMs 5000
+        $spinTid = Wait-MarkerFile -Pattern "spintid_$($target.Id).txt" -TimeoutMs 5000
         if ($null -ne $spinTid) {
             $env:STEAMSHIM_LOADER_TEST_APC_THREAD_ID = (Get-Content $spinTid.FullName -Raw).Trim()
         }
-        Start-Sleep -Milliseconds 300
-        & $loader "--attach=$($target.Id)" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--method=apc' '--verbose'
+        Start-Sleep -Milliseconds 200
+        & $loader "--attach=$($target.Id)" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--method=apc' '--bootstrap=off' '--verbose'
         $attachExit = $LASTEXITCODE
         $finished = $target.WaitForExit(15000)
         Start-Sleep -Milliseconds 200
+        $spinMode = Get-ErrorModeMarkerValue 'spin'
         $final = Get-ErrorModeMarkerValue 'final'
-        Write-Output "classic-apc-exit=$attachExit classic-apc-target-finished=$finished classic-apc-final=$final"
+        $late = Get-MarkerTextByPid -ProcessId $target.Id -Kind 'lateapc'
+        Write-Output "classic-apc-exit=$attachExit classic-apc-target-finished=$finished"
+        Write-Output "classic-apc-spin-mode=$spinMode classic-apc-final=$final"
+        Write-Output "classic-apc-spin-suppressed=$($spinMode -eq 0x8001)"
         Write-Output "classic-apc-restored=$($final -eq 2)"
+        Write-Output "classic-apc-late-loaded=$($late -match 'loaded=True')"
         $global:LASTEXITCODE = $attachExit
     }
     finally {
@@ -1928,11 +1950,250 @@ Invoke-Scenario 'SetErrorMode: running APC that never executes still restores th
     }
 } -ExpectInOutput @(
     'SetErrorMode: 1 of 1 queued APC load(s)',
-    'did not confirm completion within',
+    'did not confirm completion within 3000 ms',
+    'keeping the target''s previous hard-error mode',
+    'confirmed completion after',
+    'APC load completion stub and flag were released after execution.',
     'only QUEUED',
     'classic-apc-target-finished=True',
-    'classic-apc-restored=True'
-) -ExpectAbsentInOutput @('Injected:') -ExpectMarkers @('target_*.txt', 'error_initial_*.txt', 'error_final_*.txt') -ExpectExitCode 4 -MaxSeconds 35
+    'classic-apc-spin-suppressed=True',
+    'classic-apc-restored=True',
+    'classic-apc-late-loaded=True'
+) -ExpectAbsentInOutput @('Injected:', 'was released after the module load was confirmed') -ExpectMarkers @('target_*.txt', 'error_initial_*.txt', 'error_spin_*.txt', 'error_final_*.txt', 'lateapc_*.txt') -ExpectExitCode 4 -MaxSeconds 35
+
+# The target loads the very DLL at the exact injected path itself while the
+# queued classic APC is still parked on its non-alertable thread. The new module
+# instance at the exact path must NOT be accepted ( and its path block must not
+# be released ) before the queued APC reported completion; the later alertable
+# wait runs the APC and the loader cleans up afterwards.
+Invoke-Scenario 'running-thread APC does not accept a target self-load before queued completion' {
+    $previousTrack = $env:LOADERTEST_TRACK_ERRORMODE
+    $previousClassic = $env:STEAMSHIM_LOADER_TEST_FORCE_CLASSIC_APC
+    $previousApcThread = $env:STEAMSHIM_LOADER_TEST_APC_THREAD_ID
+    $env:LOADERTEST_TRACK_ERRORMODE = '1'
+    $env:STEAMSHIM_LOADER_TEST_FORCE_CLASSIC_APC = '1'
+    $target = $null
+    $dll = Join-Path $distTests64 'LoaderTestDll.dll'
+    try {
+        $target = Start-Process -FilePath (Join-Path $distTests64 'LoaderTestTarget.exe') -ArgumentList @('-spinms=2000', "-selfload=$dll", '-holdms=6000', '-alertablewait=500', '-errormode=2') -PassThru -WindowStyle Hidden
+        $null = Wait-MarkerFile -Pattern "error_initial_$($target.Id).txt" -TimeoutMs 5000
+        $spinTid = Wait-MarkerFile -Pattern "spintid_$($target.Id).txt" -TimeoutMs 5000
+        if ($null -ne $spinTid) {
+            $env:STEAMSHIM_LOADER_TEST_APC_THREAD_ID = (Get-Content $spinTid.FullName -Raw).Trim()
+        }
+        Start-Sleep -Milliseconds 200
+        & $loader "--attach=$($target.Id)" "--dll=$dll" '--method=apc' '--bootstrap=off' '--verbose'
+        $attachExit = $LASTEXITCODE
+        $finished = $target.WaitForExit(15000)
+        Start-Sleep -Milliseconds 200
+        $selfLoad = Get-MarkerTextByPid -ProcessId $target.Id -Kind 'selfload'
+        $late = Get-MarkerTextByPid -ProcessId $target.Id -Kind 'lateapc'
+        $spinMode = Get-ErrorModeMarkerValue 'spin'
+        $final = Get-ErrorModeMarkerValue 'final'
+        Write-Output "selfload-module=$selfLoad"
+        Write-Output "selfload-ok=$($selfLoad -match 'module=0x[1-9A-Fa-f]')"
+        Write-Output "selfload-spin-suppressed=$($spinMode -eq 0x8001)"
+        Write-Output "selfload-restored=$($final -eq 2)"
+        Write-Output "selfload-late-loaded=$($late -match 'loaded=True')"
+        Write-Output "selfload-exit=$attachExit selfload-target-finished=$finished"
+        $global:LASTEXITCODE = $attachExit
+    }
+    finally {
+        if ($null -ne $target) { try { if (-not $target.HasExited) { Stop-Process -Id $target.Id -Force -ErrorAction SilentlyContinue } } catch {} }
+        if ($null -eq $previousTrack) { Remove-Item Env:LOADERTEST_TRACK_ERRORMODE -ErrorAction SilentlyContinue }
+        else { $env:LOADERTEST_TRACK_ERRORMODE = $previousTrack }
+        if ($null -eq $previousClassic) { Remove-Item Env:STEAMSHIM_LOADER_TEST_FORCE_CLASSIC_APC -ErrorAction SilentlyContinue }
+        else { $env:STEAMSHIM_LOADER_TEST_FORCE_CLASSIC_APC = $previousClassic }
+        if ($null -eq $previousApcThread) { Remove-Item Env:STEAMSHIM_LOADER_TEST_APC_THREAD_ID -ErrorAction SilentlyContinue }
+        else { $env:STEAMSHIM_LOADER_TEST_APC_THREAD_ID = $previousApcThread }
+    }
+} -ExpectInOutput @(
+    'is listed at the injected path',
+    'waiting for the queued call before accepting the load or releasing its path block',
+    'is loaded from the injected path',
+    'but the queued APC did not confirm completion within the verification window',
+    'the APC path block is retained',
+    'is retained because execution of the APC was not confirmed',
+    'all 1 queued APC load(s)',
+    'APC load completion stub and flag were released after execution.',
+    'selfload-ok=True',
+    'selfload-spin-suppressed=True',
+    'selfload-restored=True',
+    'selfload-late-loaded=True',
+    'selfload-exit=4',
+    'selfload-target-finished=True'
+) -ExpectAbsentInOutput @('Injected:', 'was released after the module load was confirmed') -ExpectMarkers @('target_*.txt', 'selfload_*.txt', 'lateapc_*.txt', 'error_spin_*.txt', 'error_final_*.txt') -ExpectExitCode 4 -MaxSeconds 30
+
+# An earlier automatic loadlib/nt stage that timed out still completes its
+# delayed LoadLibraryW after the loader fell back to the queued APC. The new
+# module instance from that earlier stage must not be accepted as an APC
+# success while the queued completion flag is still unset; the target only
+# becomes alertable after the verification window, so the queued APC completion
+# is observed later and the loader cleans up.
+Invoke-Scenario 'auto pre-stage load that completes late is not accepted before queued APC completion' {
+    $previousClassic = $env:STEAMSHIM_LOADER_TEST_FORCE_CLASSIC_APC
+    $previousApcThread = $env:STEAMSHIM_LOADER_TEST_APC_THREAD_ID
+    $previousTimeout = $env:STEAMSHIM_LOADER_TEST_LOADLIB_TIMEOUT_MS
+    $env:STEAMSHIM_LOADER_TEST_FORCE_CLASSIC_APC = '1'
+    $env:STEAMSHIM_LOADER_TEST_LOADLIB_TIMEOUT_MS = '1000'
+    $target = $null
+    try {
+        # The target holds the loader lock on purpose so the earlier loadlib/nt
+        # stages time out while their remote threads stay pending. The held
+        # lock also blocks a new remote thread's startup (the error-mode
+        # suppression thread), so this scenario observes only the load
+        # acceptance path and not the error-mode lifecycle.
+        $target = Start-Process -FilePath (Join-Path $distTests64 'LoaderTestTarget.exe') -ArgumentList @('-lockloader=6000', '-holdms=6000', '-alertablewait=500') -PassThru -WindowStyle Hidden
+        $spinTid = Wait-MarkerFile -Pattern "spintid_$($target.Id).txt" -TimeoutMs 5000
+        $lockMarker = Wait-MarkerFile -Pattern "lock_$($target.Id).txt" -TimeoutMs 5000
+        $lockText = if ($null -ne $lockMarker) { (Get-Content $lockMarker.FullName -Raw).Trim() } else { '' }
+        if ($null -ne $spinTid) {
+            $env:STEAMSHIM_LOADER_TEST_APC_THREAD_ID = (Get-Content $spinTid.FullName -Raw).Trim()
+        }
+        & $loader "--attach=$($target.Id)" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--method=auto' '--bootstrap=off' '--verbose'
+        $attachExit = $LASTEXITCODE
+        $finished = $target.WaitForExit(15000)
+        Start-Sleep -Milliseconds 200
+        $late = Get-MarkerTextByPid -ProcessId $target.Id -Kind 'lateapc'
+        Write-Output "auto-lock-held=$($lockText -match 'held=True')"
+        Write-Output "auto-late-loaded=$($late -match 'loaded=True')"
+        Write-Output "auto-exit=$attachExit auto-target-finished=$finished"
+        $global:LASTEXITCODE = $attachExit
+    }
+    finally {
+        if ($null -ne $target) { try { if (-not $target.HasExited) { Stop-Process -Id $target.Id -Force -ErrorAction SilentlyContinue } } catch {} }
+        if ($null -eq $previousClassic) { Remove-Item Env:STEAMSHIM_LOADER_TEST_FORCE_CLASSIC_APC -ErrorAction SilentlyContinue }
+        else { $env:STEAMSHIM_LOADER_TEST_FORCE_CLASSIC_APC = $previousClassic }
+        if ($null -eq $previousApcThread) { Remove-Item Env:STEAMSHIM_LOADER_TEST_APC_THREAD_ID -ErrorAction SilentlyContinue }
+        else { $env:STEAMSHIM_LOADER_TEST_APC_THREAD_ID = $previousApcThread }
+        if ($null -eq $previousTimeout) { Remove-Item Env:STEAMSHIM_LOADER_TEST_LOADLIB_TIMEOUT_MS -ErrorAction SilentlyContinue }
+        else { $env:STEAMSHIM_LOADER_TEST_LOADLIB_TIMEOUT_MS = $previousTimeout }
+    }
+} -ExpectInOutput @(
+    'Method loadlib failed',
+    'trying nt as fallback',
+    'Method nt failed',
+    'trying apc as fallback',
+    'is listed at the injected path',
+    'waiting for the queued call before accepting the load or releasing its path block',
+    'is loaded from the injected path',
+    'but the queued APC did not confirm completion within the verification window',
+    'the APC path block is retained',
+    'is retained because execution of the APC was not confirmed',
+    'auto-lock-held=True',
+    'auto-late-loaded=True',
+    'auto-exit=4',
+    'auto-target-finished=True'
+) -ExpectAbsentInOutput @('Injected:', 'was released after the module load was confirmed') -ExpectMarkers @('target_*.txt', 'lock_*.txt', 'unlock_*.txt', 'lateapc_*.txt') -ExpectExitCode 4 -MaxSeconds 30
+
+# A forced APC thread ID that belongs to a different process must be rejected
+# before OpenThread/QueueUserAPC; the foreign target has to stay alive and
+# untouched, and the injection target's mode must be restored.
+Invoke-Scenario 'forced APC thread ID from another process is rejected' {
+    $previousTrack = $env:LOADERTEST_TRACK_ERRORMODE
+    $previousClassic = $env:STEAMSHIM_LOADER_TEST_FORCE_CLASSIC_APC
+    $previousApcThread = $env:STEAMSHIM_LOADER_TEST_APC_THREAD_ID
+    $env:LOADERTEST_TRACK_ERRORMODE = '1'
+    $env:STEAMSHIM_LOADER_TEST_FORCE_CLASSIC_APC = '1'
+    $foreign = $null
+    $target = $null
+    try {
+        $foreign = Start-Process -FilePath (Join-Path $distTests64 'LoaderTestTarget.exe') -ArgumentList @('-spinms=2500', '-alertablewait=1000', '-errormode=2') -PassThru -WindowStyle Hidden
+        $null = Wait-MarkerFile -Pattern "spintid_$($foreign.Id).txt" -TimeoutMs 5000
+        $foreignTid = (Get-Content (Join-Path $markerDir "spintid_$($foreign.Id).txt") -Raw).Trim()
+        $target = Start-Process -FilePath (Join-Path $distTests64 'LoaderTestTarget.exe') -ArgumentList @('-waitlong', '-errormode=2') -PassThru -WindowStyle Hidden
+        $null = Wait-MarkerFile -Pattern "target_$($target.Id).txt" -TimeoutMs 5000
+        $null = Wait-MarkerFile -Pattern "error_initial_$($target.Id).txt" -TimeoutMs 5000
+        $env:STEAMSHIM_LOADER_TEST_APC_THREAD_ID = $foreignTid
+        & $loader "--attach=$($target.Id)" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--method=apc' '--verify' '--bootstrap=off' '--verbose'
+        $attachExit = $LASTEXITCODE
+        $foreignFinished = $foreign.WaitForExit(10000)
+        $foreignExit = if ($foreignFinished) { $foreign.ExitCode } else { -1 }
+        Start-Sleep -Milliseconds 400
+        $targetFinal = Get-MarkerTextByPid -ProcessId $target.Id -Kind 'error_final'
+        $foreignFinal = Get-MarkerTextByPid -ProcessId $foreign.Id -Kind 'error_final'
+        Write-Output "foreign-tid-exit=$attachExit foreign-tid-foreign-finished=$foreignFinished foreign-tid-foreign-exit=$foreignExit"
+        Write-Output "foreign-tid-target-restored=$($targetFinal -eq '2')"
+        Write-Output "foreign-tid-foreign-restored=$($foreignFinal -eq '2')"
+        $global:LASTEXITCODE = $attachExit
+    }
+    finally {
+        if ($null -ne $foreign) { try { if (-not $foreign.HasExited) { Stop-Process -Id $foreign.Id -Force -ErrorAction SilentlyContinue } } catch {} }
+        if ($null -ne $target) { try { if (-not $target.HasExited) { Stop-Process -Id $target.Id -Force -ErrorAction SilentlyContinue } } catch {} }
+        if ($null -eq $previousTrack) { Remove-Item Env:LOADERTEST_TRACK_ERRORMODE -ErrorAction SilentlyContinue }
+        else { $env:LOADERTEST_TRACK_ERRORMODE = $previousTrack }
+        if ($null -eq $previousClassic) { Remove-Item Env:STEAMSHIM_LOADER_TEST_FORCE_CLASSIC_APC -ErrorAction SilentlyContinue }
+        else { $env:STEAMSHIM_LOADER_TEST_FORCE_CLASSIC_APC = $previousClassic }
+        if ($null -eq $previousApcThread) { Remove-Item Env:STEAMSHIM_LOADER_TEST_APC_THREAD_ID -ErrorAction SilentlyContinue }
+        else { $env:STEAMSHIM_LOADER_TEST_APC_THREAD_ID = $previousApcThread }
+    }
+} -ExpectInOutput @(
+    'does not belong to target PID',
+    'refusing to queue an APC into another process',
+    'foreign-tid-exit=4',
+    'foreign-tid-foreign-finished=True',
+    'foreign-tid-foreign-exit=0',
+    'foreign-tid-target-restored=True',
+    'foreign-tid-foreign-restored=True'
+) -ExpectAbsentInOutput @('Injected:', 'QueueUserAPC2 (special user APC)', 'classic QueueUserAPC') -ExpectMarkers @('target_*.txt', 'error_initial_*.txt', 'error_spin_*.txt', 'error_final_*.txt', 'lateapc_*.txt') -ExpectExitCode 4 -MaxSeconds 25
+
+# Without the explicit test mode the same environment hooks are inert: the
+# forced foreign thread ID and the forced classic path are both ignored, the
+# loader uses a target thread and the special user APC, and the foreign target
+# stays untouched. ( This suite globally enables the test mode; this scenario
+# removes it for the launched loader process only. )
+Invoke-Scenario 'APC test hooks are inert without the explicit test mode' {
+    $previousMode = $env:STEAMSHIM_LOADER_TEST_MODE
+    $previousTrack = $env:LOADERTEST_TRACK_ERRORMODE
+    $previousClassic = $env:STEAMSHIM_LOADER_TEST_FORCE_CLASSIC_APC
+    $previousApcThread = $env:STEAMSHIM_LOADER_TEST_APC_THREAD_ID
+    $env:LOADERTEST_TRACK_ERRORMODE = '1'
+    $foreign = $null
+    $target = $null
+    try {
+        $foreign = Start-Process -FilePath (Join-Path $distTests64 'LoaderTestTarget.exe') -ArgumentList @('-spinms=3000', '-alertablewait=1000', '-errormode=2') -PassThru -WindowStyle Hidden
+        $null = Wait-MarkerFile -Pattern "spintid_$($foreign.Id).txt" -TimeoutMs 5000
+        $foreignTid = (Get-Content (Join-Path $markerDir "spintid_$($foreign.Id).txt") -Raw).Trim()
+        $target = Start-Process -FilePath (Join-Path $distTests64 'LoaderTestTarget.exe') -ArgumentList @('-waitlong', '-errormode=2') -PassThru -WindowStyle Hidden
+        $null = Wait-MarkerFile -Pattern "target_$($target.Id).txt" -TimeoutMs 5000
+        $null = Wait-MarkerFile -Pattern "error_initial_$($target.Id).txt" -TimeoutMs 5000
+        Remove-Item Env:STEAMSHIM_LOADER_TEST_MODE -ErrorAction SilentlyContinue
+        $env:STEAMSHIM_LOADER_TEST_FORCE_CLASSIC_APC = '1'
+        $env:STEAMSHIM_LOADER_TEST_APC_THREAD_ID = $foreignTid
+        & $loader "--attach=$($target.Id)" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--method=apc' '--verify' '--bootstrap=off' '--verbose'
+        $attachExit = $LASTEXITCODE
+        $foreignFinished = $foreign.WaitForExit(10000)
+        $foreignExit = if ($foreignFinished) { $foreign.ExitCode } else { -1 }
+        Start-Sleep -Milliseconds 400
+        $targetFinal = Get-MarkerTextByPid -ProcessId $target.Id -Kind 'error_final'
+        $foreignFinal = Get-MarkerTextByPid -ProcessId $foreign.Id -Kind 'error_final'
+        Write-Output "hook-off-exit=$attachExit"
+        Write-Output "hook-off-target-restored=$($targetFinal -eq '2')"
+        Write-Output "hook-off-foreign-finished=$foreignFinished"
+        Write-Output "hook-off-foreign-exit=$foreignExit"
+        Write-Output "hook-off-foreign-restored=$($foreignFinal -eq '2')"
+        $global:LASTEXITCODE = $attachExit
+    }
+    finally {
+        if ($null -ne $foreign) { try { if (-not $foreign.HasExited) { Stop-Process -Id $foreign.Id -Force -ErrorAction SilentlyContinue } } catch {} }
+        if ($null -ne $target) { try { if (-not $target.HasExited) { Stop-Process -Id $target.Id -Force -ErrorAction SilentlyContinue } } catch {} }
+        if ($null -eq $previousMode) { Remove-Item Env:STEAMSHIM_LOADER_TEST_MODE -ErrorAction SilentlyContinue }
+        else { $env:STEAMSHIM_LOADER_TEST_MODE = $previousMode }
+        if ($null -eq $previousTrack) { Remove-Item Env:LOADERTEST_TRACK_ERRORMODE -ErrorAction SilentlyContinue }
+        else { $env:LOADERTEST_TRACK_ERRORMODE = $previousTrack }
+        if ($null -eq $previousClassic) { Remove-Item Env:STEAMSHIM_LOADER_TEST_FORCE_CLASSIC_APC -ErrorAction SilentlyContinue }
+        else { $env:STEAMSHIM_LOADER_TEST_FORCE_CLASSIC_APC = $previousClassic }
+        if ($null -eq $previousApcThread) { Remove-Item Env:STEAMSHIM_LOADER_TEST_APC_THREAD_ID -ErrorAction SilentlyContinue }
+        else { $env:STEAMSHIM_LOADER_TEST_APC_THREAD_ID = $previousApcThread }
+    }
+} -ExpectInOutput @(
+    'QueueUserAPC2 (special user APC)',
+    'hook-off-exit=0',
+    'hook-off-target-restored=True',
+    'hook-off-foreign-finished=True',
+    'hook-off-foreign-exit=0',
+    'hook-off-foreign-restored=True'
+) -ExpectAbsentInOutput @('classic QueueUserAPC', 'does not belong to target PID') -ExpectMarkers @('target_*.txt', 'error_spin_*.txt', 'lateapc_*.txt', 'error_final_*.txt') -ExpectExitCode 0 -MaxSeconds 25
 
 [void][LoaderTestErrorMode]::SetErrorMode($previousErrorMode)
 

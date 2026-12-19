@@ -105,6 +105,10 @@ def load_manifest(path):
             raise SourceError(
                 f"{path}: local snapshot {label!r} must have local: true"
             )
+        if local is True and snapshot.get("commit") is not None:
+            raise SourceError(
+                f"{path}: local snapshot {label!r} must not record a commit"
+            )
         entry_headers = snapshot.get("headers")
         if entry_headers is not None:
             if (
@@ -253,9 +257,16 @@ def verify_cached_snapshot(label, directory, manifest, snapshot):
     if isinstance(manifest_files, dict) and manifest_files:
         expected = dict(manifest_files)
         if metadata is not None and not metadata_matches(metadata, snapshot, label):
+            if snapshot.get("local") is True:
+                remediation = (
+                    "the local snapshot cache is stale; re-register the snapshot "
+                    "or remove its cache, then rerun the ABI history"
+                )
+            else:
+                remediation = "rerun the download"
             raise SourceError(
                 f"{label}: cached snapshot provenance does not match the manifest "
-                "commit or header hashes; rerun the download"
+                f"commit or header hashes; {remediation}"
             )
     else:
         if metadata is None or not metadata_matches(metadata, snapshot, label):
@@ -278,3 +289,161 @@ def verify_cached_snapshot(label, directory, manifest, snapshot):
                 f"{label}: cached header {name} failed integrity verification"
             )
     return header_names
+
+
+def validate_history_sources(manifest, sources, context="ABI history sources"):
+    """Bind the history ``sources`` list to the current snapshot manifest.
+
+    Every manifest snapshot must be represented by exactly one history source
+    with the same commit (archive entries) or without a commit and marked
+    local (local entries), the same per-header SHA-256 digests and no missing
+    or additional headers. The order is part of the evidence because the
+    derived interface lists and layout baselines follow manifest order.
+    """
+    if not isinstance(sources, list):
+        raise SourceError(f"{context}: sources must be a list")
+    records = {}
+    order = []
+    for index, source in enumerate(sources):
+        if not isinstance(source, dict):
+            raise SourceError(
+                f"{context}: invalid source entry at index {index}: {source!r}"
+            )
+        label = source.get("label")
+        if not isinstance(label, str) or not label:
+            raise SourceError(
+                f"{context}: source entry at index {index} has no label"
+            )
+        if label in records:
+            raise SourceError(f"{context}: duplicate source label {label!r}")
+        headers = source.get("headers")
+        if not isinstance(headers, dict) or not headers:
+            raise SourceError(
+                f"{context}: source {label!r} must record a non-empty header "
+                "hash map"
+            )
+        for name, digest in headers.items():
+            validate_header_name(name, f"{context}: source {label!r}")
+            if not isinstance(digest, str) or not SHA256_HEX.fullmatch(digest):
+                raise SourceError(
+                    f"{context}: source {label!r} has an invalid digest for "
+                    f"{name!r}"
+                )
+        local = source.get("local")
+        if local is not None and not isinstance(local, bool):
+            raise SourceError(
+                f"{context}: source {label!r} local flag must be a boolean"
+            )
+        commit = source.get("commit")
+        if commit is not None and (not isinstance(commit, str) or not commit):
+            raise SourceError(
+                f"{context}: source {label!r} commit must be a non-empty string"
+            )
+        if local is True and commit is not None:
+            raise SourceError(
+                f"{context}: local source {label!r} must not record a commit"
+            )
+        records[label] = source
+        order.append(label)
+
+    manifest_entries = {
+        snapshot["label"]: snapshot for snapshot in manifest["snapshots"]
+    }
+    manifest_order = [snapshot["label"] for snapshot in manifest["snapshots"]]
+    problems = []
+    missing = [label for label in manifest_order if label not in records]
+    extra = [label for label in order if label not in manifest_entries]
+    if missing:
+        problems.append(
+            "manifest snapshot"
+            + ("s" if len(missing) > 1 else "")
+            + " "
+            + ", ".join(repr(label) for label in missing)
+            + (" are" if len(missing) > 1 else " is")
+            + " missing from the history sources"
+        )
+    if extra:
+        problems.append(
+            "history source"
+            + ("s" if len(extra) > 1 else "")
+            + " "
+            + ", ".join(repr(label) for label in extra)
+            + (" match" if len(extra) > 1 else " matches")
+            + " no snapshot in sdk-sources.json"
+        )
+    for label in manifest_order:
+        snapshot = manifest_entries[label]
+        source = records.get(label)
+        if source is None:
+            continue
+        files = snapshot.get("files")
+        if not isinstance(files, dict) or not files:
+            problems.append(
+                f"manifest snapshot {label!r} records no per-file header hashes"
+            )
+            files = {}
+        declared = snapshot_headers(manifest, snapshot)
+        unhashed = [name for name in declared if name not in files]
+        if unhashed:
+            problems.append(
+                f"manifest snapshot {label!r} declares "
+                + ", ".join(repr(name) for name in unhashed)
+                + " without a recorded hash"
+            )
+        history_headers = source["headers"]
+        for name in sorted(set(files) - set(history_headers)):
+            problems.append(
+                f"manifest snapshot {label!r} header {name!r} is missing from "
+                "the history source"
+            )
+        for name in sorted(set(history_headers) - set(files)):
+            problems.append(
+                f"history source {label!r} records header {name!r} that the "
+                "manifest does not list"
+            )
+        for name in sorted(set(files) & set(history_headers)):
+            if files[name] != history_headers[name]:
+                problems.append(
+                    f"snapshot {label!r} header {name!r} history digest "
+                    f"{history_headers[name]} does not match manifest digest "
+                    f"{files[name]}"
+                )
+        if snapshot.get("local") is True:
+            if source.get("commit") is not None:
+                problems.append(
+                    f"manifest snapshot {label!r} is local without a commit, "
+                    "but the history source records commit "
+                    f"{source['commit']!r}"
+                )
+            elif source.get("local") is not True:
+                problems.append(
+                    f"manifest snapshot {label!r} is local without a commit, "
+                    "but the history source is not marked local"
+                )
+        else:
+            manifest_commit = snapshot.get("commit")
+            history_commit = source.get("commit")
+            if source.get("local") is True:
+                problems.append(
+                    f"history source {label!r} is marked local, but the manifest "
+                    f"pins commit {manifest_commit!r}"
+                )
+            elif history_commit is None:
+                problems.append(
+                    f"history source {label!r} has no commit, but the manifest "
+                    f"pins commit {manifest_commit!r}"
+                )
+            elif history_commit != manifest_commit:
+                problems.append(
+                    f"history source {label!r} commit {history_commit!r} does "
+                    f"not match manifest commit {manifest_commit!r}"
+                )
+    if not missing and not extra and order != manifest_order:
+        problems.append(
+            "history source order "
+            + ", ".join(repr(label) for label in order)
+            + " does not match the manifest snapshot order "
+            + ", ".join(repr(label) for label in manifest_order)
+        )
+    if problems:
+        raise SourceError(f"{context}: " + "; ".join(problems))

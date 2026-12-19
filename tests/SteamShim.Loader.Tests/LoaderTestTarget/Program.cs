@@ -18,6 +18,24 @@ internal static class Program
     [DllImport("kernel32.dll")]
     private static extern uint GetCurrentThreadId();
 
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern uint SleepEx(uint milliseconds, bool alertable);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern IntPtr LoadLibraryW(string path);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern IntPtr GetModuleHandleW(string? name);
+
+    // Used only by the loader-lock scenario: hold the process loader lock while
+    // an earlier loadlib/nt injection stage is still pending, then let the
+    // delayed load complete without ever becoming an APC success on its own.
+    [DllImport("ntdll.dll")]
+    private static extern int LdrLockLoaderLock(uint flags, out uint disposition, out UIntPtr cookie);
+
+    [DllImport("ntdll.dll")]
+    private static extern int LdrUnlockLoaderLock(uint flags, UIntPtr cookie);
+
     private static int Main(string[] args)
     {
         string dir = Path.Combine(Path.GetTempPath(), "SteamShim.Loader.Tests");
@@ -35,6 +53,16 @@ internal static class Program
         // still alive.
         bool trackErrorMode = Environment.GetEnvironmentVariable("LOADERTEST_TRACK_ERRORMODE") == "1";
         int spinMs = ParseMillisecondsArg(args, "-spinms=");
+        int holdMs = ParseMillisecondsArg(args, "-holdms=");
+        int alertableWaitMs = ParseMillisecondsArg(args, "-alertablewait=");
+        int lockLoaderMs = ParseMillisecondsArg(args, "-lockloader=");
+        string? selfLoadPath = ParseStringArg(args, "-selfload=");
+        bool spinMode =
+            spinMs > 0
+            || holdMs > 0
+            || alertableWaitMs > 0
+            || lockLoaderMs > 0
+            || !string.IsNullOrEmpty(selfLoadPath);
         if (trackErrorMode)
         {
             WriteErrorModeMarker(dir, "initial", GetErrorMode());
@@ -58,7 +86,7 @@ internal static class Program
                     SetErrorMode(parsed);
                 }
             }
-            if (spinMs <= 0)
+            if (!spinMode)
             {
                 var tracker = new Thread(() =>
                 {
@@ -82,20 +110,92 @@ internal static class Program
             }
         }
 
-        // -spinms keeps the main thread in a non-alertable CPU loop. A classic
-        // QueueUserAPC is never delivered there; the spin ends with a final
-        // error-mode snapshot instead of a background tracker thread, so a
-        // loader under test can be observed restoring the target's mode.
-        if (spinMs > 0)
+        // The spin modes keep the main thread in a non-alertable CPU loop. A
+        // classic QueueUserAPC is never delivered there; the main thread reports
+        // its error mode before and after an optional later alertable wait, so a
+        // loader under test can be observed keeping the suppression until the
+        // queued APC actually ran.
+        if (spinMode)
         {
             File.WriteAllText(
                 Path.Combine(dir, $"spintid_{Environment.ProcessId}.txt"),
                 GetCurrentThreadId().ToString(CultureInfo.InvariantCulture)
             );
-            var spin = Stopwatch.StartNew();
-            while (spin.ElapsedMilliseconds < spinMs)
+
+            void SpinWaitFor(int milliseconds)
             {
-                Thread.SpinWait(2000);
+                if (milliseconds <= 0)
+                {
+                    return;
+                }
+                var spin = Stopwatch.StartNew();
+                while (spin.ElapsedMilliseconds < milliseconds)
+                {
+                    Thread.SpinWait(2000);
+                }
+            }
+
+            // Optional: hold the process loader lock for a bounded time. An
+            // earlier loadlib/nt remote thread of the loader blocks on it and
+            // may complete its LoadLibraryW only after the injection stage
+            // already timed out and fell back to the APC.
+            bool loaderLockHeld = false;
+            UIntPtr loaderLockCookie = UIntPtr.Zero;
+            if (lockLoaderMs > 0)
+            {
+                int lockStatus = LdrLockLoaderLock(0, out _, out loaderLockCookie);
+                loaderLockHeld = lockStatus == 0;
+                File.WriteAllText(
+                    Path.Combine(dir, $"lock_{Environment.ProcessId}.txt"),
+                    $"status={lockStatus} held={loaderLockHeld}"
+                );
+            }
+
+            SpinWaitFor(spinMs);
+            if (loaderLockHeld)
+            {
+                SpinWaitFor(lockLoaderMs);
+                int unlockStatus = LdrUnlockLoaderLock(0, loaderLockCookie);
+                loaderLockHeld = false;
+                File.WriteAllText(
+                    Path.Combine(dir, $"unlock_{Environment.ProcessId}.txt"),
+                    $"status={unlockStatus}"
+                );
+            }
+
+            if (!string.IsNullOrEmpty(selfLoadPath))
+            {
+                // Target self-load at the exact injected path, while the queued
+                // classic APC is still parked on this non-alertable thread.
+                IntPtr selfLoaded = LoadLibraryW(selfLoadPath);
+                File.WriteAllText(
+                    Path.Combine(dir, $"selfload_{Environment.ProcessId}.txt"),
+                    $"module=0x{selfLoaded.ToInt64():X}"
+                );
+            }
+
+            SpinWaitFor(holdMs);
+            if (trackErrorMode)
+            {
+                // Snapshot at the end of the non-alertable phase: a loader that
+                // restored the hard-error mode on its bounded timeout would
+                // show the old mode here instead of the quiet mode.
+                WriteErrorModeMarker(dir, "spin", GetErrorMode());
+            }
+            if (alertableWaitMs > 0)
+            {
+                // A classic APC is delivered here. The queued completion stub
+                // has to restore the target's previous error mode only after its
+                // LoadLibraryW returned.
+                SleepEx((uint)alertableWaitMs, true);
+                bool lateLoaded = GetModuleHandleW("LoaderTestDll.dll") != IntPtr.Zero;
+                File.WriteAllText(
+                    Path.Combine(dir, $"lateapc_{Environment.ProcessId}.txt"),
+                    $"loaded={lateLoaded} errorMode={GetErrorMode().ToString(CultureInfo.InvariantCulture)}"
+                );
+                // Give the loader a moment to observe the completion flag, clean
+                // the completion stub and finish its own restore.
+                Thread.Sleep(500);
             }
             if (trackErrorMode)
             {
@@ -165,6 +265,22 @@ internal static class Program
             }
         }
         return 0;
+    }
+
+    private static string? ParseStringArg(string[] args, string prefix)
+    {
+        foreach (string arg in args)
+        {
+            if (arg.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                string value = arg[prefix.Length..].Trim().Trim('"');
+                if (value.Length > 0)
+                {
+                    return value;
+                }
+            }
+        }
+        return null;
     }
 
     private static void WriteErrorModeMarker(string dir, string kind, uint mode)
