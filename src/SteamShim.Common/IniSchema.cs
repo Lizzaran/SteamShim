@@ -21,17 +21,11 @@ public static class IniSchema
         "AppTicket",
     ];
 
-    // Retain the public array for callers without sharing its mutable storage with readers.
-    public static readonly string[] InterfaceKeys = [.. SupportedInterfaces];
-
     public static bool IsValidMethod(string? value) =>
         Methods.Contains(value, StringComparer.OrdinalIgnoreCase);
 
     public static bool IsValidBool(string? value) =>
         value?.Trim().ToLowerInvariant() is "true" or "false" or "1" or "0" or "yes" or "no" or "on" or "off";
-
-    /// <summary>Boolean INI representation (canonical: true/false).</summary>
-    public static string ToIni(bool value) => value ? "true" : "false";
 
     // The editor accepts the on/off spelling and always writes the canonical true/false.
     public static bool FromIni(string? value) =>

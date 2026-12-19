@@ -212,11 +212,12 @@ never opens a competing session during startup.
   zero legacy tables in active duty
 - **Flat slot registry ( automatic )**: `tools/internal/generate_flat_registry.py`
   extracts (interface, method) -> vtable slot fully automatically from the
-  flat export thunks of real steam_api64.dll versions ( dispens8/disp32 JMP
+  flat export thunks of real steam_api64.dll versions ( disp8/disp32 JMP
   patterns ). The overlay takes over an emulated slot N only when the
   registry confirms against the family pin that N means the same method
   there - layout shifts between versions can therefore no longer produce
-  mis-wiring
+  mis-wiring. The checked-in slot evidence lives in
+  `build/metadata/flat-registry-pyramids.json`
 - **Live slot registry ( `Bootstrap/RuntimeSlotRegistry.cs` )**: the same
   thunk analysis runs AT RUNTIME in the game process against the GAME's
   loaded steam_api64.dll ( export table + byte-pattern scan + family pins
@@ -271,12 +272,6 @@ never opens a competing session during startup.
   process instance ( PID + creation time ) and only accepts a fully qualified
   `steam_appid.txt` path / its `.steamshim-bak` sibling. A leftover backup from
   a crashed previous run is recovered automatically before the next launch.
-- **Automatic intercept registry**: `tools/internal/generate_flat_registry.py`
-  extracts (interface, method) -> vtable slot fully automatically from a
-  REAL steam_api64.dll ( the flat export thunks contain the slots in
-  machine code ). 100 % ABI-conformant by definition - replaces
-  hand-maintained RVA tables. `artifacts/flat-registry-pyramids.json`
-  contains 35 interfaces / 364 verified slots
 - The overlay starts IMMEDIATELY after hook installation
   (GameOverlayRenderer64.dll is loaded before the game creates its
   D3D/Vulkan device - only then does the Present hook attach reliably)

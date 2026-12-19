@@ -34,7 +34,7 @@ Configurator and Launcher each own their entry point. They share the Avalonia co
 1. Put `SteamShim.dll` and `SteamShim.Overlay.dll` (plus the `x86\` siblings for
    32-bit games) into the game folder — MinHook is linked statically inside
    `SteamShim.dll`, no extra hooking DLL ships.
-2. Place an `SteamShim.ini` next to them:
+2. Place a `SteamShim.ini` next to them:
 
    ```ini
    [Main]
@@ -166,7 +166,7 @@ The editor asks whether to save, discard or cancel before switching files or clo
 
 ## Verification chain
 
-- **Offline checks** (`./tests/Check-Offline.ps1`) cover the storage template, Core, both desktop suites and package assembly with disposable test data. Add `-CheckX86` to run the managed Core/Shell and Native x86 suites.
+- **Offline checks** (`./tests/Check-Offline.ps1`) cover the storage template, Core, demo, both desktop suites and package assembly with disposable test data. Add `-CheckX86` to run the managed Core/Shell and Native x86 suites.
 - **Library and editor checks** (`tests/SteamShim.Launcher.Tests` and `tests/SteamShim.Shell.Tests`) use disposable directories. See [test notes](tests/QUALITY.md).
 - **Core checks** (`tests/SteamShim.Core.Tests`) cover callbacks, inventory, workshop and storage.
 - **Native checks** (`tests/SteamShim.Native.Tests`) cover the native interfaces, configuration and UTF-8 buffers.

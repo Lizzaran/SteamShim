@@ -93,9 +93,6 @@ internal static unsafe class TrustPolicy
     private static readonly List<FileStream> ProtectedHandles = new();
 
     [DllImport("advapi32.dll", SetLastError = true)]
-    private static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
-
-    [DllImport("advapi32.dll", SetLastError = true)]
     private static extern bool GetTokenInformation(
         IntPtr token,
         int infoClass,
@@ -144,7 +141,7 @@ internal static unsafe class TrustPolicy
         try
         {
             if (
-                !OpenProcessToken(Native.GetCurrentProcess(), TokenQuery, out IntPtr token)
+                !Native.OpenProcessToken(Native.GetCurrentProcess(), TokenQuery, out IntPtr token)
                 || token == IntPtr.Zero
             )
             {
@@ -186,7 +183,7 @@ internal static unsafe class TrustPolicy
         try
         {
             if (
-                !OpenProcessToken(Native.GetCurrentProcess(), TokenQuery, out IntPtr token)
+                !Native.OpenProcessToken(Native.GetCurrentProcess(), TokenQuery, out IntPtr token)
                 || token == IntPtr.Zero
             )
             {

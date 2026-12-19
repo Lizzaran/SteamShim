@@ -26,9 +26,6 @@ public static unsafe partial class Native
 
     private const uint ModuleHandlePin = 0x00000001;
 
-    [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
-    private static extern int VirtualProtect(nint address, nint size, uint newProtect, ref uint oldProtect);
-
     /// <summary>
     /// Shared PEB walk: finds this module's entry in the loader's
     /// InLoadOrderModuleList. Querying ProcessBasicInformation avoids embedding
@@ -167,8 +164,7 @@ public static unsafe partial class Native
 
     private static void ZeroMemory(nint address, int length)
     {
-        uint oldProtect = 0;
-        if (VirtualProtect(address, length, PageReadWrite, ref oldProtect) == 0)
+        if (!VirtualProtect(address, (nuint)length, PageReadWrite, out uint oldProtect))
         {
             return;
         }
@@ -179,6 +175,6 @@ public static unsafe partial class Native
             p[i] = 0;
         }
 
-        VirtualProtect(address, length, oldProtect, ref oldProtect);
+        _ = VirtualProtect(address, (nuint)length, oldProtect, out _);
     }
 }

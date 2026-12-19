@@ -10,6 +10,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot 'BuildSupport.ps1')
 $managed = if ($env:ArtifactsRoot) { $env:ArtifactsRoot } else { Join-Path $repo 'artifacts/managed' }
 $binMan = Join-Path $managed 'bin'
 $distFix = Join-Path $repo "artifacts\steamshim-dist"
@@ -18,39 +19,9 @@ $distLoader = Join-Path $repo "artifacts\loader-dist"
 $distLauncherApp = Join-Path $repo "artifacts\launcher-dist"
 $distLauncherBundle = Join-Path $distLauncherApp "bundle"
 
-# NativeAOT link environment (like tests\SteamShim.Loader.Tests\run-loader-checks.ps1): if
-# vswhere reports the classic VC.Tools component, publish plainly; otherwise MSVC
-# and the Windows SDK are wired up manually via PATH/LIB/INCLUDE.
-$vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-$script:MsvcRoot = $null
-$script:SdkRoot = $null
-$script:SdkVer = $null
-$hasClassicVc = & $vswhere -latest -prerelease -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath 2>$null
-if (-not $hasClassicVc) {
-    $msvcLink = & $vswhere -latest -prerelease -products * -find 'VC\Tools\MSVC\*\bin\Hostx64\x64\link.exe' |
-        Sort-Object { [version]([IO.FileInfo]::new($_).Directory.Parent.Parent.Parent.Name) } -Descending | Select-Object -First 1
-    if (-not $msvcLink) { throw 'No MSVC (link.exe) found - please install the C++ workload.' }
-    $script:MsvcRoot = Split-Path (Split-Path (Split-Path (Split-Path $msvcLink)))  # bin\Hostx64\x64 -> MSVC root
-    $script:SdkRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10'
-    $script:SdkVer = (Get-ChildItem (Join-Path $script:SdkRoot 'Lib') -Directory | Where-Object { $_.Name -as [version] } | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1).Name
-    Write-Host "MSVC: $($script:MsvcRoot), SDK: $($script:SdkVer) (environment mode)"
-}
-else {
-    Write-Host "Classic VC.Tools component found - plain publish."
-}
-
-function Invoke-Dotnet([string[]]$ArgList) {
-    # Capture dotnet stdout so it does not corrupt the return value of Publish-Aot
-    # (otherwise an assignment would become a truthy array instead of $false); the
-    # lines go to the console via Write-Host, and on failure the last lines are
-    # included in the exception as the cause.
-    $output = & dotnet @ArgList
-    foreach ($line in $output) { Write-Host $line }
-    if ($LASTEXITCODE -ne 0) {
-        $tail = (@($output) | Select-Object -Last 15) -join [Environment]::NewLine
-        throw "dotnet failed: $($ArgList -join ' ')$([Environment]::NewLine)$tail"
-    }
-}
+# NativeAOT link environment: if vswhere reports the classic VC.Tools component,
+# publish plainly; otherwise MSVC and the Windows SDK are wired up manually.
+Initialize-NativeAotEnvironment
 
 # Single publish step: -BestEffort only reports failures and returns $false.
 function Publish-Aot {
@@ -59,28 +30,9 @@ function Publish-Aot {
         [string]$Rid,
         [switch]$BestEffort
     )
-    $label = "$Project [$Rid]"
-    try {
-        if ($script:MsvcRoot) {
-            $arch = if ($Rid -eq 'win-x86') { 'x86' } else { 'x64' }
-            $env:PATH = "$($script:MsvcRoot)\bin\Hostx64\x64;$savedPath"
-            $env:LIB = "$($script:MsvcRoot)\lib\$arch;$($script:SdkRoot)\Lib\$($script:SdkVer)\ucrt\$arch;$($script:SdkRoot)\Lib\$($script:SdkVer)\um\$arch"
-            $env:INCLUDE = "$($script:MsvcRoot)\include;$($script:SdkRoot)\Include\$($script:SdkVer)\ucrt;$($script:SdkRoot)\Include\$($script:SdkVer)\um;$($script:SdkRoot)\Include\$($script:SdkVer)\shared;$($script:SdkRoot)\Include\$($script:SdkVer)\winrt;$($script:SdkRoot)\Include\$($script:SdkVer)\cppwinrt"
-            Invoke-Dotnet @('publish', (Join-Path $repo $Project), '-c', $Configuration, '-r', $Rid, '-p:IlcUseEnvironmentalTools=true')
-        }
-        else {
-            Invoke-Dotnet @('publish', (Join-Path $repo $Project), '-c', $Configuration, '-r', $Rid)
-        }
-        Write-Host "Publish OK: $label" -ForegroundColor Green
-        return $true
-    }
-    catch {
-        if ($BestEffort) {
-            Write-Host "Publish SKIPPED: $label - $($_.Exception.Message)" -ForegroundColor Yellow
-            return $false
-        }
-        throw
-    }
+    $ok = Invoke-NativeAotPublish -RepositoryRoot $repo -Project $Project -Rid $Rid -Configuration $Configuration -BestEffort:$BestEffort
+    if ($ok) { Write-Host "Publish OK: $Project [$Rid]" -ForegroundColor Green }
+    return $ok
 }
 
 # Single copy step. Optional inputs report failures without stopping the build.
@@ -245,27 +197,14 @@ try {
     # contract. x86 stays raw BY DESIGN: the generated ABI glue is x64-only.
     $native64Dll = Join-Path $pubNative64 'SteamShim.dll'
     $native64Final = Join-Path $pubNative64 'SteamShim.final.dll'
-    & python (Join-Path $repo 'tools\internal\finalize_pe.py') $native64Dll $native64Final
-    if ($LASTEXITCODE -ne 0) {
-        throw "finalize_pe.py failed for '$native64Dll' (exit $LASTEXITCODE)."
-    }
+    Invoke-NativeFinalization $repo $native64Dll $native64Final
     Move-Item -LiteralPath $native64Final -Destination $native64Dll -Force
 
     # --- Finalize the x64 overlay DLL ----------------------------------------
     # Release Overlay images expose the host API by ordinal only ( pinned 1..7
     # by finalize_overlay.py, no export names in the name table ). Native and
     # the C header checks resolve these ordinals, not names.
-    $overlay64Dll = Join-Path $pubOverlay64 'SteamShim.Overlay.dll'
-    $overlay64Final = Join-Path $pubOverlay64 'SteamShim.Overlay.final.dll'
-    & python (Join-Path $repo 'tools\internal\finalize_overlay.py') $overlay64Dll $overlay64Final
-    if ($LASTEXITCODE -ne 0) {
-        throw "finalize_overlay.py failed for '$overlay64Dll' (exit $LASTEXITCODE)."
-    }
-    Move-Item -LiteralPath $overlay64Final -Destination $overlay64Dll -Force
-    & python (Join-Path $repo 'tests\SteamShim.Overlay.Tests\verify_overlay_exports.py') $overlay64Dll
-    if ($LASTEXITCODE -ne 0) {
-        throw "verify_overlay_exports.py failed for '$overlay64Dll' (exit $LASTEXITCODE)."
-    }
+    Invoke-OverlayFinalization $repo $pubOverlay64
 
     # --- Bundle artifacts\steamshim-dist ---
     Copy-Artifact (Join-Path $pubNative64 'SteamShim.dll') $distFix
@@ -302,16 +241,7 @@ try {
         if ($okOverlay86) {
             $pubOverlay86 = Get-PubDir 'SteamShim.Overlay' 'net11.0-windows' 'win-x86'
             $overlay86Dll = Join-Path $pubOverlay86 'SteamShim.Overlay.dll'
-            $overlay86Final = Join-Path $pubOverlay86 'SteamShim.Overlay.final.dll'
-            & python (Join-Path $repo 'tools\internal\finalize_overlay.py') $overlay86Dll $overlay86Final
-            if ($LASTEXITCODE -ne 0) {
-                throw "finalize_overlay.py failed for '$overlay86Dll' (exit $LASTEXITCODE)."
-            }
-            Move-Item -LiteralPath $overlay86Final -Destination $overlay86Dll -Force
-            & python (Join-Path $repo 'tests\SteamShim.Overlay.Tests\verify_overlay_exports.py') $overlay86Dll
-            if ($LASTEXITCODE -ne 0) {
-                throw "verify_overlay_exports.py failed for '$overlay86Dll' (exit $LASTEXITCODE)."
-            }
+            Invoke-OverlayFinalization $repo $pubOverlay86
             Copy-Artifact $overlay86Dll $distFix86 -BestEffort
         }
         else {

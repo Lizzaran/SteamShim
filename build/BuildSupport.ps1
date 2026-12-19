@@ -40,3 +40,116 @@ function Set-PortableCppToolchain([string]$Root) {
     $includeRoot = Join-Path $sdkRoot ('Include\' + $sdk.Name)
     $env:INCLUDE = (Join-Path $compiler.FullName 'include') + ';' + (Join-Path $includeRoot 'ucrt') + ';' + (Join-Path $includeRoot 'shared') + ';' + (Join-Path $includeRoot 'um') + ';' + (Join-Path $includeRoot 'winrt') + ';' + (Join-Path $includeRoot 'cppwinrt')
 }
+
+function Invoke-NativeFinalization([string]$RepositoryRoot, [string]$Source, [string]$Destination) {
+    & python (Join-Path $RepositoryRoot 'tools\internal\finalize_pe.py') $Source $Destination
+    if ($LASTEXITCODE -ne 0) {
+        if (Test-Path -LiteralPath $Destination) {
+            Remove-Item -LiteralPath $Destination -Force
+        }
+        throw "finalize_pe.py failed for '$Source' (exit $LASTEXITCODE)."
+    }
+}
+
+function Invoke-OverlayFinalization([string]$RepositoryRoot, [string]$Directory) {
+    $dll = Join-Path $Directory 'SteamShim.Overlay.dll'
+    $final = Join-Path $Directory 'SteamShim.Overlay.final.dll'
+    try {
+        & python (Join-Path $RepositoryRoot 'tools\internal\finalize_overlay.py') $dll $final
+        if ($LASTEXITCODE -ne 0) {
+            throw "finalize_overlay.py failed for '$dll' (exit $LASTEXITCODE)."
+        }
+        Move-Item -LiteralPath $final -Destination $dll -Force
+    }
+    finally {
+        if (Test-Path -LiteralPath $final) {
+            Remove-Item -LiteralPath $final -Force
+        }
+    }
+    & python (Join-Path $RepositoryRoot 'tests\SteamShim.Overlay.Tests\verify_overlay_exports.py') $dll
+    if ($LASTEXITCODE -ne 0) {
+        throw "verify_overlay_exports.py failed for '$dll' (exit $LASTEXITCODE)."
+    }
+}
+
+function Initialize-NativeAotEnvironment {
+    $script:NativeAotBasePath = $env:PATH
+    $script:MsvcRoot = $null
+    $script:SdkRoot = $null
+    $script:SdkVer = $null
+    $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+    if (-not (Test-Path -LiteralPath $vswhere)) {
+        Write-Host 'vswhere not found - using the current MSVC environment.'
+        return
+    }
+    $hasClassicVc =
+        & $vswhere -latest -prerelease -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath 2>$null
+    if ($hasClassicVc) {
+        Write-Host 'Classic VC.Tools component found - plain publish.'
+        return
+    }
+    $msvcLink =
+        & $vswhere -latest -prerelease -products * -find 'VC\Tools\MSVC\*\bin\Hostx64\x64\link.exe' |
+        Sort-Object { [version]([IO.FileInfo]::new($_).Directory.Parent.Parent.Parent.Name) } -Descending | Select-Object -First 1
+    if (-not $msvcLink) { throw 'No MSVC (link.exe) found - please install the C++ workload.' }
+    $msvcRoot = Split-Path (Split-Path (Split-Path (Split-Path $msvcLink)))  # bin\Hostx64\x64 -> MSVC root
+    $sdkRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10'
+    $sdkLib = Join-Path $sdkRoot 'Lib'
+    $sdkVer = (Get-ChildItem -LiteralPath $sdkLib -Directory | Where-Object { $_.Name -as [version] } | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1).Name
+    if (-not $sdkVer) { throw "No Windows SDK found under '$sdkLib'." }
+    $script:MsvcRoot = $msvcRoot
+    $script:SdkRoot = $sdkRoot
+    $script:SdkVer = $sdkVer
+    Write-Host "MSVC: $msvcRoot, SDK: $sdkVer (environment mode)"
+}
+
+function Invoke-NativeAotPublish {
+    param(
+        [Parameter(Mandatory)][string] $RepositoryRoot,
+        [Parameter(Mandatory)][string] $Project,
+        [Parameter(Mandatory)][string] $Rid,
+        [Parameter(Mandatory)][string] $Configuration,
+        [switch] $BestEffort
+    )
+    $label = "$Project [$Rid]"
+    try {
+        $projectPath = Join-Path $RepositoryRoot $Project
+        $arguments = @('publish', $projectPath, '-c', $Configuration, '-r', $Rid)
+        if ($script:MsvcRoot) {
+            $arch = if ($Rid -eq 'win-x86') { 'x86' } else { 'x64' }
+            $basePath = if ($script:NativeAotBasePath) { $script:NativeAotBasePath } else { $env:PATH }
+            $env:PATH = "$($script:MsvcRoot)\bin\Hostx64\x64;$basePath"
+            $env:LIB = "$($script:MsvcRoot)\lib\$arch;$($script:SdkRoot)\Lib\$($script:SdkVer)\ucrt\$arch;$($script:SdkRoot)\Lib\$($script:SdkVer)\um\$arch"
+            $env:INCLUDE = "$($script:MsvcRoot)\include;$($script:SdkRoot)\Include\$($script:SdkVer)\ucrt;$($script:SdkRoot)\Include\$($script:SdkVer)\um;$($script:SdkRoot)\Include\$($script:SdkVer)\shared;$($script:SdkRoot)\Include\$($script:SdkVer)\winrt;$($script:SdkRoot)\Include\$($script:SdkVer)\cppwinrt"
+            $arguments += '-p:IlcUseEnvironmentalTools=true'
+        }
+        $output = & dotnet @arguments
+        foreach ($line in $output) { Write-Host $line }
+        if ($LASTEXITCODE -ne 0) {
+            $tail = (@($output) | Select-Object -Last 15) -join [Environment]::NewLine
+            throw "dotnet failed: $($arguments -join ' ')$([Environment]::NewLine)$tail"
+        }
+        return $true
+    }
+    catch {
+        if ($BestEffort) {
+            Write-Host "Publish SKIPPED: $label - $($_.Exception.Message)" -ForegroundColor Yellow
+            return $false
+        }
+        throw
+    }
+}
+
+function Invoke-SourceGeneration([string]$RepositoryRoot) {
+    $tools = Join-Path $RepositoryRoot 'tools\internal'
+    Invoke-Checked python @((Join-Path $tools 'generate.py'))
+    Invoke-Checked python @((Join-Path $tools 'generate_legacy.py'))
+    # Merge the extracted steam_api64 slot registries into the runtime table.
+    $flatRegistries = @(Get-ChildItem -LiteralPath (Join-Path $RepositoryRoot 'build\metadata') -File -Filter 'flat-registry-*.json' |
+        ForEach-Object FullName)
+    if ($flatRegistries.Count -eq 0) { throw 'No flat-registry-*.json found under build\metadata.' }
+    $arguments = @((Join-Path $tools 'generate_flat_registry.py'), '--emit-cs') +
+        $flatRegistries +
+        @((Join-Path $RepositoryRoot 'src\SteamShim.Native\Generated\FlatSlotRegistry.g.cs'))
+    Invoke-Checked python $arguments
+}

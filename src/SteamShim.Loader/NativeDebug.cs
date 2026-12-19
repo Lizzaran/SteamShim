@@ -28,18 +28,13 @@ internal static unsafe partial class Native
     public const uint EXCEPTION_DEBUG_EVENT = 1;
     public const uint CREATE_THREAD_DEBUG_EVENT = 2;
     public const uint CREATE_PROCESS_DEBUG_EVENT = 3;
-    public const uint EXIT_THREAD_DEBUG_EVENT = 4;
     public const uint EXIT_PROCESS_DEBUG_EVENT = 5;
     public const uint LOAD_DLL_DEBUG_EVENT = 6;
-    public const uint UNLOAD_DLL_DEBUG_EVENT = 7;
-    public const uint OUTPUT_DEBUG_STRING_DEBUG_EVENT = 8;
-    public const uint RIP_DEBUG_EVENT = 9;
 
     public const uint DBG_CONTINUE = 0x00010002;
     public const uint DBG_EXCEPTION_NOT_HANDLED = 0x80010001;
     public const uint STATUS_BREAKPOINT = 0x80000003;
     public const uint STATUS_SINGLE_STEP = 0x80000004;
-    public const uint WAIT_TIMEOUT = 0x00000102;
     public const int ProcessWow64Information = 26;
 
     [DllImport("kernel32.dll", SetLastError = true)]
@@ -75,7 +70,7 @@ internal static unsafe partial class Native
     public static extern IntPtr GetCurrentProcess();
 
     [DllImport("advapi32.dll", SetLastError = true)]
-    private static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+    internal static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
 
     [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     private static extern bool LookupPrivilegeValueW(string? systemName, string privilegeName, out Luid luid);

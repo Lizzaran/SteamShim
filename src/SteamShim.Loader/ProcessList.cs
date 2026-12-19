@@ -164,6 +164,12 @@ internal static unsafe class ProcessList
             : null;
     }
 
+    internal static PeMachine? GetArchByHandle(IntPtr processHandle)
+    {
+        string? imagePath = GetImagePath(processHandle);
+        return imagePath is null ? null : PeInfo.TryReadMachine(imagePath);
+    }
+
     public static bool IsModuleLoaded(int pid, string dllFile)
     {
         return TryGetModuleBase(pid, dllFile, out _);
@@ -189,8 +195,6 @@ internal static unsafe class ProcessList
         out bool snapshotSucceeded
     )
     {
-        baseAddress = IntPtr.Zero;
-        snapshotSucceeded = false;
         string expected;
         try
         {
@@ -200,6 +204,19 @@ internal static unsafe class ProcessList
         {
             expected = fullPath;
         }
+        return TryFindModule(pid, expected, matchPath: true, out baseAddress, out snapshotSucceeded);
+    }
+
+    private static bool TryFindModule(
+        int pid,
+        string expected,
+        bool matchPath,
+        out IntPtr baseAddress,
+        out bool snapshotSucceeded
+    )
+    {
+        baseAddress = IntPtr.Zero;
+        snapshotSucceeded = false;
         IntPtr snap = Native.CreateToolhelp32Snapshot(
             Native.TH32CS_SNAPMODULE | Native.TH32CS_SNAPMODULE32,
             (uint)pid
@@ -218,8 +235,10 @@ internal static unsafe class ProcessList
             }
             do
             {
-                string modulePath = m.ExePath;
-                if (modulePath.Length > 0 && ModulePathEquals(modulePath, expected))
+                bool matched = matchPath
+                    ? m.ExePath.Length > 0 && ModulePathEquals(m.ExePath, expected)
+                    : string.Equals(m.ModuleName, expected, StringComparison.OrdinalIgnoreCase);
+                if (matched)
                 {
                     baseAddress = m.modBaseAddr;
                     snapshotSucceeded = true;
@@ -268,39 +287,6 @@ internal static unsafe class ProcessList
         out bool snapshotSucceeded
     )
     {
-        baseAddress = IntPtr.Zero;
-        snapshotSucceeded = false;
-        IntPtr snap = Native.CreateToolhelp32Snapshot(
-            Native.TH32CS_SNAPMODULE | Native.TH32CS_SNAPMODULE32,
-            (uint)pid
-        );
-        if (snap == IntPtr.Zero || snap == new IntPtr(-1))
-        {
-            return false;
-        }
-        try
-        {
-            var m = new ModuleEntry32W { dwSize = (uint)sizeof(ModuleEntry32W) };
-            if (!Native.Module32FirstW(snap, ref m))
-            {
-                snapshotSucceeded = Marshal.GetLastWin32Error() == ERROR_NO_MORE_FILES;
-                return false;
-            }
-            do
-            {
-                if (string.Equals(m.ModuleName, dllFile, StringComparison.OrdinalIgnoreCase))
-                {
-                    baseAddress = m.modBaseAddr;
-                    snapshotSucceeded = true;
-                    return true;
-                }
-            } while (Native.Module32NextW(snap, ref m));
-            snapshotSucceeded = Marshal.GetLastWin32Error() == ERROR_NO_MORE_FILES;
-            return false;
-        }
-        finally
-        {
-            Native.CloseHandle(snap);
-        }
+        return TryFindModule(pid, dllFile, matchPath: false, out baseAddress, out snapshotSucceeded);
     }
 }

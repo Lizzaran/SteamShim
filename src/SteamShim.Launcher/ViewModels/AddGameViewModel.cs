@@ -274,7 +274,7 @@ public sealed class AddGameViewModel : ObservableObject, IDisposable
     {
         if (Busy || Plan is null || candidate is null || !Executables.Contains(candidate))
             return;
-        if (SamePath(Plan.Record.Exe, candidate.Path))
+        if (SteamShimPaths.SamePath(Plan.Record.Exe, candidate.Path))
             return;
 
         var version = folderVersion;
@@ -297,7 +297,9 @@ public sealed class AddGameViewModel : ObservableObject, IDisposable
             if (version == folderVersion)
             {
                 Status = $"Executable analysis failed: {error.Message}";
-                SelectedExe = Executables.FirstOrDefault(entry => SamePath(entry.Path, previousExe));
+                SelectedExe = Executables.FirstOrDefault(entry =>
+                    SteamShimPaths.SamePath(entry.Path, previousExe)
+                );
             }
         }
         finally
@@ -416,7 +418,7 @@ public sealed class AddGameViewModel : ObservableObject, IDisposable
             Status = "Scan the folder and choose an executable first.";
             return null;
         }
-        if (!SamePath(Plan.Record.Exe, SelectedExe.Path))
+        if (!SteamShimPaths.SamePath(Plan.Record.Exe, SelectedExe.Path))
         {
             Status = "Wait for the analysis of the selected executable to finish.";
             return null;
@@ -485,7 +487,7 @@ public sealed class AddGameViewModel : ObservableObject, IDisposable
 
     private ExeCandidate FindExecutable(string path, AutoConfigPlan plan)
     {
-        var match = Executables.FirstOrDefault(candidate => SamePath(candidate.Path, path));
+        var match = Executables.FirstOrDefault(candidate => SteamShimPaths.SamePath(candidate.Path, path));
         if (match is not null)
             return match;
 
@@ -532,22 +534,6 @@ public sealed class AddGameViewModel : ObservableObject, IDisposable
         Raise(nameof(CanAdd));
         Raise(nameof(CanTest));
         Status = "Choose a game folder and scan it.";
-    }
-
-    private static bool SamePath(string left, string right)
-    {
-        try
-        {
-            return string.Equals(
-                Path.GetFullPath(left),
-                Path.GetFullPath(right),
-                StringComparison.OrdinalIgnoreCase
-            );
-        }
-        catch
-        {
-            return false;
-        }
     }
 
     public void Dispose()

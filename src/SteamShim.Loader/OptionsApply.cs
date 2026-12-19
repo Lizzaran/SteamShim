@@ -102,20 +102,11 @@ internal sealed partial class Options
         return n;
     }
 
-    // Boolean values are case-insensitive.
-    internal static bool ParseBool(string v) =>
-        v.Equals("true", StringComparison.OrdinalIgnoreCase)
-        || v.Equals("1", StringComparison.OrdinalIgnoreCase)
-        || v.Equals("yes", StringComparison.OrdinalIgnoreCase)
-        || v.Equals("on", StringComparison.OrdinalIgnoreCase);
+    // The Loader shares the INI boolean grammar with the editor and Core.
+    internal static bool ParseBool(string v) => IniSchema.FromIni(v);
 
     // Every value the INI grammar accepts as a boolean ( truthy OR falsy ).
-    internal static bool IsBoolValue(string v) =>
-        ParseBool(v)
-        || v.Equals("false", StringComparison.OrdinalIgnoreCase)
-        || v.Equals("0", StringComparison.OrdinalIgnoreCase)
-        || v.Equals("no", StringComparison.OrdinalIgnoreCase)
-        || v.Equals("off", StringComparison.OrdinalIgnoreCase);
+    internal static bool IsBoolValue(string v) => IniSchema.IsValidBool(v);
 
     internal static void AddPatterns(List<string> list, string value)
     {

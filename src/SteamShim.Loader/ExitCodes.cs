@@ -13,4 +13,20 @@ internal static class ExitCodes
     public const int LaunchError = 3;
     public const int InjectError = 4;
     public const int Unexpected = 99;
+
+    internal static int ForInjectionAttempts(
+        Logger log,
+        int attempts,
+        int completed,
+        int failures,
+        uint rootExitCode
+    )
+    {
+        if (attempts > 0 && completed == attempts && failures == attempts)
+        {
+            log.Error($"All {attempts} injection attempt(s) failed - reporting exit code 4.");
+            return InjectError;
+        }
+        return unchecked((int)rootExitCode);
+    }
 }

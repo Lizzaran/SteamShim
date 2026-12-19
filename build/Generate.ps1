@@ -25,7 +25,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Unable to select the .NET SDK.' }
     $inputs = @(
         'build\Generate.ps1','build\BuildSupport.ps1','build\Format.ps1','Directory.Build.props','global.json',
-        'tools\internal\generate.py','tools\internal\generate_legacy.py','tools\internal\generate_flat_registry.py',
+        'tools\internal\generate.py','tools\internal\generate_legacy.py','tools\internal\generate_flat_registry.py','tools\internal\pe_image.py',
         'tools\internal\steam_abi.py','tools\internal\steam_catalog.py','tools\internal\steam_sdk.py',
         'tools\internal\steam_sources.py','tools\internal\import_catalog.py',
         '.editorconfig','.csharpierignore','.csharpierrc.json',
@@ -65,21 +65,7 @@ try {
     if ($cached) {
         Write-Host 'ABI adapters unchanged; reused verified generated sources.'
     } else {
-        Invoke-Checked python @((Join-Path $taskRoot 'tools\internal\generate.py'))
-        Invoke-Checked python @((Join-Path $taskRoot 'tools\internal\generate_legacy.py'))
-        # Flat intercept-slot registry: merge the extracted steam_api64
-        # registries into FlatSlotRegistry.g.cs. The file is consumed by the
-        # runtime ( DynamicTables.cs ) and MUST be produced by this pipeline
-        # - previously nothing built or verified it.
-        $flatRegistries = @(Get-ChildItem -LiteralPath (Join-Path $taskRoot 'build\metadata') -File -Filter 'flat-registry-*.json' |
-            ForEach-Object FullName)
-        if ($flatRegistries.Count -eq 0) { throw 'No flat-registry-*.json found under build\metadata.' }
-        # Expression-mode concatenation keeps the argument list flat; a '+'
-        # in argument mode would be parsed as a literal token.
-        $emitFlatRegistry = @((Join-Path $taskRoot 'tools\internal\generate_flat_registry.py'), '--emit-cs') +
-            $flatRegistries +
-            @((Join-Path $taskRoot 'src\SteamShim.Native\Generated\FlatSlotRegistry.g.cs'))
-        Invoke-Checked python $emitFlatRegistry
+        Invoke-SourceGeneration $taskRoot
     }
     & (Join-Path $PSScriptRoot 'Format.ps1') -DotNetExecutable $DotNetExecutable -NoRestore:$NoRestore
     foreach ($path in $outputs) {

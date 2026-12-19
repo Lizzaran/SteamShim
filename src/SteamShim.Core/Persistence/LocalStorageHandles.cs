@@ -24,7 +24,6 @@ public sealed partial class LocalStorage
     private const int ErrorPathNotFound = 3;
     private const int ErrorAccessDenied = 5;
     private const int FileDispositionInfo = 4;
-    private const int FileRenameInfo = 3;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct ByHandleFileInformation

@@ -18,6 +18,8 @@ param(
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $binMan = Join-Path $repo "artifacts\managed\bin"
+. (Join-Path $repo 'build\BuildSupport.ps1')
+. (Join-Path $repo 'tests\Shared\IniMapTestSupport.ps1')
 $dist = Join-Path $repo "artifacts\loader-dist"
 $distTests64 = Join-Path $dist "tests\x64"
 $distTests86 = Join-Path $dist "tests\x86"
@@ -46,40 +48,10 @@ if (-not (Test-Path $trustedSystemIni)) {
     $trustedSystemIni = Join-Path $env:WINDIR "System32\drivers\etc\hosts"
 }
 
-# NativeAOT link environment: locate the classic VC.Tools component via vswhere; if
-# it is not registered (e.g. MSVC from a VS Insiders instance), the environment is
-# assembled manually from the MSVC instance found + the Windows SDK.
-$vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-$hasClassicVc = & $vswhere -latest -prerelease -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath 2>$null
-if (-not $hasClassicVc) {
-    $msvcLink = & $vswhere -latest -prerelease -products * -find 'VC\Tools\MSVC\*\bin\Hostx64\x64\link.exe' |
-        Sort-Object -Descending | Select-Object -First 1
-    if (-not $msvcLink) { throw 'No MSVC (link.exe) found - please install the C++ workload.' }
-    $msvcRoot = Split-Path (Split-Path (Split-Path (Split-Path $msvcLink)))  # bin\Hostx64\x64 -> MSVC root
-    $sdkRoot = Join-Path (${env:ProgramFiles(x86)}, 'Windows Kits\10')
-    $sdkVer = (Get-ChildItem "$sdkRoot\Lib" | Sort-Object Name -Descending | Select-Object -First 1).Name
-    $script:MsvcRoot = $msvcRoot
-    $script:SdkRoot = $sdkRoot
-    $script:SdkVer = $sdkVer
-    Write-Host "MSVC: $msvcRoot, SDK: $sdkVer (environment mode)"
-}
-
-function Invoke-Dotnet([string[]]$ArgList) {
-    & dotnet @ArgList
-    if ($LASTEXITCODE -ne 0) { throw "dotnet failed: $($ArgList -join ' ')" }
-}
+Initialize-NativeAotEnvironment
 
 function Publish-Aot([string]$Project, [string]$Rid) {
-    if ($script:MsvcRoot) {
-        $arch = if ($Rid -eq 'win-x86') { 'x86' } else { 'x64' }
-        $env:PATH = "$($script:MsvcRoot)\bin\Hostx64\x64;$env:PATH"
-        $env:LIB = "$($script:MsvcRoot)\lib\$arch;$($script:SdkRoot)\Lib\$($script:SdkVer)\ucrt\$arch;$($script:SdkRoot)\Lib\$($script:SdkVer)\um\$arch"
-        $env:INCLUDE = "$($script:MsvcRoot)\include;$($script:SdkRoot)\Include\$($script:SdkVer)\ucrt;$($script:SdkRoot)\Include\$($script:SdkVer)\um;$($script:SdkRoot)\Include\$($script:SdkVer)\shared;$($script:SdkRoot)\Include\$($script:SdkVer)\winrt;$($script:SdkRoot)\Include\$($script:SdkVer)\cppwinrt"
-        Invoke-Dotnet @('publish', (Join-Path $repo $Project), '-c', $Configuration, '-r', $Rid, '-p:IlcUseEnvironmentalTools=true')
-    }
-    else {
-        Invoke-Dotnet @('publish', (Join-Path $repo $Project), '-c', $Configuration, '-r', $Rid)
-    }
+    [void](Invoke-NativeAotPublish -RepositoryRoot $repo -Project $Project -Rid $Rid -Configuration $Configuration)
 }
 
 if (-not $SkipPublish) {
@@ -279,27 +251,6 @@ function Invoke-Scenario {
         $ok = $false
     }
     if ($ok) { Write-Host "  PASS" -ForegroundColor Green } else { $script:Failed++ }
-}
-
-function New-TestIniMap([string]$Text) {
-    $payload = [Text.Encoding]::UTF8.GetBytes($Text)
-    $capacity = 8 + $payload.Length
-    $name = 'Local\SteamShim.LoaderTests.' + [Guid]::NewGuid().ToString('N')
-    $file = [IO.MemoryMappedFiles.MemoryMappedFile]::CreateNew($name, $capacity)
-    $view = $file.CreateViewAccessor(0, $capacity, [IO.MemoryMappedFiles.MemoryMappedFileAccess]::ReadWrite)
-    $header = [byte[]]::new(8)
-    [BitConverter]::GetBytes([int]$payload.Length).CopyTo($header, 0)
-    $view.WriteArray(0, $header, 0, 8)
-    $view.WriteArray(8, $payload, 0, $payload.Length)
-    $view.Flush()
-    [pscustomobject]@{ Name = $name; File = $file; View = $view }
-}
-
-function Close-TestIniMap($Map) {
-    if ($null -ne $Map) {
-        $Map.View.Dispose()
-        $Map.File.Dispose()
-    }
 }
 
 # Up-front single check (no scenario body with the loader): the parent-spoofing
@@ -1442,12 +1393,24 @@ function Wait-MarkerFile {
     return $null
 }
 
-# The .NET runtime of the test fixtures already runs with the quiet mode
-# ( 0x8001 ), so direct launches cannot distinguish "restored" from "never
-# changed" by value alone. The attach scenarios therefore set a known previous
-# mode ( 0x2 ) in the target via -errormode=2 and assert that exact value is
-# restored. Direct scenarios still assert that the mode ends at the baseline and
-# that the capture/restore log lines appear on every method path.
+# The runner normalizes its own error mode to the quiet mode ( 0x8001 ) so
+# direct and loader-launched targets start from the same baseline. Direct
+# launches still cannot distinguish "restored" from "never changed" by value
+# alone, and the attach scenarios therefore set a known previous mode ( 0x2 )
+# via -errormode=2. Direct scenarios assert that the mode ends at the baseline
+# and that the capture/restore log lines appear on every method path.
+if (-not ('LoaderTestErrorMode' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System.Runtime.InteropServices;
+
+public static class LoaderTestErrorMode
+{
+    [DllImport("kernel32.dll")]
+    public static extern uint SetErrorMode(uint mode);
+}
+'@
+}
+$previousErrorMode = [LoaderTestErrorMode]::SetErrorMode(0x8001)
 $script:errorModeBaseline = -1
 Invoke-Scenario 'SetErrorMode baseline (target started without the loader)' {
     $previousTrack = $env:LOADERTEST_TRACK_ERRORMODE
@@ -1750,6 +1713,8 @@ Invoke-Scenario 'SetErrorMode: watch running-thread APC restores the target mode
     'watch-restored=True',
     'Injected:'
 ) -ExpectMarkers @('launcher_*.txt', 'target_*.txt', 'error_final_*.txt') -MinInjects 1 -MaxInjects 1 -ExpectExitCode 0 -MaxSeconds 25
+
+[void][LoaderTestErrorMode]::SetErrorMode($previousErrorMode)
 
 # ---------------------------------------------------------------------------
 # Debug path: the per-process HideModule configuration mapping must be released

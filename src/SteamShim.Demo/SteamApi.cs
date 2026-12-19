@@ -286,9 +286,6 @@ internal static partial class SteamApi
         int displayType
     );
 
-    [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
-    internal static partial ulong SteamAPI_ISteamUserStats_FindLeaderboard(nint self, string name);
-
     [LibraryImport(Library)]
     internal static partial nint SteamAPI_ISteamUserStats_GetLeaderboardName(nint self, ulong leaderboard);
 

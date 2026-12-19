@@ -22,44 +22,13 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $binMan = Join-Path $repo 'artifacts\managed\bin'
+. (Join-Path $repo 'build\BuildSupport.ps1')
+. (Join-Path $repo 'tests\Shared\IniMapTestSupport.ps1')
 
-# NativeAOT link environment: locate classic VC.Tools via vswhere; if it is not
-# registered (e.g. MSVC from a VS Insiders instance), assemble the environment
-# from the found MSVC + Windows SDK (mirrors run-loader-checks.ps1).
-$vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-$hasClassicVc =
-    & $vswhere -latest -prerelease -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath 2>$null
-if (-not $hasClassicVc -and (Test-Path -LiteralPath $vswhere)) {
-    $msvcLink =
-        & $vswhere -latest -prerelease -products * -find 'VC\Tools\MSVC\*\bin\Hostx64\x64\link.exe' |
-        Sort-Object -Descending | Select-Object -First 1
-    if (-not $msvcLink) { throw 'No MSVC (link.exe) found - install the C++ workload.' }
-    $msvcRoot = Split-Path (Split-Path (Split-Path (Split-Path $msvcLink)))  # bin\Hostx64\x64 -> MSVC root
-    $sdkRoot = Join-Path (${env:ProgramFiles(x86)}, 'Windows Kits\10')
-    $sdkVer = (Get-ChildItem "$sdkRoot\Lib" | Sort-Object Name -Descending | Select-Object -First 1).Name
-    $script:MsvcRoot = $msvcRoot
-    $script:SdkRoot = $sdkRoot
-    $script:SdkVer = $sdkVer
-    Write-Host "MSVC: $msvcRoot, SDK: $sdkVer (environment mode)"
-}
-
-function Invoke-Dotnet([string[]]$ArgList) {
-    & dotnet @ArgList
-    if ($LASTEXITCODE -ne 0) { throw "dotnet failed: $($ArgList -join ' ')" }
-}
+Initialize-NativeAotEnvironment
 
 function Publish-Aot([string]$Project, [string]$Rid) {
-    $projectPath = Join-Path $repo $Project
-    if ($script:MsvcRoot) {
-        $arch = if ($Rid -eq 'win-x86') { 'x86' } else { 'x64' }
-        $env:PATH = "$($script:MsvcRoot)\bin\Hostx64\x64;$env:PATH"
-        $env:LIB = "$($script:MsvcRoot)\lib\$arch;$($script:SdkRoot)\Lib\$($script:SdkVer)\ucrt\$arch;$($script:SdkRoot)\Lib\$($script:SdkVer)\um\$arch"
-        $env:INCLUDE = "$($script:MsvcRoot)\include;$($script:SdkRoot)\Include\$($script:SdkVer)\ucrt;$($script:SdkRoot)\Include\$($script:SdkVer)\um;$($script:SdkRoot)\Include\$($script:SdkVer)\shared;$($script:SdkRoot)\Include\$($script:SdkVer)\winrt;$($script:SdkRoot)\Include\$($script:SdkVer)\cppwinrt"
-        Invoke-Dotnet @('publish', $projectPath, '-c', $Configuration, '-r', $Rid, '-p:IlcUseEnvironmentalTools=true')
-    }
-    else {
-        Invoke-Dotnet @('publish', $projectPath, '-c', $Configuration, '-r', $Rid)
-    }
+    [void](Invoke-NativeAotPublish -RepositoryRoot $repo -Project $Project -Rid $Rid -Configuration $Configuration)
 }
 
 if (-not $SkipPublish) {
@@ -359,27 +328,6 @@ function Copy-LoaderTo([string]$Directory, [string]$Name = 'SteamShim.Loader.exe
     $destination = Join-Path $Directory $Name
     Copy-Item -LiteralPath $script:Loader64 -Destination $destination -Force
     return $destination
-}
-
-function New-IniMapFile([string]$Text) {
-    $payload = [Text.Encoding]::UTF8.GetBytes($Text)
-    $capacity = 8 + $payload.Length
-    $name = 'Local\SteamShim.LoaderOptionTests.' + [guid]::NewGuid().ToString('N')
-    $file = [IO.MemoryMappedFiles.MemoryMappedFile]::CreateNew($name, $capacity)
-    $view = $file.CreateViewAccessor(0, $capacity, [IO.MemoryMappedFiles.MemoryMappedFileAccess]::ReadWrite)
-    $header = [byte[]]::new(8)
-    [BitConverter]::GetBytes([int]$payload.Length).CopyTo($header, 0)
-    $view.WriteArray(0, $header, 0, 8)
-    $view.WriteArray(8, $payload, 0, $payload.Length)
-    $view.Flush()
-    return [pscustomobject]@{ Name = $name; File = $file; View = $view }
-}
-
-function Close-IniMap($Map) {
-    if ($null -ne $Map) {
-        try { $Map.View.Dispose() } catch {}
-        try { $Map.File.Dispose() } catch {}
-    }
 }
 
 try {
@@ -1370,7 +1318,7 @@ Args=-from-map
 Verify=true
 Linger=0
 "@
-        $map = New-IniMapFile $mapText
+        $map = New-TestIniMap $mapText
         try {
             $cwd = New-TestDir 'inimap-cwd'
             [void](Write-IniFile (Join-Path $cwd 'SteamShim.ini') @(
@@ -1383,7 +1331,7 @@ Linger=0
             Assert-Contains $r 'Injected:' '--ini-map'
         }
         finally {
-            Close-IniMap $map
+            Close-TestIniMap $map
         }
     }
 

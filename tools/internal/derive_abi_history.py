@@ -177,13 +177,6 @@ def download_headers(manifest, cache, warnings):
             steam_sources.write_snapshot_metadata(directory, metadata)
 
 
-def find_header(directory, name):
-    return next(
-        (path for path in sorted(directory.rglob(name)) if path.is_file()),
-        None,
-    )
-
-
 def load_struct_targets(path, warnings):
     """Load the curated methods whose handlers read/write a struct layout."""
     targets = {}

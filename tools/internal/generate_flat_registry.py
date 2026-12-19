@@ -7,12 +7,12 @@ Valve's flat API exports every interface method under its name:
     ...
 
 Each flat export is a tiny thunk that loads self's vtable and jumps to a
-fixed slot:  mov (%rcx),%rax ; jmpq *0xNN(%rax). Disassembling the thunk
+fixed slot:  mov (%rcx),%rax ; jmpq *0xNN(%rax). Decoding the thunk bytes
 yields the EXACT slot number for (Interface, Method) - machine-read from
 the very binary the game links against, so it can never drift from the
 ABI the game uses. This replaces hand-recovered RVA tables.
 
-Usage (WSL or Windows with objdump + python3):
+Usage:
     python3 generate_flat_registry.py <steam_api64.dll> [output.json]
 
 Output: JSON map  { "ISteamFriends": { "GetPersonaName": 0, ... }, ... }
@@ -20,64 +20,13 @@ Output: JSON map  { "ISteamFriends": { "GetPersonaName": 0, ... }, ... }
 
 import json
 import re
-import struct
-import subprocess
 import sys
 from pathlib import Path
 
-
-def export_table(path):
-    """Yield (name, rva) for every export of the PE file."""
-    data = Path(path).read_bytes()
-    pe = struct.unpack_from("<I", data, 0x3C)[0]
-    nsec = struct.unpack_from("<H", data, pe + 6)[0]
-    opt = struct.unpack_from("<H", data, pe + 20)[0]
-    sec = pe + 24 + opt
-    sections = [
-        struct.unpack_from("<IIII", data, sec + i * 40 + 8)
-        for i in range(nsec)
-    ]  # (vsize, rva, rawsize, rawoff)
-
-    def rva2off(rva):
-        for vsize, va, rawsize, rawoff in sections:
-            if va <= rva < va + max(vsize, rawsize):
-                return rawoff + (rva - va)
-        return None
-
-    def cstr(off):
-        end = data.index(b"\0", off)
-        return data[off:end].decode("ascii", "replace")
-
-    imp_rva, _ = struct.unpack_from("<II", data, pe + 24 + 112)
-    eo = rva2off(imp_rva)
-    eat_rva = struct.unpack_from("<I", data, eo + 0x1C)[0]
-    name_rva = struct.unpack_from("<I", data, eo + 0x20)[0]
-    ord_rva = struct.unpack_from("<I", data, eo + 0x24)[0]
-    nnames = struct.unpack_from("<I", data, eo + 0x18)[0]
-    nt_off, ot_off, eat_off = (
-        rva2off(name_rva),
-        rva2off(ord_rva),
-        rva2off(eat_rva),
-    )
-    for i in range(nnames):
-        nrva = struct.unpack_from("<I", data, nt_off + i * 4)[0]
-        name = cstr(rva2off(nrva))
-        ordinal = struct.unpack_from("<H", data, ot_off + i * 2)[0]
-        frva = struct.unpack_from("<I", data, eat_off + ordinal * 4)[0]
-        yield name, frva, rva2off
+from pe_image import PE
 
 
-def disassemble(path, rva, length=48):
-    """Raw disassembly of one function via objdump; returns instruction text."""
-    out = subprocess.run(
-        ["objdump", "-d", str(path), "--start-address=" + hex(rva), "--stop-address=" + hex(rva + length)],
-        capture_output=True,
-        text=True,
-    ).stdout
-    return [line for line in out.splitlines() if re.match(r"\s*[0-9a-f]{6,}:", line)]
-
-
-def flat_slot(path, rva):
+def flat_slot(pe, rva):
     """Extract the vtable slot from a flat thunk.
 
     Real shapes (verified against shipped steam_api64.dll):
@@ -87,21 +36,12 @@ def flat_slot(path, rva):
         48 ff a0 XX XX XX XX      jmp *0xXXXXXXXX(%rax)  -> slot XXXXXXXX/8 (disp32)
     The mov is the first instruction; anything else is not a flat thunk.
     """
-    data = Path(path).read_bytes()
-    pe = struct.unpack_from("<I", data, 0x3C)[0]
-    nsec = struct.unpack_from("<H", data, pe + 6)[0]
-    opt = struct.unpack_from("<H", data, pe + 20)[0]
-    sec = pe + 24 + opt
-    sections = [struct.unpack_from("<IIII", data, sec + i * 40 + 8) for i in range(nsec)]
-    off = None
-    for vsize, va, rawsize, rawoff in sections:
-        if va <= rva < va + max(vsize, rawsize):
-            off = rawoff + (rva - va)
-            break
-    if off is None:
+    try:
+        off = pe.off(rva)
+    except ValueError:
         return None
 
-    blob = data[off : off + 12]
+    blob = pe.data[off : off + 12]
     if len(blob) < 6 or blob[:3] != b"\x48\x8b\x01":
         return None  # no "mov (%rcx),%rax" at the function start
 
@@ -117,7 +57,7 @@ def flat_slot(path, rva):
     if blob[3] == 0x48 and blob[4] == 0xFF and blob[5] == 0xA0:
         # disp32 form: 48 ff a0 XX XX XX XX
         if len(blob) >= 11:
-            displacement = struct.unpack_from("<I", blob, 7)[0]
+            displacement = int.from_bytes(blob[7:11], "little")
             if displacement % 8 == 0 and displacement < 0x800:
                 return displacement // 8
     return None
@@ -271,11 +211,13 @@ def main():
     pinned = {}
     flat_prefix = re.compile(r"^SteamAPI_(ISteam[A-Za-z0-9]+)_([A-Za-z0-9_]+)$")
     versioned = re.compile(r"^SteamAPI_I?Steam([A-Za-z0-9]*)_v(\d+)$")
-    for name, rva, _ in export_table(api):
+    data = Path(api).read_bytes()
+    pe = PE(data)
+    for name, (_ordinal, rva) in pe.exports().items():
         match = flat_prefix.match(name)
         if match:
             interface, method = match.group(1), match.group(2)
-            slot = flat_slot(api, rva)
+            slot = flat_slot(pe, rva)
             if slot is None:
                 continue
             registry.setdefault(interface, {})[method] = slot
@@ -290,7 +232,6 @@ def main():
 
     # ISteamClient has no versioned accessor export - the pinned version sits
     # as a string in the data section ( e.g. "SteamClient020" ).
-    data = Path(api).read_bytes()
     text = data.decode("ascii", errors="ignore")
     client_pin = re.search(r"SteamClient\d{3}", text)
     if client_pin:

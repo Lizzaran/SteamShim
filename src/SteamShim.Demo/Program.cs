@@ -244,7 +244,7 @@ internal static class Program
             if (!options.ShimTest && !ExposureAudit.SuppressedForFunctionalHarness)
             {
                 ExposureAuditResult audit = files.Passed
-                    ? ExposureAudit.RunAudit(steam, files.Runtime)
+                    ? ExposureAudit.RunAudit(files.Runtime)
                     : ExposureAuditResult.NotRun($"integrity failed first ({files.Failure ?? "unknown"})");
                 files = files with { Checks = audit.Checks };
                 ShimTest.TraceStartup(

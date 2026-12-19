@@ -2,11 +2,6 @@ using System.Runtime.InteropServices;
 
 namespace SteamShim.Overlay;
 
-internal interface ISteamApiModuleAlternatives
-{
-    bool MoveNext(out nint module);
-}
-
 /// <summary>
 /// Finds the steam_api library in the current process, even when it was
 /// renamed (for example steam_api64.dll.vdf modes, steam_api.dll, *_realm.dll).
@@ -21,7 +16,7 @@ internal static unsafe class SteamApiLocator
     // Static on purpose: the idle-poll contract ( FromActiveApi with no active
     // pipe ) must allocate ZERO managed bytes, and a per-call new[] costs
     // exactly 40 bytes on x64.
-    private static readonly string[] StandardNames = ["steam_api64.dll", "steam_api.dll"];
+    internal static readonly string[] StandardNames = ["steam_api64.dll", "steam_api.dll"];
 
     // Scanning every loaded module through Toolhelp costs a snapshot plus one
     // query per module. Idle status polls must not pay that on every call, so
@@ -85,10 +80,12 @@ internal static unsafe class SteamApiLocator
     private static extern bool CloseHandle(nint handle);
 
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    private static extern uint GetModuleFileNameW(nint module, char* buffer, uint size);
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static extern uint GetModuleFileNameW(nint module, char* buffer, uint size);
 
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    private static extern nint GetModuleHandleW(string moduleName);
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static extern nint GetModuleHandleW(string moduleName);
 
     internal static int SnapshotCount => Volatile.Read(ref snapshotCount);
 
@@ -103,7 +100,7 @@ internal static unsafe class SteamApiLocator
 
     internal static void ResetSnapshotCount() => Volatile.Write(ref snapshotCount, 0);
 
-    private static string[] GetRenamedModules()
+    internal static string[] GetRenamedModules()
     {
         var names = Volatile.Read(ref renamedModules);
         if (Environment.TickCount64 < Volatile.Read(ref snapshotValidUntil))
@@ -256,7 +253,7 @@ internal static unsafe class SteamApiLocator
         && existing.Length == length
         && new ReadOnlySpan<char>(path, length).SequenceEqual(existing.AsSpan());
 
-    private static string? GetModulePath(nint module)
+    internal static string? GetModulePath(nint module)
     {
         var buffer = new char[260];
         while (true)
@@ -310,100 +307,6 @@ internal static unsafe class SteamApiLocator
         return 0;
     }
 
-    /// <summary>
-    /// Allocation-free enumeration of the remaining steam_api candidates for
-    /// the cold path where the first match cannot be bound or is inactive.
-    /// Each MoveNext result is a fresh +1 reference that the consumer must
-    /// transfer into a binding or release; candidates that were never yielded
-    /// were never pinned. Combining the standard names and the cached
-    /// additional modules avoids the array/list that would break the idle-poll
-    /// allocation contract.
-    /// </summary>
-    internal struct AlternativeModuleEnumerator : ISteamApiModuleAlternatives, IDisposable
-    {
-        private readonly nint exclude;
-        private int standardIndex;
-        private string[]? renamed;
-        private int renamedIndex;
-        private bool exhausted;
-        private nint yielded1;
-        private nint yielded2;
-
-        internal AlternativeModuleEnumerator(nint exclude)
-        {
-            this.exclude = exclude;
-            standardIndex = 0;
-            renamed = null;
-            renamedIndex = 0;
-            exhausted = false;
-            yielded1 = 0;
-            yielded2 = 0;
-        }
-
-        public bool MoveNext(out nint module)
-        {
-            module = 0;
-            if (exhausted)
-            {
-                return false;
-            }
-
-            while (standardIndex < StandardNames.Length)
-            {
-                var name = StandardNames[standardIndex++];
-                // flags = 0: increments the module's reference count.
-                if (GetModuleHandleExW(0, name, out var handle) && handle != 0)
-                {
-                    if (AlreadySeen(handle))
-                    {
-                        FreeLibrary(handle);
-                        continue;
-                    }
-                    Remember(handle);
-                    module = handle;
-                    return true;
-                }
-            }
-
-            renamed ??= GetRenamedModules();
-            while (renamedIndex < renamed.Length)
-            {
-                var path = renamed[renamedIndex++];
-                if (GetModuleHandleExW(0, path, out var handle) && handle != 0)
-                {
-                    if (AlreadySeen(handle))
-                    {
-                        FreeLibrary(handle);
-                        continue;
-                    }
-                    Remember(handle);
-                    module = handle;
-                    return true;
-                }
-            }
-
-            exhausted = true;
-            return false;
-        }
-
-        public void Dispose() => exhausted = true;
-
-        private readonly bool AlreadySeen(nint handle) =>
-            handle == exclude || handle == yielded1 || handle == yielded2;
-
-        private void Remember(nint handle)
-        {
-            if (yielded1 == 0)
-            {
-                yielded1 = handle;
-            }
-            else
-            {
-                yielded2 = handle;
-            }
-        }
-    }
-
     // A caller that only probes the locator ( tests, diagnostics ) releases
     // the +1 reference through this helper.
     internal static void ReleaseModule(nint module)
@@ -415,8 +318,10 @@ internal static unsafe class SteamApiLocator
     }
 
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    private static extern bool GetModuleHandleExW(uint flags, string moduleName, out nint module);
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static extern bool GetModuleHandleExW(uint flags, string moduleName, out nint module);
 
     [DllImport("kernel32.dll")]
-    private static extern int FreeLibrary(nint module);
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static extern int FreeLibrary(nint module);
 }

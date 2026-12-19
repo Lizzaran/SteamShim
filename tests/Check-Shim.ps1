@@ -24,105 +24,8 @@ $DemoX64 = (Resolve-Path -LiteralPath $DemoX64).Path
 if (!$SkipX86) { $DemoX86 = (Resolve-Path -LiteralPath $DemoX86).Path }
 $LoaderDir = (Resolve-Path -LiteralPath $LoaderDir).Path
 $ShimDir = (Resolve-Path -LiteralPath $ShimDir).Path
-
-function Stop-ShimTestGames([string] $Root) {
-    $prefix = $Root.TrimEnd('\') + '\'
-    foreach ($process in @(Get-Process -Name 'SteamShim.Demo' -ErrorAction SilentlyContinue)) {
-        try {
-            if ($process.Path -and $process.Path.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) {
-                $process.Kill()
-            }
-        } catch {
-            # The process may have exited between the enumeration and Kill.
-        }
-    }
-}
-
-function Wait-ForGameExit([string] $Root, [int] $TimeoutMs) {
-    $prefix = $Root.TrimEnd('\') + '\'
-    $deadline = [DateTime]::UtcNow.AddMilliseconds($TimeoutMs)
-    while ([DateTime]::UtcNow -lt $deadline) {
-        $running = $false
-        foreach ($process in @(Get-Process -Name 'SteamShim.Demo' -ErrorAction SilentlyContinue)) {
-            try {
-                if ($process.Path -and $process.Path.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) {
-                    $running = $true
-                    break
-                }
-            } catch {
-                # Ignore processes that vanished during the check.
-            }
-        }
-        if (!$running) { return $true }
-        Start-Sleep -Milliseconds 100
-    }
-    return $false
-}
-
-function Get-TaskText($Task, [int] $TimeoutMs = 10000) {
-    try {
-        if ($Task.Wait($TimeoutMs)) { return $Task.Result }
-    } catch {
-        return '<output unavailable>'
-    }
-    return '<output unavailable>'
-}
-
-function Start-CapturedProcess {
-    param(
-        [string] $FilePath,
-        [string[]] $Arguments,
-        [string] $WorkingDirectory,
-        [string] $TracePath,
-        [int] $TimeoutMs,
-        [switch] $CleanExposureEnvironment
-    )
-    $psi = [Diagnostics.ProcessStartInfo]::new($FilePath)
-    foreach ($argument in $Arguments) { $psi.ArgumentList.Add($argument) }
-    $psi.UseShellExecute = $false
-    $psi.RedirectStandardOutput = $true
-    $psi.RedirectStandardError = $true
-    $psi.WorkingDirectory = $WorkingDirectory
-    # Functional harness: exercise shim/demo behavior, not the exposure audit.
-    $psi.Environment['STEAMSHIM_TEST_NO_EXPOSURE_AUDIT'] = '1'
-    # Hidden-map scenarios keep product-named test instrumentation out of the
-    # child environment; the exposure audit itself is suppressed above.
-    if (!$CleanExposureEnvironment) {
-        $psi.Environment['STEAMSHIM_QUIET'] = '1'
-        $psi.Environment['SHIM_TEST_LOG'] = $TracePath
-    }
-    $process = [Diagnostics.Process]::Start($psi)
-    $outTask = $process.StandardOutput.ReadToEndAsync()
-    $errTask = $process.StandardError.ReadToEndAsync()
-    $exited = $process.WaitForExit($TimeoutMs)
-    if (!$exited) {
-        try { $process.Kill($true) } catch { }
-        $process.WaitForExit()
-    }
-    return [pscustomobject]@{
-        Process = $process
-        StandardOutputTask = $outTask
-        StandardErrorTask = $errTask
-        TimedOut = !$exited
-        ExitCode = $process.ExitCode
-    }
-}
-
-function Wait-ForReport([string] $Path, [int] $TimeoutMs) {
-    $deadline = [DateTime]::UtcNow.AddMilliseconds($TimeoutMs)
-    while ([DateTime]::UtcNow -lt $deadline) {
-        if (Test-Path -LiteralPath $Path -PathType Leaf) {
-            try {
-                $report = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json
-                if ($report.schemaVersion -eq 1) { return $report }
-            } catch {
-                # The demo replaces the report atomically; retry on a partial read.
-            }
-        }
-        Start-Sleep -Milliseconds 100
-    }
-    return $null
-}
+. (Join-Path $PSScriptRoot 'Shared\LiveHarnessSupport.ps1')
+. (Join-Path $PSScriptRoot 'Shared\IniMapTestSupport.ps1')
 
 function Get-ShimConfigText(
     [string] $GameDir,
@@ -195,30 +98,6 @@ function Write-ShimConfig(
     )
 }
 
-function New-IniMap([string] $Text) {
-    $payload = [Text.Encoding]::UTF8.GetBytes($Text)
-    $capacity = 8 + $payload.Length
-    $name = 'Local\' + [Guid]::NewGuid().ToString('N')
-    $file = [IO.MemoryMappedFiles.MemoryMappedFile]::CreateNew($name, $capacity)
-    $view = $file.CreateViewAccessor(
-        0,
-        $capacity,
-        [IO.MemoryMappedFiles.MemoryMappedFileAccess]::ReadWrite
-    )
-    $header = [byte[]]::new(8)
-    [BitConverter]::GetBytes([int]$payload.Length).CopyTo($header, 0)
-    $view.WriteArray(0, $header, 0, 8)
-    $view.WriteArray(8, $payload, 0, $payload.Length)
-    $view.Flush()
-    return [pscustomobject]@{ Name = $name; File = $file; View = $view }
-}
-
-function Close-IniMap($Map) {
-    if ($null -eq $Map) { return }
-    $Map.View.Dispose()
-    $Map.File.Dispose()
-}
-
 function Quote-GameArguments([string[]] $Arguments) {
     $quoted = foreach ($argument in $Arguments) {
         if ($argument -match '[\s"]') {
@@ -230,25 +109,6 @@ function Quote-GameArguments([string[]] $Arguments) {
     return ($quoted -join ' ')
 }
 
-function Write-Fixture([string] $GameDir) {
-    $schema = '{"game":{"availableGameStats":{"stats":[{"name":"ShimTestInt"},{"name":"ShimTestFloat"}],"achievements":[{"name":"ShimTestAch","displayName":"Shim Test Achievement","description":"Tested by SteamShim","hidden":0}]}}}'
-    $inventory = '{"item_definition_ids":[100,200],"items_count":2,"100":{"name":"Alpha","available_properties":"name"},"200":{"name":"Beta","available_properties":"name"}}'
-    $utf8 = [Text.UTF8Encoding]::new($false)
-    [IO.File]::WriteAllText((Join-Path $GameDir 'schema.json'), $schema, $utf8)
-    [IO.File]::WriteAllText((Join-Path $GameDir 'inventory.json'), $inventory, $utf8)
-    $workshop = Join-Path $GameDir 'Workshop/42'
-    $null = New-Item -ItemType Directory -Path $workshop -Force
-    [IO.File]::WriteAllBytes((Join-Path $workshop 'content.bin'), [byte[]](1, 2, 3))
-}
-
-$demoX64Files = @(
-    'SteamShim.Demo.exe', 'SteamShim.Demo.exe.sha256', 'SteamShim.Demo.exe.sig',
-    'steam_api64.dll', 'raylib.dll', 'steam_appid.txt'
-)
-$demoX86Files = @(
-    'SteamShim.Demo.exe', 'SteamShim.Demo.exe.sha256', 'SteamShim.Demo.exe.sig',
-    'steam_api.dll', 'raylib.dll', 'steam_appid.txt'
-)
 foreach ($name in $demoX64Files) {
     if (!(Test-Path -LiteralPath (Join-Path $DemoX64 $name) -PathType Leaf)) {
         throw "Missing x64 demo file: $(Join-Path $DemoX64 $name). Run ./steam.ps1 demo first."
@@ -301,28 +161,6 @@ if (!$SkipX86) {
 if (!(Get-Process -Name steam -ErrorAction SilentlyContinue)) {
     throw 'Steam is not running. Start the Steam client, sign in, and retry.'
 }
-
-$expectedChecks = @(
-    'setup.module', 'setup.fixture', 'setup.steam',
-    'native.exports', 'native.attach', 'native.vtable', 'native.initialize',
-    'native.config-string', 'native.config-flag', 'native.convert-utf8',
-    'native.data-directory', 'native.module-range', 'native.memory-write',
-    'native.hook', 'native.hide-module-guard', 'native.resolve-export',
-    'native.steam-id', 'native.persona', 'native.generic-interface',
-    'detection.environment', 'detection.ini-map',
-    'apps.app-id', 'apps.build-id', 'apps.language', 'apps.subscribed',
-    'apps.real-app', 'apps.unowned', 'apps.dlc-count', 'apps.dlc-entry', 'apps.ticket',
-    'appticket.ownership',
-    'storage.quota', 'storage.roundtrip', 'storage.async', 'storage.stream', 'storage.safety',
-    'stats.values', 'stats.achievement', 'stats.user', 'stats.store', 'stats.clear',
-    'stats.schema', 'stats.leaderboard', 'stats.leaderboard-download',
-    'stats.leaderboard-upload', 'stats.leaderboard-ugc',
-    'inventory.definitions', 'inventory.prices', 'inventory.all-items',
-    'inventory.serialize', 'inventory.update',
-    'workshop.subscriptions', 'workshop.install', 'workshop.query',
-    'workshop.details', 'workshop.details-query',
-    'callbacks.api-results', 'callbacks.local-events'
-)
 
 function Assert-LoaderSuccess {
     param($Scenario, [string] $Output, [int] $ExitCode)
@@ -379,8 +217,7 @@ function Assert-SuccessReport {
         [string] $Architecture,
         [string] $GameDir,
         [string] $DataDir,
-        $Report,
-        [bool] $HideModule = $false
+        $Report
     )
     $errors = [Collections.Generic.List[string]]::new()
     if ($Report.status -cne 'ready') { $errors.Add("status=$($Report.status)") }
@@ -548,11 +385,9 @@ try {
             else { @() }
         $null = Remove-Item -LiteralPath $context.Report -Force -ErrorAction SilentlyContinue
         $null = Remove-Item -LiteralPath $context.Trace -Force -ErrorAction SilentlyContinue
-        Stop-ShimTestGames $work
+        Stop-DemoProcesses $work
 
         $demoArgs = [Collections.Generic.List[string]]::new()
-        # Functional harness: the test-only environment switch suppresses the
-        # exposure audit so these scenarios exercise shim/demo behavior only.
         $demoArgs.Add('--probe')
         if ($scenario.Mode -eq 'shim') { $demoArgs.Add('--shim-test') }
         if ($scenario.Attach) { $demoArgs.Add('--wait-shim'); $demoArgs.Add('15000') }
@@ -577,7 +412,7 @@ try {
             $mapText =
                 (Get-ShimConfigText $gameDir $dataDir $disabledInterfaces $hideModule).TrimEnd() +
                 "`nVerify=true`nMethod=$($scenario.Method)`nArgs=$gameArguments`n"
-            $map = New-IniMap $mapText
+            $map = New-TestIniMap $mapText
         } else {
             Write-ShimConfig $gameDir $dataDir $disabledInterfaces $hideModule
         }
@@ -595,10 +430,14 @@ try {
                 $demoPsi.RedirectStandardOutput = $true
                 $demoPsi.RedirectStandardError = $true
                 $demoPsi.WorkingDirectory = $gameDir
+                # Functional harness: exercise shim/demo behavior, not the exposure audit.
                 $demoPsi.Environment['STEAMSHIM_TEST_NO_EXPOSURE_AUDIT'] = '1'
                 if (!$hideModule) {
                     $demoPsi.Environment['STEAMSHIM_QUIET'] = '1'
                     $demoPsi.Environment['SHIM_TEST_LOG'] = $context.Trace
+                }
+                foreach ($name in @('STEAMSHIM_DISABLE_SELF_BOOTSTRAP', 'STEAMSHIM_READY_EVENT', 'STEAMSHIM_EARLY_CLOAK')) {
+                    $demoPsi.Environment.Remove($name) | Out-Null
                 }
                 $demoProcess = [Diagnostics.Process]::Start($demoPsi)
                 $demoOutTask = $demoProcess.StandardOutput.ReadToEndAsync()
@@ -610,7 +449,7 @@ try {
                     '--ini', $ini,
                     '--verify', '--verbose'
                 )
-                $loaderCapture = Start-CapturedProcess $loader $loaderArguments $gameDir $context.Trace 30000 -CleanExposureEnvironment:$hideModule
+                $loaderCapture = Start-CapturedProcess $loader $loaderArguments $gameDir $context.Trace -TimeoutMs 30000 -SkipTestEnvironment:$hideModule
                 if ($loaderCapture.TimedOut) { throw 'Loader timed out during --attach.' }
                 $loaderOut = Get-TaskText $loaderCapture.StandardOutputTask
                 $loaderErr = Get-TaskText $loaderCapture.StandardErrorTask
@@ -643,7 +482,7 @@ try {
                     $loaderArguments.Add('--args')
                     foreach ($argument in $demoArgs) { $loaderArguments.Add($argument) }
                 }
-                $loaderCapture = Start-CapturedProcess $loader $loaderArguments.ToArray() $gameDir $context.Trace 60000 -CleanExposureEnvironment:$hideModule
+                $loaderCapture = Start-CapturedProcess $loader $loaderArguments.ToArray() $gameDir $context.Trace -TimeoutMs 60000 -SkipTestEnvironment:$hideModule
                 if ($loaderCapture.TimedOut) { throw 'Loader timed out.' }
                 if ($scenario.NoWait) {
                     if ($loaderCapture.ExitCode -ne 0) { throw "Loader exited with code $($loaderCapture.ExitCode)." }
@@ -652,7 +491,7 @@ try {
                     }
                     $report = Wait-ForReport $context.Report 60000
                     if ($null -eq $report) { throw 'The no-wait demo did not write a report.' }
-                    if (!(Wait-ForGameExit $work 15000)) { throw 'The no-wait demo did not exit.' }
+                    if (!(Wait-ForDemoExit $work 15000)) { throw 'The no-wait demo did not exit.' }
                     $loaderOut = Get-TaskText $loaderCapture.StandardOutputTask
                     $loaderErr = Get-TaskText $loaderCapture.StandardErrorTask
                 } else {
@@ -678,7 +517,7 @@ try {
             if ($scenario.Mode -eq 'reject') {
                 Assert-RejectReport $scenario.Name $scenario.Architecture $report
             } else {
-                Assert-SuccessReport $scenario.Name $scenario.Architecture $gameDir $context.DataDir $report -HideModule $hideModule
+        Assert-SuccessReport $scenario.Name $scenario.Architecture $gameDir $context.DataDir $report
             }
             if ($useMap) {
                 $detectionCheck = @($report.shim.checks | Where-Object { $_.name -ceq 'detection.ini-map' })
@@ -699,7 +538,7 @@ try {
             $checkCount = if ($null -ne $report.shim) { @($report.shim.checks).Count } else { 0 }
             Write-Output "PASS: $($scenario.Name) (architecture=$($scenario.Architecture), loader exit=$($loaderCapture.ExitCode), shim checks=$checkCount)"
         } catch {
-            Stop-ShimTestGames $work
+            Stop-DemoProcesses $work
             $failure = $_.Exception.Message
             $loaderOut = ''
             $loaderErr = ''
@@ -717,7 +556,7 @@ try {
             if ($traceTail) { $message += "`n--- shim test trace (tail) ---`n$traceTail" }
             throw $message
         } finally {
-            Close-IniMap $map
+            Close-TestIniMap $map
         }
     }
     Write-Output "PASS: $($scenarios.Count) SteamShim Core/Native/Loader scenarios"
@@ -726,7 +565,7 @@ try {
     Write-Output "Work directory kept: $work"
     throw
 } finally {
-    Stop-ShimTestGames $work
+    Stop-DemoProcesses $work
     if (!$failed -and !$KeepWork) {
         $temp = Get-Item -LiteralPath $work -Force
         if ($temp.Parent.FullName -eq [IO.Path]::GetTempPath().TrimEnd('\') -and

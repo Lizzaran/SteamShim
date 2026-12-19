@@ -19,21 +19,11 @@ internal sealed class NativeExposureProbe : IExposureProbe
 {
     internal const string ActiveProcessRegistryKey = @"Software\Valve\Steam\ActiveProcess";
 
-    private const int MemCommit = 0x1000;
-    private const int MemImage = 0x1000000;
-    private const int MemPrivate = 0x20000;
-    private const uint ThreadQueryLimitedInformation = 0x0800;
-    private const uint ThreadQueryInformation = 0x0040;
-    private const uint ThreadQuerySetWin32StartAddress = 9;
-    private const uint SnapshotThread = 0x00000004;
-    private const uint ModuleHandleFromAddress = 0x00000004;
-    private const uint ModuleHandleUnchangedRefcount = 0x00000002;
     private const uint KeyQueryValue = 0x0001;
     private const uint KeyWow6464 = 0x0100;
     private const uint KeyWow6432 = 0x0200;
     private const uint RegSz = 1;
     private const uint RegExpandSz = 2;
-    private const uint StatusSuccess = 0;
     private const uint StatusObjectNameNotFound = 0xC0000034;
     private const uint StatusBufferTooSmall = 0xC0000023;
     private const int ErrorFileNotFound = 2;
@@ -47,7 +37,6 @@ internal sealed class NativeExposureProbe : IExposureProbe
     private ClientObservation? client;
     private IReadOnlyDictionary<string, string>? environment;
     private IReadOnlyList<RegistryObservation>? registry;
-    private IReadOnlyList<ImageObservation>? images;
     private LocalArtifactsObservation? localArtifacts;
     private NamedDetectionObservation? namedDetection;
 
@@ -103,49 +92,6 @@ internal sealed class NativeExposureProbe : IExposureProbe
         return client;
     }
 
-    public IReadOnlyList<InterfaceObservation> ObserveInterfaces(SteamSession session)
-    {
-        (string Name, nint Pointer)[] interfaces =
-        [
-            ("SteamApps", session.Apps),
-            ("SteamUser", session.User),
-            ("SteamFriends", session.Friends),
-            ("SteamUtils", session.Utils),
-        ];
-        var result = new List<InterfaceObservation>();
-        foreach (var (name, pointer) in interfaces)
-        {
-            if (pointer == 0)
-                continue;
-
-            string? error = null;
-            nint vtable = 0;
-            var methods = new List<ModuleOrigin>();
-            if (!TryReadPointer(pointer, out vtable) || vtable == 0)
-            {
-                error = "wrapper pointer or vtable is unreadable";
-            }
-            else
-            {
-                for (int slot = 0; slot < 4; slot++)
-                {
-                    if (!TryReadPointer(vtable + (nint)(slot * IntPtr.Size), out nint method))
-                        break;
-                    if (method == 0)
-                        continue;
-                    methods.Add(ResolveOrigin(method));
-                }
-                if (methods.Count == 0)
-                    error = "vtable method slots are unreadable";
-            }
-
-            result.Add(
-                new(name, pointer, vtable, vtable == 0 ? null : ResolveOrigin(vtable), [.. methods], error)
-            );
-        }
-        return result;
-    }
-
     public IReadOnlyList<RegistryObservation> ObserveRegistry()
     {
         if (registry is not null)
@@ -170,76 +116,6 @@ internal sealed class NativeExposureProbe : IExposureProbe
         return result;
     }
 
-    public IReadOnlyList<ImageObservation> ObserveImages()
-    {
-        if (images is not null)
-            return images;
-
-        var found = new List<ImageObservation>();
-        var seen = new HashSet<nint>();
-        nint mainModule = GetModuleHandleW(null);
-        nint address = 0;
-        while (true)
-        {
-            nuint queried = VirtualQuery(
-                address,
-                out MemoryBasicInformation info,
-                (nuint)Marshal.SizeOf<MemoryBasicInformation>()
-            );
-            if (queried == 0)
-                break;
-
-            if (info.State == MemCommit && info.AllocationBase != 0 && seen.Add(info.AllocationBase))
-            {
-                if (info.Type == MemImage)
-                {
-                    string? path = MappedPath(info.AllocationBase);
-                    string[] exports = ReadExportNames(info.AllocationBase, out _);
-                    string[] markers = exports.Where(ExposureAudit.IsShimExportName).ToArray();
-                    bool ownMain = info.AllocationBase == mainModule;
-                    if (!ownMain && (ExposureAudit.IsShimModulePath(path) || markers.Length > 0))
-                    {
-                        bool visible =
-                            !string.IsNullOrEmpty(path)
-                            && GetModuleHandleW(Path.GetFileName(path)) == info.AllocationBase;
-                        string markerText = markers.Length == 0 ? "path" : string.Join(",", markers.Take(4));
-                        found.Add(
-                            new(
-                                "image",
-                                info.AllocationBase,
-                                path,
-                                $"mapped image 0x{info.AllocationBase:X} '{(path ?? "<unknown>")}' pebVisible={visible} markers=[{markerText}]"
-                            )
-                        );
-                    }
-                }
-                else if (info.Type == MemPrivate && IsReadable(info.Protect))
-                {
-                    string[] exports = ReadExportNames(info.AllocationBase, out _);
-                    string[] markers = exports.Where(ExposureAudit.IsShimExportName).ToArray();
-                    if (markers.Length > 0)
-                    {
-                        found.Add(
-                            new(
-                                "private-pe",
-                                info.AllocationBase,
-                                null,
-                                $"private PE image 0x{info.AllocationBase:X} markers=[{string.Join(",", markers.Take(4))}]"
-                            )
-                        );
-                    }
-                }
-            }
-
-            nuint next = (nuint)info.BaseAddress + info.RegionSize;
-            if (next <= (nuint)address)
-                break;
-            address = (nint)next;
-        }
-        images = found;
-        return found;
-    }
-
     public HookObservation ObserveHooks(RuntimeProtection? runtime)
     {
         if (runtime is null)
@@ -256,70 +132,6 @@ internal sealed class NativeExposureProbe : IExposureProbe
         IniMapExposure map = IniMapDetection.Inspect();
         namedDetection = new([.. events.Names], events.Error, map);
         return namedDetection;
-    }
-
-    public IReadOnlyList<ThreadObservation> ObserveThreads()
-    {
-        nint snapshot = CreateToolhelp32Snapshot(SnapshotThread, 0);
-        if (snapshot == 0 || snapshot == -1)
-            throw new InvalidOperationException("CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD) failed.");
-
-        var result = new List<ThreadObservation>();
-        try
-        {
-            var entry = new ThreadEntry32 { Size = (uint)Marshal.SizeOf<ThreadEntry32>() };
-            if (!Thread32First(snapshot, ref entry))
-                throw new InvalidOperationException("Thread32First failed.");
-            do
-            {
-                if (entry.OwnerProcessId != (uint)Environment.ProcessId)
-                    continue;
-                nint thread = OpenThread(
-                    ThreadQueryInformation | ThreadQueryLimitedInformation,
-                    false,
-                    entry.ThreadId
-                );
-                if (thread == 0)
-                    thread = OpenThread(ThreadQueryLimitedInformation, false, entry.ThreadId);
-                if (thread == 0)
-                    continue;
-                try
-                {
-                    string? description = null;
-                    if (GetThreadDescription(thread, out nint descriptionPointer) >= 0)
-                    {
-                        if (descriptionPointer != 0)
-                        {
-                            description = Marshal.PtrToStringUni(descriptionPointer);
-                            _ = LocalFree(descriptionPointer);
-                        }
-                    }
-
-                    nint startAddress = 0;
-                    if (
-                        NtQueryInformationThread(
-                            thread,
-                            ThreadQuerySetWin32StartAddress,
-                            out startAddress,
-                            (uint)IntPtr.Size,
-                            out _
-                        ) != 0
-                    )
-                        startAddress = 0;
-                    string? startModule = startAddress == 0 ? null : ResolveOrigin(startAddress).ModulePath;
-                    result.Add(new(entry.ThreadId, description, startAddress, startModule));
-                }
-                finally
-                {
-                    _ = CloseHandle(thread);
-                }
-            } while (Thread32Next(snapshot, ref entry));
-        }
-        finally
-        {
-            _ = CloseHandle(snapshot);
-        }
-        return result;
     }
 
     public LocalArtifactsObservation ObserveLocalArtifacts()
@@ -419,32 +231,6 @@ internal sealed class NativeExposureProbe : IExposureProbe
 
     private SignedModuleObservation? SignedOrNull(string? path) => InspectSigned(path);
 
-    private ModuleOrigin ResolveOrigin(nint address)
-    {
-        if (address == 0)
-            return new(0, null, null, null);
-        nint module = ModuleBaseForAddress(address);
-        if (module == 0)
-            return new(address, null, null, null);
-        string path = ModulePath(module);
-        SignedModuleObservation? signed = InspectSigned(path);
-        return new(address, path.Length == 0 ? null : path, signed?.Signature, signed?.Publisher);
-    }
-
-    private static nint ModuleBaseForAddress(nint address)
-    {
-        if (
-            GetModuleHandleExW(
-                ModuleHandleFromAddress | ModuleHandleUnchangedRefcount,
-                address,
-                out nint module
-            )
-            && module != 0
-        )
-            return module;
-        return RtlPcToFileHeader(address, out module) != 0 ? module : 0;
-    }
-
     private static string ModulePath(nint module)
     {
         if (module == 0)
@@ -497,24 +283,6 @@ internal sealed class NativeExposureProbe : IExposureProbe
         uint length = GetMappedFileNameW(GetCurrentProcess(), address, buffer, buffer.Capacity);
         string path = ReportedPath(buffer, length, buffer.Capacity);
         return path.Length > 0 ? path : null;
-    }
-
-    private static bool IsReadable(uint protect)
-    {
-        if ((protect & 0x100) != 0) // PAGE_GUARD
-            return false;
-        return (protect & 0xFF) is not (0 or 0x01); // PAGE_NOACCESS
-    }
-
-    private static bool TryReadPointer(nint address, out nint value)
-    {
-        value = 0;
-        var buffer = new byte[IntPtr.Size];
-        if (!TryRead(address, buffer))
-            return false;
-        value =
-            IntPtr.Size == 8 ? (nint)BitConverter.ToInt64(buffer, 0) : (nint)BitConverter.ToInt32(buffer, 0);
-        return true;
     }
 
     private static bool TryRead(nint address, byte[] buffer)
@@ -750,30 +518,6 @@ internal sealed class NativeExposureProbe : IExposureProbe
     private delegate bool EnumWindowsProc(nint window, nint parameter);
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct MemoryBasicInformation
-    {
-        public nint BaseAddress;
-        public nint AllocationBase;
-        public uint AllocationProtect;
-        public nuint RegionSize;
-        public int State;
-        public uint Protect;
-        public int Type;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct ThreadEntry32
-    {
-        public uint Size;
-        public uint UsageCount;
-        public uint ThreadId;
-        public uint OwnerProcessId;
-        public int BasePriority;
-        public int DeltaPriority;
-        public uint Flags;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
     private struct UnicodeString
     {
         public ushort Length;
@@ -794,22 +538,8 @@ internal sealed class NativeExposureProbe : IExposureProbe
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern uint GetModuleFileNameW(nint module, StringBuilder fileName, int size);
 
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetModuleHandleExW(uint flags, nint moduleNameOrAddress, out nint module);
-
-    [DllImport("ntdll.dll")]
-    private static extern nint RtlPcToFileHeader(nint pcValue, out nint baseOfImage);
-
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern nint GetCurrentProcess();
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern nint CreateToolhelp32Snapshot(uint flags, uint processId);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool CloseHandle(nint handle);
 
     [DllImport("psapi.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern uint GetMappedFileNameW(
@@ -818,9 +548,6 @@ internal sealed class NativeExposureProbe : IExposureProbe
         StringBuilder fileName,
         int size
     );
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern nuint VirtualQuery(nint address, out MemoryBasicInformation buffer, nuint length);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -863,32 +590,6 @@ internal sealed class NativeExposureProbe : IExposureProbe
         int length,
         out int resultLength
     );
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool Thread32First(nint snapshot, ref ThreadEntry32 entry);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool Thread32Next(nint snapshot, ref ThreadEntry32 entry);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern nint OpenThread(uint desiredAccess, bool inheritHandle, uint threadId);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern int GetThreadDescription(nint thread, out nint description);
-
-    [DllImport("ntdll.dll")]
-    private static extern int NtQueryInformationThread(
-        nint thread,
-        uint informationClass,
-        out nint information,
-        uint length,
-        out uint returned
-    );
-
-    [DllImport("kernel32.dll")]
-    private static extern nint LocalFree(nint memory);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

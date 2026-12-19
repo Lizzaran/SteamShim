@@ -54,7 +54,7 @@ internal sealed class OverlaySession
                     // Shut down a predecessor we own before replacing it.
                     try
                     {
-                        Retire(old, shutDownOwned: true);
+                        Retire(old);
                     }
                     catch
                     {
@@ -97,7 +97,7 @@ internal sealed class OverlaySession
         {
             try
             {
-                Retire(old, shutDownOwned: true);
+                Retire(old);
             }
             catch
             {
@@ -222,7 +222,6 @@ internal sealed class OverlaySession
                     // reentrant Start through Dispose may still adopt it.
                     ReleaseUnlessActive(stale.Client);
                 }
-                active = null;
                 return OverlayResult.NotInitialized;
             }
 
@@ -242,7 +241,7 @@ internal sealed class OverlaySession
             generation++;
             if (previous is { } old)
             {
-                Retire(old, shutDownOwned: true);
+                Retire(old);
             }
             return OverlayResult.Ok;
         }
@@ -251,12 +250,12 @@ internal sealed class OverlaySession
     // Called under the gate with active already cleared. Shutdown a session the
     // overlay owns, then release the binding unless a reentrant Start adopted
     // the same client as the new active connection.
-    private void Retire(Connection connection, bool shutDownOwned)
+    private void Retire(Connection connection)
     {
         var before = generation;
         try
         {
-            if (shutDownOwned && connection.OwnsSession)
+            if (connection.OwnsSession)
             {
                 bool stillOwned;
                 try

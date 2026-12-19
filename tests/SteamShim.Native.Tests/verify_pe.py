@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/internal"))
-from finalize_pe import PE
+from pe_image import PE
 
 # Public control exports stay callable by ordinal while their names ( product
 # markers ) are hidden from the export name table. Keep in sync with

@@ -5,7 +5,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/internal"))
-from finalize_overlay import PE, PINNED_ORDINALS
+from finalize_overlay import PINNED_ORDINALS
+from pe_image import PE
 
 path = Path(sys.argv[1])
 pe = PE(bytearray(path.read_bytes()))

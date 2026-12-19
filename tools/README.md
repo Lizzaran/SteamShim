@@ -11,11 +11,12 @@ projects keep their own folders.
 | `contract-verifier` | Compare the public .NET APIs with the saved JSON snapshots | [ContractVerifier](ContractVerifier/) | Test |
 | `generate` | Generate C# sources from project metadata | `internal/generate.py`, `internal/generate_legacy.py` | Generate, Test |
 | `finalize-pe` | Post-process the Windows build output | `internal/finalize_pe.py` | Build, Release, Test |
-| `flat-registry` | Standalone metadata utility | `internal/generate_flat_registry.py` | Manual only |
+| `finalize-overlay` | Make Overlay export names ordinal-only | `internal/finalize_overlay.py` | Build, Release, Test |
+| `flat-registry` | Standalone metadata utility | `internal/generate_flat_registry.py` | Generate, manual only |
 | `abi-history` | Derive ABI and struct-layout evidence from archived SDK headers | `internal/derive_abi_history.py` | Import, manual only |
 | `import-catalog` | Import new interface versions from SDK headers into generated catalog data | `internal/import_catalog.py` | Import, manual only |
 | `register-snapshot` | Persist a local SDK snapshot in `sdk-sources.json` and the header cache | `internal/register_snapshot.py` | Import, manual only |
-| — | Shared signature, header, manifest/cache and catalog evidence modules | `internal/steam_abi.py`, `internal/steam_sdk.py`, `internal/steam_catalog.py`, `internal/steam_sources.py` | Generator, manual tools |
+| — | Shared PE-image, signature, header, manifest/cache and catalog evidence modules | `internal/pe_image.py`, `internal/steam_abi.py`, `internal/steam_sdk.py`, `internal/steam_catalog.py`, `internal/steam_sources.py` | Finalizers, generator, verifiers, manual tools |
 | `benchmark` | Performance measurements | [HookBench](HookBench/) | Manual only |
 | `api-host` | Diagnostic host | [SteamApiHost](SteamApiHost/) | Manual only |
 
@@ -35,7 +36,7 @@ Run `./tools/steam-tools.ps1 contract-verifier --help` for the argument order. R
 
 ## ABI history
 
-[derive_abi_history.py](derive_abi_history.py) parses the public interface
+[derive_abi_history.py](internal/derive_abi_history.py) parses the public interface
 headers and the layout-bearing public headers of the SDK snapshots listed in
 [sdk-sources.json](../build/metadata/sdk-sources.json) and writes
 [abi-history.json](../build/metadata/abi-history.json). The manifest tracks the
@@ -83,7 +84,7 @@ header under one snapshot directory are rejected instead of choosing one.
 `./tools/steam-tools.ps1 abi-history --download-only` fetches and verifies the
 manifest snapshot headers without writing history; `build/Verify.ps1` runs it
 before the tool checks so the archive slot validation is always available.
-[register_snapshot.py](register_snapshot.py) validates every tracked SDK header,
+[register_snapshot.py](internal/register_snapshot.py) validates every tracked SDK header,
 copies it to `artifacts/sdk-headers/<label>` and appends or replaces the local
 entry in `sdk-sources.json`. Every discovered `isteam*.h` is copied and
 recorded alongside the tracked headers; the manifest `headers` list and the
@@ -144,9 +145,9 @@ before running the evidence checks.
   `GetStat(int32*)` cannot inherit each other's semantics. Methods without an
   exact handler become direct forwarders. An unknown method never picks up a
   handler merely because its name or family looks familiar.
-- New versions are written to
-  [imported-methods.json](../build/metadata/imported-methods.json), never into
-  the audited base catalog. Re-importing a label replaces that label's old
+- New versions are written to the generated, untracked
+  `build/metadata/imported-methods.json`, never into the audited base catalog.
+  Re-importing a label replaces that label's old
   entries. Retracted imports and their generated tables are removed on the
   next generation.
 - New interface families are recorded as observations but are not imported

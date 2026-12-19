@@ -23,7 +23,6 @@ internal sealed unsafe partial class SteamClient : ISteamClient
     private const string OverlayEnabledExport = "SteamAPI_ISteamUtils_IsOverlayEnabled";
     private const string UtilitiesExport011 = UtilitiesPrefix + "011";
     private const string UtilitiesExport010 = UtilitiesPrefix + "010";
-    private const string UtilitiesExport012 = UtilitiesPrefix + "012";
     private static int utilitiesTableBuilds;
     private readonly delegate* unmanaged[Cdecl]<int> getPipe;
     private readonly delegate* unmanaged[Cdecl]<byte*, InitResult> initializeFlat;
@@ -38,7 +37,7 @@ internal sealed unsafe partial class SteamClient : ISteamClient
         internal ModuleReference(nint module)
             : base(ownsHandle: true) => SetHandle(module);
 
-        protected override bool ReleaseHandle() => FreeLibrary(handle) != 0;
+        protected override bool ReleaseHandle() => SteamApiLocator.FreeLibrary(handle) != 0;
     }
 
     internal SteamClient(Func<string, nint> resolve)
@@ -77,14 +76,12 @@ internal sealed unsafe partial class SteamClient : ISteamClient
         names[0] = UtilitiesPrefix + "011";
         names[1] = UtilitiesPrefix + "010";
         for (int version = 12; version <= 999; version++)
-        {
-            names[version - 10] = string.Create(
-                System.Globalization.CultureInfo.InvariantCulture,
-                $"{UtilitiesPrefix}{version:D3}"
-            );
-        }
+            names[version - 10] = UtilitiesExportName(version);
         return names;
     }
+
+    private static string UtilitiesExportName(int version) =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{UtilitiesPrefix}{version:D3}");
 
     // The 990-name table is only needed when the common getters are missing
     // ( usually a future SDK ). Keeping it in a nested holder makes the first
@@ -121,28 +118,9 @@ internal sealed unsafe partial class SteamClient : ISteamClient
         // Future SDKs can skip suffixes. Resolve exactly the three-digit naming
         // scheme once per binding, never on a frame of an active session.
         for (int version = 12; getter == 0 && version <= 999; version++)
-        {
-            getter = resolve(
-                string.Create(
-                    System.Globalization.CultureInfo.InvariantCulture,
-                    $"{UtilitiesPrefix}{version:D3}"
-                )
-            );
-        }
+            getter = resolve(UtilitiesExportName(version));
         return getter != 0 ? getter : throw new EntryPointNotFoundException(UtilitiesPrefix);
     }
-
-    [LibraryImport(
-        "kernel32.dll",
-        EntryPoint = "GetModuleHandleExW",
-        StringMarshalling = StringMarshalling.Utf16
-    )]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    private static partial int GetModuleHandle(uint flags, string name, out nint module);
-
-    [LibraryImport("kernel32.dll")]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    private static partial int FreeLibrary(nint module);
 
     internal static SteamClient? FromLoadedApi() => BindLoadedApi(requireActive: false);
 
@@ -159,7 +137,7 @@ internal sealed unsafe partial class SteamClient : ISteamClient
             return null;
         }
 
-        var alternatives = new SteamApiLocator.AlternativeModuleEnumerator(module);
+        var alternatives = new AlternativeModuleEnumerator(module);
         try
         {
             return BindCandidates(requireActive, module, ref alternatives, static (candidate, active) =>
@@ -340,7 +318,7 @@ internal sealed unsafe partial class SteamClient : ISteamClient
         {
             if (!transferred)
             {
-                FreeLibrary(module);
+                _ = SteamApiLocator.FreeLibrary(module);
             }
         }
     }
@@ -354,7 +332,6 @@ internal sealed unsafe partial class SteamClient : ISteamClient
         if (
             !NativeLibrary.TryGetExport(module, UtilitiesExport011, out _)
             && !NativeLibrary.TryGetExport(module, UtilitiesExport010, out _)
-            && !NativeLibrary.TryGetExport(module, UtilitiesExport012, out _)
             && FindUtilities(module) == 0
         )
         {

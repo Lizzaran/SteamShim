@@ -10,18 +10,12 @@ public sealed partial class DemoTests
     private static SignedModuleObservation ValveClient(string? path = null) =>
         new(path ?? TestClientPath, "valid", "Valve Corp.");
 
-    private static ModuleOrigin ValveOrigin(nint address) =>
-        new(address, TestClientPath, "valid", "Valve Corp.");
-
     private sealed class FakeExposureProbe : IExposureProbe
     {
         public Dictionary<string, string> Environment { get; } = new(StringComparer.OrdinalIgnoreCase);
         public ClientObservation Client { get; set; } = default!;
-        public List<InterfaceObservation> Interfaces { get; } = [];
         public List<RegistryObservation> Registry { get; } = [];
-        public List<ImageObservation> Images { get; } = [];
         public HookObservation Hooks { get; set; } = new("clear", null);
-        public List<ThreadObservation> Threads { get; } = [];
         public LocalArtifactsObservation LocalArtifacts { get; set; } = new([], [], null, null, null);
         public List<string> Loaders { get; } = [];
         public NamedDetectionObservation NamedDetection { get; set; } =
@@ -40,23 +34,9 @@ public sealed partial class DemoTests
                     null
                 ),
             };
-            foreach (string name in new[] { "SteamApps", "SteamUser", "SteamFriends", "SteamUtils" })
-            {
-                probe.Interfaces.Add(
-                    new(
-                        name,
-                        0x2000,
-                        0x3000,
-                        ValveOrigin(0x3000),
-                        [ValveOrigin(0x4000), ValveOrigin(0x4010)],
-                        null
-                    )
-                );
-            }
             probe.Registry.Add(
                 new("x64", "SteamClientDll64", TestClientPath, TestClientPath, ValveClient(), null)
             );
-            probe.Threads.Add(new(7, ".NET Finalizer", 0x5000, TestClientPath));
             return probe;
         }
 
@@ -64,15 +44,9 @@ public sealed partial class DemoTests
 
         public ClientObservation ObserveClient() => Client;
 
-        public IReadOnlyList<InterfaceObservation> ObserveInterfaces(SteamSession session) => Interfaces;
-
         public IReadOnlyList<RegistryObservation> ObserveRegistry() => Registry;
 
-        public IReadOnlyList<ImageObservation> ObserveImages() => Images;
-
         public HookObservation ObserveHooks(RuntimeProtection? runtime) => Hooks;
-
-        public IReadOnlyList<ThreadObservation> ObserveThreads() => Threads;
 
         public LocalArtifactsObservation ObserveLocalArtifacts() => LocalArtifacts;
 
@@ -125,8 +99,7 @@ public sealed partial class DemoTests
 
     private ExposureAuditResult RunAudit(FakeExposureProbe probe)
     {
-        using var session = new SteamSession();
-        return ExposureAudit.RunAudit(session, null, probe);
+        return ExposureAudit.RunAudit(null, probe);
     }
 
     private void CheckExposureFailure(string expectedName, Action<FakeExposureProbe> configure)
@@ -181,24 +154,13 @@ public sealed partial class DemoTests
     }
 
     [TestMethod]
-    public void ShimTestRequiresEveryExposureCheckRegardlessOfHideModule()
+    public void EvaluatedExposureDefinitionsProduceRequiredShimChecks()
     {
         ShimTestResult Build(FakeExposureProbe probe)
         {
-            using var session = new SteamSession();
-            var context = new ExposureContext(session, null, probe);
+            var context = new ExposureContext(null, probe);
             var required = new List<ShimCheck> { new("native", "native.vtable", "passed", "All slots") };
-            foreach (var definition in ExposureAudit.Definitions)
-            {
-                ExposureOutcome outcome = ExposureAudit.EvaluateSafely(definition, context);
-                var check = new ShimCheck(
-                    definition.Category,
-                    definition.Name,
-                    outcome.Passed ? "passed" : "failed",
-                    outcome.Detail
-                );
-                required.Add(check);
-            }
+            required.AddRange(ExposureAudit.EvaluateChecks(ExposureAudit.Definitions, context));
             return new(@"C:\Game\SteamShim.dll", null, [.. required]);
         }
 
@@ -235,8 +197,7 @@ public sealed partial class DemoTests
     [TestMethod]
     public void ExposureEvaluationErrorsNeverLeakExceptionDetails()
     {
-        using var session = new SteamSession();
-        var context = new ExposureContext(session, null, FakeExposureProbe.Clear());
+        var context = new ExposureContext(null, FakeExposureProbe.Clear());
         var throwing = new ExposureDefinition(ExposureAudit.Category, "exposure.throwing", _ =>
             throw new InvalidOperationException("secret-detail")
         );
@@ -392,7 +353,6 @@ public sealed partial class DemoTests
             null,
             null
         );
-        probe.Threads.Add(new(8, "Steam client", 0x9000, TestClientPath));
         var result = RunAudit(probe);
         Check(
             result.Passed,
@@ -419,23 +379,12 @@ public sealed partial class DemoTests
 
         var probe = new NativeExposureProbe();
         Check(probe.ObserveEnvironment() is not null, "Environment snapshot");
-        var threads = probe.ObserveThreads();
-        Check(
-            threads.Count > 0 && threads.Any(thread => thread.ThreadId != 0),
-            "Current-process threads are enumerable"
-        );
-        Check(probe.ObserveImages() is not null, "Image scan completes");
         var local = probe.ObserveLocalArtifacts();
         Check(local.Error is null && local.Files is not null, "Local artifact enumeration");
         var registry = probe.ObserveRegistry();
         Check(
             registry.All(observation => observation.Error is null),
             $"Registry observation completes without query errors: {string.Join(" | ", registry.Select(observation => observation.Error).Where(error => error is not null))}"
-        );
-        using var session = new SteamSession();
-        Check(
-            probe.ObserveInterfaces(session).Count == 0,
-            "An unstarted session exposes no interface pointers"
         );
         Check(
             probe.ObserveHooks(null)

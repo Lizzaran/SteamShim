@@ -7,11 +7,7 @@ internal sealed record ExposureOutcome(bool Passed, string PassDetail, string Fa
     internal string Detail => Passed ? PassDetail : FailDetail;
 }
 
-internal sealed record ExposureContext(
-    SteamSession Session,
-    RuntimeProtection? Runtime,
-    IExposureProbe Probe
-);
+internal sealed record ExposureContext(RuntimeProtection? Runtime, IExposureProbe Probe);
 
 internal sealed record ExposureDefinition(
     string Category,
@@ -40,17 +36,6 @@ internal sealed record ClientObservation(
     string? ExportError
 );
 
-internal sealed record ModuleOrigin(nint Address, string? ModulePath, string? Signature, string? Publisher);
-
-internal sealed record InterfaceObservation(
-    string Name,
-    nint Interface,
-    nint Vtable,
-    ModuleOrigin? VtableOrigin,
-    ModuleOrigin[] MethodOrigins,
-    string? Error
-);
-
 internal sealed record RegistryObservation(
     string View,
     string ValueName,
@@ -60,16 +45,7 @@ internal sealed record RegistryObservation(
     string? Error
 );
 
-internal sealed record ImageObservation(string Kind, nint Base, string? Path, string Summary);
-
 internal sealed record HookObservation(string Status, string? Finding);
-
-internal sealed record ThreadObservation(
-    uint ThreadId,
-    string? Description,
-    nint StartAddress,
-    string? StartModulePath
-);
 
 internal sealed record LocalArtifactsObservation(
     string[] Files,
@@ -97,11 +73,8 @@ internal interface IExposureProbe
 {
     IReadOnlyDictionary<string, string> ObserveEnvironment();
     ClientObservation ObserveClient();
-    IReadOnlyList<InterfaceObservation> ObserveInterfaces(SteamSession session);
     IReadOnlyList<RegistryObservation> ObserveRegistry();
-    IReadOnlyList<ImageObservation> ObserveImages();
     HookObservation ObserveHooks(RuntimeProtection? runtime);
-    IReadOnlyList<ThreadObservation> ObserveThreads();
     LocalArtifactsObservation ObserveLocalArtifacts();
     IReadOnlyList<string> ObserveLoaderProcesses();
     NamedDetectionObservation ObserveNamedDetection();
@@ -155,15 +128,19 @@ internal static class ExposureAudit
 
     private static readonly ExposureDefinition[] auditDefinitions = [.. definitions, .. detectionDefinitions];
 
-    internal static ExposureAuditResult RunAudit(
-        SteamSession session,
-        RuntimeProtection? runtime,
-        IExposureProbe? probe = null
+    internal static ExposureAuditResult RunAudit(RuntimeProtection? runtime, IExposureProbe? probe = null)
+    {
+        var context = new ExposureContext(runtime, probe ?? new NativeExposureProbe());
+        return new(EvaluateChecks(auditDefinitions, context));
+    }
+
+    internal static ShimCheck[] EvaluateChecks(
+        IEnumerable<ExposureDefinition> definitions,
+        ExposureContext context
     )
     {
-        var context = new ExposureContext(session, runtime, probe ?? new NativeExposureProbe());
-        var checks = new List<ShimCheck>(auditDefinitions.Length);
-        foreach (var definition in auditDefinitions)
+        var checks = new List<ShimCheck>();
+        foreach (var definition in definitions)
         {
             var outcome = EvaluateSafely(definition, context);
             checks.Add(
@@ -175,7 +152,7 @@ internal static class ExposureAudit
                 )
             );
         }
-        return new([.. checks]);
+        return [.. checks];
     }
 
     internal static ExposureOutcome EvaluateSafely(ExposureDefinition definition, ExposureContext context)
@@ -347,15 +324,17 @@ internal static class ExposureAudit
         return Pass("Win32 and direct NtQueryValueKey registry reads agree on Valve-signed client paths.");
     }
 
-    // The existing optional redirect-hook audit.
+    // The redirect-hook audit.
     private static ExposureOutcome InlineHooks(ExposureContext context)
     {
         var hook = context.Probe.ObserveHooks(context.Runtime);
         if (hook.Status == "clear")
             return Pass("No inline hooks were found on the audited LoadLibrary/registry exports.");
-        return Fail(
-            $"Inline hooks detected on LoadLibrary/registry exports ({hook.Status}): {hook.Finding ?? "check"}."
-        );
+        if (hook.Status == "detected")
+            return Fail(
+                $"Inline hooks detected on LoadLibrary/registry exports ({hook.Status}): {hook.Finding ?? "check"}."
+            );
+        return Fail($"Inline hook audit unavailable ({hook.Status}): {hook.Finding ?? "no detail"}.");
     }
 
     // Files, welcome marker, local data directory and window title are
@@ -418,7 +397,7 @@ internal static class ExposureAudit
             : Pass($"Steam App ID environment matches AppId {Product.AppId}: {Compact(values)}.");
     }
 
-    // The existing optional loader-process audit.
+    // The loader-process audit.
     private static ExposureOutcome LoaderProcesses(ExposureContext context)
     {
         var processes = context.Probe.ObserveLoaderProcesses();
@@ -448,9 +427,11 @@ internal static class ExposureAudit
         string detail = $"environmentMarkers=[{environmentMarkers}], namedEvents=[{namedEvents}]";
         if (!string.IsNullOrEmpty(named.Error))
             detail += $", probeError={named.Error}";
-        if (markers.Count == 0 && named.Events.Length == 0 && string.IsNullOrEmpty(named.Error))
-            return Pass($"No loader handshake markers or SteamShim-named events are visible: {detail}.");
-        return Fail($"Loader handshake markers or SteamShim-named events are visible: {detail}.");
+        if (markers.Count > 0 || named.Events.Length > 0)
+            return Fail($"Loader handshake markers or SteamShim-named events are visible: {detail}.");
+        if (!string.IsNullOrEmpty(named.Error))
+            return Fail($"Loader handshake audit unavailable: {detail}.");
+        return Pass($"No loader handshake markers or SteamShim-named events are visible: {detail}.");
     }
 
     private static ExposureOutcome IniMapAudit(ExposureContext context)
@@ -463,14 +444,15 @@ internal static class ExposureAudit
         if (!string.IsNullOrEmpty(exposure.Error))
             detail += $", probeError={exposure.Error}";
         if (
-            !exposure.Configured
-            && !exposure.SectionVisible
-            && !exposure.Openable
-            && exposure.Sections.Length == 0
-            && string.IsNullOrEmpty(exposure.Error)
+            exposure.Configured
+            || exposure.SectionVisible
+            || exposure.Openable
+            || exposure.Sections.Length > 0
         )
-            return Pass($"No named configuration mapping is discoverable: {detail}.");
-        return Fail($"A named configuration mapping is discoverable: {detail}.");
+            return Fail($"A named configuration mapping is discoverable: {detail}.");
+        if (!string.IsNullOrEmpty(exposure.Error))
+            return Fail($"Named configuration mapping audit unavailable: {detail}.");
+        return Pass($"No named configuration mapping is discoverable: {detail}.");
     }
 
     private static string? EnvironmentValue(IReadOnlyDictionary<string, string> environment, string name) =>

@@ -104,7 +104,7 @@ internal sealed unsafe partial class DebugLoop
         // Give background work still running a bounded chance to finish so the
         // outcome can still be reflected in the exit code - the bound covers a
         // sibling run that hits its 30 s timeout.
-        WaitForOutstanding(TimeSpan.FromSeconds(45));
+        ProcessWait.UntilNoOutstanding(ref _outstanding, TimeSpan.FromSeconds(45));
 
         if (_cancel)
         {
@@ -113,12 +113,7 @@ internal sealed unsafe partial class DebugLoop
         int attempts = Volatile.Read(ref _attempts);
         int failures = Volatile.Read(ref _failures);
         int completed = Volatile.Read(ref _completed);
-        if (attempts > 0 && completed == attempts && failures == attempts)
-        {
-            _log.Error($"All {attempts} injection attempt(s) failed - reporting exit code 4.");
-            return ExitCodes.InjectError;
-        }
-        return unchecked((int)_rootExitCode);
+        return ExitCodes.ForInjectionAttempts(_log, attempts, completed, failures, _rootExitCode);
     }
 
     private void Dispatch(DebugEvent ev)
@@ -140,7 +135,7 @@ internal sealed unsafe partial class DebugLoop
                 // consumption monitor normally released it right after the shim
                 // read it; a no-op if the process never owned one
                 // ( sibling-delegated children ) or the monitor already won.
-                _inject.ReleaseHiddenMapFor((int)ev.dwProcessId);
+                _inject.ReleaseHiddenMap((int)ev.dwProcessId);
                 if (ev.dwProcessId == _rootPid)
                 {
                     _rootExited = true;
@@ -207,7 +202,7 @@ internal sealed unsafe partial class DebugLoop
             // Program before the loop starts. When the root is not injected,
             // nothing will ever consume it - do not leave it named for the
             // target's whole lifetime.
-            _inject.ReleaseHiddenMapFor((int)pid);
+            _inject.ReleaseHiddenMap((int)pid);
             Native.CloseHandle(hProcess);
             Native.CloseHandle(hThread);
             return;
@@ -268,7 +263,7 @@ internal sealed unsafe partial class DebugLoop
                 $"The creation time of '{name}' (PID {pid}) could not be determined - refusing to inject "
                     + "without a process identity."
             );
-            _inject.ReleaseHiddenMapFor((int)pid);
+            _inject.ReleaseHiddenMap((int)pid);
             Native.CloseHandle(hProcess);
             Native.CloseHandle(hThread);
             return;
@@ -278,7 +273,7 @@ internal sealed unsafe partial class DebugLoop
         // warning ( mixed lists are legitimate ), the rest is injected either
         // directly or - if the target bitness does not match our own -
         // delegated to the sibling loader ( after ContinueDebugEvent ).
-        PeMachine? targetArch = GetArchByHandle(hProcess);
+        PeMachine? targetArch = ProcessList.GetArchByHandle(hProcess);
         var injectable = new List<string>(_dllPaths.Count);
         foreach (string dll in _dllPaths)
         {
@@ -301,7 +296,7 @@ internal sealed unsafe partial class DebugLoop
                 $"No DLL with matching bitness for '{name}' (PID {pid}, target {PeInfo.Describe(targetArch)}) "
                     + "remains in the list - nothing was injected."
             );
-            _inject.ReleaseHiddenMapFor((int)pid);
+            _inject.ReleaseHiddenMap((int)pid);
             Native.CloseHandle(hProcess);
             Native.CloseHandle(hThread);
             return;
@@ -314,7 +309,7 @@ internal sealed unsafe partial class DebugLoop
             == InjectionService.InjectMode.Sibling
         )
         {
-            _inject.ReleaseHiddenMapFor((int)pid);
+            _inject.ReleaseHiddenMap((int)pid);
             Native.CloseHandle(hProcess);
             Native.CloseHandle(hThread);
             BeginAttempt(out InjectionAttempt attempt);
@@ -367,7 +362,7 @@ internal sealed unsafe partial class DebugLoop
         {
             // No SteamShim.dll goes into this process ( possible only for the
             // root, whose mapping Program pre-creates ): nothing will consume it.
-            _inject.ReleaseHiddenMapFor((int)pid);
+            _inject.ReleaseHiddenMap((int)pid);
         }
 
         StartRemoteInjectNow(
@@ -417,14 +412,5 @@ internal sealed unsafe partial class DebugLoop
             return false;
         }
         return !_o.SkipsProcess(name, image);
-    }
-
-    private void WaitForOutstanding(TimeSpan limit)
-    {
-        long deadline = DateTime.UtcNow.Add(limit).Ticks;
-        while (Volatile.Read(ref _outstanding) > 0 && DateTime.UtcNow.Ticks < deadline)
-        {
-            Thread.Sleep(50);
-        }
     }
 }

@@ -10,24 +10,7 @@ public static unsafe partial class Native
     private const int MinHookErrorDisabled = 6;
 
     private static int redirectRetirementState;
-    private static int redirectHooksRetired;
-    private static int clientCreateInterfaceRedirected;
     private static nint originalSteamClientCreateInterface;
-
-    /// <summary>
-    /// True when the LoadLibrary/registry redirect hooks were retired after
-    /// the client hand-off.
-    /// </summary>
-    internal static bool RedirectHooksRetired => Volatile.Read(ref redirectHooksRetired) != 0;
-
-    internal static bool RedirectRetirementAttempted => Volatile.Read(ref redirectRetirementState) != 0;
-
-    /// <summary>
-    /// True while the real client's CreateInterface entry is redirected to
-    /// the shim for late lookups and re-initialisation.
-    /// </summary>
-    internal static bool ClientCreateInterfaceRedirected =>
-        Volatile.Read(ref clientCreateInterfaceRedirected) != 0;
 
     /// <summary>
     /// Resolves an export of the original steamclient. For CreateInterface
@@ -117,7 +100,6 @@ public static unsafe partial class Native
                 return;
             }
 
-            Volatile.Write(ref redirectHooksRetired, 1);
             DebugLog(
                 "HideModule: LoadLibrary/registry redirect hooks retired after the client hand-off; "
                     + "the real client's CreateInterface export is redirected to the shim via an inline hook "
@@ -174,7 +156,6 @@ public static unsafe partial class Native
             return false;
         }
 
-        Volatile.Write(ref clientCreateInterfaceRedirected, 1);
         return true;
     }
 

@@ -15,6 +15,7 @@ param(
         'register-snapshot',
         'flat-registry',
         'finalize-pe',
+        'finalize-overlay',
         'generate',
         'contract-verifier',
         'benchmark',
@@ -28,6 +29,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $internal = Join-Path $PSScriptRoot 'internal'
+. (Join-Path (Split-Path -Parent $PSScriptRoot) 'build\BuildSupport.ps1')
 
 if ($Command -eq 'help') {
     @'
@@ -38,6 +40,7 @@ Usage: .\tools\steam-tools.ps1 <command> [options]
   register-snapshot Persist a local SDK snapshot in the header cache.
   flat-registry     Build an intercept-slot registry from steam_api64.dll.
   finalize-pe       Add ordinals and forwarders to a NativeAOT DLL.
+  finalize-overlay  Hide Overlay export names and pin their ordinals.
   generate          Regenerate C# sources (modern, legacy and flat slot registry).
   contract-verifier Compare public .NET APIs with the saved snapshots.
   benchmark         Run the HookBench performance measurements.
@@ -65,16 +68,10 @@ switch ($Command.ToLowerInvariant()) {
     'register-snapshot' { Invoke-PythonTool 'register_snapshot.py' }
     'flat-registry'     { Invoke-PythonTool 'generate_flat_registry.py' }
     'finalize-pe'       { Invoke-PythonTool 'finalize_pe.py' }
+    'finalize-overlay'  { Invoke-PythonTool 'finalize_overlay.py' }
     'generate' {
         $root = Split-Path -Parent $PSScriptRoot
-        Invoke-PythonTool 'generate.py'
-        Invoke-PythonTool 'generate_legacy.py'
-        $flatRegistries = @(Get-ChildItem -LiteralPath (Join-Path $root 'build\metadata') `
-                -File -Filter 'flat-registry-*.json' | ForEach-Object FullName)
-        if ($flatRegistries.Count -eq 0) { throw 'No flat-registry-*.json found under build\metadata.' }
-        & python (Join-Path $internal 'generate_flat_registry.py') --emit-cs @flatRegistries `
-            (Join-Path $root 'src\SteamShim.Native\Generated\FlatSlotRegistry.g.cs')
-        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        Invoke-SourceGeneration $root
     }
     'contract-verifier' { Invoke-DotnetTool 'ContractVerifier' }
     'benchmark'         { Invoke-DotnetTool 'HookBench' }

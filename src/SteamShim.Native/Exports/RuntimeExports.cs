@@ -309,7 +309,6 @@ public static unsafe partial class Native
     private static readonly object CloakFailureSync = new();
     private static string cloakFailureSummary = "";
 
-    internal static int CloakAttemptedAspects => Volatile.Read(ref cloakAttemptedAspects);
     internal static int CloakFailedAspects => Volatile.Read(ref cloakFailedAspects);
 
     /// <summary>

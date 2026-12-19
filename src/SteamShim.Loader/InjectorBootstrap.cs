@@ -46,7 +46,7 @@ internal static unsafe partial class Injector
         && !exportName.Equals("off", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Default bootstrap export name ( the logical Loader/INI contract ).</summary>
-    private const string DefaultBootstrapName = "SteamShim_Attach";
+    internal const string DefaultBootstrapName = "SteamShim_Attach";
 
     /// <summary>
     /// Pinned ordinal of the default attach export in the final x64

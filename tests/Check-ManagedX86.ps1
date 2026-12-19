@@ -12,29 +12,13 @@ param(
 # files settle to the win-x86 context for this run and the build stays green
 # no matter which configuration ran last.
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'Shared\X86TestSupport.ps1')
 Push-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
 try {
-    $options = @('--configuration', $Configuration, '--runtime', 'win-x86', '--self-contained', '--no-restore', '--nologo')
-    if ($DependenciesBuilt) { $options += '--no-dependencies' }
     foreach ($suite in 'Core', 'Shell') {
         $name = "SteamShim.$suite.Tests"
         $project = Join-Path $PSScriptRoot "$name/$name.csproj"
-        if (!$DependenciesBuilt) {
-            dotnet restore $project --force-evaluate
-            if ($LASTEXITCODE -ne 0) { throw "Restore failed for $name." }
-        }
-        dotnet build $project @options
-        if ($LASTEXITCODE -ne 0) { throw "Managed x86 build failed for $name." }
-        $assembly = dotnet msbuild $project -nologo -p:Configuration=$Configuration -p:RuntimeIdentifier=win-x86 -getProperty:TargetPath
-        if ($LASTEXITCODE -ne 0 -or $assembly -isnot [string] -or ![IO.Path]::IsPathFullyQualified($assembly)) {
-            throw "Could not resolve the x86 build of $name."
-        }
-        $application = [IO.Path]::ChangeExtension($assembly, '.exe')
-        $results = & $application
-        $results
-        if ($LASTEXITCODE -ne 0 -or $results -cnotcontains 'Test process architecture X86' -or !($results -cmatch '^PASS:')) {
-            throw "$name did not complete successfully in a 32-bit x86 process."
-        }
+        Invoke-X86TestProject -Name $name -Project $project -Configuration $Configuration -SkipRestore:$DependenciesBuilt -SkipDependencies:$DependenciesBuilt
     }
     & (Join-Path $PSScriptRoot 'Check-NativeX86.ps1') -Configuration $Configuration
 } finally {

@@ -46,23 +46,7 @@ internal static class Wildcard
         return p == pattern.Length;
     }
 
-    public static bool AnyMatch(List<string>? patterns, string name)
-    {
-        if (patterns is null || patterns.Count == 0)
-        {
-            return false;
-        }
-        foreach (string pattern in patterns)
-        {
-            if (Matches(pattern, name))
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    public static bool AnyMatch(string[]? patterns, string name)
+    public static bool AnyMatch(IEnumerable<string>? patterns, string name)
     {
         if (patterns is null)
         {

@@ -271,27 +271,26 @@ keeps the payload, loader and configuration outside the game folder, uses `--ini
 external INI, configures `[Storage] DataDirectory` outside `%LOCALAPPDATA%\SteamShim` and
 leaves no stale local data behind (HideModule suppresses the welcome marker).
 
-The functional live harnesses (`Check-Shim.ps1`, `Check-Stealth.ps1`) set the test-only
-environment variable `STEAMSHIM_TEST_NO_EXPOSURE_AUDIT=1`. It suppresses the normal-run
-exposure audit and the exposure checks inside `--shim-test`, so those suites validate
-injection and functional behavior without a public compatibility flag. It is not a
-user-facing option; default demo runs never set it.
+The functional live harnesses (`Check-Shim.ps1`, `Check-Stealth.ps1`) and the packaging
+checks (`Check-Publish.ps1`) set the test-only environment variable
+`STEAMSHIM_TEST_NO_EXPOSURE_AUDIT=1`. It suppresses the normal-run exposure audit and the
+exposure checks inside `--shim-test`, so those suites validate injection and functional
+behavior without a public suppression option. It is not a user-facing option; default
+demo runs never set it.
 
 `exposure.hooks` audits the LoadLibrary/registry hook set used during bootstrap; a passing
 result does not mean the process is hook-free. With `HideModule=true`, a targeted inline hook
 on `steamclient64.dll!CreateInterface` remains after the client hand-off and is outside the
 demo's hook audit.
 
-There is no separate strict or compatibility profile or flag. Normal runs without
-`--shim-test` always execute the exposure audit: all nine exposure checks plus
-`detection.environment` and `detection.ini-map` (11 checks) are mandatory, require no shim
-whitelist and are serialized under `integrity.checks`. A failed audit check sets
+A failed audit check sets
 `integrity.failure` to `exposure`, `status` to `integrityFailed` and the exit code to 3.
 With `HideModule=true`, `exposure.loader` and a clean-deployment
 `exposure.local-artifacts` pass. The clean external deployment applies to normal runs
 without `--shim-test`; the `--shim-test` profile's `setup.module` check still expects the shim
 in the application folder. Functional harnesses use the internal
-`STEAMSHIM_TEST_NO_EXPOSURE_AUDIT=1` test switch described above.
+`STEAMSHIM_TEST_NO_EXPOSURE_AUDIT=1` test switch described above. A failed audit check is
+serialized under `integrity.checks`.
 
 The suite covers all nine `[Interfaces]` groups — Apps, User, Utils, Storage, UserStats,
 Friends, UGC, Inventory and AppTicket. The ticket check uses
@@ -311,8 +310,9 @@ pwsh -File tests/Check-Shim.ps1 -SkipX86
 
 Live tests require a running, signed-in Steam client and the `Build` and `Demo` artifacts.
 `-KeepWork` retains temporary reports and traces. `-SkipX86` omits the x86 cases.
-The script sets `SHIM_TEST_LOG=<file>` automatically to record timestamped startup stages
-and individual checks. On failure, it prints the end of the log.
+For non-hidden scenarios the script sets `SHIM_TEST_LOG=<file>` automatically to record
+timestamped startup stages and individual checks. Hidden-map scenarios intentionally omit
+this instrumentation. On failure, the script prints the end of the log.
 
 The script generates the reference configuration, `schema.json`, `inventory.json` and
 Workshop content. Use an isolated test configuration because the shim test writes stats,

@@ -108,7 +108,8 @@ public static class GameAutoConfig
 
         // Use the full scanner result when possible so the UI receives the
         // same icon/size/score evidence it lists.
-        best = candidates.FirstOrDefault(candidate => PathEquals(candidate.Path, best.Path)) ?? best;
+        best = candidates.FirstOrDefault(candidate => SteamShimPaths.SamePath(candidate.Path, best.Path))
+            ?? best;
 
         var title = GameScanner.SuggestTitle(best.Path);
         var (engine, engineNotes) = DetectEngine(folder, best.Path);
@@ -839,22 +840,6 @@ public static class GameAutoConfig
             )
         {
             return null;
-        }
-    }
-
-    private static bool PathEquals(string left, string right)
-    {
-        try
-        {
-            return string.Equals(
-                Path.GetFullPath(left),
-                Path.GetFullPath(right),
-                StringComparison.OrdinalIgnoreCase
-            );
-        }
-        catch
-        {
-            return false;
         }
     }
 

@@ -45,6 +45,6 @@ internal static class LoaderIni
         {
             return null;
         }
-        return new Dictionary<string, string>(section, StringComparer.OrdinalIgnoreCase);
+        return section;
     }
 }

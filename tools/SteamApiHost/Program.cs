@@ -20,9 +20,6 @@ internal static class Program
     [DllImport("kernel32.dll", SetLastError = true, ExactSpelling = true, EntryPoint = "GetProcAddress")]
     private static extern nint GetProcAddressOrdinal(nint module, nint ordinal);
 
-    [UnmanagedCallersOnly]
-    private static byte AttachShim(nint module) => 0;
-
     private static unsafe int Main(string[] args)
     {
         // Own log (SH_LOG): additionally route console output to a file so the

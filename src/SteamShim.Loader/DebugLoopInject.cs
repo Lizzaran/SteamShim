@@ -114,12 +114,6 @@ internal sealed unsafe partial class DebugLoop
         CompleteAttempt(attempt);
     }
 
-    private static PeMachine? GetArchByHandle(IntPtr hProcess)
-    {
-        string? img = ProcessList.GetImagePath(hProcess);
-        return img is null ? null : PeInfo.TryReadMachine(img);
-    }
-
     // For methods without a usable LoadLibraryW return value ( APC and the
     // hijack stub ) the module list is the only source of an HMODULE. A
     // same-named module that was ALREADY there before the injection ( e.g. the

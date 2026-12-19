@@ -47,17 +47,9 @@ internal static partial class OverlayInstallation
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern unsafe uint GetLongPathNameW(string shortPath, char* longPath, uint bufferLength);
 
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    private static extern nint GetModuleHandleW(string moduleName);
-
     [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true, EntryPoint = "GetProcAddress")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern nint GetProcAddressOrdinal(nint module, nint ordinal);
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    private static extern unsafe uint GetModuleFileNameW(nint module, char* path, uint size);
 
     internal static OverlayResult Check() => WithHostStatus(Inspect(start: false), SteamClient.FromActiveApi);
 
@@ -291,36 +283,10 @@ internal static partial class OverlayInstallation
         return steam == null ? null : ReadPath(steam, "InstallPath");
     }
 
-    private static unsafe string? FindRunningClient()
+    private static string? FindRunningClient()
     {
         var name = Environment.Is64BitProcess ? ClientFileName64 : ClientFileName;
-        return GetModulePath(GetModuleHandleW(name));
-    }
-
-    private static unsafe string? GetModulePath(nint module)
-    {
-        if (module == 0)
-        {
-            return null;
-        }
-        var buffer = new char[1024];
-        while (true)
-        {
-            uint length;
-            fixed (char* path = buffer)
-            {
-                length = GetModuleFileNameW(module, path, (uint)buffer.Length);
-            }
-            if (length == 0)
-            {
-                return null;
-            }
-            if (length < buffer.Length)
-            {
-                return new string(buffer, 0, (int)length);
-            }
-            buffer = new char[(int)length + 1];
-        }
+        return SteamApiLocator.GetModulePath(SteamApiLocator.GetModuleHandleW(name));
     }
 
     // Resolve the exact module the Native channel names. A loaded module is
@@ -349,12 +315,12 @@ internal static partial class OverlayInstallation
 
     private static string? GetLoadedClientPath(string moduleName, string canonicalPublished)
     {
-        var module = GetModuleHandleW(moduleName);
+        var module = SteamApiLocator.GetModuleHandleW(moduleName);
         if (module == 0)
         {
             return null;
         }
-        var loaded = GetModulePath(module);
+        var loaded = SteamApiLocator.GetModulePath(module);
         if (string.IsNullOrWhiteSpace(loaded) || !IsLocalPath(loaded))
         {
             return null;
@@ -642,7 +608,7 @@ internal static partial class OverlayInstallation
     {
         try
         {
-            var module = GetModuleHandleW(fullPath);
+            var module = SteamApiLocator.GetModuleHandleW(fullPath);
             if (module == 0)
             {
                 return false;
@@ -864,21 +830,7 @@ internal static partial class OverlayInstallation
         Func<string, string?>? findLoadedClient = null
     )
     {
-        bool denied = false;
-        string? Read(RegistryView view)
-        {
-            try
-            {
-                return installPath(view);
-            }
-            catch (Exception error) when (error is UnauthorizedAccessException or SecurityException)
-            {
-                denied = true;
-                return null;
-            }
-        }
-
-        var directories = new[] { Read(RegistryView.Registry32), Read(RegistryView.Registry64) };
+        var (directories, denied) = ReadInstallDirectories(installPath);
         var hasActive = !string.IsNullOrWhiteSpace(active64) || !string.IsNullOrWhiteSpace(active32);
         var candidates = new List<string?>(directories.Length + 2);
         AddClientDirectory(candidates, active64, canonicalize);

@@ -25,7 +25,6 @@ $commands = [ordered]@{
     format     = 'build\Format.ps1'
     generate   = 'build\Generate.ps1'
     import     = 'build\Import.ps1'
-    'import-sdk' = 'build\Import.ps1'
     tools      = 'tools\steam-tools.ps1'
 }
 
@@ -57,6 +56,7 @@ Options:
   release: -Zip  -Clean  -Strict  -SkipGui
   test:    -Configuration Debug|Release  -NoRestore  -SkipNativeSmoke
            mode-specific: -CheckX86  -SkipX86  -KeepWork  -SkipPublish  -SkipFunctional
+           Loader: -Tfm <target-framework>
 
 Examples:
   .\steam.ps1 build -SkipGui

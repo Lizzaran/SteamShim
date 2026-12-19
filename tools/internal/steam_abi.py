@@ -182,7 +182,3 @@ def signature_identity(signature, name):
 def signature_types(signature, name):
     """Return the normalized C++ return and parameter types of a method."""
     return _parameter_types(signature, name)
-
-
-def member_identity(method):
-    return signature_identity(method["signature"], method["method"])

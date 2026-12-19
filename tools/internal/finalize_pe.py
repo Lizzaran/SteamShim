@@ -10,6 +10,8 @@ import json
 import struct
 from pathlib import Path
 
+from pe_image import PE, u32
+
 
 # Public control exports the loader, the demo checks and the native tests call.
 # Their names are product markers and are removed from the final name table
@@ -35,75 +37,8 @@ PINNED_ORDINALS = {
 HIDDEN_EXPORTS = frozenset(PINNED_ORDINALS) | {"DotNetRuntimeContractDescriptor"}
 
 
-def u16(buffer, position):
-    return struct.unpack_from("<H", buffer, position)[0]
-
-
-def u32(buffer, position):
-    return struct.unpack_from("<I", buffer, position)[0]
-
-
 def align(value, alignment):
     return (value + alignment - 1) & ~(alignment - 1)
-
-
-class PE:
-    def __init__(self, data):
-        self.data = data
-        self.pe = u32(data, 0x3C)
-        self.coff = self.pe + 4
-        self.opt = self.pe + 24
-        assert (
-            data[self.pe : self.pe + 4] == b"PE\0\0"
-            and u16(data, self.coff) == 0x8664
-            and u16(data, self.opt) == 0x20B
-        )
-        self.count = u16(data, self.coff + 2)
-        self.sections = self.opt + u16(data, self.coff + 16)
-
-    def off(self, rva):
-        if rva < u32(self.data, self.opt + 60):
-            return rva
-        for i in range(self.count):
-            s = self.sections + i * 40
-            size, va, rawsize, raw = struct.unpack_from("<IIII", self.data, s + 8)
-            if va <= rva < va + max(size, rawsize):
-                return raw + rva - va
-        raise ValueError(f"Unmapped RVA {rva:x}")
-
-    def directory(self, index):
-        return struct.unpack_from("<II", self.data, self.opt + 112 + index * 8)
-
-    def exports(self):
-        rva, size = self.directory(0)
-        o = self.off(rva)
-        base, nfunc, names, eat, npt, ordt = struct.unpack_from("<IIIIII", self.data, o + 16)
-        result = {}
-        for i in range(names):
-            nrva = u32(self.data, self.off(npt) + i * 4)
-            no = self.off(nrva)
-            end = self.data.index(0, no)
-            name = bytes(self.data[no:end]).decode("ascii")
-            ordinal = u16(self.data, self.off(ordt) + i * 2)
-            address = u32(self.data, self.off(eat) + ordinal * 4)
-            assert not rva <= address < rva + size, (
-                "Input must be NativeAOT, without PE forward strings"
-            )
-            result[name] = (base + ordinal, address)
-        return result
-
-    def export_ordinals(self):
-        """Ordinal -> RVA for every non-empty EAT slot ( names optional )."""
-        rva, size = self.directory(0)
-        o = self.off(rva)
-        base, nfunc, names, eat, npt, ordt = struct.unpack_from("<IIIIII", self.data, o + 16)
-        eat_off = self.off(eat)
-        result = {}
-        for index in range(nfunc):
-            address = u32(self.data, eat_off + index * 4)
-            if address != 0:
-                result[base + index] = address
-        return result
 
 
 class Code:
@@ -177,7 +112,8 @@ def bootstrap(rva, original, worker):
 def finalize(source, destination, attach=True):
     data = bytearray(source.read_bytes())
     p = PE(data)
-    exports = p.exports()
+    assert p.bits == 64, "finalize_pe.py only supports the x64 image."
+    exports = p.exports(reject_forwarders=True)
     originals = json.loads(
         (Path(__file__).resolve().parents[2] / "build/metadata/original-exports.json").read_text()
     )

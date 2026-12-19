@@ -24,7 +24,6 @@ internal static unsafe partial class Native
     private const int OFF_X86_FLAGS = 0x00;
     private const int OFF_X86_EIP = 0xB8;
     private const int OFF_X86_ESP = 0xC4;
-    private const int OFF_X86_ECX = 0xAC;
 
     [DllImport("kernel32.dll", SetLastError = true)]
     public static extern IntPtr OpenThread(uint access, bool inherit, uint tid);

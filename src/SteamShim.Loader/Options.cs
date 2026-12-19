@@ -21,7 +21,7 @@ internal sealed partial class Options
     public string? IniPath;
     public string? IniMapName;
     public string? MethodName;
-    public string BootstrapName = "SteamShim_Attach";
+    public string BootstrapName = Injector.DefaultBootstrapName;
     public string SpoofParent = "explorer.exe";
 
     public bool DebugFollow;
@@ -86,39 +86,8 @@ internal sealed partial class Options
     /// match the full image path ( absolute ) or any path tail ( e.g.
     /// 'Binaries\Win64\Game.exe' or 'tests\x64\Game.exe' ).
     /// </summary>
-    internal bool MatchesInjectProcess(string name, string? fullPath)
-    {
-        if (Wildcard.AnyMatch(InjectNames, name))
-        {
-            return true;
-        }
-        if (string.IsNullOrEmpty(fullPath))
-        {
-            return false;
-        }
-        string normalizedImage = fullPath.Replace('/', '\\');
-        foreach (string pattern in InjectNames)
-        {
-            string rel = pattern.Replace('/', '\\');
-            if (rel.IndexOf('\\') < 0)
-            {
-                continue;
-            }
-            if (Wildcard.Matches(rel, normalizedImage))
-            {
-                return true;
-            }
-            if (
-                !Path.IsPathRooted(rel)
-                && !rel.StartsWith('\\')
-                && Wildcard.Matches("*\\" + rel, normalizedImage)
-            )
-            {
-                return true;
-            }
-        }
-        return false;
-    }
+    internal bool MatchesInjectProcess(string name, string? fullPath) =>
+        Wildcard.AnyMatch(InjectNames, name) || MatchesPathPatterns(InjectNames, fullPath);
 
     /// <summary>
     /// True if the started exe is on the skip list ( '--skip' or the built-in
@@ -128,24 +97,28 @@ internal sealed partial class Options
     public bool SkipsStartedExe(string exeFullPath) =>
         SkipsProcess(Path.GetFileName(exeFullPath), exeFullPath);
 
-    internal bool SkipsProcess(string name, string? fullPath)
+    internal bool SkipsProcess(string name, string? fullPath) =>
+        Wildcard.AnyMatch(SkipNames, name)
+        || Wildcard.AnyMatch(DefaultSkipPatterns, name)
+        || MatchesPathPatterns(SkipNames, fullPath);
+
+    private static bool MatchesPathPatterns(IReadOnlyList<string> patterns, string? fullPath)
     {
-        if (Wildcard.AnyMatch(SkipNames, name) || Wildcard.AnyMatch(DefaultSkipPatterns, name))
-            return true;
         if (string.IsNullOrEmpty(fullPath))
             return false;
+
         string normalizedImage = fullPath.Replace('/', '\\');
-        foreach (string pattern in SkipNames)
+        foreach (string pattern in patterns)
         {
-            string rel = pattern.Replace('/', '\\');
-            if (rel.IndexOf('\\') < 0)
+            string relative = pattern.Replace('/', '\\');
+            if (relative.IndexOf('\\') < 0)
                 continue;
-            if (Wildcard.Matches(rel, normalizedImage))
+            if (Wildcard.Matches(relative, normalizedImage))
                 return true;
             if (
-                !Path.IsPathRooted(rel)
-                && !rel.StartsWith('\\')
-                && Wildcard.Matches("*\\" + rel, normalizedImage)
+                !Path.IsPathRooted(relative)
+                && !relative.StartsWith('\\')
+                && Wildcard.Matches("*\\" + relative, normalizedImage)
             )
                 return true;
         }
@@ -155,13 +128,13 @@ internal sealed partial class Options
     public static string NormalizeMethodName(string raw)
     {
         string m = raw.Trim().ToLowerInvariant();
-        return m switch
+        if (IniSchema.IsValidMethod(m))
         {
-            "auto" or "loadlib" or "nt" or "apc" or "hijack" => m,
-            _ => throw new FormatException(
-                $"Unknown injection method '{raw}' (allowed: auto, loadlib, nt, apc, hijack)."
-            ),
-        };
+            return m;
+        }
+        throw new FormatException(
+            $"Unknown injection method '{raw}' (allowed: auto, loadlib, nt, apc, hijack)."
+        );
     }
 
     public InjectionMethod ResolveMethod() =>

@@ -86,15 +86,13 @@ internal sealed partial class InjectionService : IDisposable
     private static string VerifiedKey(int pid, string dllFile) =>
         $"{pid}:{(ProcessList.TryGetCreationTime(pid, out var created) ? created : 0)}:{dllFile}";
 
-    private bool IsVerified(int pid, string dllFile)
+    internal bool IsVerified(int pid, string dllFile)
     {
         lock (_verified)
         {
             return _verified.Contains(VerifiedKey(pid, dllFile));
         }
     }
-
-    internal bool IsVerifiedModule(int pid, string dllFile) => IsVerified(pid, dllFile);
 
     private void MarkVerified(int pid, string dllFile)
     {
@@ -156,11 +154,6 @@ internal sealed partial class InjectionService : IDisposable
         }
     }
 
-    // The debug loop injects the root itself and never routes it through
-    // TryInjectPid, so Program must create the per-process configuration map
-    // before the shim's module initializer reads it.
-    internal void EnsureHiddenMapFor(int pid) => EnsureHiddenMap(pid);
-
     internal bool HiddenMapEnabled => _hiddenIniText is not null;
 
     /// <summary>
@@ -189,9 +182,7 @@ internal sealed partial class InjectionService : IDisposable
         }
     }
 
-    internal void ReleaseHiddenMapFor(int pid) => ReleaseHiddenMap(pid);
-
-    private void ReleaseHiddenMap(int pid)
+    internal void ReleaseHiddenMap(int pid)
     {
         IniMap? map;
         lock (_hiddenMapsSync)
@@ -737,7 +728,7 @@ internal sealed partial class InjectionService : IDisposable
                 );
             }
 
-            PeMachine? targetArch = GetArchByHandle(hProcess);
+            PeMachine? targetArch = ProcessList.GetArchByHandle(hProcess);
 
             // 1) Bitness filter per DLL: mismatched entries are FILTERED OUT
             //    with a log hint - mixed x64/x86 lists are legitimate ( the
@@ -1651,11 +1642,5 @@ internal sealed partial class InjectionService : IDisposable
                 : $"Verified: '{dllFile}' is already loaded from the injected path in PID {pid}."
         );
         return true;
-    }
-
-    private static PeMachine? GetArchByHandle(IntPtr hProcess)
-    {
-        string? img = ProcessList.GetImagePath(hProcess);
-        return img is null ? null : PeInfo.TryReadMachine(img);
     }
 }

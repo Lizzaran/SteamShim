@@ -171,17 +171,12 @@ internal sealed class InjectWatch
         // covers the slowest legitimate step - a sibling run that hits its
         // 30 s timeout - without delaying the normal case at all ( tasks
         // usually finish in well under a second ).
-        WaitForOutstanding(TimeSpan.FromSeconds(45));
+        ProcessWait.UntilNoOutstanding(ref _outstanding, TimeSpan.FromSeconds(45));
 
         int attempts = Volatile.Read(ref _attempts);
         int failures = Volatile.Read(ref _failures);
         int completed = Volatile.Read(ref _completed);
-        if (attempts > 0 && completed == attempts && failures == attempts)
-        {
-            _log.Error($"All {attempts} injection attempt(s) failed - reporting exit code 4.");
-            return ExitCodes.InjectError;
-        }
-        return unchecked((int)_rootExitCode);
+        return ExitCodes.ForInjectionAttempts(_log, attempts, completed, failures, _rootExitCode);
     }
 
     /// <summary>
@@ -293,15 +288,6 @@ internal sealed class InjectWatch
                 Interlocked.Decrement(ref _outstanding);
             }
         });
-    }
-
-    private void WaitForOutstanding(TimeSpan limit)
-    {
-        long deadline = DateTime.UtcNow.Add(limit).Ticks;
-        while (Volatile.Read(ref _outstanding) > 0 && DateTime.UtcNow.Ticks < deadline)
-        {
-            Thread.Sleep(50);
-        }
     }
 
     private bool MatchesInjectTarget(ProcessList.ProcEntry p)

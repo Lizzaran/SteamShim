@@ -867,7 +867,7 @@ internal static unsafe partial class Program
                 if (
                     selfBootstrapTarget
                     && readyEvent != IntPtr.Zero
-                    && inject.IsVerifiedModule(pid, "SteamShim.dll")
+                    && inject.IsVerified(pid, "SteamShim.dll")
                 )
                 {
                     // The game is still suspended here. The shim has already
@@ -891,7 +891,7 @@ internal static unsafe partial class Program
                         bootstrapOk
                         && selfBootstrapTarget
                         && readyEvent != IntPtr.Zero
-                        && inject.IsVerifiedModule(pid, "SteamShim.dll")
+                        && inject.IsVerified(pid, "SteamShim.dll")
                     )
                     {
                         CloseReadyEvent(inject, ref readyEvent);
@@ -1014,7 +1014,7 @@ internal static unsafe partial class Program
 
     private static bool IsLoaderSelfBootstrapName(string name) =>
         name.Length == 0
-        || name.Equals("SteamShim_Attach", StringComparison.OrdinalIgnoreCase)
+        || name.Equals(Injector.DefaultBootstrapName, StringComparison.OrdinalIgnoreCase)
         || name.Equals("off", StringComparison.OrdinalIgnoreCase);
 
     // Internal helper mode: wait for the target process to exit, then restore

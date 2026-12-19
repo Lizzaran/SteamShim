@@ -146,14 +146,15 @@ public static unsafe partial class Native
         }
     }
 
-    private static byte ForwardTypedByte(string name, Func<nint, byte> call)
+    private static T ForwardValue<T>(string name, Func<nint, T> call)
+        where T : struct
     {
         try
         {
             if (flatSessionEnded)
             {
                 DebugLog($"Legacy flat forward '{name}' ignored: session ended (Steam_Shutdown).");
-                return 0;
+                return default;
             }
             EnsureSteamClient();
             return call(NativeLibrary.GetExport(steamClientHandle, name));
@@ -162,27 +163,7 @@ public static unsafe partial class Native
         {
             DebugLog($"Legacy flat forward '{name}' failed: {error.Message}");
             RecordError(error);
-            return 0;
-        }
-    }
-
-    private static int ForwardTypedInt(string name, Func<nint, int> call)
-    {
-        try
-        {
-            if (flatSessionEnded)
-            {
-                DebugLog($"Legacy flat forward '{name}' ignored: session ended (Steam_Shutdown).");
-                return 0;
-            }
-            EnsureSteamClient();
-            return call(NativeLibrary.GetExport(steamClientHandle, name));
-        }
-        catch (Exception error)
-        {
-            DebugLog($"Legacy flat forward '{name}' failed: {error.Message}");
-            RecordError(error);
-            return 0;
+            return default;
         }
     }
 
@@ -477,7 +458,7 @@ public static unsafe partial class Native
         ushort serverPort,
         int secure
     ) =>
-        ForwardTypedInt("Steam_InitiateGameConnection", export =>
+        ForwardValue("Steam_InitiateGameConnection", export =>
             ((delegate* unmanaged[Cdecl]<nint, int, ulong, nint, ushort, int, int>)export)(
                 blob,
                 blobMax,
@@ -562,7 +543,7 @@ public static unsafe partial class Native
         ulong userSteamId,
         nint gameserverId
     ) =>
-        ForwardTypedByte("Steam_GSSendSteam2UserConnect", export =>
+        ForwardValue("Steam_GSSendSteam2UserConnect", export =>
             ((delegate* unmanaged[Cdecl]<int, int, nint, int, ulong, nint, byte>)export)(
                 pipe,
                 user,
@@ -581,7 +562,7 @@ public static unsafe partial class Native
         nint pvTicket,
         int cubTicket
     ) =>
-        ForwardTypedByte("Steam_GSSendSteam3UserConnect", export =>
+        ForwardValue("Steam_GSSendSteam3UserConnect", export =>
             ((delegate* unmanaged[Cdecl]<int, int, ulong, nint, int, byte>)export)(
                 pipe,
                 user,

@@ -11,7 +11,7 @@ import re
 from pathlib import Path
 
 import steam_abi
-from steam_abi import TOLERANT_ARGUMENTS, U32, U64, annotations, csharp_type, parse
+from steam_abi import TOLERANT_ARGUMENTS, annotations, parse
 from steam_catalog import flatten_imported, load_base_methods, load_imported_document
 
 ROOT = Path(__file__).resolve().parents[2]

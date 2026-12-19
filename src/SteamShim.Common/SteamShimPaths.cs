@@ -31,8 +31,6 @@ public static class SteamShimPaths
     public static string ShortcutIconsFolder(uint appId) =>
         Path.Combine(GameFolder(appId), ShortcutIconsDirectoryName);
 
-    public static string MetadataFolder(uint appId) => Path.Combine(GameFolder(appId), MetadataDirectoryName);
-
     internal static string DefaultDataDirectory(uint appId) =>
         Path.Combine(
             LocalAppDataToken,
@@ -40,4 +38,20 @@ public static class SteamShimPaths
             GamesDirectoryName,
             appId.ToString(CultureInfo.InvariantCulture)
         );
+
+    internal static bool SamePath(string left, string right)
+    {
+        try
+        {
+            return string.Equals(
+                Path.GetFullPath(left),
+                Path.GetFullPath(right),
+                StringComparison.OrdinalIgnoreCase
+            );
+        }
+        catch
+        {
+            return false;
+        }
+    }
 }

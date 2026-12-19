@@ -10,8 +10,6 @@ import json
 import re
 from pathlib import Path
 
-import steam_abi
-
 ROOT = Path(__file__).resolve().parents[2]
 BASE_PATH = ROOT / "build/metadata/steam-methods.json"
 IMPORTED_PATH = ROOT / "build/metadata/imported-methods.json"
