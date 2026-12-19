@@ -15,7 +15,9 @@ namespace SteamShim.Demo;
 /// ReadProcessMemory calls. A jump instruction is decoded only when its full
 /// prologue is readable; unmapped, no-access or execute-only pages, partially
 /// readable page crossings and malformed prologues therefore end the chain
-/// instead of dereferencing an invalid address in the audit process.
+/// instead of dereferencing an invalid address in the audit process. Relay
+/// stubs may live in readable unbacked memory: Steam's x64 overlay uses
+/// FF 25 00 00 00 00 there with the pointer immediately after the stub.
 /// </summary>
 internal static class HookAudit
 {
@@ -46,7 +48,7 @@ internal static class HookAudit
         nint current = address;
         for (int hop = 0; hop < MaxJumpHops; hop++)
         {
-            if (!TryReadJumpTarget(current, modules, is64Bit, out nint target))
+            if (!TryReadJumpTarget(current, is64Bit, out nint target))
                 return false;
             LoadedModule? module = FindModule(modules, target);
             if (module is not { } targetModule)
@@ -128,7 +130,7 @@ internal static class HookAudit
         return true;
     }
 
-    private static bool TryReadJumpTarget(nint address, LoadedModule[] modules, bool is64Bit, out nint target)
+    private static bool TryReadJumpTarget(nint address, bool is64Bit, out nint target)
     {
         target = 0;
         if (!TryReadByte(address, out byte first))
@@ -165,11 +167,11 @@ internal static class HookAudit
                 return target != 0;
             }
             if (second == 0xFF)
-                return TryReadIndirectSlot(address, offset: 1, is64Bit: true, modules, out target);
+                return TryReadIndirectSlot(address, offset: 1, is64Bit: true, out target);
             return false;
         }
         if (first == 0xFF)
-            return TryReadIndirectSlot(address, offset: 0, is64Bit, modules, out target);
+            return TryReadIndirectSlot(address, offset: 0, is64Bit, out target);
         if (first == 0xB8)
         {
             // mov eax, imm32; jmp rax/eax. On x64 the immediate is zero-extended,
@@ -196,13 +198,7 @@ internal static class HookAudit
         return false;
     }
 
-    private static bool TryReadIndirectSlot(
-        nint address,
-        int offset,
-        bool is64Bit,
-        LoadedModule[] modules,
-        out nint target
-    )
+    private static bool TryReadIndirectSlot(nint address, int offset, bool is64Bit, out nint target)
     {
         target = 0;
         if (!TryReadByte(address + offset + 1, out byte modrm) || modrm != 0x25)
@@ -213,9 +209,12 @@ internal static class HookAudit
         nint slot = is64Bit
             ? unchecked(address + offset + 6 + displacement)
             : unchecked((nint)(uint)displacement);
-        // Only slots that belong to a loaded module are dereferenced. Unbacked
-        // or unreadable slots remain findings and are never followed.
-        if (slot == 0 || FindModule(modules, slot) is null)
+        // A slot in readable unbacked relay memory is allowed (Steam's x64
+        // overlay uses FF 25 00 00 00 00 with the pointer after the stub).
+        // TryReadPointer follows TryReadBytes and therefore only explicitly
+        // readable, fully resident ranges; the hop bound and the final
+        // Valve-signed overlay/client attribution still apply.
+        if (slot == 0)
             return false;
         return TryReadPointer(slot, is64Bit, out target) && target != 0;
     }

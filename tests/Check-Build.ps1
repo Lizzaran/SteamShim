@@ -11,6 +11,30 @@ function Assert-Build([bool] $Condition, [string] $Message) {
     if (!$Condition) { throw $Message }
 }
 
+function New-PeFixture([string] $Path, [string] $Architecture = 'x64') {
+    $full = [IO.Path]::GetFullPath($Path, $PWD.ProviderPath)
+    $directory = Split-Path -Parent $full
+    if (!(Test-Path -LiteralPath $directory)) { $null = New-Item -ItemType Directory -Force -Path $directory }
+    $bytes = [byte[]]::new(0x100)
+    $bytes[0] = 0x4D
+    $bytes[1] = 0x5A
+    [BitConverter]::GetBytes([uint32]0x80).CopyTo($bytes, 0x3C)
+    $bytes[0x80] = 0x50
+    $bytes[0x81] = 0x45
+    $machine = if ($Architecture -eq 'x86') { [uint16]0x014C } else { [uint16]0x8664 }
+    [BitConverter]::GetBytes($machine).CopyTo($bytes, 0x84)
+    [IO.File]::WriteAllBytes($full, $bytes)
+    return Get-Item -LiteralPath $full
+}
+
+function Get-DirectoryFingerprint([string] $Path) {
+    $entries = @(Get-ChildItem -LiteralPath $Path -Recurse -File | Sort-Object FullName | ForEach-Object {
+        ([IO.Path]::GetRelativePath($Path, $_.FullName) -replace '\\', '/') + ':' +
+            (Get-FileHash -LiteralPath $_.FullName).Hash
+    })
+    return $entries -join "`n"
+}
+
 try {
     & python (Join-Path $root 'tools/internal/pe_finalizer_checks.py')
     Assert-Build ($LASTEXITCODE -eq 0) 'PE finalizer configuration checks failed.'
@@ -24,9 +48,25 @@ try {
         Copy-Item -LiteralPath (Join-Path $root $name) -Destination $scratch
     }
     Copy-Item -LiteralPath (Join-Path $root 'build/New-Release.ps1') -Destination $build
+    Copy-Item -LiteralPath (Join-Path $root 'build/BuildSupport.ps1') -Destination $build
     @'
 [CmdletBinding()]
 param([switch] $SkipGui, [switch] $ForRelease, [switch] $SkipX86, [string] $Configuration)
+function New-PeFixture([string]$Path, [string]$Architecture) {
+    $full = [IO.Path]::GetFullPath($Path, $PWD.ProviderPath)
+    $directory = Split-Path -Parent $full
+    if (!(Test-Path -LiteralPath $directory)) { $null = New-Item -ItemType Directory -Force -Path $directory }
+    $bytes = [byte[]]::new(0x100)
+    $bytes[0] = 0x4D
+    $bytes[1] = 0x5A
+    [BitConverter]::GetBytes([uint32]0x80).CopyTo($bytes, 0x3C)
+    $bytes[0x80] = 0x50
+    $bytes[0x81] = 0x45
+    $machine = if ($Architecture -eq 'x86') { [uint16]0x014C } else { [uint16]0x8664 }
+    [BitConverter]::GetBytes($machine).CopyTo($bytes, 0x84)
+    [IO.File]::WriteAllBytes($full, $bytes)
+    return Get-Item -LiteralPath $full
+}
 if (!$ForRelease -and !$SkipGui) { throw 'Release did not suppress the development build.' }
 if (Test-Path 'expect-clean') {
     if (!$ForRelease -or !(Test-Path -LiteralPath $env:ArtifactsRoot -PathType Container) -or
@@ -38,21 +78,42 @@ foreach ($name in 'steamshim-dist/MinHook-LICENSE.txt','steamshim-dist/SteamShim
     'steamshim-dist/SteamShim.Overlay.dll','steamshim-dist/SteamShim.ini',
     'steamshim-dist/x86/SteamShim.dll','steamshim-dist/x86/SteamShim.Overlay.dll',
     'loader-dist/SteamShim.Loader.exe','loader-dist/SteamShim.Loader.x86.exe') {
-    $null = New-Item -ItemType File -Path "artifacts/$name" -Value 'fixture' -Force
+    if ($name -match '\.(exe|dll)$') {
+        $arch = if ($name -match '(^|/)x86/' -or $name -like '*x86.exe') { 'x86' } else { 'x64' }
+        if ((Test-Path 'wrong-arch') -and $name -eq 'steamshim-dist/x86/SteamShim.dll') { $arch = 'x64' }
+        $null = New-PeFixture "artifacts/$name" $arch
+    } else {
+        $null = New-Item -ItemType File -Path "artifacts/$name" -Value 'fixture' -Force
+    }
 }
 if (Test-Path 'incomplete') { Remove-Item -LiteralPath 'artifacts/steamshim-dist/SteamShim.ini' }
 if (Test-Path 'missing-optional') { Remove-Item -LiteralPath 'artifacts/steamshim-dist/x86/SteamShim.Overlay.dll' }
 '@ | Set-Content -LiteralPath (Join-Path $build 'Publish-Distribution.ps1')
-    @'
+@'
 [CmdletBinding()]
 param([switch] $PassThru, [string] $Application = 'Both')
+function New-PeFixture([string]$Path, [string]$Architecture) {
+    $full = [IO.Path]::GetFullPath($Path, $PWD.ProviderPath)
+    $directory = Split-Path -Parent $full
+    if (!(Test-Path -LiteralPath $directory)) { $null = New-Item -ItemType Directory -Force -Path $directory }
+    $bytes = [byte[]]::new(0x100)
+    $bytes[0] = 0x4D
+    $bytes[1] = 0x5A
+    [BitConverter]::GetBytes([uint32]0x80).CopyTo($bytes, 0x3C)
+    $bytes[0x80] = 0x50
+    $bytes[0x81] = 0x45
+    $machine = if ($Architecture -eq 'x86') { [uint16]0x014C } else { [uint16]0x8664 }
+    [BitConverter]::GetBytes($machine).CopyTo($bytes, 0x84)
+    [IO.File]::WriteAllBytes($full, $bytes)
+    return Get-Item -LiteralPath $full
+}
 if ((Test-Path 'expect-clean') -and !(Test-Path -LiteralPath (Join-Path $env:ArtifactsRoot 'compiled'))) {
     throw 'Desktop publish did not use the isolated build directory.'
 }
 Add-Content -LiteralPath 'desktop.calls' -Value $Application
 foreach ($app in 'Launcher','Configurator') {
     if ($app -eq 'Configurator' -and (Test-Path 'fail-desktop')) { throw 'Simulated desktop failure' }
-    $file = New-Item -ItemType File -Path "apps/$app.exe" -Value 'current' -Force
+    $file = New-PeFixture "apps/$app.exe" 'x64'
     if ($PassThru) { [pscustomobject]@{ Executable = $file.FullName } }
 }
 '@ | Set-Content -LiteralPath (Join-Path $build 'Publish-Desktop.ps1')
@@ -330,6 +391,19 @@ if (($tool -eq 'finalize_pe.py' -or $tool -eq 'finalize_overlay.py') -and $argum
     }
     Assert-Build (Test-Path -LiteralPath $zip.FullName) 'Strict mode replaced a complete package.'
     Remove-Item -LiteralPath $missing
+
+    # A wrong-architecture PE must never replace the existing release.
+    $beforeRelease = Get-DirectoryFingerprint $release
+    $wrongArch = Join-Path $scratch 'wrong-arch'
+    $null = New-Item -ItemType File -Path $wrongArch
+    try {
+        & $releaseEntry -SkipGui -Strict
+        throw 'Expected PE architecture rejection.'
+    } catch {
+        if ($_.Exception.Message -notlike 'PE architecture mismatch*') { throw }
+    }
+    Assert-Build ((Get-DirectoryFingerprint $release) -eq $beforeRelease) 'Wrong-architecture release replaced the previous release.'
+    Remove-Item -LiteralPath $wrongArch -Force
 
     Set-Content -LiteralPath $looseNotice -Value 'previous build'
     & $releaseEntry -SkipGui -Strict

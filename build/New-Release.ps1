@@ -7,6 +7,7 @@ $repo = Split-Path -Parent $PSScriptRoot
 $destination = Join-Path $repo 'release'
 $distFix = Join-Path $repo 'artifacts\steamshim-dist'
 $distLoader = Join-Path $repo 'artifacts\loader-dist'
+. (Join-Path $PSScriptRoot 'BuildSupport.ps1')
 
 function Copy-Release(
     [string] $Source,
@@ -31,6 +32,22 @@ function Remove-ReleaseFolder([string] $Path) {
         throw "Unexpected temporary release path: $Path"
     }
     Remove-Item -LiteralPath $folder.FullName -Recurse -Force
+}
+
+function Assert-ReleaseArchitectures([string] $Root) {
+    $peFiles = @(Get-ChildItem -LiteralPath $Root -Recurse -File |
+        Where-Object { $_.Extension -in '.exe', '.dll' })
+    if ($peFiles.Count -eq 0) { throw "Release contains no EXE or DLL files: $Root" }
+    $x64Count = 0
+    $x86Count = 0
+    foreach ($file in $peFiles) {
+        $relative = [IO.Path]::GetRelativePath($Root, $file.FullName)
+        $isX86 = $relative -match '(^|[\\/])x86([\\/]|$)'
+        $expected = if ($isX86) { 'x86' } else { 'x64' }
+        Assert-PeArchitecture -Path $file.FullName -Expected $expected -Label ("release/" + ($relative -replace '\\', '/'))
+        if ($isX86) { $x86Count++ } else { $x64Count++ }
+    }
+    Write-Host ("PE architectures verified: {0} x64, {1} x86, 0 mismatches" -f $x64Count, $x86Count)
 }
 
 # Build beside the destination. A failed build, copy or archive leaves the last release intact.
@@ -82,6 +99,8 @@ try {
     Copy-Release (Join-Path $distFix 'x86\SteamShim.Overlay.dll') (Join-Path $release 'x86') -Optional
 
     foreach ($app in $apps) { Copy-Release $app.Executable $release }
+
+    Assert-ReleaseArchitectures $release
 
     if ($Zip) {
         $archive = Join-Path $release "SteamShim-$(Get-Date -Format 'yyyyMMdd-HHmm').zip"

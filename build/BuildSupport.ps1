@@ -51,24 +51,66 @@ function Invoke-NativeFinalization([string]$RepositoryRoot, [string]$Source, [st
     }
 }
 
-function Invoke-OverlayFinalization([string]$RepositoryRoot, [string]$Directory, [string]$Configuration = 'Release') {
-    $dll = Join-Path $Directory 'SteamShim.Overlay.dll'
-    $final = Join-Path $Directory 'SteamShim.Overlay.final.dll'
+function Invoke-OverlayFinalization {
+    param(
+        [Parameter(Mandatory)][string]$RepositoryRoot,
+        [Parameter(Mandatory)][string]$Source,
+        [Parameter(Mandatory)][string]$Destination,
+        [string]$Configuration = 'Release'
+    )
+    $destinationDirectory = Split-Path -Parent $Destination
+    $null = [IO.Directory]::CreateDirectory($destinationDirectory)
+    $temporary = Join-Path $destinationDirectory (
+        '.{0}.{1}.tmp' -f [IO.Path]::GetFileName($Destination), [guid]::NewGuid().ToString('N')
+    )
     try {
-        & python (Join-Path $RepositoryRoot 'tools\internal\finalize_overlay.py') $dll $final --configuration $Configuration
+        & python (Join-Path $RepositoryRoot 'tools\internal\finalize_overlay.py') $Source $temporary --configuration $Configuration
         if ($LASTEXITCODE -ne 0) {
-            throw "finalize_overlay.py failed for '$dll' (exit $LASTEXITCODE)."
+            throw "finalize_overlay.py failed for '$Source' (exit $LASTEXITCODE)."
         }
-        Move-Item -LiteralPath $final -Destination $dll -Force
+        Move-Item -LiteralPath $temporary -Destination $Destination -Force
     }
     finally {
-        if (Test-Path -LiteralPath $final) {
-            Remove-Item -LiteralPath $final -Force
+        if (Test-Path -LiteralPath $temporary) {
+            Remove-Item -LiteralPath $temporary -Force
         }
     }
-    & python (Join-Path $RepositoryRoot 'tests\SteamShim.Overlay.Tests\verify_overlay_exports.py') $dll
+    & python (Join-Path $RepositoryRoot 'tests\SteamShim.Overlay.Tests\verify_overlay_exports.py') $Destination
     if ($LASTEXITCODE -ne 0) {
-        throw "verify_overlay_exports.py failed for '$dll' (exit $LASTEXITCODE)."
+        throw "verify_overlay_exports.py failed for '$Destination' (exit $LASTEXITCODE)."
+    }
+}
+
+function Get-PeArchitecture([string]$Path) {
+    $stream = [IO.File]::OpenRead($Path)
+    try {
+        if ($stream.Length -lt 0x40) { return 'invalid' }
+        $reader = [IO.BinaryReader]::new($stream)
+        $stream.Position = 0x3C
+        $peOffset = $reader.ReadUInt32()
+        if ($peOffset -gt $stream.Length - 6) { return 'invalid' }
+        $stream.Position = $peOffset
+        if ($reader.ReadUInt32() -ne 0x00004550) { return 'invalid' }
+        $machine = $reader.ReadUInt16()
+        if ($machine -eq 0x8664) { return 'x64' }
+        if ($machine -eq 0x014C) { return 'x86' }
+        return 'unknown(0x{0:X4})' -f $machine
+    }
+    finally {
+        $stream.Dispose()
+    }
+}
+
+function Assert-PeArchitecture {
+    param(
+        [Parameter(Mandatory)][string]$Path,
+        [Parameter(Mandatory)][ValidateSet('x64', 'x86')][string]$Expected,
+        [string]$Label = ''
+    )
+    $actual = Get-PeArchitecture $Path
+    if ($actual -cne $Expected) {
+        $shown = if ($Label) { $Label } else { Split-Path -Leaf $Path }
+        throw "PE architecture mismatch for '$shown': expected $Expected, got $actual."
     }
 }
 

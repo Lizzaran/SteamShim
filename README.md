@@ -126,6 +126,15 @@ and the Visual Studio C++ toolchain for NativeAOT. Generation and verification
 also use Python. Run the full verification task from a Developer PowerShell
 with the compiler and linker on the path.
 
+### Windows Defender false positive
+
+On some Windows 11 installations, Microsoft Defender quarantines the freshly compiled
+intermediate `artifacts/managed/obj/SteamShim.Loader/Release/net11.0/SteamShim.Loader.dll`
+as `Trojan:MSIL/TurtleLoader.AC`. The build then fails in `CreateAppHost` with a missing
+`SteamShim.Loader.dll`. Add a narrowly scoped folder exclusion for the build output or
+test checkout in Windows Security and rerun; do not disable real-time protection.
+`Get-MpThreatDetection` and the Defender operational log identify this case.
+
 ## Library and file safety
 
 Local game data defaults to `%LOCALAPPDATA%\SteamShim\Games\<RealAppId>` for each Windows user.

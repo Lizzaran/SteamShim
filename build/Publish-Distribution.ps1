@@ -18,6 +18,7 @@ $distFix86 = Join-Path $distFix "x86"
 $distLoader = Join-Path $repo "artifacts\loader-dist"
 $distLauncherApp = Join-Path $repo "artifacts\launcher-dist"
 $distLauncherBundle = Join-Path $distLauncherApp "bundle"
+$finalStage = Join-Path $repo "artifacts\work\dist-final"
 
 # NativeAOT link environment: if vswhere reports the classic VC.Tools component,
 # publish plainly; otherwise MSVC and the Windows SDK are wired up manually.
@@ -189,26 +190,40 @@ try {
         }
     }
 
+    $null = New-Item -ItemType Directory -Force -Path $finalStage
+
     # --- Finalize the native x64 DLL -----------------------------------------
     # finalize_pe.py patches the PE-level original export table ( ordinal-only
     # entries such as Breakpad_* ) into the published DLL - the same step
     # build\Verify.ps1 runs on its canonical output. Without it the dist and
     # release bundles would ship the raw name-only table instead of the full
     # contract. x86 stays raw BY DESIGN: the generated ABI glue is x64-only.
-    $native64Dll = Join-Path $pubNative64 'SteamShim.dll'
-    $native64Final = Join-Path $pubNative64 'SteamShim.final.dll'
+    #
+    # Always finalize from the raw image under native\ into a separate output.
+    # Mutating the publish\ copy in place made a later incremental publish reuse
+    # the already-finalized image as input, so the second finalization failed
+    # (Overlay export set missing) or could ship stale bytes.
+    $native64Dll = Join-Path (Split-Path -Parent $pubNative64) 'native\SteamShim.dll'
+    if (!(Test-Path -LiteralPath $native64Dll -PathType Leaf)) {
+        throw "Raw x64 NativeAOT image missing: $native64Dll"
+    }
+    $native64Final = Join-Path $finalStage 'win-x64\SteamShim.dll'
     Invoke-NativeFinalization $repo $native64Dll $native64Final
-    Move-Item -LiteralPath $native64Final -Destination $native64Dll -Force
 
     # --- Finalize the x64 overlay DLL ----------------------------------------
     # Finalized Overlay images expose the host API by ordinal only ( pinned
     # 1..7 by finalize_overlay.py, no export names in the name table ). Native
     # and the C header checks resolve these ordinals, not names.
-    Invoke-OverlayFinalization $repo $pubOverlay64 -Configuration $Configuration
+    $overlay64Raw = Join-Path (Split-Path -Parent $pubOverlay64) 'native\SteamShim.Overlay.dll'
+    if (!(Test-Path -LiteralPath $overlay64Raw -PathType Leaf)) {
+        throw "Raw x64 overlay image missing: $overlay64Raw"
+    }
+    $overlay64Final = Join-Path $finalStage 'win-x64\SteamShim.Overlay.dll'
+    Invoke-OverlayFinalization $repo $overlay64Raw $overlay64Final -Configuration $Configuration
 
     # --- Bundle artifacts\steamshim-dist ---
-    Copy-Artifact (Join-Path $pubNative64 'SteamShim.dll') $distFix
-    Copy-Artifact (Join-Path $pubOverlay64 'SteamShim.Overlay.dll') $distFix
+    Copy-Artifact $native64Final $distFix
+    Copy-Artifact $overlay64Final $distFix
     # MinHook is linked statically: its BSD-2-Clause notice must accompany
     # every binary distribution.
     Copy-Artifact (Join-Path $repo 'dependencies\MinHook\LICENSE.txt') $distFix -DestinationName 'MinHook-LICENSE.txt'
@@ -233,15 +248,23 @@ try {
             $pubNative86 = Get-PubDir 'SteamShim.Native' 'net11.0' 'win-x86'
             # Name must stay SteamShim.dll INSIDE the x86 folder: loader,
             # bundle layout and matrix all expect x86\SteamShim.dll.
-            Copy-Artifact (Join-Path $pubNative86 'SteamShim.dll') $distFix86 -BestEffort
+            $rawNative86 = Join-Path (Split-Path -Parent $pubNative86) 'native\SteamShim.dll'
+            if (!(Test-Path -LiteralPath $rawNative86 -PathType Leaf)) {
+                throw "Raw x86 NativeAOT image missing: $rawNative86"
+            }
+            Copy-Artifact $rawNative86 $distFix86 -BestEffort
         }
         else {
             Write-Host "x86 skipped: SteamShim.Native win-x86 failed." -ForegroundColor Yellow
         }
         if ($okOverlay86) {
             $pubOverlay86 = Get-PubDir 'SteamShim.Overlay' 'net11.0-windows' 'win-x86'
-            $overlay86Dll = Join-Path $pubOverlay86 'SteamShim.Overlay.dll'
-            Invoke-OverlayFinalization $repo $pubOverlay86 -Configuration $Configuration
+            $overlay86Raw = Join-Path (Split-Path -Parent $pubOverlay86) 'native\SteamShim.Overlay.dll'
+            if (!(Test-Path -LiteralPath $overlay86Raw -PathType Leaf)) {
+                throw "Raw x86 overlay image missing: $overlay86Raw"
+            }
+            $overlay86Dll = Join-Path $finalStage 'win-x86\SteamShim.Overlay.dll'
+            Invoke-OverlayFinalization $repo $overlay86Raw $overlay86Dll -Configuration $Configuration
             Copy-Artifact $overlay86Dll $distFix86 -BestEffort
         }
         else {
@@ -277,8 +300,8 @@ try {
         Copy-Artifact (Join-Path $distFix 'MinHook-LICENSE.txt') $distLauncherBundle
         Copy-Artifact (Join-Path $pubLoader64 'SteamShim.Loader.exe') $distLauncherBundle
         Copy-Artifact (Join-Path $pubLoader86 'SteamShim.Loader.exe') $distLauncherBundle -DestinationName 'SteamShim.Loader.x86.exe'
-        Copy-Artifact (Join-Path $pubNative64 'SteamShim.dll') $distLauncherBundle
-        Copy-Artifact (Join-Path $pubOverlay64 'SteamShim.Overlay.dll') $distLauncherBundle
+        Copy-Artifact (Join-Path $distFix 'SteamShim.dll') $distLauncherBundle
+        Copy-Artifact (Join-Path $distFix 'SteamShim.Overlay.dll') $distLauncherBundle
         # Standalone deployments copy the configurator beside the game so the
         # game folder keeps its own profile editor.
         if ($configuratorExe) {

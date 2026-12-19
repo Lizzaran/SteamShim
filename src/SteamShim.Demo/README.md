@@ -309,10 +309,12 @@ private trampolines, other detours and unbacked targets still fail the check. Wi
 after the client hand-off and is outside the demo's hook audit.
 The hook audit decodes near and short jumps, absolute `mov reg, imm; jmp reg` sequences,
 and x86 absolute `FF 25` slots as well as x64 RIP-relative `FF 25` slots in both process
-architectures. Every prologue, slot and relay target is read through bounded
-`ReadProcessMemory` calls with full-length checks; unreadable, execute-only, unmapped or
-page-crossing targets end the jump chain and remain findings instead of faulting the
-audit process.
+architectures. It follows bounded relay stubs in readable unbacked memory, including
+Steam's x64 `FF 25 00 00 00 00` form with the pointer stored immediately after the stub,
+before requiring a loaded, Valve-signed `gameoverlayrenderer` or `steamclient` target.
+Every prologue, slot and relay target is read through bounded `ReadProcessMemory` calls
+with full-length checks; unreadable, execute-only, unmapped or page-crossing targets end
+the jump chain and remain findings instead of faulting the audit process.
 
 A failed audit check sets
 `integrity.failure` to `exposure`, `status` to `integrityFailed` and the exit code to 3.

@@ -117,7 +117,10 @@ try {
             [IO.File]::Exists($_.Stamp) -and [IO.File]::ReadAllText($_.Stamp) -eq $fingerprint
         }).Count -eq $targets.Count
     if ($Check) {
-        Invoke-Checked dotnet @('run', '--project', $tests, '-c', 'Release', '-p:RestoreLockedMode=true')
+        # The shared test runner is restored for both x64 and x86 contexts, so
+        # its RID-specific lock section depends on the preceding restore.
+        # Locked mode would fail with NU1004 after a full solution or x86 run.
+        Invoke-Checked dotnet @('run', '--project', $tests, '-c', 'Release')
     }
     if (!$reuse -or $Zip) {
         $work = (New-Item -ItemType Directory -Path (Join-Path $artifacts ".demo-$([guid]::NewGuid().ToString('N'))")).FullName
@@ -133,7 +136,7 @@ try {
             $stage = Join-Path $work "package-$($target.Rid)"
             $stageKey = Join-Path $work "key-$($target.Rid).pub"
             $options = @('publish', $project, '-c', 'Release', '-r', $target.Rid, '-o', $stage,
-                '-p:SteamAppId=480', '-p:SteamDlcId=110902', '-p:RestoreLockedMode=true',
+                '-p:SteamAppId=480', '-p:SteamDlcId=110902',
                 "-p:DemoPublicKeyFile=$stageKey")
             if ($Clean) { $options += "-p:ArtifactsRoot=$work/managed" }
             Invoke-Checked dotnet $options

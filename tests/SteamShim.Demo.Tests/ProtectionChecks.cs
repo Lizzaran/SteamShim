@@ -361,8 +361,33 @@ public sealed partial class DemoTests
             Marshal.WriteIntPtr(code + 0x300, code + 0x440);
             Marshal.WriteInt32(code + 3, 0x300 - 7);
             Check(
+                HookAudit.IsValveOverlayHook(code, modules, _ => true, out _),
+                "A readable unbacked indirect slot pointing into the signed overlay is allowed"
+            );
+
+            Marshal.WriteIntPtr(code + 0x300, code + 0xC40);
+            Check(
                 !HookAudit.IsValveOverlayHook(code, modules, _ => true, out _),
-                "An indirect jump slot outside loaded modules is not dereferenced"
+                "A readable unbacked indirect slot pointing into the shim remains a finding"
+            );
+
+            // Steam's x64 overlay was observed to hook LoadLibrary* with an E9
+            // to unbacked memory containing FF 25 00 00 00 00 and a following
+            // pointer into gameoverlayrenderer64.dll.
+            NearJump(code + 0x200);
+            Marshal.WriteByte(code + 0x200, 0xFF);
+            Marshal.WriteByte(code + 0x201, 0x25);
+            Marshal.WriteInt32(code + 0x202, 0);
+            Marshal.WriteIntPtr(code + 0x206, code + 0x440);
+            Check(
+                HookAudit.IsValveOverlayHook(code, modules, _ => true, out string? relaySlotOwner)
+                    && relaySlotOwner == @"C:\Program Files (x86)\Steam\gameoverlayrenderer64.dll",
+                "An E9 through an FF 25 00 00 00 00 unbacked relay stub into the signed overlay is allowed"
+            );
+            Marshal.WriteIntPtr(code + 0x206, code + 0xC40);
+            Check(
+                !HookAudit.IsValveOverlayHook(code, modules, _ => true, out _),
+                "An FF 25 relay stub ending at the shim remains a finding"
             );
 
             Marshal.WriteByte(code, 0, 0xCC);
@@ -458,8 +483,13 @@ public sealed partial class DemoTests
             Marshal.WriteInt32(unbackedSlot, unchecked((int)(uint)target));
             AbsoluteSlot(unbackedSlot);
             Check(
+                HookAudit.IsValveOverlayHook(code, modules, _ => true, is64Bit: false, out _),
+                "An x86 FF 25 slot in readable unbacked memory pointing into the overlay is allowed"
+            );
+            Marshal.WriteInt32(unbackedSlot, unchecked((int)(uint)shim));
+            Check(
                 !HookAudit.IsValveOverlayHook(code, modules, _ => true, is64Bit: false, out _),
-                "An x86 FF 25 slot outside loaded modules is not dereferenced"
+                "An x86 unbacked FF 25 slot pointing into the shim remains a finding"
             );
 
             MovEaxJump(target);

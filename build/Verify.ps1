@@ -74,6 +74,16 @@ try {
             (Join-Path $managedRoot "bin\SteamShim.Native\$Configuration\$framework\SteamShim.dll"),(Join-Path $taskRoot 'tests\Shared\Contracts'))
     }
     Invoke-BuildStep 'NativeAOT publish' {
+        # The Native x86 runtime suite at the end of the previous verification
+        # restores SteamShim.Native with win-x86 assets. Re-assert both x64
+        # NativeAOT graphs immediately before the --no-restore publishes so a
+        # stale project.assets.json cannot fail with NETSDK1047.
+        foreach ($projectName in @('SteamShim.Native', 'SteamShim.Overlay')) {
+            Invoke-Checked $DotNetExecutable (@(
+                'restore', (Join-Path $taskRoot "src\$projectName\$projectName.csproj"),
+                '-r', 'win-x64', '--nologo'
+            ) + $buildProperties)
+        }
         foreach ($projectName in @('SteamShim.Native','SteamShim.Overlay')) {
             $project = Join-Path $taskRoot "src\$projectName\$projectName.csproj"
             $publishArguments = @('publish',$project,'-c',$Configuration,'--no-restore','-o',(Join-Path $workRoot $projectName),'--nologo')
@@ -83,14 +93,23 @@ try {
     }
     $nativeDll = Join-Path $outputRoot 'SteamShim.dll'
     $overlayPublish = Join-Path $workRoot 'SteamShim.Overlay'
+    $overlayDll = Join-Path $outputRoot 'SteamShim.Overlay.dll'
     Invoke-BuildStep 'Package and verify native DLLs' {
         Invoke-NativeFinalization $taskRoot (Join-Path $workRoot 'SteamShim.Native\SteamShim.dll') $nativeDll
         # The Overlay host ABI is ordinal-only in every configuration: hide
         # the seven export names and pin ordinals 1..7 before the C tests.
-        Invoke-OverlayFinalization $taskRoot $overlayPublish -Configuration $Configuration
+        # Prefer the raw native\ image, so a previously finalized publish\ copy
+        # can never be fed into the finalizer a second time.
+        $overlayNative = Join-Path $managedRoot "bin\SteamShim.Overlay\$Configuration\net11.0-windows\win-x64\native\SteamShim.Overlay.dll"
+        $overlayRaw = if (Test-Path -LiteralPath $overlayNative -PathType Leaf) {
+            $overlayNative
+        } else {
+            Join-Path $overlayPublish 'SteamShim.Overlay.dll'
+        }
+        Invoke-OverlayFinalization $taskRoot $overlayRaw $overlayDll -Configuration $Configuration
         # MinHook is linked statically into SteamShim.dll - no hook DLL ships.
         Copy-Item -LiteralPath (Join-Path $workRoot 'SteamShim.Native\MinHook-LICENSE.txt') -Destination $outputRoot -Force
-        Copy-Item -LiteralPath (Join-Path $overlayPublish 'SteamShim.Overlay.dll'),(Join-Path $taskRoot 'src\SteamShim.Overlay\SteamShim.Overlay.h') -Destination $outputRoot -Force
+        Copy-Item -LiteralPath (Join-Path $taskRoot 'src\SteamShim.Overlay\SteamShim.Overlay.h') -Destination $outputRoot -Force
         if (!(Test-Path -LiteralPath (Join-Path $outputRoot 'SteamShim.ini'))) {
             Copy-Item -LiteralPath (Join-Path $taskRoot 'config\SteamShim.ini') -Destination $outputRoot
         }
@@ -132,7 +151,7 @@ try {
             if (!(Test-Path -LiteralPath $overlayLibrary -PathType Leaf)) {
                 throw "SteamShim.Overlay import library is missing after publish: $overlayLibrary"
             }
-            Copy-Item -LiteralPath (Join-Path $overlayPublish 'SteamShim.Overlay.dll') -Destination $overlayChecks -Force
+            Copy-Item -LiteralPath $overlayDll -Destination $overlayChecks -Force
             Push-Location $overlayChecks
             try {
                 $header = Join-Path $taskRoot 'src\SteamShim.Overlay'

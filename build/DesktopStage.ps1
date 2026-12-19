@@ -44,8 +44,12 @@ function Close-DesktopStage([IO.DirectoryInfo] $Destination, [IO.FileStream] $Le
             $folder = Get-Item -LiteralPath $target -Force
             if ($folder -isnot [IO.DirectoryInfo] -or $folder.Parent.FullName -ne $Destination.FullName -or
                 (Resolve-Path -LiteralPath $target).ProviderPath -ne $target) { throw 'Unexpected desktop staging directory.' }
+            # Check the staging folder up to (and including) Destination. Ancestors
+            # above Destination are outside this publisher's control: a drive root
+            # or volume mount point can legitimately carry a reparse attribute.
             for ($item = $folder; $null -ne $item; $item = $item.Parent) {
                 if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Linked staging paths are not removed.' }
+                if ([string]::Equals($item.FullName, $Destination.FullName, [StringComparison]::OrdinalIgnoreCase)) { break }
             }
             if (Get-ChildItem -LiteralPath $target -Force -Recurse -Attributes ReparsePoint -ErrorAction Stop | Select-Object -First 1) {
                 throw 'Staging contains a link. The folder was left in place.'
