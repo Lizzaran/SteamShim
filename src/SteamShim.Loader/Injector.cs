@@ -63,10 +63,12 @@ internal static unsafe partial class Injector
     /// (InjectionService) around the whole per-process injection pass, so the
     /// previous mode is captured once even when several DLLs are injected and
     /// asynchronous ( APC / hijack ) loads are involved. <paramref name="targetErrorMode"/>
-    /// carries that captured state; <paramref name="targetRestoresErrorMode"/> is
-    /// true when the exact method that succeeded restores the mode inside the
-    /// target itself ( the running-thread APC stub does this right after its
-    /// LoadLibraryW returned ), so the caller must not restore it earlier.
+    /// carries that captured state; <paramref name="apcCompletionStub"/> is true
+    /// when the running-thread APC stage queued an in-target stub that tracks
+    /// its LoadLibraryW completion with a flag. Such a stub does NOT restore the
+    /// error mode itself: the caller keeps the suppression while any queued stub
+    /// is still outstanding and restores the captured mode once every stub
+    /// completed ( or the bounded wait timed out ).
     /// </summary>
     public static bool TryInjectRemote(
         IntPtr hProcess,
@@ -84,7 +86,7 @@ internal static unsafe partial class Injector
         out IntPtr startupGateLoader,
         out IntPtr apcPathBlock,
         out ApcCleanup? apcCleanup,
-        out bool targetRestoresErrorMode
+        out bool apcCompletionStub
     )
     {
         moduleBase = IntPtr.Zero;
@@ -95,7 +97,7 @@ internal static unsafe partial class Injector
         startupGateLoader = IntPtr.Zero;
         apcPathBlock = IntPtr.Zero;
         apcCleanup = null;
-        targetRestoresErrorMode = false;
+        apcCompletionStub = false;
 
         byte[] payload = Encoding.Unicode.GetBytes(dllAbsPath + "\0");
 
@@ -113,7 +115,7 @@ internal static unsafe partial class Injector
         string? lastError = null;
         HijackCleanup? hijackLocal = null;
         ApcCleanup? apcLocal = null;
-        bool targetRestoresLocal = false;
+        bool apcCompletionStubLocal = false;
         IntPtr successfulPathBlock = IntPtr.Zero;
 
         // The startup gate is only created when the APC/hijack stage is
@@ -161,7 +163,7 @@ internal static unsafe partial class Injector
             labelLocal = null;
             hijackLocal = null;
             apcLocal = null;
-            targetRestoresLocal = false;
+            apcCompletionStubLocal = false;
             string? err = null;
 
             // A fresh remote block per attempt: a failed stage already frees its
@@ -245,11 +247,11 @@ internal static unsafe partial class Injector
                         out labelLocal,
                         out err,
                         out apcLocal,
-                        out bool apcRestoresErrorMode
+                        out bool stubTracksCompletion
                     );
-                    if (ok && apcRestoresErrorMode)
+                    if (ok && stubTracksCompletion)
                     {
-                        targetRestoresLocal = true;
+                        apcCompletionStubLocal = true;
                     }
                     break;
                 case InjectionMethod.Hijack:
@@ -343,7 +345,7 @@ internal static unsafe partial class Injector
         error = success ? null : lastError;
         hijackCleanup = hijackLocal;
         apcCleanup = success ? apcLocal : null;
-        targetRestoresErrorMode = success && targetRestoresLocal;
+        apcCompletionStub = success && apcCompletionStubLocal;
         if (success)
         {
             startupGateLoader =

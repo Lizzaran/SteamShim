@@ -535,6 +535,10 @@ public static unsafe partial class Native
             DebugLog($"AttachCore: module='{moduleFilePath}'");
             if (Runtime != null)
             {
+                // The permanent pin and the redirect hooks are independent of
+                // HideModule. Pin before the hooks accept LoadLibrary calls so
+                // no redirect can ever hand out an unpinned module.
+                RunAttachStep("pin", PinModuleForAttach);
                 RunAttachStep("registry-hooks", InstallRegistryHooks);
                 lock (SynchronizationRoot)
                 {
@@ -569,11 +573,15 @@ public static unsafe partial class Native
 
                 DebugLog($"AttachCore: initialization ok (ini='{ini}', data='{data}').");
             });
+            // Pin before installing the LoadLibrary redirect hooks: a game
+            // redirect needs both a per-call loader reference and a permanent
+            // pin, regardless of HideModule.
+            RunAttachStep("pin", PinModuleForAttach);
             // Cloak at attach, not after the first interface wrap: a game can
             // enumerate its modules before it ever calls Steam. The redirect
             // for the game's later LoadLibrary(steamclient...) returns the
-            // already loaded handle ( pinned in MaybeCloakModule ), so it no
-            // longer depends on the loader lists.
+            // already loaded handle, which was pinned before the redirect
+            // hooks were installed and no longer depends on the loader lists.
             RunAttachStep("registry-hooks", InstallRegistryHooks);
             // Start the overlay host IMMEDIATELY ( the renderer must be loaded
             // BEFORE the game creates its D3D/Vulkan device - only then does

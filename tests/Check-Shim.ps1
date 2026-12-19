@@ -12,6 +12,9 @@ param(
 # Live end-to-end checks for the SteamShim demo, Core, Native and Loader.
 # This script starts real Steamworks clients and injects SteamShim.dll through
 # SteamShim.Loader.exe. It needs a running, signed-in Steam client.
+# These functional --shim-test scenarios suppress the exposure audit through
+# STEAMSHIM_TEST_NO_EXPOSURE_AUDIT and print that state; Check-Stealth.ps1
+# owns the live scenarios that enforce the mandatory audit.
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3.0
 
@@ -431,7 +434,7 @@ try {
                 $demoPsi.RedirectStandardError = $true
                 $demoPsi.WorkingDirectory = $gameDir
                 # Functional harness: exercise shim/demo behavior, not the exposure audit.
-                $demoPsi.Environment['STEAMSHIM_TEST_NO_EXPOSURE_AUDIT'] = '1'
+                Set-ExposureAuditSuppression $demoPsi 'functional attach scenario'
                 if (!$hideModule) {
                     $demoPsi.Environment['STEAMSHIM_QUIET'] = '1'
                     $demoPsi.Environment['SHIM_TEST_LOG'] = $context.Trace
@@ -449,7 +452,7 @@ try {
                     '--ini', $ini,
                     '--verify', '--verbose'
                 )
-                $loaderCapture = Start-CapturedProcess $loader $loaderArguments $gameDir $context.Trace -TimeoutMs 30000 -SkipTestEnvironment:$hideModule
+                $loaderCapture = Start-CapturedProcess $loader $loaderArguments $gameDir $context.Trace -TimeoutMs 30000 -SkipTestEnvironment:$hideModule -SuppressExposureAudit
                 if ($loaderCapture.TimedOut) { throw 'Loader timed out during --attach.' }
                 $loaderOut = Get-TaskText $loaderCapture.StandardOutputTask
                 $loaderErr = Get-TaskText $loaderCapture.StandardErrorTask
@@ -482,7 +485,7 @@ try {
                     $loaderArguments.Add('--args')
                     foreach ($argument in $demoArgs) { $loaderArguments.Add($argument) }
                 }
-                $loaderCapture = Start-CapturedProcess $loader $loaderArguments.ToArray() $gameDir $context.Trace -TimeoutMs 60000 -SkipTestEnvironment:$hideModule
+                $loaderCapture = Start-CapturedProcess $loader $loaderArguments.ToArray() $gameDir $context.Trace -TimeoutMs 60000 -SkipTestEnvironment:$hideModule -SuppressExposureAudit
                 if ($loaderCapture.TimedOut) { throw 'Loader timed out.' }
                 if ($scenario.NoWait) {
                     if ($loaderCapture.ExitCode -ne 0) { throw "Loader exited with code $($loaderCapture.ExitCode)." }
@@ -536,7 +539,7 @@ try {
                 Write-Output "  detection.ini-map: $($detectionCheck[0].detail)"
             }
             $checkCount = if ($null -ne $report.shim) { @($report.shim.checks).Count } else { 0 }
-            Write-Output "PASS: $($scenario.Name) (architecture=$($scenario.Architecture), loader exit=$($loaderCapture.ExitCode), shim checks=$checkCount)"
+            Write-Output "PASS: $($scenario.Name) (architecture=$($scenario.Architecture), loader exit=$($loaderCapture.ExitCode), shim checks=$checkCount, exposure audit=skipped)"
         } catch {
             Stop-DemoProcesses $work
             $failure = $_.Exception.Message

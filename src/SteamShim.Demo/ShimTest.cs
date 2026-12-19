@@ -591,8 +591,11 @@ internal static unsafe partial class ShimTest
         private void RunExposureChecks()
         {
             if (ExposureAudit.SuppressedForFunctionalHarness)
+            {
+                Trace("exposure audit skipped: functional harness suppression");
                 return;
-            var context = new ExposureContext(runtime, new NativeExposureProbe());
+            }
+            var context = new ExposureContext(session, runtime, new NativeExposureProbe());
             foreach (var definition in ExposureAudit.Definitions)
             {
                 ExposureDefinition check = definition;

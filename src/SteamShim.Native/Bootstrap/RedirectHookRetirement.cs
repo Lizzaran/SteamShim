@@ -9,8 +9,24 @@ public static unsafe partial class Native
     // target has the original bytes anyway.
     private const int MinHookErrorDisabled = 6;
 
-    private static int redirectRetirementState;
+    // The published trampoline is only ever written after MH_EnableHook
+    // succeeded, and a published hook/trampoline is never removed. Readers
+    // take the same short lock around the published-pointer read so they can
+    // never observe a trampoline while it is being installed or torn down.
+    private static readonly object CreateInterfaceRedirectSync = new();
+    private static readonly object RedirectRetirementGate = new();
     private static nint originalSteamClientCreateInterface;
+    private static bool clientCreateInterfaceHookInstalled;
+    private static bool redirectHooksRetired;
+
+    // Test seams for the hook installation and reader race tests. Production
+    // never sets them; the target override supplies the unredirected client
+    // entry when the test host has no real steamclient module.
+    internal static nint UnredirectedCreateInterfaceTargetOverride { get; set; }
+    internal static Func<nint, nint, nint, int>? CreateClientHookOverride { get; set; }
+    internal static Func<nint, int>? EnableClientHookOverride { get; set; }
+    internal static Func<nint, int>? RemoveClientHookOverride { get; set; }
+    internal static Func<nint, int>? DisableRedirectHookOverride { get; set; }
 
     /// <summary>
     /// Resolves an export of the original steamclient. For CreateInterface
@@ -23,10 +39,23 @@ public static unsafe partial class Native
     {
         if (exportName == "CreateInterface")
         {
-            var original = Volatile.Read(ref originalSteamClientCreateInterface);
-            if (original != 0)
+            lock (CreateInterfaceRedirectSync)
             {
-                return original;
+                var original = Volatile.Read(ref originalSteamClientCreateInterface);
+                if (original != 0)
+                {
+                    return original;
+                }
+            }
+
+            // Not published yet: fall back to the unredirected client entry.
+            // Once the hook is active the published trampoline is returned
+            // above; a caller that resolved the raw entry just before the
+            // publication still reaches the detour, which routes back into the
+            // shim and then resolves the trampoline.
+            if (UnredirectedCreateInterfaceTargetOverride != 0)
+            {
+                return UnredirectedCreateInterfaceTargetOverride;
             }
         }
 
@@ -60,19 +89,30 @@ public static unsafe partial class Native
     /// </summary>
     internal static void RetireRedirectHooksWhenHidden()
     {
-        if (Runtime?.Configuration.HideModule != true)
+        if (Runtime?.Configuration.HideModule != true || Volatile.Read(ref redirectHooksRetired))
         {
             return;
         }
 
-        if (Interlocked.CompareExchange(ref redirectRetirementState, 1, 0) != 0)
+        // A concurrent retirement attempt returns without blocking: this can
+        // run on a loader-lock constrained thread. Every unfinished state is
+        // retryable from the next CreateInterface hand-off.
+        if (!Monitor.TryEnter(RedirectRetirementGate))
         {
             return;
         }
 
         try
         {
-            if (!InstallClientCreateInterfaceRedirect(out var hookError))
+            if (Volatile.Read(ref redirectHooksRetired))
+            {
+                return;
+            }
+
+            if (
+                !Volatile.Read(ref clientCreateInterfaceHookInstalled)
+                && !InstallClientCreateInterfaceRedirect(out var hookError)
+            )
             {
                 DebugLog(
                     $"HideModule: real-client CreateInterface redirect could not be installed ({hookError}); "
@@ -100,6 +140,7 @@ public static unsafe partial class Native
                 return;
             }
 
+            Volatile.Write(ref redirectHooksRetired, true);
             DebugLog(
                 "HideModule: LoadLibrary/registry redirect hooks retired after the client hand-off; "
                     + "the real client's CreateInterface export is redirected to the shim via an inline hook "
@@ -132,31 +173,56 @@ public static unsafe partial class Native
             return false;
         }
 
-        nint trampoline = 0;
-        var status = MH_CreateHook(
-            target,
-            (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint>)&ClientCreateInterfaceRedirect,
-            &trampoline
-        );
-        if (status != 0)
+        lock (CreateInterfaceRedirectSync)
         {
-            error = $"MH_CreateHook steamclient!CreateInterface: {status}";
-            return false;
-        }
+            if (clientCreateInterfaceHookInstalled)
+            {
+                return true;
+            }
 
-        // Publish the trampoline before the hook becomes reachable: the
-        // shim's own forwarding must never re-enter the detour.
-        Volatile.Write(ref originalSteamClientCreateInterface, trampoline);
-        status = MH_EnableHook(target);
-        if (status != 0)
-        {
-            _ = MH_RemoveHook(target);
-            Volatile.Write(ref originalSteamClientCreateInterface, 0);
-            error = $"MH_EnableHook steamclient!CreateInterface: {status}";
-            return false;
-        }
+            nint trampoline = 0;
+            var status = CreateClientHook(
+                target,
+                (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint>)&ClientCreateInterfaceRedirect,
+                &trampoline
+            );
+            if (status != 0)
+            {
+                error = $"MH_CreateHook steamclient!CreateInterface: {status}";
+                return false;
+            }
 
-        return true;
+            if (trampoline == 0)
+            {
+                var removeStatus = RemoveClientHook(target);
+                error =
+                    "MH_CreateHook steamclient!CreateInterface returned no trampoline"
+                    + (removeStatus != 0 ? $" (cleanup MH_RemoveHook: {removeStatus})" : "");
+                return false;
+            }
+
+            // Enable under the lock. Readers that already obtained the raw
+            // target fall back to it; the trampoline stays private until the
+            // hook is fully active, so no reader can observe a trampoline that
+            // belongs to a failed or partially installed hook. On failure the
+            // hook is removed again while the trampoline is still unpublished.
+            status = EnableClientHook(target);
+            if (status != 0)
+            {
+                var removeStatus = RemoveClientHook(target);
+                error =
+                    $"MH_EnableHook steamclient!CreateInterface: {status}"
+                    + (removeStatus != 0 ? $" (cleanup MH_RemoveHook: {removeStatus})" : "");
+                return false;
+            }
+
+            Volatile.Write(ref originalSteamClientCreateInterface, trampoline);
+            clientCreateInterfaceHookInstalled = true;
+            DebugLog(
+                "HideModule: real-client CreateInterface hook enabled; trampoline published after enable."
+            );
+            return true;
+        }
     }
 
     private static bool DisableRedirectHooks(out string error)
@@ -173,13 +239,14 @@ public static unsafe partial class Native
             ("advapi32.dll", "RegGetValueA"),
         ];
         var failures = new List<string>();
+        var disableOverride = DisableRedirectHookOverride;
         foreach (var (moduleName, exportName) in targets)
         {
             try
             {
                 var module = NativeLibrary.Load(moduleName);
                 var target = NativeLibrary.GetExport(module, exportName);
-                var status = MH_DisableHook(target);
+                var status = disableOverride is { } disable ? disable(target) : MH_DisableHook(target);
                 if (status != 0 && status != MinHookErrorDisabled)
                 {
                     failures.Add($"{moduleName}!{exportName}={status}");
@@ -193,6 +260,23 @@ public static unsafe partial class Native
 
         error = string.Join(", ", failures);
         return failures.Count == 0;
+    }
+
+    private static int CreateClientHook(nint target, nint detour, nint* original)
+    {
+        return CreateClientHookOverride is { } create
+            ? create(target, detour, (nint)original)
+            : MH_CreateHook(target, detour, original);
+    }
+
+    private static int EnableClientHook(nint target)
+    {
+        return EnableClientHookOverride is { } enable ? enable(target) : MH_EnableHook(target);
+    }
+
+    private static int RemoveClientHook(nint target)
+    {
+        return RemoveClientHookOverride is { } remove ? remove(target) : MH_RemoveHook(target);
     }
 
     /// <summary>

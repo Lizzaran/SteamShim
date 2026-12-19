@@ -1,5 +1,6 @@
 """Dependency-free, independent checks of final PE exports and x64 unwind data."""
 
+import argparse
 import json
 import struct
 import sys
@@ -23,7 +24,23 @@ PINNED_ORDINALS = {
 HIDDEN_EXPORTS = frozenset(PINNED_ORDINALS) | {"DotNetRuntimeContractDescriptor"}
 EXPECTED_NAMED_EXPORTS = 50
 
-path = Path(sys.argv[1])
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("image", type=Path, help="finalized shim image")
+parser.add_argument(
+    "source",
+    type=Path,
+    nargs="?",
+    help="raw NativeAOT image the finalized image was built from",
+)
+parser.add_argument(
+    "--configuration",
+    choices=("Debug", "Release"),
+    default="Release",
+    help="build configuration of the raw NativeAOT image",
+)
+arguments = parser.parse_args()
+
+path = arguments.image
 pe = PE(bytearray(path.read_bytes()))
 expected = json.loads(
     (Path(__file__).resolve().parents[2] / "build/metadata/original-exports.json").read_text()
@@ -85,12 +102,17 @@ for i in range(size // 12):
         unwind,
     )
     last = begin
-if len(sys.argv) > 2:
-    source = PE(bytearray(Path(sys.argv[2]).read_bytes()))
+if arguments.source is not None:
+    source = PE(bytearray(arguments.source.read_bytes()))
     source_exports = source.exports()
-    assert "DotNetRuntimeContractDescriptor" not in source_exports, (
-        "NativeAOT must be published with DebuggerSupport=false ( Release )"
-    )
+    # The debugger contract export is a product-identifying marker. Release
+    # publishes without managed-debugger support and must not carry it; Debug
+    # keeps it for local diagnosis. finalize_pe hides it from the name table in
+    # both configurations.
+    if arguments.configuration == "Release":
+        assert "DotNetRuntimeContractDescriptor" not in source_exports, (
+            "NativeAOT must be published with DebuggerSupport=false ( Release )"
+        )
     for name, ordinal in PINNED_ORDINALS.items():
         assert name in source_exports, name
         assert ordinals[ordinal] == source_exports[name][1], (
@@ -113,8 +135,14 @@ if len(sys.argv) > 2:
     assert pe.directory(12) == source.directory(12), "Original IAT directory must be preserved"
 assert pe.directory(14) == (0, 0), "Expected native code without a CLR header"
 report = {
+    "configuration": arguments.configuration,
     "original_exports": len(expected),
     "total_exports": len(exports),
+    "source_debugger_contract": (
+        "DotNetRuntimeContractDescriptor" in source_exports
+        if arguments.source is not None
+        else None
+    ),
     "pinned_ordinals": PINNED_ORDINALS,
     "x64_unwind_entries": size // 12,
     "passed": True,

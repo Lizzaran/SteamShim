@@ -84,20 +84,47 @@ header under one snapshot directory are rejected instead of choosing one.
 `./tools/steam-tools.ps1 abi-history --download-only` fetches and verifies the
 manifest snapshot headers without writing history; `build/Verify.ps1` runs it
 before the tool checks so the archive slot validation is always available.
+Archive snapshots must be present and are verified. Local snapshot entries
+are skipped in this verification pass: the header cache is not versioned, so a
+fresh checkout normally has no local snapshot cache, while the checked-in
+history already records their evidence. `--download` keeps requiring the
+local cache because it derives that snapshot's evidence.
 [register_snapshot.py](internal/register_snapshot.py) validates every tracked SDK header,
 copies it to `artifacts/sdk-headers/<label>` and appends or replaces the local
 entry in `sdk-sources.json`. Every discovered `isteam*.h` is copied and
-recorded alongside the tracked headers; the manifest `headers` list and the
-per-snapshot header/hash lists are updated together. The cache is written to a
-staging directory and swapped into place atomically, and the manifest is
-replaced atomically; a failure preserves the previous snapshot and manifest.
-No local path is recorded.
+recorded alongside the tracked headers. Discovered names are validated before
+they can reach the manifest or the cache, so a stray backup file such as
+`isteamuser copy.h` or `isteam..h` is rejected. The manifest-level `headers`
+list is a fixed baseline and is never extended by a registration; every
+snapshot records its own header and hash lists, so snapshots with different
+header inventories can coexist. A full registration requires every baseline
+header; pass `--partial` to record only the baseline headers present in the
+SDK. The cache is written to a staging directory and swapped into place
+atomically, and the manifest is replaced atomically; a failure preserves the
+previous snapshot and manifest. No local path is recorded.
 For an archive, pass
 `--headers-root <directory>` with one subdirectory per SDK label containing
 the public headers. For a one-off local snapshot that should not be persisted,
-pass `--snapshot <label>=<directory>` to the history tool. The generator
+pass `--snapshot <label>=<directory>` to the history tool. Such a snapshot
+uses the baseline headers present in the directory plus every discovered
+`isteam*.h`, so a directory with only the headers relevant to one interface
+works as a partial snapshot. The generator
 validates the history file's schema and checks its ABI-stability and
 tolerance flags against the catalog signatures on every generation.
+
+## PE finalization
+
+`finalize-pe` hides the shim contract and NativeAOT marker export names and
+pins their ordinals. `finalize-overlay` accepts
+`--configuration Debug|Release`: Debug NativeAOT images also export
+`DotNetRuntimeContractDescriptor`, which the finalizer removes before the
+image becomes ordinal-only; Release images must not contain that marker.
+`build/Verify.ps1` and `build/Publish-Distribution.ps1` pass the selected
+configuration to the overlay finalizer and to the independent PE check
+(`tests/SteamShim.Native.Tests/verify_pe.py --configuration`). The marker
+absence rule applies to Release only. `tools/internal/pe_finalizer_checks.py`
+exercises the overlay finalizer with synthetic Release and Debug images and
+is run by `tests/Check-Build.ps1`.
 
 ## Automatic catalog import
 
@@ -114,7 +141,10 @@ runs `import_catalog.py`, persists the local headers with
 pipeline, or `-DryRun` to inspect and validate the import without writing
 anything. Before the first write it records the previous `imported-methods.json`,
 `abi-history.json`, `sdk-sources.json` and snapshot cache; if any step fails,
-those files and the cache are restored and the error is rethrown. The same
+those files and the cache are restored and the error is rethrown. The
+generated `src/SteamShim.Native/Generated` sources and the generation
+fingerprint cache are restored as well, so a failure after generation or
+verification cannot leave the rejected import's generated tables behind. The same
 steps can be run by hand:
 
 ```powershell

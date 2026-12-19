@@ -114,6 +114,46 @@ public sealed partial class DemoTests
             );
 
         Check(Classify(@"C:\Windows\System32\ntdll.dll", signature: false) == null, "OS module");
+        Check(
+            Classify(@"C:\Windows\SysWOW64\kernel32.dll", signature: false) == null,
+            "OS module in SysWOW64"
+        );
+        Check(
+            Classify(
+                @"C:\Windows\WinSxS\amd64_microsoft.windows.c.._neutral__abc\ntdll.dll",
+                signature: false
+            ) == null,
+            "OS module in WinSxS"
+        );
+        Check(
+            Classify(@"C:\Windows\System32\DriverStore\FileRepository\vendor.dll", signature: false) == null,
+            "OS module in a System32 subdirectory"
+        );
+        Check(
+            Classify(@"C:\Windows\Temp\payload.dll", signature: false) == "untrustedWindowsModule",
+            "Unsigned module in the writable Windows temp directory"
+        );
+        Check(
+            Classify(@"C:\Windows\Tasks\payload.dll", signature: false) == "untrustedWindowsModule",
+            "Unsigned module in the Windows tasks directory"
+        );
+        Check(
+            Classify(@"C:\Windows\Temp\ntdll.dll", signature: false) == "untrustedWindowsModule",
+            "Renamed system module copy outside the system directories"
+        );
+        Check(
+            Classify(@"C:\Windows\payload.dll", signature: false) == "untrustedWindowsModule",
+            "Unsigned module directly in the Windows directory"
+        );
+        Check(
+            Classify(@"C:\Windows\Temp\vendor.dll", signature: true) == null,
+            "Validly signed external module in a Windows subdirectory"
+        );
+        Check(
+            Classify(@"C:\Windows\System32\..\Temp\payload.dll", signature: false)
+                == "untrustedWindowsModule",
+            "Traversal out of System32 is normalized before the trust decision"
+        );
         Check(Classify(@"C:\Game\raylib.dll", signature: false) == null, "Pinned app library");
         Check(Classify(@"C:\Game\SteamShim.Demo.exe", signature: false) == null, "Main executable");
         Check(
@@ -164,6 +204,143 @@ public sealed partial class DemoTests
             ) == null,
             "x86 Steam API is a pinned app file"
         );
+    }
+
+    [TestMethod]
+    public void HookAuditAllowsOnlyValveOverlayAndClientTargets()
+    {
+        nint code = Marshal.AllocHGlobal(0x1000);
+        try
+        {
+            LoadedModule[] modules =
+            [
+                new(code, 0x100, "kernel32.dll", @"C:\Windows\System32\kernel32.dll"),
+                new(
+                    code + 0x400,
+                    0x300,
+                    "gameoverlayrenderer64.dll",
+                    @"C:\Program Files (x86)\Steam\gameoverlayrenderer64.dll"
+                ),
+                new(
+                    code + 0x800,
+                    0x300,
+                    "steamclient64.dll",
+                    @"C:\Program Files (x86)\Steam\steamclient64.dll"
+                ),
+                new(code + 0xC00, 0x300, "SteamShim.dll", @"C:\Game\SteamShim.dll"),
+            ];
+
+            void NearJump(nint target)
+            {
+                Marshal.WriteByte(code, 0, 0xE9);
+                Marshal.WriteInt32(code + 1, unchecked((int)(target - (code + 5))));
+            }
+
+            NearJump(code + 0x440);
+            Check(
+                HookAudit.IsValveOverlayHook(code, modules, _ => true, out string? owner)
+                    && owner == @"C:\Program Files (x86)\Steam\gameoverlayrenderer64.dll",
+                "A near jump into a Valve-signed gameoverlayrenderer module is the overlay's own hook"
+            );
+            Check(
+                !HookAudit.IsValveOverlayHook(code, modules, _ => false, out _),
+                "An overlay-shaped target without a valid Valve signature is not trusted"
+            );
+
+            NearJump(code + 0x840);
+            Check(
+                HookAudit.IsValveOverlayHook(code, modules, _ => true, out string? clientOwner)
+                    && clientOwner == @"C:\Program Files (x86)\Steam\steamclient64.dll",
+                "A near jump into a Valve-signed steamclient module is the client's own hook"
+            );
+
+            NearJump(code + 0xC40);
+            Check(
+                !HookAudit.IsValveOverlayHook(code, modules, _ => true, out _),
+                "A hook into SteamShim.dll remains a finding"
+            );
+
+            NearJump(code + 0x300);
+            Check(
+                !HookAudit.IsValveOverlayHook(code, modules, _ => true, out _),
+                "An unbacked hook target remains a finding"
+            );
+            NearJump(code + 0x120);
+            Marshal.WriteByte(code + 0x120, 0xE9);
+            Marshal.WriteInt32(code + 0x121, unchecked((int)(code + 0x440 - (code + 0x120 + 5))));
+            Check(
+                HookAudit.IsValveOverlayHook(code, modules, _ => true, out string? relayOwner)
+                    && relayOwner == @"C:\Program Files (x86)\Steam\gameoverlayrenderer64.dll",
+                "A relay stub before the signed overlay module is attributed to the overlay"
+            );
+            Marshal.WriteInt32(code + 0x121, unchecked((int)(code + 0xC40 - (code + 0x120 + 5))));
+            Check(
+                !HookAudit.IsValveOverlayHook(code, modules, _ => true, out _),
+                "A relay stub ending at the shim remains a finding"
+            );
+
+            Marshal.WriteByte(code, 0, 0xEB);
+            Marshal.WriteByte(code + 1, 0x1E);
+            LoadedModule[] nearOverlay =
+            [
+                new(code + 0x20, 0x20, "GameOverlayRenderer.dll", @"C:\Steam\GameOverlayRenderer.dll"),
+            ];
+            Check(
+                HookAudit.IsValveOverlayHook(code, nearOverlay, _ => true, out _),
+                "A short jump into the 32-bit overlay renderer is allowed"
+            );
+
+            Marshal.WriteByte(code, 0, 0x48);
+            Marshal.WriteByte(code + 1, 0xB8);
+            Marshal.WriteIntPtr(code + 2, code + 0x440);
+            Marshal.WriteByte(code + 10, 0xFF);
+            Marshal.WriteByte(code + 11, 0xE0);
+            Check(
+                HookAudit.IsValveOverlayHook(code, modules, _ => true, out _),
+                "An absolute rax jump into the overlay is allowed"
+            );
+
+            nint slot = code + 0x80;
+            Marshal.WriteIntPtr(slot, code + 0x440);
+            Marshal.WriteByte(code, 0, 0x48);
+            Marshal.WriteByte(code + 1, 0xFF);
+            Marshal.WriteByte(code + 2, 0x25);
+            Marshal.WriteInt32(code + 3, unchecked((int)(slot - (code + 7))));
+            Check(
+                HookAudit.IsValveOverlayHook(code, modules, _ => true, out _),
+                "An indirect rip-relative jump slot pointing into the overlay is allowed"
+            );
+
+            Marshal.WriteIntPtr(slot, code + 0xC40);
+            Check(
+                !HookAudit.IsValveOverlayHook(code, modules, _ => true, out _),
+                "An indirect jump slot pointing into the shim remains a finding"
+            );
+
+            Marshal.WriteIntPtr(code + 0x300, code + 0x440);
+            Marshal.WriteInt32(code + 3, 0x300 - 7);
+            Check(
+                !HookAudit.IsValveOverlayHook(code, modules, _ => true, out _),
+                "An indirect jump slot outside loaded modules is not dereferenced"
+            );
+
+            Marshal.WriteByte(code, 0, 0xCC);
+            Check(
+                !HookAudit.IsValveOverlayHook(code, modules, _ => true, out _),
+                "An unrecognized prologue remains a finding"
+            );
+            Check(
+                HookAudit.IsOverlayOrClientName("gameoverlayrenderer64.dll")
+                    && HookAudit.IsOverlayOrClientName("steamclient.dll")
+                    && !HookAudit.IsOverlayOrClientName("SteamShim.Overlay.dll")
+                    && !HookAudit.IsOverlayOrClientName("kernel32.dll"),
+                "Only overlay/client module names are eligible hook owners"
+            );
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(code);
+        }
     }
 
     [TestMethod]

@@ -17,7 +17,7 @@ public static unsafe partial class Native
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     private static extern nint GetModuleHandleW(string name);
 
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern bool GetModuleHandleExW(uint flags, nint address, out nint module);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]

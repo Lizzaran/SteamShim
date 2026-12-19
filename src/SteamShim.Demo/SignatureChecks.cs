@@ -1,4 +1,6 @@
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 
 namespace SteamShim.Demo;
 
@@ -83,6 +85,29 @@ internal static unsafe class SignatureVerifier
             when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
         {
             return "unavailable";
+        }
+    }
+
+    internal static string? Publisher(string path)
+    {
+        try
+        {
+#pragma warning disable SYSLIB0057 // Signed-file certificate extraction is the Win32 API this probe needs.
+            using X509Certificate certificate = X509Certificate.CreateFromSignedFile(path);
+#pragma warning restore SYSLIB0057
+            using var parsed = new X509Certificate2(certificate);
+            return parsed.GetNameInfo(X509NameType.SimpleName, false);
+        }
+        catch (Exception error)
+            when (error
+                    is CryptographicException
+                        or IOException
+                        or UnauthorizedAccessException
+                        or ArgumentException
+                        or PlatformNotSupportedException
+            )
+        {
+            return null;
         }
     }
 }

@@ -18,15 +18,15 @@ internal static unsafe partial class Injector
         out string? label,
         out string? error,
         out ApcCleanup? waitCleanup,
-        out bool targetRestoresErrorMode
+        out bool apcCompletionStub
     )
     {
         label = "LoadLibraryW via QueueUserAPC";
         error = null;
         waitCleanup = null;
-        targetRestoresErrorMode = false;
+        apcCompletionStub = false;
 
-        uint tid = knownThreadId != 0 ? knownThreadId : Native.FindAnyThreadId(pid);
+        uint tid = knownThreadId != 0 ? knownThreadId : RunningApcThreadId(pid);
         if (tid == 0)
         {
             error = "No thread found in the target.";
@@ -45,21 +45,20 @@ internal static unsafe partial class Injector
         try
         {
             // Running-thread APC: queue ONE small in-target stub that calls
-            // LoadLibraryW and immediately restores the process-wide error mode
-            // - regardless of whether the load succeeded. That keeps the
-            // suppression in place until the asynchronous load has actually
-            // returned ( a premature loader-side restore could let a late
-            // 'Bad Image' dialog block the target ), and it restores the mode
-            // even when the load fails or the loader never gets a confirmation
-            // ( or exits first ). The stub also writes a completion flag so its
-            // memory can be released after execution.
+            // LoadLibraryW and sets a completion flag. The stub does NOT restore
+            // the process-wide error mode itself: with several queued APCs the
+            // first completion would re-enable the modal 'Bad Image' dialog while
+            // later loads are still pending/queued. The loader keeps the
+            // suppression for the whole target pass, waits ( bounded ) for every
+            // completion flag and restores the captured mode once no APC is
+            // outstanding - an execution-less stub counts as not outstanding
+            // after the timeout, so the suppression cannot stay active forever.
             if (knownThreadId == 0 && targetErrorMode.Suppressed)
             {
                 if (
-                    TryBuildLoadAndRestoreApcStub(
+                    TryBuildLoadApcStub(
                         hProcess,
                         loadLibraryW,
-                        targetErrorMode.PreviousMode,
                         out IntPtr stubMem,
                         out IntPtr stubData,
                         out int stubSize,
@@ -68,27 +67,37 @@ internal static unsafe partial class Injector
                 )
                 {
                     label = "LoadLibraryW via QueueUserAPC2 (special user APC)";
-                    bool stubQueued;
-                    try
+                    bool stubQueued = false;
+                    bool classicFallback = ForceClassicApc();
+                    if (!classicFallback)
                     {
-                        stubQueued = Native.QueueUserAPC2(
-                            stubMem,
-                            hThread,
-                            remote,
-                            Native.QUEUE_USER_APC_FLAGS_SPECIAL_USER_APC
-                        );
+                        try
+                        {
+                            stubQueued = Native.QueueUserAPC2(
+                                stubMem,
+                                hThread,
+                                remote,
+                                Native.QUEUE_USER_APC_FLAGS_SPECIAL_USER_APC
+                            );
+                        }
+                        catch (EntryPointNotFoundException)
+                        {
+                            classicFallback = true;
+                            stubQueued = false;
+                        }
                     }
-                    catch (EntryPointNotFoundException)
+                    if (classicFallback)
                     {
-                        // Win7 fallback: the classic APC only runs at the next
-                        // alertable wait; the label marks the result as unconfirmed.
+                        // Win7 fallback ( or the test hook ): the classic APC only
+                        // runs at the next alertable wait; the label marks the
+                        // result as unconfirmed.
                         label =
                             "LoadLibraryW via classic QueueUserAPC (only queued, runs at the next alertable wait)";
                         stubQueued = Native.QueueUserAPC(stubMem, hThread, remote);
                     }
                     if (stubQueued)
                     {
-                        targetRestoresErrorMode = true;
+                        apcCompletionStub = true;
                         waitCleanup = new ApcCleanup(stubMem, stubData, tid, stubSize);
                         return true;
                     }
@@ -101,7 +110,7 @@ internal static unsafe partial class Injector
                     return false;
                 }
                 log.Detail(
-                    $"APC: the in-target error-mode restore stub could not be prepared ({stubError}) - "
+                    $"APC: the in-target APC completion stub could not be prepared ({stubError}) - "
                         + "falling back to the loader-side restore policy."
                 );
             }
@@ -119,20 +128,30 @@ internal static unsafe partial class Injector
                 // Running process: prefer the special user APC (interrupts the thread),
                 // otherwise the classic APC (only on alertable waits - unreliable).
                 label = "LoadLibraryW via QueueUserAPC2 (special user APC)";
-                try
+                bool classicFallback = ForceClassicApc();
+                queued = false;
+                if (!classicFallback)
                 {
-                    queued = Native.QueueUserAPC2(
-                        loadLibraryW,
-                        hThread,
-                        remote,
-                        Native.QUEUE_USER_APC_FLAGS_SPECIAL_USER_APC
-                    );
+                    try
+                    {
+                        queued = Native.QueueUserAPC2(
+                            loadLibraryW,
+                            hThread,
+                            remote,
+                            Native.QUEUE_USER_APC_FLAGS_SPECIAL_USER_APC
+                        );
+                    }
+                    catch (EntryPointNotFoundException)
+                    {
+                        // Win7 fallback: the classic APC on a running thread only runs at
+                        // the next alertable wait - enqueueing succeeded, executing did
+                        // not ( yet ). The label marks the result as unconfirmed.
+                        classicFallback = true;
+                        queued = false;
+                    }
                 }
-                catch (EntryPointNotFoundException)
+                if (classicFallback)
                 {
-                    // Win7 fallback: the classic APC on a running thread only runs at
-                    // the next alertable wait - enqueueing succeeded, executing did
-                    // not ( yet ). The label marks the result as unconfirmed.
                     label =
                         "LoadLibraryW via classic QueueUserAPC (only queued, runs at the next alertable wait)";
                     queued = Native.QueueUserAPC(loadLibraryW, hThread, remote);
@@ -236,19 +255,21 @@ internal static unsafe partial class Injector
     }
 
     /// <summary>
-    /// Builds a tiny APC routine for a RUNNING thread that combines the
-    /// LoadLibraryW call with the error-mode restore:
-    ///   x64: LoadLibraryW(path) -> SetErrorMode(previous) -> flag = 1 -> ret
-    ///   x86: LoadLibraryW(path) -> SetErrorMode(previous) -> flag = 1 -> ret 4
+    /// Builds a tiny APC routine for a RUNNING thread that calls LoadLibraryW
+    /// and sets a completion flag. It deliberately does NOT restore the
+    /// error mode: the loader keeps the target suppressed until every queued
+    /// APC of the pass reported completion ( or the bounded wait timed out ) and
+    /// then restores the captured mode itself.
+    ///   x64: LoadLibraryW(path) -> flag = 1 -> ret
+    ///   x86: LoadLibraryW(path) -> flag = 1 -> ret 4
     /// The APC parameter is the UTF-16 path block in the target ( the same block
     /// the direct LoadLibraryW APC used before ). The flag lives in a separate
     /// read/write page so the loader can release the executable stub after it
     /// demonstrably ran ( ApcCleanup / TryCompleteApcWaitCleanup ).
     /// </summary>
-    private static bool TryBuildLoadAndRestoreApcStub(
+    private static bool TryBuildLoadApcStub(
         IntPtr hProcess,
         IntPtr loadLibraryW,
-        uint previousErrorMode,
         out IntPtr stubMem,
         out IntPtr dataMem,
         out int stubSize,
@@ -259,14 +280,6 @@ internal static unsafe partial class Injector
         dataMem = IntPtr.Zero;
         stubSize = 0;
         error = null;
-
-        IntPtr k32 = Native.GetModuleHandleW("kernel32.dll");
-        IntPtr setErrorMode = k32 == IntPtr.Zero ? IntPtr.Zero : Native.GetProcAddress(k32, "SetErrorMode");
-        if (setErrorMode == IntPtr.Zero)
-        {
-            error = "GetProcAddress(kernel32, SetErrorMode) failed";
-            return false;
-        }
 
         byte[] BuildStub(IntPtr flagAddr)
         {
@@ -282,11 +295,6 @@ internal static unsafe partial class Injector
                 B(0x48, 0xB8);
                 U64((ulong)loadLibraryW.ToInt64()); // movabs rax, LoadLibraryW
                 B(0xFF, 0xD0); // call rax (RCX still holds the path)
-                B(0xB9);
-                U32(previousErrorMode); // mov ecx, <previous error mode>
-                B(0x48, 0xB8);
-                U64((ulong)setErrorMode.ToInt64()); // movabs rax, SetErrorMode
-                B(0xFF, 0xD0); // call rax
                 B(0x48, 0xB8);
                 U64((ulong)flagAddr.ToInt64()); // movabs rax, completion flag
                 B(0xC6, 0x00, 0x01); // mov byte ptr [rax], 1
@@ -301,11 +309,6 @@ internal static unsafe partial class Injector
                 B(0xB8);
                 U32(unchecked((uint)loadLibraryW.ToInt32())); // mov eax, LoadLibraryW
                 B(0xFF, 0xD0); // call eax (stdcall: LoadLibraryW pops the path)
-                B(0x68);
-                U32(previousErrorMode); // push <previous error mode>
-                B(0xB8);
-                U32(unchecked((uint)setErrorMode.ToInt32())); // mov eax, SetErrorMode
-                B(0xFF, 0xD0); // call eax (stdcall: SetErrorMode pops the argument)
                 B(0xB8);
                 U32(unchecked((uint)flagAddr.ToInt32())); // mov eax, completion flag
                 B(0xC6, 0x00, 0x01); // mov byte ptr [eax], 1
@@ -453,6 +456,31 @@ internal static unsafe partial class Injector
         return s.ToArray();
     }
 
+    // Test-only hook: pins the running-thread APC to one exact target thread so
+    // a test can queue a classic QueueUserAPC onto a thread that never waits
+    // alertably ( and therefore never receives it ). Not honored unless set.
+    private static uint RunningApcThreadId(int pid)
+    {
+        string? forced = Environment.GetEnvironmentVariable("STEAMSHIM_LOADER_TEST_APC_THREAD_ID");
+        if (uint.TryParse(forced, out uint tid) && tid != 0)
+        {
+            return tid;
+        }
+        return Native.FindAnyThreadId(pid);
+    }
+
+    // Test-only hook: forces the classic QueueUserAPC path ( the fallback for a
+    // missing QueueUserAPC2 ) so the suite can exercise a queued APC that is
+    // never delivered to a thread which does not wait alertably. Off by default.
+    private static bool ForceClassicApc() =>
+        Environment.GetEnvironmentVariable("STEAMSHIM_LOADER_TEST_FORCE_CLASSIC_APC") is "1" or "true";
+
+    internal static bool IsApcStubComplete(IntPtr hProcess, ApcCleanup cleanup)
+    {
+        byte done = 0;
+        return Native.ReadProcessMemory(hProcess, cleanup.DataMem, &done, 1, out _) && done != 0;
+    }
+
     internal static bool TryCompleteApcWaitCleanup(
         IntPtr hProcess,
         ApcCleanup cleanup,
@@ -460,16 +488,13 @@ internal static unsafe partial class Injector
         int timeoutMs
     )
     {
-        byte done = 0;
-        for (int waited = 0; waited < timeoutMs; waited += 20)
+        bool complete = IsApcStubComplete(hProcess, cleanup);
+        for (int waited = 0; !complete && waited < timeoutMs; waited += 20)
         {
-            if (Native.ReadProcessMemory(hProcess, cleanup.DataMem, &done, 1, out _) && done != 0)
-            {
-                break;
-            }
             Thread.Sleep(20);
+            complete = IsApcStubComplete(hProcess, cleanup);
         }
-        if (done == 0)
+        if (!complete)
         {
             log.Detail("APC wait stub did not report completion - wait stub retained.");
             return false;

@@ -12,6 +12,9 @@ function Assert-Build([bool] $Condition, [string] $Message) {
 }
 
 try {
+    & python (Join-Path $root 'tools/internal/pe_finalizer_checks.py')
+    Assert-Build ($LASTEXITCODE -eq 0) 'PE finalizer configuration checks failed.'
+
     $build = New-Item -ItemType Directory -Path (Join-Path $scratch 'build')
     $tests = New-Item -ItemType Directory -Path (Join-Path $scratch 'tests')
     $entry = Join-Path $scratch 'steam.ps1'
@@ -93,6 +96,9 @@ if (!$SdkDirectory -or !$Label -or !$SkipTest -or !$DryRun -or $Configuration -n
     $importMetadata = New-Item -ItemType Directory -Path (Join-Path $importRoot 'build/metadata')
     $importTools = New-Item -ItemType Directory -Path (Join-Path $importRoot 'tools/internal')
     $importCache = New-Item -ItemType Directory -Path (Join-Path $importRoot 'artifacts/sdk-headers/1.66')
+    $importGenerated = New-Item -ItemType Directory -Path (Join-Path $importRoot 'src/SteamShim.Native/Generated')
+    $importWork = New-Item -ItemType Directory -Path (Join-Path $importRoot 'artifacts/work')
+    $importGenerationCache = Join-Path $importWork 'generation-cache.json'
     $importSdk = New-Item -ItemType Directory -Path (Join-Path $importRoot 'sdk')
     Copy-Item -LiteralPath (Join-Path $root 'build/Import.ps1') -Destination $importBuild
     Copy-Item -LiteralPath (Join-Path $root 'build/BuildSupport.ps1') -Destination $importBuild
@@ -103,6 +109,9 @@ if (!$SdkDirectory -or !$Label -or !$SkipTest -or !$DryRun -or $Configuration -n
     Set-Content -LiteralPath (Join-Path $importMetadata 'abi-history.json') -Value 'old-history' -NoNewline
     Set-Content -LiteralPath (Join-Path $importCache 'isteamold.h') -Value 'old-cache' -NoNewline
     Set-Content -LiteralPath (Join-Path $importCache '.snapshot.json') -Value 'old-meta' -NoNewline
+    Set-Content -LiteralPath (Join-Path $importGenerated 'ISteamExisting.g.cs') -Value 'generated-old' -NoNewline
+    Set-Content -LiteralPath (Join-Path $importGenerated 'InterfaceIndex.g.cs') -Value 'index-old' -NoNewline
+    Set-Content -LiteralPath $importGenerationCache -Value 'cache-old' -NoNewline
     @'
 import json, pathlib, shutil, sys
 root = pathlib.Path(__file__).resolve().parents[2]
@@ -133,6 +142,13 @@ root = pathlib.Path(__file__).resolve().parents[2]
     @'
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+$generated = Join-Path $root 'src/SteamShim.Native/Generated'
+$cache = Join-Path $root 'artifacts/work/generation-cache.json'
+$null = New-Item -ItemType Directory -Force -Path $generated,(Split-Path -Parent $cache)
+Set-Content -LiteralPath (Join-Path $generated 'ISteamExisting.g.cs') -Value 'generated-new' -NoNewline
+Set-Content -LiteralPath (Join-Path $generated 'ISteamFake.g.cs') -Value 'generated-fake' -NoNewline
+Set-Content -LiteralPath (Join-Path $generated 'InterfaceIndex.g.cs') -Value 'index-new' -NoNewline
+Set-Content -LiteralPath $cache -Value 'cache-new' -NoNewline
 if (!(Test-Path -LiteralPath (Join-Path $root 'allow-generate'))) { throw 'Simulated generate failure' }
 '@ | Set-Content -LiteralPath (Join-Path $importBuild 'Generate.ps1')
     @'
@@ -154,6 +170,30 @@ throw 'Simulated verify failure'
     Assert-Build ((Get-Content -LiteralPath (Join-Path $importCache 'isteamold.h') -Raw) -eq 'old-cache') 'Import failure did not restore the old cache.'
     Assert-Build ((Get-Content -LiteralPath (Join-Path $importCache '.snapshot.json') -Raw) -eq 'old-meta') 'Import failure did not restore the cache metadata.'
     Assert-Build (!(Test-Path -LiteralPath (Join-Path $importCache 'isteamnew.h'))) 'Import failure left a new cached header.'
+    Assert-Build ((Get-Content -LiteralPath (Join-Path $importGenerated 'ISteamExisting.g.cs') -Raw) -eq 'generated-old') 'Import failure did not restore generated sources.'
+    Assert-Build ((Get-Content -LiteralPath (Join-Path $importGenerated 'InterfaceIndex.g.cs') -Raw) -eq 'index-old') 'Import failure did not restore the generated index.'
+    Assert-Build (!(Test-Path -LiteralPath (Join-Path $importGenerated 'ISteamFake.g.cs'))) 'Import failure left a generated source from the rejected import.'
+    Assert-Build ((Get-Content -LiteralPath $importGenerationCache -Raw) -eq 'cache-old') 'Import failure did not restore the generation cache.'
+
+    # Generation may have completed and the later verification stage may fail.
+    Set-Content -LiteralPath (Join-Path $importRoot 'allow-generate') -Value 'ok'
+    try {
+        & $importScript -SdkDirectory $importSdk -Label '1.66'
+        throw 'Expected the import failure.'
+    } catch {
+        if ($_.Exception.Message -ne 'Simulated verify failure') { throw }
+    }
+    Assert-Build ((Get-Content -LiteralPath (Join-Path $importMetadata 'imported-methods.json') -Raw) -eq 'old-imported') 'Verify failure changed imported-methods.json.'
+    Assert-Build ((Get-Content -LiteralPath (Join-Path $importMetadata 'abi-history.json') -Raw) -eq 'old-history') 'Verify failure changed abi-history.json.'
+    Assert-Build ((Get-Content -LiteralPath (Join-Path $importGenerated 'ISteamExisting.g.cs') -Raw) -eq 'generated-old') 'Verify failure did not restore generated sources.'
+    Assert-Build ((Get-Content -LiteralPath (Join-Path $importGenerated 'InterfaceIndex.g.cs') -Raw) -eq 'index-old') 'Verify failure did not restore the generated index.'
+    Assert-Build (!(Test-Path -LiteralPath (Join-Path $importGenerated 'ISteamFake.g.cs'))) 'Verify failure left a generated source from the rejected import.'
+    Assert-Build ((Get-Content -LiteralPath $importGenerationCache -Raw) -eq 'cache-old') 'Verify failure did not restore the generation cache.'
+    Remove-Item -LiteralPath (Join-Path $importRoot 'allow-generate') -Force
+
+    # A rollback must also remove generated artifacts that did not exist before.
+    Remove-Item -LiteralPath $importGenerated -Recurse -Force
+    Remove-Item -LiteralPath $importGenerationCache -Force
 
     try {
         & $importScript -SdkDirectory $importSdk -Label '1.67' -SkipTest
@@ -164,12 +204,86 @@ throw 'Simulated verify failure'
     Assert-Build (!(Test-Path -LiteralPath (Join-Path $importRoot 'artifacts/sdk-headers/1.67'))) 'Import failure left a newly created cache directory.'
     Assert-Build ((Get-Content -LiteralPath (Join-Path $importMetadata 'imported-methods.json') -Raw) -eq 'old-imported') 'Import failure changed imported-methods.json after a new cache failure.'
     Assert-Build ((Get-Content -LiteralPath (Join-Path $importMetadata 'abi-history.json') -Raw) -eq 'old-history') 'Import failure changed abi-history.json after a new cache failure.'
+    Assert-Build (!(Test-Path -LiteralPath $importGenerated)) 'Import failure left a generated source directory that did not exist before.'
+    Assert-Build (!(Test-Path -LiteralPath $importGenerationCache)) 'Import failure left a generation cache that did not exist before.'
 
     Set-Content -LiteralPath (Join-Path $importRoot 'allow-generate') -Value 'ok'
     & $importScript -SdkDirectory $importSdk -Label '1.66' -SkipTest
     Assert-Build (((Get-Content -LiteralPath (Join-Path $importMetadata 'imported-methods.json') -Raw).Trim()) -eq 'new-imported') 'Successful import did not keep imported-methods.json.'
     Assert-Build (((Get-Content -LiteralPath (Join-Path $importMetadata 'abi-history.json') -Raw).Trim()) -eq 'new-history') 'Successful import did not keep abi-history.json.'
     Assert-Build (Test-Path -LiteralPath (Join-Path $importRoot 'artifacts/sdk-headers/1.66/isteamnew.h')) 'Successful import did not keep the new cache.'
+    Assert-Build (Test-Path -LiteralPath (Join-Path $importGenerated 'ISteamFake.g.cs')) 'Successful import did not keep generated sources.'
+    Assert-Build ((Get-Content -LiteralPath (Join-Path $importGenerated 'ISteamExisting.g.cs') -Raw) -eq 'generated-new') 'Successful import did not keep the regenerated source.'
+    Assert-Build ((Get-Content -LiteralPath $importGenerationCache -Raw) -eq 'cache-new') 'Successful import did not keep the generation cache.'
+
+    # Verify must pass the selected configuration to the overlay finalizer and
+    # the independent PE check. Stub the build tools so only the real scripts'
+    # argument wiring runs.
+    $verifyRepo = Join-Path $scratch 'verify-repo'
+    $verifyBuild = New-Item -ItemType Directory -Path (Join-Path $verifyRepo 'build')
+    $verifyTests = New-Item -ItemType Directory -Path (Join-Path $verifyRepo 'tests')
+    $verifyFakeBin = New-Item -ItemType Directory -Path (Join-Path $verifyRepo 'fakebin')
+    $verifyOverlaySource = New-Item -ItemType Directory -Path (Join-Path $verifyRepo 'src/SteamShim.Overlay')
+    $verifyMinHook = New-Item -ItemType Directory -Path (Join-Path $verifyRepo 'dependencies/MinHook')
+    $verifyConfig = New-Item -ItemType Directory -Path (Join-Path $verifyRepo 'config')
+    $verifyNativeWork = New-Item -ItemType Directory -Path (Join-Path $verifyRepo 'artifacts/work/SteamShim.Native')
+    $verifyOverlayWork = New-Item -ItemType Directory -Path (Join-Path $verifyRepo 'artifacts/work/SteamShim.Overlay')
+    Copy-Item -LiteralPath (Join-Path $root 'build/Verify.ps1') -Destination $verifyBuild
+    Copy-Item -LiteralPath (Join-Path $root 'build/BuildSupport.ps1') -Destination $verifyBuild
+    Set-Content -LiteralPath (Join-Path $verifyRepo 'Directory.Build.props') -Value '<Project><PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup></Project>'
+    Set-Content -LiteralPath (Join-Path $verifyMinHook 'dependency.json') -Value '{"version":"1.3.4"}'
+    Set-Content -LiteralPath (Join-Path $verifyConfig 'SteamShim.ini') -Value "[Misc]`nHideModule=false"
+    Set-Content -LiteralPath (Join-Path $verifyOverlaySource 'SteamShim.Overlay.h') -Value '// overlay header fixture'
+    Set-Content -LiteralPath (Join-Path $verifyNativeWork 'SteamShim.dll') -Value 'raw-native'
+    Set-Content -LiteralPath (Join-Path $verifyNativeWork 'MinHook-LICENSE.txt') -Value 'license'
+    Set-Content -LiteralPath (Join-Path $verifyOverlayWork 'SteamShim.Overlay.dll') -Value 'raw-overlay'
+    @'
+[CmdletBinding()]
+param([string] $DotNetExecutable = 'dotnet', [string] $ArtifactsDirectory = '', [switch] $NoRestore)
+# Generation is stubbed; Verify needs the step to succeed.
+'@ | Set-Content -LiteralPath (Join-Path $verifyBuild 'Generate.ps1')
+    Set-Content -LiteralPath (Join-Path $verifyTests 'Check-Build.ps1') -Value '# nested build-script check is stubbed'
+    @'
+[CmdletBinding()]
+param([string] $Verifier = '', [string] $DotNetExecutable = 'dotnet')
+'@ | Set-Content -LiteralPath (Join-Path $verifyTests 'Check-ContractVerifier.ps1')
+    @'
+[CmdletBinding()]
+param([string] $Configuration = 'Release', [switch] $NoRestore)
+Add-Content -LiteralPath (Join-Path $PSScriptRoot 'native-x86.log') -Value $Configuration
+'@ | Set-Content -LiteralPath (Join-Path $verifyTests 'Check-NativeX86.ps1')
+    @'
+$arguments = @($args)
+Add-Content -LiteralPath (Join-Path $PSScriptRoot 'python-calls.log') -Value ($arguments -join '|')
+$tool = if ($arguments.Count -gt 0) { Split-Path -Leaf $arguments[0] } else { '' }
+if (($tool -eq 'finalize_pe.py' -or $tool -eq 'finalize_overlay.py') -and $arguments.Count -ge 3) {
+    Copy-Item -LiteralPath $arguments[1] -Destination $arguments[2] -Force
+}
+'@ | Set-Content -LiteralPath (Join-Path $verifyFakeBin 'fake-python.ps1')
+    $pwshExe = Join-Path $PSHOME 'pwsh.exe'
+    $pythonCommand = "@echo off`r`n`"$pwshExe`" -NoLogo -NoProfile -ExecutionPolicy Bypass -File `"%~dp0fake-python.ps1`" %*`r`nexit /b %ERRORLEVEL%`r`n"
+    Set-Content -LiteralPath (Join-Path $verifyFakeBin 'python.cmd') -Value $pythonCommand -NoNewline -Encoding ascii
+    foreach ($name in 'dotnet.cmd', 'cl.cmd', 'link.cmd') {
+        Set-Content -LiteralPath (Join-Path $verifyFakeBin $name) -Value "@echo off`r`nexit /b 0`r`n" -NoNewline -Encoding ascii
+    }
+
+    function Invoke-FakeVerify([string] $Configuration) {
+        Remove-Item -LiteralPath (Join-Path $verifyFakeBin 'python-calls.log') -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath (Join-Path $verifyTests 'native-x86.log') -ErrorAction SilentlyContinue
+        & (Join-Path $verifyBuild 'Verify.ps1') -Configuration $Configuration -SkipNativeSmoke -DotNetExecutable (Join-Path $verifyFakeBin 'dotnet.cmd')
+        $summary = Get-Content -LiteralPath (Join-Path $verifyRepo 'artifacts/reports/build.json') -Raw | ConvertFrom-Json
+        Assert-Build ($summary.configuration -eq $Configuration) "Verify did not report $Configuration."
+        $calls = @(Get-Content -LiteralPath (Join-Path $verifyFakeBin 'python-calls.log'))
+        Assert-Build ([bool]($calls -match ("finalize_overlay\.py.*--configuration\|" + $Configuration))) "finalize_overlay.py did not receive $Configuration."
+        Assert-Build ([bool]($calls -match ("verify_pe\.py.*--configuration\|" + $Configuration))) "verify_pe.py did not receive $Configuration."
+        Assert-Build ([bool]($calls -match 'finalize_pe\.py')) 'Verify did not finalize the native image.'
+        Assert-Build ([bool]($calls -match 'verify_overlay_exports\.py')) 'Verify did not check the overlay exports.'
+        $nativeX86 = (Get-Content -LiteralPath (Join-Path $verifyTests 'native-x86.log') -Raw).Trim()
+        Assert-Build ($nativeX86 -eq $Configuration) "Native x86 checks did not receive $Configuration."
+    }
+
+    Invoke-FakeVerify 'Debug'
+    Invoke-FakeVerify 'Release'
 
     $cleanMarker = Join-Path $scratch 'expect-clean'
     $null = New-Item -ItemType File -Path $cleanMarker

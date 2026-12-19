@@ -12,9 +12,17 @@ public static unsafe partial class Native
     private const uint OverlayRuntimeSetAuthenticatedClientOrdinal = 5;
     private const uint OverlayRuntimeStartRendererOrdinal = 7;
 
+    // Test seams: production never sets them. They let the overlay worker's
+    // load/cloak/resolve ordering be exercised without a prepared overlay
+    // image or touching the test host's loader lists.
+    internal static Func<string, nint>? OverlayLibraryLoadOverride { get; set; }
+    internal static Func<nint, uint, nint>? OverlayExportResolverOverride { get; set; }
+
     private static nint ResolveOverlayExport(nint module, uint ordinal)
     {
-        nint address = GetProcAddressByOrdinal(module, (nint)ordinal);
+        nint address = OverlayExportResolverOverride is { } resolver
+            ? resolver(module, ordinal)
+            : GetProcAddressByOrdinal(module, (nint)ordinal);
         if (address == 0)
         {
             throw new EntryPointNotFoundException($"The overlay library does not expose ordinal {ordinal}.");
@@ -141,7 +149,9 @@ public static unsafe partial class Native
             try
             {
                 LoaderLockProbe?.Invoke("overlay-load");
-                overlayModule = LoadLibraryExW(overlayPath, 0, LoadWithAlteredSearchPath);
+                overlayModule = OverlayLibraryLoadOverride is { } load
+                    ? load(overlayPath)
+                    : LoadLibraryExW(overlayPath, 0, LoadWithAlteredSearchPath);
             }
             finally
             {
@@ -154,6 +164,17 @@ public static unsafe partial class Native
                 overlayPrepared.Set();
                 return;
             }
+
+            // Hide the overlay library immediately after load, before any
+            // export is resolved: a missing mandatory ordinal fails the
+            // session setup path, and the library must not stay visible in
+            // the loader lists because of that later error. Only the PEB
+            // entry is removed: its NativeAOT runtime ( and the game's module
+            // scans ) keep the PE headers intact, while the PEB list is what
+            // the game's module scan enumerates. The cloak is isolated: a
+            // failed unlink is recorded per aspect and does not abort the
+            // overlay session.
+            CloakOverlayLibrary(overlayModule);
 
             var startRenderer = (delegate* unmanaged[Cdecl]<int>)ResolveOverlayExport(
                 overlayModule,
@@ -220,14 +241,6 @@ public static unsafe partial class Native
                     DebugLog($"Overlay: authenticated client path was rejected ({status}).");
                 }
             }
-
-            // Hide the overlay library immediately after load. Only the PEB
-            // entry is removed: its NativeAOT runtime ( and the game's module
-            // scans ) keep the PE headers intact, while the PEB list is what
-            // the game's module scan enumerates. The cloak is isolated: a
-            // failed unlink is recorded per aspect and does not abort the
-            // overlay session.
-            CloakOverlayLibrary(overlayModule);
 
             // The loader waits for both modules to be hidden before it resumes
             // a directly launched game. Renderer and session setup continue

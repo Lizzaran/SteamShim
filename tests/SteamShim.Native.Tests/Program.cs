@@ -85,6 +85,9 @@ unsafe partial class Program
         TestNativeLoaderLockChecks();
         TestHideModulePolicies();
         TestCloakFailureIsolation();
+        TestModuleLifetimeAndRedirectBalance();
+        TestOverlayCloakBeforeExportResolution();
+        TestRedirectHookRetirement();
         TestNativeOptionEnv();
         Console.WriteLine($"PASS: {checks} checks (configuration, tickets and native ABI)");
         return 0;

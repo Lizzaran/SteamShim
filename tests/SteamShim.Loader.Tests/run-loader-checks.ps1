@@ -39,6 +39,8 @@ $distTestsFakeShim = Join-Path $dist "tests\fakeshim"
 $distTestsHiddenMap = Join-Path $dist "tests\hiddenmap"
 $distTestsHiddenSibling = Join-Path $dist "tests\hiddensibling"
 $distTestsNoLog = Join-Path $dist "tests\nolog"
+$distTestsSidecarHide = Join-Path $dist "tests\sidecarhide"
+$distTestsLoaderIni = Join-Path $dist "tests\loaderini"
 $markerDir = Join-Path $env:TEMP "SteamShim.Loader.Tests"
 # Elevated scenarios: a trusted configuration file the unprivileged test
 # user can read but not modify ( win.ini / hosts are owned by SYSTEM /
@@ -71,7 +73,7 @@ function Get-PubDir([string]$ProjectName, [string]$Rid) {
     Join-Path $binMan "$ProjectName\$Configuration\$Tfm\$Rid\publish"
 }
 
-New-Item -ItemType Directory -Force -Path $dist, $distTests64, $distTests86, $distTestsIni, (Join-Path $distTestsSleep 'x86'), $distTestsW, $distTestsW2, $distTestsIni86, $distTestsAttach, $distTestsAppId, $distTestsChildDir, $distTestsChildOther, (Join-Path $distTestsMissingSib 'x86'), $distTestsRecover, $distTestsDecoy, $distTestsFakeShim, $distTestsHiddenMap, $distTestsHiddenSibling, $distTestsNoLog | Out-Null
+New-Item -ItemType Directory -Force -Path $dist, $distTests64, $distTests86, $distTestsIni, (Join-Path $distTestsSleep 'x86'), $distTestsW, $distTestsW2, $distTestsIni86, $distTestsAttach, $distTestsAppId, $distTestsChildDir, $distTestsChildOther, (Join-Path $distTestsMissingSib 'x86'), $distTestsRecover, $distTestsDecoy, $distTestsFakeShim, $distTestsHiddenMap, $distTestsHiddenSibling, $distTestsNoLog, $distTestsSidecarHide, $distTestsLoaderIni, (Join-Path $distTestsLoaderIni 'shim') | Out-Null
 
 Copy-Item (Join-Path (Get-PubDir 'SteamShim.Loader' 'win-x86') 'SteamShim.Loader.exe') (Join-Path $dist 'SteamShim.Loader.x86.exe') -Force
 Copy-Item (Join-Path (Get-PubDir 'SteamShim.Loader' 'win-x64') 'SteamShim.Loader.exe') (Join-Path $dist 'SteamShim.Loader.exe') -Force
@@ -175,6 +177,41 @@ Copy-Item (Join-Path $distTests86 'LoaderTestDll.dll') (Join-Path $distTestsHidd
 [Misc]
 HideModule=true
 "@ | Set-Content (Join-Path $distTestsHiddenSibling 'SteamShim.ini') -Encoding UTF8
+
+# sidecar-only HideModule: NO loader INI and no map exist, only the
+# SteamShim.ini next to the injected SteamShim.dll enables [Misc] HideModule.
+# The effective decision must detach the loader after a direct launch.
+Copy-Item (Join-Path $distTests64 'LoaderTestTarget.exe') $distTestsSidecarHide -Force
+Copy-Item (Join-Path $distTests64 'LoaderTestDll.dll') (Join-Path $distTestsSidecarHide 'SteamShim.dll') -Force
+@"
+[Misc]
+HideModule=true
+"@ | Set-Content (Join-Path $distTestsSidecarHide 'SteamShim.ini') -Encoding UTF8
+
+# loader-INI-only HideModule: the loader's own SteamShim.Loader.ini says
+# HideModule=true while the shim sidecar next to the injected SteamShim.dll
+# ( in the shim subfolder ) says HideModule=false. The sidecar is authoritative
+# for the shim and therefore for the early cloak and the auto-detach.
+Copy-Item (Join-Path $dist 'SteamShim.Loader.exe') $distTestsLoaderIni -Force
+Copy-Item (Join-Path $distTests64 'LoaderTestTarget.exe') $distTestsLoaderIni -Force
+Copy-Item (Join-Path $distTests64 'LoaderTestDll.dll') (Join-Path $distTestsLoaderIni 'shim\SteamShim.dll') -Force
+@"
+[Misc]
+HideModule=false
+"@ | Set-Content (Join-Path $distTestsLoaderIni 'shim\SteamShim.ini') -Encoding UTF8
+@"
+[Misc]
+HideModule=true
+
+[Loader]
+Exe=LoaderTestTarget.exe
+Dll=shim\SteamShim.dll
+Bootstrap=LoaderTestBootstrap
+Method=loadlib
+Verify=true
+Linger=1
+"@ | Set-Content (Join-Path $distTestsLoaderIni 'SteamShim.Loader.ini') -Encoding UTF8
+
 Copy-Item (Join-Path $distTests64 'LoaderTestTarget.exe') $distTestsAppId -Force
 Copy-Item (Join-Path $distTests64 'LoaderTestDll.dll') $distTestsAppId -Force
 
@@ -569,6 +606,19 @@ Invoke-Scenario 'S: direct start with a broken DLL reports exit code 4' {
 Invoke-Scenario 'S2: deferred apc load failure reports exit code 4' {
     & $loader "--exe=$(Join-Path $distTestsAttach 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTestsAttach 'NotAPe.dll')" '--method=apc' '--linger=1'
 } -ExpectInOutput @('Queued:', 'was not loaded', 'terminating the target') -ExpectAbsentInOutput @('Injected:') -ExpectExitCode 4 -MaxSeconds 30
+
+# A DIRECT start with an explicit deferred method (apc/hijack) and a DLL whose
+# base name already exists in the target as the main EXE's module.
+# The pre-existing same-named module must NOT count as the deferred load: no
+# "Injected:" success, no bootstrap call, exit code 4, no target code ran and
+# no path block may be released while the queued APC can still read it.
+Invoke-Scenario 'direct deferred apc rejects a pre-existing same-named module' {
+    & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTestsDecoy 'LoaderTestTarget.exe')" '--method=apc' '--bootstrap=off' '--verify' '--linger=1' '--verbose'
+} -ExpectInOutput @('Queued:', 'was not loaded as a new module instance from the injected path', 'terminating the target') -ExpectAbsentInOutput @('Injected:') -ExpectAbsentMarkers @('bootstrap_*.txt') -ExpectExitCode 4 -MaxSeconds 35
+
+Invoke-Scenario 'direct deferred hijack rejects a pre-existing same-named module' {
+    & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTestsDecoy 'LoaderTestTarget.exe')" '--method=hijack' '--bootstrap=off' '--verify' '--linger=1' '--verbose'
+} -ExpectInOutput @('Queued:', 'was not loaded as a new module instance from the injected path', 'terminating the target') -ExpectAbsentInOutput @('Injected:') -ExpectAbsentMarkers @('bootstrap_*.txt') -ExpectExitCode 4 -MaxSeconds 35
 
 # U1: --attach 0 / negative values are usage errors ( never silently PID 1 ).
 Invoke-Scenario 'U1: --attach 0 is rejected as a usage error' {
@@ -1364,6 +1414,71 @@ finally {
     }
 }
 
+# The effective [Misc] HideModule source decides both the early cloak and the
+# automatic direct-launch detach. Sidecar-only HideModule=true ( no
+# loader INI, no map ) must detach the loader after the injection while the
+# target keeps running; the sidecar next to SteamShim.dll is authoritative.
+Invoke-Scenario 'sidecar-only HideModule=true detaches the loader after direct injection' {
+    $previousLifetime = $env:LOADERTEST_TARGET_LIFETIME_MS
+    $env:LOADERTEST_TARGET_LIFETIME_MS = '60000'
+    $logFile = Join-Path $env:TEMP ("sidecar-detach-" + [guid]::NewGuid().ToString('N') + ".log")
+    $loaderProc = $null
+    $targetPid = 0
+    $loaderExit = -1
+    try {
+        $sw = [Diagnostics.Stopwatch]::StartNew()
+        $loaderProc = Start-Process -FilePath $loader -ArgumentList @(
+            "--exe=$(Join-Path $distTestsSidecarHide 'LoaderTestTarget.exe')",
+            "--dll=$(Join-Path $distTestsSidecarHide 'SteamShim.dll')",
+            '--bootstrap=LoaderTestBootstrap',
+            '--verify',
+            '--args=-waitlong',
+            '--linger=1',
+            '--verbose'
+        ) -PassThru -WindowStyle Hidden -RedirectStandardOutput $logFile -RedirectStandardError "$logFile.err"
+        $finished = $loaderProc.WaitForExit(30000)
+        $sw.Stop()
+        $loaderExit = if ($finished) { $loaderProc.ExitCode } else { -1 }
+        $targetMarker = $null
+        $markerDeadline = [DateTime]::UtcNow.AddSeconds(5)
+        while ($null -eq $targetMarker -and [DateTime]::UtcNow -lt $markerDeadline) {
+            $targetMarker = Get-ChildItem $markerDir -Filter 'target_*.txt' -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($null -eq $targetMarker) { Start-Sleep -Milliseconds 25 }
+        }
+        if ($null -ne $targetMarker) {
+            $targetPid = [int]($targetMarker.BaseName -replace '^target_', '')
+        }
+        $alive = if ($targetPid -gt 0) { $null -ne (Get-Process -Id $targetPid -ErrorAction SilentlyContinue) } else { $false }
+        $logText = Get-Content $logFile -Raw -ErrorAction SilentlyContinue
+        $errText = Get-Content "$logFile.err" -Raw -ErrorAction SilentlyContinue
+        if ($logText) { Write-Output $logText }
+        if ($errText) { Write-Output $errText }
+        Write-Output "sidecar-detach-elapsed=$([math]::Round($sw.Elapsed.TotalSeconds, 2)) sidecar-target-alive=$alive"
+        $global:LASTEXITCODE = $loaderExit
+    }
+    finally {
+        if ($null -ne $loaderProc) { try { if (-not $loaderProc.HasExited) { Stop-Process -Id $loaderProc.Id -Force -ErrorAction SilentlyContinue } } catch {} }
+        if ($targetPid -gt 0) { try { Stop-Process -Id $targetPid -Force -ErrorAction SilentlyContinue } catch {} }
+        Remove-Item $logFile, "$logFile.err" -Force -ErrorAction SilentlyContinue
+        if ($null -eq $previousLifetime) { Remove-Item Env:LOADERTEST_TARGET_LIFETIME_MS -ErrorAction SilentlyContinue }
+        else { $env:LOADERTEST_TARGET_LIFETIME_MS = $previousLifetime }
+    }
+} -ExpectInOutput @('Loader detaching after injection (HideModule).', 'Injected:', 'sidecar-target-alive=True') -ExpectMarkers @('target_*.txt', 'bootstrap_*.txt') -MaxInjects 1 -ExpectExitCode 0 -MaxSeconds 20
+
+# Loader-INI-only HideModule=true with a non-hiding shim sidecar: the loader's
+# own [Misc] HideModule is not the shim's configuration source without a map,
+# so it must neither enable the early cloak nor detach the loader; the loader
+# stays until the target exits.
+Invoke-Scenario 'loader-INI-only HideModule=true does not auto-detach against the sidecar' {
+    Push-Location $distTestsLoaderIni
+    try {
+        & (Join-Path $distTestsLoaderIni 'SteamShim.Loader.exe') '--verbose'
+    }
+    finally {
+        Pop-Location
+    }
+} -ExpectInOutput @("HideModule: the loader's own [Misc] HideModule=true is not used without --ini-map", 'Injected:', 'Target exited') -ExpectAbsentInOutput @('Loader detaching after injection (HideModule).', 'STEAMSHIM_EARLY_CLOAK') -ExpectMarkers @('target_*.txt', 'bootstrap_*.txt') -MaxInjects 1 -ExpectExitCode 0 -MaxSeconds 20
+
 # ---------------------------------------------------------------------------
 # W-01: SetErrorMode capture/restore. The loader suppresses the target's
 # process-wide hard-error mode only while a load can still raise the modal
@@ -1571,7 +1686,8 @@ Invoke-Scenario 'SetErrorMode: attach running-thread APC restores the captured p
         else { $env:LOADERTEST_TRACK_ERRORMODE = $previousTrack }
     }
 } -ExpectInOutput @(
-    'SetErrorMode: the queued APC restores the target''s previous hard-error mode in the target',
+    'SetErrorMode: all 1 queued APC load(s)',
+    'the loader restores the target''s previous hard-error mode (0x',
     'attach-apc-restored=True',
     'was loaded as a new module instance from the injected path',
     'Injected:'
@@ -1650,7 +1766,8 @@ Invoke-Scenario 'SetErrorMode: attach running-thread APC with a broken DLL still
         else { $env:LOADERTEST_TRACK_ERRORMODE = $previousTrack }
     }
 } -ExpectInOutput @(
-    'SetErrorMode: the queued APC restores the target''s previous hard-error mode in the target',
+    'SetErrorMode: all 1 queued APC load(s)',
+    'the loader restores the target''s previous hard-error mode (0x',
     'only QUEUED',
     'attach-apc-fail-restored=True'
 ) -ExpectMarkers @('target_*.txt', 'error_final_*.txt') -ExpectAbsentInOutput @('Injected:') -ExpectExitCode 4 -MaxSeconds 25
@@ -1709,10 +1826,113 @@ Invoke-Scenario 'SetErrorMode: watch running-thread APC restores the target mode
         else { $env:LOADERTEST_TRACK_ERRORMODE = $previousTrack }
     }
 } -ExpectInOutput @(
-    'SetErrorMode: the queued APC restores the target''s previous hard-error mode in the target',
+    'SetErrorMode: all 1 queued APC load(s)',
+    'the loader restores the target''s previous hard-error mode (0x',
     'watch-restored=True',
     'Injected:'
 ) -ExpectMarkers @('launcher_*.txt', 'target_*.txt', 'error_final_*.txt') -MinInjects 1 -MaxInjects 1 -ExpectExitCode 0 -MaxSeconds 25
+
+# A running-thread APC pass with SEVERAL DLLs must keep the target's error
+# mode suppressed until the LAST queued APC load returned. The first
+# success must not restore the mode while the second ( broken ) DLL is still
+# being loaded; only after both completion flags does the loader restore it.
+Invoke-Scenario 'SetErrorMode: multi-DLL running-thread APC keeps suppression across the second load' {
+    $previousTrack = $env:LOADERTEST_TRACK_ERRORMODE
+    $env:LOADERTEST_TRACK_ERRORMODE = '1'
+    $target = $null
+    $loaderProc = $null
+    $logFile = Join-Path $env:TEMP ("multi-apc-" + [guid]::NewGuid().ToString('N') + ".log")
+    try {
+        $target = Start-Process -FilePath (Join-Path $distTests64 'LoaderTestTarget.exe') -ArgumentList @('-waitlong', '-errormode=2') -PassThru -WindowStyle Hidden
+        $null = Wait-MarkerFile -Pattern 'error_final_*.txt' -TimeoutMs 5000
+        Start-Sleep -Milliseconds 300
+        $twoDllsAttach = "$(Join-Path $distTests64 'LoaderTestDll.dll');$(Join-Path $distTestsAttach 'NotAPe.dll')"
+        $loaderArgs = @(
+            "--attach=$($target.Id)",
+            "--dll=$twoDllsAttach",
+            '--method=apc',
+            '--bootstrap=LoaderTestBootstrap',
+            '--verbose'
+        )
+        $loaderProc = Start-Process -FilePath $loader -ArgumentList $loaderArgs -PassThru -WindowStyle Hidden -RedirectStandardOutput $logFile -RedirectStandardError "$logFile.err"
+        $bootstrapMarker = Wait-MarkerFile -Pattern 'bootstrap_*.txt' -TimeoutMs 8000
+        $midMode = -1
+        if ($null -ne $bootstrapMarker) {
+            # The first DLL loaded and was bootstrapped; the loader is now
+            # verifying the second ( broken ) DLL, which takes up to 5 s.
+            Start-Sleep -Milliseconds 400
+            $midMode = Get-ErrorModeMarkerValue 'final'
+        }
+        $finished = $loaderProc.WaitForExit(20000)
+        if (-not $finished) { try { Stop-Process -Id $loaderProc.Id -Force -ErrorAction SilentlyContinue } catch {} }
+        $loaderExit = if ($finished) { $loaderProc.ExitCode } else { -1 }
+        Start-Sleep -Milliseconds 300
+        $final = Get-ErrorModeMarkerValue 'final'
+        $logText = Get-Content $logFile -Raw -ErrorAction SilentlyContinue
+        if ($logText) { Write-Output $logText }
+        Write-Output "multi-apc-mid-mode=$midMode multi-apc-final=$final multi-apc-exit=$loaderExit"
+        Write-Output "multi-apc-quiet-during-second=$($midMode -eq 0x8001)"
+        Write-Output "multi-apc-restored=$($final -eq 2)"
+        $global:LASTEXITCODE = $loaderExit
+    }
+    finally {
+        if ($null -ne $loaderProc) { try { if (-not $loaderProc.HasExited) { Stop-Process -Id $loaderProc.Id -Force -ErrorAction SilentlyContinue } } catch {} }
+        if ($null -ne $target) { try { Stop-Process -Id $target.Id -Force -ErrorAction SilentlyContinue } catch {} }
+        Remove-Item $logFile, "$logFile.err" -Force -ErrorAction SilentlyContinue
+        if ($null -eq $previousTrack) { Remove-Item Env:LOADERTEST_TRACK_ERRORMODE -ErrorAction SilentlyContinue }
+        else { $env:LOADERTEST_TRACK_ERRORMODE = $previousTrack }
+    }
+} -ExpectInOutput @(
+    'SetErrorMode: all 2 queued APC load(s)',
+    'multi-apc-quiet-during-second=True',
+    'multi-apc-restored=True',
+    'multi-apc-exit=4'
+) -ExpectMarkers @('target_*.txt', 'bootstrap_*.txt', 'error_final_*.txt') -ExpectExitCode 4 -MaxSeconds 35
+
+# A classic QueueUserAPC that is never delivered ( the only target thread is
+# busy in a non-alertable CPU loop ) must not leave the target's hard-error
+# mode suppressed forever: after the bounded completion wait the loader
+# restores the captured mode and reports the unconfirmed stub.
+Invoke-Scenario 'SetErrorMode: running APC that never executes still restores the target mode' {
+    $previousTrack = $env:LOADERTEST_TRACK_ERRORMODE
+    $previousClassic = $env:STEAMSHIM_LOADER_TEST_FORCE_CLASSIC_APC
+    $previousApcThread = $env:STEAMSHIM_LOADER_TEST_APC_THREAD_ID
+    $env:LOADERTEST_TRACK_ERRORMODE = '1'
+    $env:STEAMSHIM_LOADER_TEST_FORCE_CLASSIC_APC = '1'
+    $target = $null
+    try {
+        $target = Start-Process -FilePath (Join-Path $distTests64 'LoaderTestTarget.exe') -ArgumentList @('-spinms=14000', '-errormode=2') -PassThru -WindowStyle Hidden
+        $null = Wait-MarkerFile -Pattern 'error_initial_*.txt' -TimeoutMs 5000
+        $spinTid = Wait-MarkerFile -Pattern 'spintid_*.txt' -TimeoutMs 5000
+        if ($null -ne $spinTid) {
+            $env:STEAMSHIM_LOADER_TEST_APC_THREAD_ID = (Get-Content $spinTid.FullName -Raw).Trim()
+        }
+        Start-Sleep -Milliseconds 300
+        & $loader "--attach=$($target.Id)" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--method=apc' '--verbose'
+        $attachExit = $LASTEXITCODE
+        $finished = $target.WaitForExit(15000)
+        Start-Sleep -Milliseconds 200
+        $final = Get-ErrorModeMarkerValue 'final'
+        Write-Output "classic-apc-exit=$attachExit classic-apc-target-finished=$finished classic-apc-final=$final"
+        Write-Output "classic-apc-restored=$($final -eq 2)"
+        $global:LASTEXITCODE = $attachExit
+    }
+    finally {
+        if ($null -ne $target) { try { if (-not $target.HasExited) { Stop-Process -Id $target.Id -Force -ErrorAction SilentlyContinue } } catch {} }
+        if ($null -eq $previousTrack) { Remove-Item Env:LOADERTEST_TRACK_ERRORMODE -ErrorAction SilentlyContinue }
+        else { $env:LOADERTEST_TRACK_ERRORMODE = $previousTrack }
+        if ($null -eq $previousClassic) { Remove-Item Env:STEAMSHIM_LOADER_TEST_FORCE_CLASSIC_APC -ErrorAction SilentlyContinue }
+        else { $env:STEAMSHIM_LOADER_TEST_FORCE_CLASSIC_APC = $previousClassic }
+        if ($null -eq $previousApcThread) { Remove-Item Env:STEAMSHIM_LOADER_TEST_APC_THREAD_ID -ErrorAction SilentlyContinue }
+        else { $env:STEAMSHIM_LOADER_TEST_APC_THREAD_ID = $previousApcThread }
+    }
+} -ExpectInOutput @(
+    'SetErrorMode: 1 of 1 queued APC load(s)',
+    'did not confirm completion within',
+    'only QUEUED',
+    'classic-apc-target-finished=True',
+    'classic-apc-restored=True'
+) -ExpectAbsentInOutput @('Injected:') -ExpectMarkers @('target_*.txt', 'error_initial_*.txt', 'error_final_*.txt') -ExpectExitCode 4 -MaxSeconds 35
 
 [void][LoaderTestErrorMode]::SetErrorMode($previousErrorMode)
 

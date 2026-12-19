@@ -85,16 +85,16 @@ try {
     $overlayPublish = Join-Path $workRoot 'SteamShim.Overlay'
     Invoke-BuildStep 'Package and verify native DLLs' {
         Invoke-NativeFinalization $taskRoot (Join-Path $workRoot 'SteamShim.Native\SteamShim.dll') $nativeDll
-        # The Overlay host ABI is ordinal-only in release images: hide the
-        # seven export names and pin ordinals 1..7 before running the C tests.
-        Invoke-OverlayFinalization $taskRoot $overlayPublish
+        # The Overlay host ABI is ordinal-only in every configuration: hide
+        # the seven export names and pin ordinals 1..7 before the C tests.
+        Invoke-OverlayFinalization $taskRoot $overlayPublish -Configuration $Configuration
         # MinHook is linked statically into SteamShim.dll - no hook DLL ships.
         Copy-Item -LiteralPath (Join-Path $workRoot 'SteamShim.Native\MinHook-LICENSE.txt') -Destination $outputRoot -Force
         Copy-Item -LiteralPath (Join-Path $overlayPublish 'SteamShim.Overlay.dll'),(Join-Path $taskRoot 'src\SteamShim.Overlay\SteamShim.Overlay.h') -Destination $outputRoot -Force
         if (!(Test-Path -LiteralPath (Join-Path $outputRoot 'SteamShim.ini'))) {
             Copy-Item -LiteralPath (Join-Path $taskRoot 'config\SteamShim.ini') -Destination $outputRoot
         }
-        Invoke-Checked python @((Join-Path $taskRoot 'tests\SteamShim.Native.Tests\verify_pe.py'),$nativeDll,(Join-Path $workRoot 'SteamShim.Native\SteamShim.dll'))
+        Invoke-Checked python @((Join-Path $taskRoot 'tests\SteamShim.Native.Tests\verify_pe.py'),$nativeDll,(Join-Path $workRoot 'SteamShim.Native\SteamShim.dll'),'--configuration',$Configuration)
     }
     if (!$SkipNativeSmoke) {
         Invoke-BuildStep 'Native runtime checks' {

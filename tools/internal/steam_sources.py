@@ -37,6 +37,29 @@ def validate_header_name(name, context):
         raise SourceError(f"{context}: invalid header name {name!r}")
 
 
+def discover_headers(directory, context):
+    """Return the discovered isteam*.h names after validating each name.
+
+    Discovery is the only place where a snapshot directory contributes names
+    without a prior manifest entry, so every name is checked before it can
+    reach the manifest, a history document, or a cache provenance record.
+    """
+    names = steam_sdk.discover_headers(directory)
+    for name in names:
+        validate_header_name(name, context)
+    return names
+
+
+def present_headers(directory, header_names):
+    """Return the tracked header names that exist under a snapshot directory."""
+    directory = Path(directory)
+    return [
+        name
+        for name in header_names
+        if any(path.is_file() for path in directory.rglob(name))
+    ]
+
+
 def load_manifest(path):
     """Load and validate an SDK sources manifest."""
     path = Path(path)
@@ -241,7 +264,7 @@ def verify_cached_snapshot(label, directory, manifest, snapshot):
                 "matching provenance; refusing to reuse unverified headers"
             )
         expected = dict(metadata["files"])
-    discovered = steam_sdk.discover_headers(directory)
+    discovered = discover_headers(directory, f"{label}: cached header")
     header_names = sorted(set(snapshot_headers(manifest, snapshot)) | set(discovered))
     for name in sorted(set(header_names) | set(expected)):
         path = directory / name

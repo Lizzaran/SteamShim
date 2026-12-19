@@ -180,11 +180,11 @@ renders. The test removes its report and PNG capture during cleanup.
 | `--seconds 1..3600` | Limits how long the game window stays open. |
 | `--capture FILE.png` | Saves one screenshot of the game window. |
 | `--open-overlay` | Requests the friends list once when the overlay becomes ready. |
-| `--shim-test` | Runs live checks against a loaded SteamShim module after Steam starts and records the results under `shim`. It adds all nine exposure checks as required entries. The option also works with `--probe`. |
+| `--shim-test` | Runs live checks against a loaded SteamShim module after Steam starts and records the results under `shim`. It adds all twelve exposure checks as required entries. The option also works with `--probe`. |
 | `--wait-shim 1..60000` | Sets the maximum wait for the module in milliseconds. Requires `--shim-test`. |
 | `--start-delay 0..60000` | Delays startup by the specified number of milliseconds. Requires `--shim-test`. |
 
-Normal runs (without `--shim-test`) always execute the exposure audit by default: all nine
+Normal runs (without `--shim-test`) always execute the exposure audit by default: all twelve
 exposure checks plus `detection.environment` and `detection.ini-map` are mandatory and
 require no shim whitelist. There is no separate strict or compatibility profile or flag.
 
@@ -208,8 +208,8 @@ SteamIDs are strings to preserve the exact digits.
   `overlayActive` shows the current state.
 - `shim` is `null` unless a shim test ran. Its fields are `module`, `dataDirectory`,
   `checks`, `passed`, `passedCount` and `failedCount`. Each check records its `category`,
-  `name`, `status` and `detail`. All nine exposure checks are required entries in `checks`.
-- `integrity.checks` lists the 11 default exposure-audit checks for normal runs: all nine
+  `name`, `status` and `detail`. All twelve exposure checks are required entries in `checks`.
+- `integrity.checks` lists the 14 default exposure-audit checks for normal runs: all twelve
   exposure checks plus `detection.environment` and `detection.ini-map`. A failed audit check
   sets `integrity.passed` to `false` and `integrity.failure` to `exposure`. If the regular
   integrity check already failed, the audit records a failed `audit.not-run` check with the
@@ -260,11 +260,23 @@ nor a product-named section nor a mapping under the PID-derived name is visible.
 exposure test of the implemented transport, not a guarantee against anti-cheat software
 that enumerates every named object or reverse-engineers the PID-derived name.
 
-The demo also records nine **exposure audits**:
-client signature/publisher, client exports, `LoadLibraryW` vs. `GetModuleHandleW`,
-client-path environment, registry redirect, inline hooks, local artifacts, Steam App ID and
-loader processes. `--shim-test` registers all nine as required `shim.checks` regardless of
-`[Misc] HideModule`; a finding fails `shim.passed` and yields exit code 6. The
+The demo also records twelve **exposure audits**:
+client signature/publisher, interface vtable/method provenance,
+client exports, `LoadLibraryW` vs. `GetModuleHandleW`, client-path environment, registry
+redirect, mapped/private image scan, inline hooks, shim-owned thread scan, local artifacts,
+Steam App ID and loader processes. `--shim-test` registers all twelve as required
+`shim.checks` regardless of `[Misc] HideModule`; a finding fails `shim.passed` and yields
+exit code 6. The `exposure.registry-redirect` check distinguishes an absent key from an
+access or query error: an absent key is the documented clean result, while an access-denied
+open, an unreadable value or an API/direct disagreement fails the check.
+
+The exposure checks report structural and observable exposure, not only PEB membership.
+With `HideModule=true`, `exposure.hidden-image` still finds the mapped `SteamShim.dll` or
+overlay image through `VirtualQuery`/`GetMappedFileNameW`, `exposure.interface-origin`
+still traces interface vtables/methods outside the Valve client, and
+`exposure.overlay-thread` still finds shim-owned thread starts. A shimmed normal run
+therefore reports these exposures and blocks with `integrity.failure="exposure"`;
+`HideModule` hides loader lists, not the mapped image or code provenance. The
 `exposure.loader` check is clean under HideModule because a direct launch lets the loader
 detach after successful injection. `exposure.local-artifacts` is clean in a deployment that
 keeps the payload, loader and configuration outside the game folder, uses `--ini-map` or an
@@ -273,24 +285,36 @@ leaves no stale local data behind (HideModule suppresses the welcome marker).
 
 The functional live harnesses (`Check-Shim.ps1`, `Check-Stealth.ps1`) and the packaging
 checks (`Check-Publish.ps1`) set the test-only environment variable
-`STEAMSHIM_TEST_NO_EXPOSURE_AUDIT=1`. It suppresses the normal-run exposure audit and the
-exposure checks inside `--shim-test`, so those suites validate injection and functional
-behavior without a public suppression option. It is not a user-facing option; default
-demo runs never set it.
+`STEAMSHIM_TEST_NO_EXPOSURE_AUDIT=1` for scenarios that exercise injection or startup
+behavior. It suppresses the normal-run exposure audit and the exposure checks inside
+`--shim-test`; every suppression prints `exposure audit: skipped (...)` in the harness
+output. It is not a user-facing option; default demo runs never set it. `Check-Stealth.ps1`
+also runs two scenarios without the switch: `x64-clean-audit` launches the clean package
+directly and requires every `integrity.checks` entry to pass except pre-existing host
+`%LOCALAPPDATA%\SteamShim` Library data, while `x64-exposure-audit` injects the hidden shim
+and requires the audit to report `integrity.failure="exposure"`, including a failed
+`exposure.hidden-image`, and block with exit code 3. The clean scenario records the host
+directory and welcome markers before the run; only those exact tokens may be classified as
+pre-existing, and all other entries (including `exposure.hidden-image`,
+`exposure.interface-origin` and `exposure.overlay-thread`) must pass.
 
 `exposure.hooks` audits the LoadLibrary/registry hook set used during bootstrap; a passing
-result does not mean the process is hook-free. With `HideModule=true`, a targeted inline hook
-on `steamclient64.dll!CreateInterface` remains after the client hand-off and is outside the
-demo's hook audit.
+result does not mean the process is hook-free. A mismatch is attributed to Steam when the
+prologue jumps into a loaded, Valve-signed `gameoverlayrenderer` or `steamclient` module
+(Steam's overlay/client installs its own LoadLibrary/registry hooks); the shim's hooks,
+private trampolines, other detours and unbacked targets still fail the check. With
+`HideModule=true`, a targeted inline hook on `steamclient64.dll!CreateInterface` remains
+after the client hand-off and is outside the demo's hook audit.
 
 A failed audit check sets
 `integrity.failure` to `exposure`, `status` to `integrityFailed` and the exit code to 3.
 With `HideModule=true`, `exposure.loader` and a clean-deployment
-`exposure.local-artifacts` pass. The clean external deployment applies to normal runs
+`exposure.local-artifacts` pass; the mapped image, interface provenance and shim-owned
+threads remain findings. The clean external deployment applies to normal runs
 without `--shim-test`; the `--shim-test` profile's `setup.module` check still expects the shim
-in the application folder. Functional harnesses use the internal
-`STEAMSHIM_TEST_NO_EXPOSURE_AUDIT=1` test switch described above. A failed audit check is
-serialized under `integrity.checks`.
+in the application folder. Functional and stealth harness scenarios use the internal
+`STEAMSHIM_TEST_NO_EXPOSURE_AUDIT=1` test switch described above and print the skipped
+state. A failed audit check is serialized under `integrity.checks`.
 
 The suite covers all nine `[Interfaces]` groups — Apps, User, Utils, Storage, UserStats,
 Friends, UGC, Inventory and AppTicket. The ticket check uses
@@ -326,7 +350,12 @@ timing between the x64 and x86 loaders, including delayed initialization.
 keeps module, import table, hook, code integrity and debugger checks active. The suite
 examines playability, the overall integrity result, individual findings and the Steam API
 signature. It includes a negative control to verify that the demo can still detect
-an injected module.
+an injected module. It also runs two scenarios without the audit suppression switch:
+`x64-clean-audit` requires the mandatory audit to pass on a clean package (pre-existing host
+`%LOCALAPPDATA%\SteamShim` data may be classified separately, with every shim-specific
+check still required to pass), and `x64-exposure-audit` requires the audit to detect the
+injected hidden shim and block with `integrity.failure="exposure"`. The remaining PEB,
+functional and watch scenarios suppress the audit and print `exposure audit: skipped (...)`.
 
 Coverage includes x64 and x86, the available loader methods, overlay settings, verification
 and startup options, cross-architecture delegation and configuration-file launches. The
@@ -346,8 +375,9 @@ pwsh -File tests/Check-Stealth.ps1 -SkipX86 -SkipFunctional
 
 This script also requires a running, signed-in Steam client and the `Build` and `Demo`
 artifacts. `-KeepWork` retains reports and traces. `-SkipFunctional` omits the additional
-shim, attach and watch cases. Each run writes its report to a separate temporary directory
-and leaves the game packages unchanged.
+shim-test, attach and watch cases; the clean and hidden-shim audit scenarios still run.
+Each run writes its report to a separate temporary directory and leaves the game packages
+unchanged.
 
 ## Local integrity checks
 
@@ -423,15 +453,19 @@ executable signature and file hashes are valid.
 ### Module and license checks
 
 In addition to the Windows image load policies, the demo checks loaded modules about once
-a second. It treats modules under the Windows directory as system modules. In the application
-directory, the published NativeAOT build expects only `SteamShim.Demo.exe`, `raylib.dll` and
-the architecture-specific Steam library. Development builds also allow additional runtime
-modules there. Other modules need a valid Authenticode signing certificate and must come
-from outside the temporary directory.
+a second. Modules under `%WINDIR%\System32`, `%WINDIR%\SysWOW64` and `%WINDIR%\WinSxS` are
+treated as system modules. Other modules under the Windows directory, including writable
+subdirectories such as `%WINDIR%\Temp` and `%WINDIR%\Tasks`, need a valid Authenticode
+signature like external modules; an unsigned module there, including a renamed system module
+copy, is reported as `untrustedWindowsModule`. In the application directory, the published
+NativeAOT build expects only `SteamShim.Demo.exe`, `raylib.dll` and the architecture-specific
+Steam library. Development builds also allow additional runtime modules there. Other modules
+need a valid Authenticode signing certificate and must come from outside the temporary
+directory.
 
 The `dllInjection` field reports `detected` for unexpected DLLs in the application directory,
-unsigned third-party modules, copies of the Steam API or `raylib.dll` outside the package
-and modules loaded from `%TEMP%`.
+unsigned third-party modules, unsigned modules in non-system Windows subdirectories, copies
+of the Steam API or `raylib.dll` outside the package and modules loaded from `%TEMP%`.
 
 The Steam Overlay works with its Valve-signed DLL loaded from the Steam directory.
 Previous tests of the published NativeAOT packages opened the friends list with
@@ -465,5 +499,7 @@ unapplied because Valve documents no .NET support or separate NativeAOT approval
 The `steamDrmWrapper` field therefore remains `notApplied`.
 
 Offline tests cover status precedence, debugger signals, module policies and PE checks
-using synthetic relocated images for x86 and x64. `Check-Publish.ps1` also verifies the
-runtime protection fields and architecture of each published package.
+using synthetic relocated images for x86 and x64. They also cover all mandatory exposure
+checks, the registry fail-closed error paths and a mapped, PEB-hidden image fixture that the
+native memory scan must report. `Check-Publish.ps1` also verifies the runtime protection
+fields and architecture of each published package.

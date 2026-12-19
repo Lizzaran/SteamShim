@@ -84,8 +84,16 @@ def register_snapshot(
     manifest_path=MANIFEST,
     cache_path=CACHE,
     dry_run=False,
+    partial=False,
 ):
-    """Validate and persist one local SDK snapshot; return a summary dict."""
+    """Validate and persist one local SDK snapshot; return a summary dict.
+
+    The manifest-level ``headers`` list is a fixed baseline and is never
+    extended by a registration. Each snapshot records its own header set in
+    its ``headers`` entry, so snapshots with different header inventories can
+    coexist. A full snapshot must contain every baseline header; with
+    ``partial`` only the baseline headers present in the SDK are recorded.
+    """
     validate_label(label)
     sdk = Path(sdk).resolve()
     if not sdk.is_dir():
@@ -106,8 +114,21 @@ def register_snapshot(
         existing = index
         break
 
-    discovered = steam_sdk.discover_headers(sdk)
-    headers = sorted(set(manifest["headers"]) | set(discovered))
+    try:
+        discovered = steam_sources.discover_headers(sdk, f"SDK directory {sdk}")
+    except steam_sources.SourceError as error:
+        raise SnapshotError(str(error)) from error
+    if partial:
+        baseline_present = steam_sources.present_headers(
+            sdk, manifest["headers"]
+        )
+        headers = sorted(set(baseline_present) | set(discovered))
+        if not headers:
+            raise SnapshotError(
+                f"SDK directory contains no tracked headers: {sdk}"
+            )
+    else:
+        headers = sorted(set(manifest["headers"]) | set(discovered))
     contents = collect_headers(sdk, headers)
     hashes = {
         name: steam_sdk.header_digest(contents[name])
@@ -116,7 +137,6 @@ def register_snapshot(
     cache_root, target = cache_target(cache_path, label)
     if not dry_run:
         manifest = json.loads(json.dumps(manifest))
-        manifest["headers"] = sorted(set(manifest["headers"]) | set(discovered))
         entry = {
             "label": label,
             "local": True,
@@ -199,6 +219,7 @@ def register_snapshot(
         "manifest": str(manifest_path),
         "replaced": existing is not None,
         "dryRun": bool(dry_run),
+        "partial": bool(partial),
         "cacheRoot": str(cache_root),
     }
 
@@ -214,6 +235,14 @@ def main(argv=None):
         action="store_true",
         help="Validate headers, label and manifest without writing",
     )
+    parser.add_argument(
+        "--partial",
+        action="store_true",
+        help=(
+            "Record only the baseline headers present in the SDK instead of "
+            "requiring every manifest-level tracked header"
+        ),
+    )
     args = parser.parse_args(argv)
     try:
         summary = register_snapshot(
@@ -222,6 +251,7 @@ def main(argv=None):
             args.manifest,
             args.cache,
             dry_run=args.dry_run,
+            partial=args.partial,
         )
     except SnapshotError as error:
         print(f"ERROR: {error}", file=sys.stderr)

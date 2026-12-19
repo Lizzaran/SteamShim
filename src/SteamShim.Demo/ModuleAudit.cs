@@ -4,6 +4,11 @@ namespace SteamShim.Demo;
 
 internal static class ModulePolicy
 {
+    // Only the OS installation's own directories are trusted without a
+    // signature. Other Windows subdirectories, including writable ones such
+    // as %WINDIR%\Temp, need a valid signature like any external module.
+    internal static readonly string[] TrustedSystemDirectories = ["System32", "SysWOW64", "WinSxS"];
+
     internal static string? Suspicion(
         string? fullPath,
         string? fileName,
@@ -17,13 +22,16 @@ internal static class ModulePolicy
     {
         if (string.IsNullOrEmpty(fullPath) || string.IsNullOrEmpty(fileName))
             return "moduleWithoutPath";
-        if (IsUnder(fullPath, windowsRoot))
+        string path = ModuleAudit.Normalize(fullPath);
+        if (path.Length == 0)
+            return "moduleWithoutPath";
+        if (IsTrustedSystemPath(path, windowsRoot))
             return null;
-        if (IsUnder(fullPath, appRoot))
+        if (IsUnder(path, appRoot))
         {
             if (allowAnyAppModule)
                 return null;
-            string directory = Path.GetDirectoryName(fullPath) ?? "";
+            string directory = Path.GetDirectoryName(path) ?? "";
             if (
                 string.Equals(directory, appRoot, StringComparison.OrdinalIgnoreCase)
                 && expectedAppFiles.Contains(fileName)
@@ -33,9 +41,25 @@ internal static class ModulePolicy
         }
         if (expectedAppFiles.Contains(fileName))
             return "unexpectedAppModuleCopy";
-        if (IsUnder(fullPath, tempRoot))
+        if (IsUnder(path, tempRoot))
             return "tempModule";
+        if (IsUnder(path, windowsRoot))
+            return signatureTrusted ? null : "untrustedWindowsModule";
         return signatureTrusted ? null : "untrustedModule";
+    }
+
+    internal static bool IsTrustedSystemPath(string? path, string windowsRoot)
+    {
+        if (string.IsNullOrEmpty(path) || string.IsNullOrEmpty(windowsRoot))
+            return false;
+        string root = windowsRoot.TrimEnd('\\');
+        foreach (string directory in TrustedSystemDirectories)
+        {
+            string trusted = root + "\\" + directory;
+            if (IsUnder(path, trusted))
+                return true;
+        }
+        return false;
     }
 
     internal static bool IsUnder(string path, string root)
@@ -85,7 +109,7 @@ internal sealed class ModuleAudit
             bool signatureTrusted = false;
             if (
                 fullPath.Length != 0
-                && !ModulePolicy.IsUnder(fullPath, windowsRoot)
+                && !ModulePolicy.IsTrustedSystemPath(fullPath, windowsRoot)
                 && !ModulePolicy.IsUnder(fullPath, appRoot)
                 && !ModulePolicy.IsUnder(fullPath, tempRoot)
                 && !expectedAppFiles.Contains(fileName)

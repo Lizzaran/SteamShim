@@ -85,8 +85,9 @@ public static unsafe partial class Native
     {
         // A cloaked module is no longer in the loader lists, so a path-based
         // LoadLibraryExW would load a second copy. The module is pinned before
-        // cloaking; handing out the existing handle keeps the reference count
-        // safe for the game's later FreeLibrary and never touches the lists.
+        // cloaking and every path that hands out the existing handle also adds
+        // a loader reference: the game's later FreeLibrary balances it and the
+        // pin is an additional process-lifetime guard, not a substitute.
         if (moduleHandle == 0)
         {
             try
@@ -101,8 +102,19 @@ public static unsafe partial class Native
 
         if (moduleHandle != 0)
         {
-            DebugLog("LoadLibrary('steamclient...') -> own module (already loaded handle).");
-            return moduleHandle;
+            var referenced = ReferenceLoadedSelfModule();
+            if (referenced != 0)
+            {
+                DebugLog(
+                    "LoadLibrary('steamclient...') -> own module (already loaded handle, loader reference added)."
+                );
+                return referenced;
+            }
+
+            DebugLog(
+                "LoadLibrary('steamclient...') -> own module handle could not be referenced; failing the load."
+            );
+            return 0;
         }
 
         // Pin our own module path, wide and permanent (process lifetime).
@@ -117,6 +129,34 @@ public static unsafe partial class Native
         }
 
         return LoadLibraryExW(moduleFilePath, 0, LoadWithAlteredSearchPath);
+    }
+
+    /// <summary>
+    /// Adds one loader reference for the already loaded shim module and
+    /// returns its handle. Every redirect path that hands out our handle must
+    /// use this so the caller's FreeLibrary balances; this works for a module
+    /// that was unlinked from the PEB lists (address lookup is loader-index
+    /// based, not list based).
+    /// </summary>
+    private static nint ReferenceLoadedSelfModule()
+    {
+        if (moduleHandle == 0)
+        {
+            return 0;
+        }
+
+        if (
+            GetModuleHandleExW(ModuleHandleFromAddress, moduleHandle, out var referenced)
+            && referenced == moduleHandle
+        )
+        {
+            return referenced;
+        }
+
+        DebugLog(
+            $"LoadLibrary redirect: could not add a loader reference to the shim module (Win32 {Marshal.GetLastWin32Error()})."
+        );
+        return 0;
     }
 
     private static bool IsBareSteamClientName(string? name) =>
@@ -377,7 +417,21 @@ public static unsafe partial class Native
             if (MentionsOwnFile((char*)fileName) && IsOwnModulePath(Marshal.PtrToStringUni(fileName)))
             {
                 DebugLog("LoadLibraryW(own module path) -> existing cloaked module.");
-                return moduleHandle != 0 ? moduleHandle : original(fileName);
+                if (moduleHandle != 0)
+                {
+                    var referenced = ReferenceLoadedSelfModule();
+                    if (referenced != 0)
+                    {
+                        return referenced;
+                    }
+
+                    DebugLog(
+                        "LoadLibraryW(own module path) -> own module could not be referenced; failing the load."
+                    );
+                    return 0;
+                }
+
+                return original(fileName);
             }
 
             string? fileNameText = null;
@@ -444,7 +498,21 @@ public static unsafe partial class Native
             if (MentionsOwnFile((char*)fileName) && IsOwnModulePath(Marshal.PtrToStringUni(fileName)))
             {
                 DebugLog("LoadLibraryExW(own module path) -> existing cloaked module.");
-                return moduleHandle != 0 ? moduleHandle : original(fileName, file, flags);
+                if (moduleHandle != 0)
+                {
+                    var referenced = ReferenceLoadedSelfModule();
+                    if (referenced != 0)
+                    {
+                        return referenced;
+                    }
+
+                    DebugLog(
+                        "LoadLibraryExW(own module path) -> own module could not be referenced; failing the load."
+                    );
+                    return 0;
+                }
+
+                return original(fileName, file, flags);
             }
 
             string? fileNameText = null;
@@ -507,7 +575,21 @@ public static unsafe partial class Native
             if (MentionsOwnFile((byte*)fileName) && IsOwnModulePath(ReadUtf8String(fileName)))
             {
                 DebugLog("LoadLibraryA(own module path) -> existing cloaked module.");
-                return moduleHandle != 0 ? moduleHandle : original(fileName);
+                if (moduleHandle != 0)
+                {
+                    var referenced = ReferenceLoadedSelfModule();
+                    if (referenced != 0)
+                    {
+                        return referenced;
+                    }
+
+                    DebugLog(
+                        "LoadLibraryA(own module path) -> own module could not be referenced; failing the load."
+                    );
+                    return 0;
+                }
+
+                return original(fileName);
             }
 
             string? fileNameText = null;
@@ -574,7 +656,21 @@ public static unsafe partial class Native
             if (MentionsOwnFile((byte*)fileName) && IsOwnModulePath(ReadUtf8String(fileName)))
             {
                 DebugLog("LoadLibraryExA(own module path) -> existing cloaked module.");
-                return moduleHandle != 0 ? moduleHandle : original(fileName, file, flags);
+                if (moduleHandle != 0)
+                {
+                    var referenced = ReferenceLoadedSelfModule();
+                    if (referenced != 0)
+                    {
+                        return referenced;
+                    }
+
+                    DebugLog(
+                        "LoadLibraryExA(own module path) -> own module could not be referenced; failing the load."
+                    );
+                    return 0;
+                }
+
+                return original(fileName, file, flags);
             }
 
             string? fileNameText = null;

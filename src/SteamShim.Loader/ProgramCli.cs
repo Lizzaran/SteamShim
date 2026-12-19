@@ -419,7 +419,11 @@ MAIN OPTIONS
                       directory (see the trust policy below)
   --no-wait           Exit right after the start (+ injection); rejected for
                       --debug and whenever the inject pattern does NOT match
-                      the started exe ( nothing would be injected )
+                      the started exe ( nothing would be injected ). A direct
+                      launch with effective [Misc] HideModule=true ( the
+                      authoritative map, or the sidecar next to SteamShim.dll
+                      without a map ) detaches after injection at the same
+                      point.
   --minimize          Start the game minimized without stealing focus
   --pollms <ms>       Watch poll interval in milliseconds, 10..5000 (INI:
                       PollMs)
@@ -441,7 +445,10 @@ MAIN OPTIONS
   --ini-map <name>    Read the configuration from a named in-memory mapping
                       (used by launcher-managed starts; no INI file is written).
                       The map is authoritative and overrides any SteamShim.ini
-                      next to the injected shim, including [Misc] HideModule.
+                      next to the injected shim, including [Misc] HideModule
+                      ( early cloak and the direct-launch auto-detach follow
+                      this effective decision ). Without a map the shim sidecar
+                      next to SteamShim.dll decides HideModule.
   --help, -h, -?      Show this help and exit (never starts a game)
 
 ELEVATED LOADER (ADMIN) TRUST POLICY

@@ -187,12 +187,13 @@ The editor asks whether to save, discard or cancel before switching files or clo
   spoofing, an INI-driven start and the functional `--shim-test`/`--attach`/watch paths.
   They need the same artifacts and a running, signed-in Steam client.
 - **Exposure diagnostics:** `SteamShim.Demo --shim-test` reports the
-  9 `exposure.*` checks (client signature/publisher, exports, `LoadLibraryW` /
+  12 `exposure.*` checks (client signature/publisher, exports, interface origin,
+  mapped image, overlay threads, `LoadLibraryW` /
   `GetModuleHandleW` consistency, client-path environment, registry redirect, inline hooks,
-  local artifacts, Steam App ID and loader). All nine are required `shim.checks` entries
+  local artifacts, Steam App ID and loader). All twelve are required `shim.checks` entries
   regardless of `[Misc] HideModule`; a finding fails `shim.passed` and yields exit code 6.
   Normal demo runs also execute the exposure audit by default without a shim whitelist: the
-  nine exposure checks plus `detection.environment` and `detection.ini-map` (11 checks) are
+  twelve exposure checks plus `detection.environment` and `detection.ini-map` (14 checks) are
   mandatory and serialized under `integrity.checks`; a finding sets
   `integrity.failure="exposure"`, `status="integrityFailed"` and exit code 3. There is no
   separate strict or compatibility flag. Under `HideModule=true`, direct launches let the
@@ -200,7 +201,8 @@ The editor asks whether to save, discard or cancel before switching files or clo
   stealth deployment (payload and loader outside the game folder, explicit/Map configuration,
   `DataDirectory` outside `%LOCALAPPDATA%\SteamShim`, no stale local data) keeps
   `exposure.local-artifacts` clean. The functional live harnesses disable these exposure
-  checks with the test-only `STEAMSHIM_TEST_NO_EXPOSURE_AUDIT=1` switch; it is not a
+  checks with the test-only `STEAMSHIM_TEST_NO_EXPOSURE_AUDIT=1` switch and print that state;
+  the dedicated clean and hidden-shim audit scenarios run without it. It is not a
   user-facing compatibility profile.
 - **HideModule and the Launcher test launch:** when a game profile sets
   `[Misc] HideModule=true`, the Add Game test launch suppresses `SHIM_DEBUG_LOG` /

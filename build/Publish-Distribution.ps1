@@ -201,10 +201,10 @@ try {
     Move-Item -LiteralPath $native64Final -Destination $native64Dll -Force
 
     # --- Finalize the x64 overlay DLL ----------------------------------------
-    # Release Overlay images expose the host API by ordinal only ( pinned 1..7
-    # by finalize_overlay.py, no export names in the name table ). Native and
-    # the C header checks resolve these ordinals, not names.
-    Invoke-OverlayFinalization $repo $pubOverlay64
+    # Finalized Overlay images expose the host API by ordinal only ( pinned
+    # 1..7 by finalize_overlay.py, no export names in the name table ). Native
+    # and the C header checks resolve these ordinals, not names.
+    Invoke-OverlayFinalization $repo $pubOverlay64 -Configuration $Configuration
 
     # --- Bundle artifacts\steamshim-dist ---
     Copy-Artifact (Join-Path $pubNative64 'SteamShim.dll') $distFix
@@ -241,7 +241,7 @@ try {
         if ($okOverlay86) {
             $pubOverlay86 = Get-PubDir 'SteamShim.Overlay' 'net11.0-windows' 'win-x86'
             $overlay86Dll = Join-Path $pubOverlay86 'SteamShim.Overlay.dll'
-            Invoke-OverlayFinalization $repo $pubOverlay86
+            Invoke-OverlayFinalization $repo $pubOverlay86 -Configuration $Configuration
             Copy-Artifact $overlay86Dll $distFix86 -BestEffort
         }
         else {

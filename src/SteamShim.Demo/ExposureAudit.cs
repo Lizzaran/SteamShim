@@ -7,7 +7,11 @@ internal sealed record ExposureOutcome(bool Passed, string PassDetail, string Fa
     internal string Detail => Passed ? PassDetail : FailDetail;
 }
 
-internal sealed record ExposureContext(RuntimeProtection? Runtime, IExposureProbe Probe);
+internal sealed record ExposureContext(
+    SteamSession Session,
+    RuntimeProtection? Runtime,
+    IExposureProbe Probe
+);
 
 internal sealed record ExposureDefinition(
     string Category,
@@ -36,16 +40,37 @@ internal sealed record ClientObservation(
     string? ExportError
 );
 
+internal sealed record ModuleOrigin(nint Address, string? ModulePath, string? Signature, string? Publisher);
+
+internal sealed record InterfaceObservation(
+    string Name,
+    nint Interface,
+    nint Vtable,
+    ModuleOrigin? VtableOrigin,
+    ModuleOrigin[] MethodOrigins,
+    string? Error
+);
+
 internal sealed record RegistryObservation(
     string View,
     string ValueName,
     string? ApiPath,
     string? DirectPath,
     SignedModuleObservation? ApiModule,
-    string? Error
+    string? Error,
+    bool KeyAbsent = false
 );
 
+internal sealed record ImageObservation(string Kind, nint Base, string? Path, string Summary);
+
 internal sealed record HookObservation(string Status, string? Finding);
+
+internal sealed record ThreadObservation(
+    uint ThreadId,
+    string? Description,
+    nint StartAddress,
+    string? StartModulePath
+);
 
 internal sealed record LocalArtifactsObservation(
     string[] Files,
@@ -59,13 +84,21 @@ internal sealed record NamedDetectionObservation(string[] Events, string? Error,
 
 internal sealed record RegistryRawValue(string ValueName, string? ApiPath, string? DirectPath, string? Error);
 
+internal enum RegistryReadResult
+{
+    Values,
+    KeyAbsent,
+    Error,
+}
+
 internal interface IRegistryAccessor
 {
-    bool TryRead(
+    RegistryReadResult Read(
         string subKey,
         uint viewFlags,
         IReadOnlyList<string> valueNames,
-        out IReadOnlyList<RegistryRawValue> values
+        out IReadOnlyList<RegistryRawValue> values,
+        out string? error
     );
 }
 
@@ -73,8 +106,11 @@ internal interface IExposureProbe
 {
     IReadOnlyDictionary<string, string> ObserveEnvironment();
     ClientObservation ObserveClient();
+    IReadOnlyList<InterfaceObservation> ObserveInterfaces(SteamSession session);
     IReadOnlyList<RegistryObservation> ObserveRegistry();
+    IReadOnlyList<ImageObservation> ObserveImages();
     HookObservation ObserveHooks(RuntimeProtection? runtime);
+    IReadOnlyList<ThreadObservation> ObserveThreads();
     LocalArtifactsObservation ObserveLocalArtifacts();
     IReadOnlyList<string> ObserveLoaderProcesses();
     NamedDetectionObservation ObserveNamedDetection();
@@ -83,11 +119,11 @@ internal interface IExposureProbe
 /// <summary>
 /// The exposure checks are part of the regular verification by default. The
 /// shim still needs several of these artifacts to function, so --shim-test
-/// requires all nine exposure checks alongside its other checks. Normal runs
-/// additionally run the two detection checks and record all eleven under
+/// requires all twelve exposure checks alongside its other checks. Normal runs
+/// additionally run the two detection checks and record all fourteen under
 /// integrity.checks. Functional live harnesses suppress the exposure audit
-/// with the test-only environment switch below and exercise the functional
-/// checks only.
+/// with the test-only environment switch below and print that state; dedicated
+/// live scenarios run without it.
 /// </summary>
 internal static class ExposureAudit
 {
@@ -108,11 +144,14 @@ internal static class ExposureAudit
     private static readonly ExposureDefinition[] definitions =
     [
         Define("exposure.client-signature", ClientSignature),
+        Define("exposure.interface-origin", InterfaceOrigin),
         Define("exposure.client-exports", ClientExports),
         Define("exposure.client-handle", ClientHandle),
         Define("exposure.client-path-env", ClientPathEnvironment),
         Define("exposure.registry-redirect", RegistryRedirect),
+        Define("exposure.hidden-image", HiddenImage),
         Define("exposure.hooks", InlineHooks),
+        Define("exposure.overlay-thread", OverlayThreads),
         Define("exposure.local-artifacts", LocalArtifacts),
         Define("exposure.steam-app-id", SteamAppIdEnvironment),
         Define("exposure.loader", LoaderProcesses),
@@ -128,9 +167,13 @@ internal static class ExposureAudit
 
     private static readonly ExposureDefinition[] auditDefinitions = [.. definitions, .. detectionDefinitions];
 
-    internal static ExposureAuditResult RunAudit(RuntimeProtection? runtime, IExposureProbe? probe = null)
+    internal static ExposureAuditResult RunAudit(
+        SteamSession session,
+        RuntimeProtection? runtime,
+        IExposureProbe? probe = null
+    )
     {
-        var context = new ExposureContext(runtime, probe ?? new NativeExposureProbe());
+        var context = new ExposureContext(session, runtime, probe ?? new NativeExposureProbe());
         return new(EvaluateChecks(auditDefinitions, context));
     }
 
@@ -228,6 +271,66 @@ internal static class ExposureAudit
         return Pass($"Client module is a Valve-signed steamclient: {detail}.");
     }
 
+    // Interface pointers must resolve to code and vtables in the
+    // Valve-signed client. Heap vtables are allowed for legitimate wrappers,
+    // but method slots must still be backed by a Valve-signed module.
+    private static ExposureOutcome InterfaceOrigin(ExposureContext context)
+    {
+        var interfaces = context.Probe.ObserveInterfaces(context.Session);
+        if (interfaces.Count == 0)
+            return Fail("No live Steam interface pointers were available.");
+
+        var problems = new List<string>();
+        var summaries = new List<string>();
+        foreach (var item in interfaces)
+        {
+            if (item.Error is not null)
+            {
+                problems.Add($"{item.Name}: {item.Error}");
+                continue;
+            }
+            if (item.MethodOrigins.Length == 0)
+            {
+                problems.Add($"{item.Name}: no readable vtable methods");
+                continue;
+            }
+
+            if (
+                item.VtableOrigin is { ModulePath: { } vtablePath } vtable
+                && !IsValveSigned(vtablePath, vtable.Signature, vtable.Publisher)
+            )
+                problems.Add(
+                    $"{item.Name}: vtable 0x{item.Vtable:X} in {vtablePath} signature={vtable.Signature} publisher={vtable.Publisher ?? "<none>"}"
+                );
+
+            foreach (var method in item.MethodOrigins)
+            {
+                if (method.ModulePath is not { } path)
+                {
+                    problems.Add($"{item.Name}: method 0x{method.Address:X} is not backed by an image");
+                    continue;
+                }
+                if (IsShimModulePath(path) || !IsValveSigned(path, method.Signature, method.Publisher))
+                    problems.Add(
+                        $"{item.Name}: method 0x{method.Address:X} in {path} signature={method.Signature ?? "unavailable"} publisher={method.Publisher ?? "<none>"}"
+                    );
+            }
+
+            string origins = string.Join(
+                ",",
+                item.MethodOrigins.Select(method => method.ModulePath ?? "<private>")
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+            );
+            summaries.Add(
+                $"{item.Name}: vtable={(item.VtableOrigin?.ModulePath ?? "<heap>")} methods={origins}"
+            );
+        }
+
+        if (problems.Count > 0)
+            return Fail($"Interface provenance is not the Valve client: {Compact(problems)}.");
+        return Pass($"Interface vtables/methods resolve to Valve-signed code: {Compact(summaries, 2)}.");
+    }
+
     // The client handle must not expose the shim's export contract.
     private static ExposureOutcome ClientExports(ExposureContext context)
     {
@@ -285,43 +388,86 @@ internal static class ExposureAudit
 
     internal static ExposureOutcome EvaluateRegistry(IReadOnlyList<RegistryObservation> observations)
     {
-        if (observations.Count == 0)
-            return Pass("No readable Steam client registry values were found.");
-
+        var auditErrors = new List<string>();
         var problems = new List<string>();
+        var readable = new List<RegistryObservation>();
+        var absentViews = new List<string>();
         foreach (var item in observations)
         {
             if (item.Error is not null)
             {
-                problems.Add($"{item.View}/{item.ValueName}: {item.Error}");
+                auditErrors.Add($"{Label(item)}: {item.Error}");
                 continue;
             }
-            if (IsShimModulePath(item.DirectPath))
-                problems.Add(
-                    $"{item.View}/{item.ValueName}: direct value points to SteamShim path '{item.DirectPath}'"
-                );
-            if (string.IsNullOrEmpty(item.ApiPath))
+            if (item.KeyAbsent)
+            {
+                absentViews.Add(item.View);
                 continue;
-            if (IsShimModulePath(item.ApiPath))
-                problems.Add(
-                    $"{item.View}/{item.ValueName}: Win32 API returned SteamShim path '{item.ApiPath}'"
+            }
+            readable.Add(item);
+            if (IsShimModulePath(item.DirectPath))
+                problems.Add($"{Label(item)}: direct value points to SteamShim path '{item.DirectPath}'");
+            if (string.IsNullOrEmpty(item.ApiPath))
+            {
+                if (string.IsNullOrEmpty(item.DirectPath))
+                {
+                    auditErrors.Add($"{Label(item)}: Win32 and direct NtQueryValueKey returned no value");
+                }
+                else
+                {
+                    auditErrors.Add(
+                        $"{Label(item)}: Win32 API returned no value while direct NtQueryValueKey returned '{item.DirectPath}'"
+                    );
+                }
+                continue;
+            }
+            if (string.IsNullOrEmpty(item.DirectPath))
+                auditErrors.Add(
+                    $"{Label(item)}: direct NtQueryValueKey returned no value while Win32 API returned '{item.ApiPath}'"
                 );
+            if (IsShimModulePath(item.ApiPath))
+                problems.Add($"{Label(item)}: Win32 API returned SteamShim path '{item.ApiPath}'");
             else if (item.ApiModule is not { } module || !IsValveSigned(module))
                 problems.Add(
-                    $"{item.View}/{item.ValueName}: Win32 API path '{item.ApiPath}' is not a Valve-signed steamclient"
+                    $"{Label(item)}: Win32 API path '{item.ApiPath}' is not a Valve-signed steamclient"
                 );
             if (
                 !string.IsNullOrEmpty(item.DirectPath)
                 && !string.Equals(item.ApiPath, item.DirectPath, StringComparison.OrdinalIgnoreCase)
             )
                 problems.Add(
-                    $"{item.View}/{item.ValueName}: API '{item.ApiPath}' != direct NtQueryValueKey '{item.DirectPath}'"
+                    $"{Label(item)}: API '{item.ApiPath}' != direct NtQueryValueKey '{item.DirectPath}'"
                 );
         }
 
+        if (auditErrors.Count > 0)
+            return Fail($"Steam client registry audit unavailable: {Compact(auditErrors)}.");
         if (problems.Count > 0)
             return Fail($"Steam client registry redirect detected: {Compact(problems)}.");
+        if (readable.Count == 0)
+        {
+            string reason =
+                absentViews.Count > 0
+                    ? $"Steam client registry key is absent in view(s) {string.Join(", ", absentViews)}"
+                    : "Steam client registry key exposes no SteamClientDll/SteamClientDll64 values";
+            return Pass($"{reason}; no redirect to compare.");
+        }
         return Pass("Win32 and direct NtQueryValueKey registry reads agree on Valve-signed client paths.");
+    }
+
+    private static string Label(RegistryObservation item) =>
+        string.IsNullOrEmpty(item.ValueName) ? item.View : $"{item.View}/{item.ValueName}";
+
+    // Any mapped SteamShim/overlay image or private PE carrying the shim's
+    // export contract is an exposure, regardless of PEB visibility.
+    private static ExposureOutcome HiddenImage(ExposureContext context)
+    {
+        var images = context.Probe.ObserveImages();
+        if (images.Count > 0)
+            return Fail(
+                $"{images.Count} mapped/private SteamShim image artifact(s): {Compact(images.Select(item => item.Summary), 3)}."
+            );
+        return Pass("No mapped or private SteamShim image artifact was found by the memory scan.");
     }
 
     // The redirect-hook audit.
@@ -335,6 +481,21 @@ internal static class ExposureAudit
                 $"Inline hooks detected on LoadLibrary/registry exports ({hook.Status}): {hook.Finding ?? "check"}."
             );
         return Fail($"Inline hook audit unavailable ({hook.Status}): {hook.Finding ?? "no detail"}.");
+    }
+
+    // Managed overlay workers and other shim-owned threads leave both a
+    // self-describing name and a start address in a hidden image.
+    private static ExposureOutcome OverlayThreads(ExposureContext context)
+    {
+        var threads = context.Probe.ObserveThreads();
+        var suspicious = threads
+            .Where(thread =>
+                IsShimThreadDescription(thread.Description) || IsShimModulePath(thread.StartModulePath)
+            )
+            .ToArray();
+        if (suspicious.Length > 0)
+            return Fail($"SteamShim thread(s) are visible: {Compact(suspicious.Select(DescribeThread), 4)}.");
+        return Pass($"No SteamShim-named or hidden-image thread starts among {threads.Count} thread(s).");
     }
 
     // Files, welcome marker, local data directory and window title are
@@ -501,6 +662,10 @@ internal static class ExposureAudit
         name.StartsWith("STEAMSHIM_", StringComparison.OrdinalIgnoreCase)
         || name.StartsWith("SHIM_", StringComparison.OrdinalIgnoreCase);
 
+    internal static bool IsShimThreadDescription(string? description) =>
+        !string.IsNullOrWhiteSpace(description)
+        && description.Contains("SteamShim", StringComparison.OrdinalIgnoreCase);
+
     internal static bool IsShimArtifactName(string name) =>
         name.Equals("SteamShim.dll", StringComparison.OrdinalIgnoreCase)
         || name.Equals("SteamShim.Overlay.dll", StringComparison.OrdinalIgnoreCase)
@@ -516,5 +681,12 @@ internal static class ExposureAudit
         string value = title.Trim();
         return value.Equals("SteamShim", StringComparison.OrdinalIgnoreCase)
             || value.StartsWith("SteamShim ", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string DescribeThread(ThreadObservation thread)
+    {
+        string name = string.IsNullOrWhiteSpace(thread.Description) ? "<unnamed>" : $"'{thread.Description}'";
+        string origin = thread.StartModulePath ?? "<private>";
+        return $"TID {thread.ThreadId} {name} in {origin}";
     }
 }

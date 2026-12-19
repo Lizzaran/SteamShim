@@ -51,11 +51,11 @@ function Invoke-NativeFinalization([string]$RepositoryRoot, [string]$Source, [st
     }
 }
 
-function Invoke-OverlayFinalization([string]$RepositoryRoot, [string]$Directory) {
+function Invoke-OverlayFinalization([string]$RepositoryRoot, [string]$Directory, [string]$Configuration = 'Release') {
     $dll = Join-Path $Directory 'SteamShim.Overlay.dll'
     $final = Join-Path $Directory 'SteamShim.Overlay.final.dll'
     try {
-        & python (Join-Path $RepositoryRoot 'tools\internal\finalize_overlay.py') $dll $final
+        & python (Join-Path $RepositoryRoot 'tools\internal\finalize_overlay.py') $dll $final --configuration $Configuration
         if ($LASTEXITCODE -ne 0) {
             throw "finalize_overlay.py failed for '$dll' (exit $LASTEXITCODE)."
         }

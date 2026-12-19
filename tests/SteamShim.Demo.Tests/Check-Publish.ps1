@@ -9,6 +9,9 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3.0
+# Packaging checks exercise startup and CLI behavior, not the mandatory
+# exposure audit; print that state so a green run is not mistaken for an audit.
+Write-Output 'exposure audit: skipped (packaging check; STEAMSHIM_TEST_NO_EXPOSURE_AUDIT=1)'
 $rid = if ($Architecture -eq 'x86') { 'win-x86' } else { 'win-x64' }
 if (!$PublicKeyFile) {
     $PublicKeyFile = Join-Path $PSScriptRoot "../../artifacts/managed/obj/SteamShim.Demo/native-build/Release/net11.0-windows/$rid/DemoSigningKey.pub"

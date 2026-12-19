@@ -19,8 +19,15 @@ param(
 # that every protection status stays clean, the game reaches status "ready"
 # and the loader reports a successful injection. The functional, watch and
 # attach scenarios do pass --shim-test and run the Core/Native check suite.
-# The exposure audit is suppressed for all harness scenarios through
-# STEAMSHIM_TEST_NO_EXPOSURE_AUDIT.
+# The mandatory exposure audit is enforced in the dedicated `x64-clean-audit`
+# (no shim; every check must pass, except pre-existing host LocalAppData Library
+# tokens that are classified separately and explicitly) and `x64-exposure-audit`
+# (shim injected with HideModule=true, the audit must detect the mapped shim and
+# block) scenarios.
+# The PEB/functional scenarios keep the test-only suppression switch so they
+# exercise injection and stealth behavior without turning the known mapped
+# image, interface and thread exposures into failures; each suppressed child
+# prints that the audit was skipped.
 #
 # Coverage:
 #   - x64 and x86, all injection methods ( auto, loadlib, nt, apc, hijack )
@@ -31,6 +38,9 @@ param(
 #     Log, Method, Verify, SpoofParent )
 #   - the full --shim-test suite ( HideModule=false ) for x64/x86, plus the
 #     loader's --attach and --inject ( watch ) modes
+#   - the mandatory exposure audit without suppression: a clean no-shim run
+#     where every check except classified pre-existing host LocalAppData tokens
+#     must pass, and a hidden-shim run that must fail integrity with exposure
 #
 # Deliberately out of scope for the demo: --debug ( the demo's anti-debug
 # checks detect the loader's debug loop by design ) and RemoveSteamAppId ( the
@@ -172,6 +182,117 @@ function Assert-StealthReport {
     if ($Report.architecture -cne $Architecture) { $errors.Add("architecture=$($Report.architecture)") }
     if ($errors.Count -gt 0) {
         throw ("Report validation failed for '$Scenario':`n - " + ($errors -join "`n - "))
+    }
+}
+
+function Test-PreExistingLocalArtifactFailure {
+    param([string] $Detail, [string[]] $AllowedTokens = @())
+    if ($AllowedTokens.Count -eq 0 -or [string]::IsNullOrEmpty($Detail)) { return $false }
+    $prefix = 'Local SteamShim artifact(s) are visible: '
+    if (!$Detail.StartsWith($prefix, [StringComparison]::Ordinal) -or !$Detail.EndsWith('.')) {
+        return $false
+    }
+    $body = $Detail.Substring($prefix.Length, $Detail.Length - $prefix.Length - 1)
+    $parts = @($body -split '; ')
+    if ($parts.Count -eq 0) { return $false }
+    foreach ($part in $parts) {
+        if ($part -match '^\+\d+$') { return $false }
+        if ($AllowedTokens -notcontains $part) { return $false }
+    }
+    return $true
+}
+
+function Assert-CleanAuditReport {
+    param(
+        [string] $Scenario,
+        [string] $Architecture,
+        $Report,
+        [string[]] $AllowedLocalArtifactTokens = @()
+    )
+    $errors = [Collections.Generic.List[string]]::new()
+    if ($Report.architecture -cne $Architecture) { $errors.Add("architecture=$($Report.architecture)") }
+    $classifiedHostLocalArtifacts = $false
+    $property = $Report.integrity.PSObject.Properties['checks']
+    if ($null -eq $property) {
+        $errors.Add('integrity.checks is missing; the exposure audit did not run')
+    } else {
+        $checks = @($property.Value)
+        if ($checks.Count -ne $expectedAuditChecks.Count) {
+            $errors.Add("integrity.checks count=$($checks.Count), expected $($expectedAuditChecks.Count)")
+        }
+        foreach ($name in $expectedAuditChecks) {
+            $check = @($checks | Where-Object { $_.name -ceq $name })
+            if ($check.Count -ne 1) {
+                $errors.Add("audit check $name count=$($check.Count), expected 1")
+            } elseif ($check[0].status -cne 'passed') {
+                $classifiedLocalArtifacts =
+                    $name -ceq 'exposure.local-artifacts' -and
+                    (Test-PreExistingLocalArtifactFailure -Detail $check[0].detail -AllowedTokens $AllowedLocalArtifactTokens)
+                if ($classifiedLocalArtifacts) {
+                    $classifiedHostLocalArtifacts = $true
+                } else {
+                    $errors.Add("audit check $name=$($check[0].status): $($check[0].detail)")
+                }
+            }
+        }
+    }
+    if ($classifiedHostLocalArtifacts) {
+        # Pre-existing host Library data is the only accepted failure: the report
+        # must show the corresponding exposure block, and every other check
+        # (including hidden-image/interface-origin/overlay-thread) still passed.
+        if ($Report.status -cne 'integrityFailed') { $errors.Add("status=$($Report.status)") }
+        if ($Report.playable -ne $false) { $errors.Add('playable is not false') }
+        if ($Report.exitCode -ne 3) { $errors.Add("exitCode=$($Report.exitCode)") }
+        if ($Report.integrity.passed -ne $false) { $errors.Add('integrity.passed is not false') }
+        if ($Report.integrity.failure -cne 'exposure') { $errors.Add("integrity.failure=$($Report.integrity.failure)") }
+    } else {
+        if ($Report.status -cne 'ready') { $errors.Add("status=$($Report.status)") }
+        if ($Report.playable -ne $true) { $errors.Add('playable is not true') }
+        if ($Report.exitCode -ne 0) { $errors.Add("exitCode=$($Report.exitCode)") }
+        if ($Report.integrity.passed -ne $true) { $errors.Add('integrity.passed is not true') }
+        if ($null -ne $Report.integrity.failure) { $errors.Add("integrity.failure=$($Report.integrity.failure)") }
+    }
+    if ($errors.Count -gt 0) {
+        throw ("Clean audit report validation failed for '$Scenario':`n - " + ($errors -join "`n - "))
+    }
+}
+
+function Assert-AuditNegativeReport {
+    param([string] $Scenario, [string] $Architecture, $Report)
+    $errors = [Collections.Generic.List[string]]::new()
+    if ($Report.status -cne 'integrityFailed') { $errors.Add("status=$($Report.status)") }
+    if ($Report.playable -ne $false) { $errors.Add('playable is not false') }
+    if ($Report.exitCode -ne 3) { $errors.Add("exitCode=$($Report.exitCode)") }
+    if ($Report.architecture -cne $Architecture) { $errors.Add("architecture=$($Report.architecture)") }
+    if ($Report.integrity.passed -ne $false) { $errors.Add('integrity.passed is not false') }
+    if ($Report.integrity.failure -cne 'exposure') { $errors.Add("integrity.failure=$($Report.integrity.failure)") }
+    if ($Report.integrity.dllInjection -cne 'clear') {
+        $errors.Add("dllInjection=$($Report.integrity.dllInjection); the hidden module must not be in the module list")
+    }
+    $property = $Report.integrity.PSObject.Properties['checks']
+    if ($null -eq $property) {
+        $errors.Add('integrity.checks is missing; the exposure audit did not run')
+    } else {
+        $checks = @($property.Value)
+        if ($checks.Count -ne $expectedAuditChecks.Count) {
+            $errors.Add("integrity.checks count=$($checks.Count), expected $($expectedAuditChecks.Count)")
+        }
+        foreach ($name in $expectedAuditChecks) {
+            $check = @($checks | Where-Object { $_.name -ceq $name })
+            if ($check.Count -ne 1) {
+                $errors.Add("audit check $name count=$($check.Count), expected 1")
+            }
+        }
+        $hiddenImage = @($checks | Where-Object { $_.name -ceq 'exposure.hidden-image' })
+        if ($hiddenImage.Count -eq 1 -and $hiddenImage[0].status -cne 'failed') {
+            $errors.Add("exposure.hidden-image=$($hiddenImage[0].status): $($hiddenImage[0].detail)")
+        }
+        if (@($checks | Where-Object { $_.status -cne 'passed' }).Count -eq 0) {
+            $errors.Add('no audit check reported a failure')
+        }
+    }
+    if ($errors.Count -gt 0) {
+        throw ("Exposure audit negative report validation failed for '$Scenario':`n - " + ($errors -join "`n - "))
     }
 }
 
@@ -386,6 +507,7 @@ function Invoke-DemoScenario {
         [bool] $Verify = $true,
         [bool] $NoWait = $false,
         [string] $Bootstrap = 'default',
+        [bool] $SuppressAudit = $true,
         [string[]] $ExtraLoaderArgs = @()
     )
     $root = Join-Path $work "scenarios/$Name"
@@ -420,7 +542,8 @@ function Invoke-DemoScenario {
     $loaderArgs.Add('--args')
 
     $demoArgs = [Collections.Generic.List[string]]::new()
-    # Functional harness scenarios run without the exposure audit.
+    # Functional and stealth scenarios suppress the exposure audit; the
+    # dedicated audit scenario sets SuppressAudit=false.
     $demoArgs.Add('--report'); $demoArgs.Add($reportPath)
     if ($Mode -eq 'functional' -or $Mode -eq 'watch') {
         $demoArgs.Add('--shim-test')
@@ -433,7 +556,8 @@ function Invoke-DemoScenario {
     $capture = $null
     $output = ''
     try {
-        $capture = Start-CapturedProcess $loader $loaderArgs.ToArray() $gameDir $tracePath -DebugPath $shimTrace -TimeoutMs 120000
+        $debugPath = if ($SuppressAudit) { $shimTrace } else { '' }
+        $capture = Start-CapturedProcess $loader $loaderArgs.ToArray() $gameDir $tracePath -DebugPath $debugPath -TimeoutMs 120000 -SuppressExposureAudit:$SuppressAudit -CleanExposureEnvironment:(!$SuppressAudit)
         if ($capture.TimedOut) { throw 'Loader timed out.' }
         $output = (Get-TaskText $capture.StandardOutputTask) + "`n" + (Get-TaskText $capture.StandardErrorTask)
         if ($Mode -eq 'watch') {
@@ -460,13 +584,16 @@ function Invoke-DemoScenario {
         Assert-LoaderOutput $Name $output $capture.ExitCode $Method $Architecture $loaderArch ($Mode -eq 'watch') $false $SpoofParent $Verify -ExpectDetected:($Mode -eq 'detected')
         if ($Mode -eq 'detected') {
         Assert-StealthReport $Name $Architecture $report -ExpectDetected
+        } elseif ($Mode -eq 'audit') {
+            Assert-AuditNegativeReport $Name $Architecture $report
         } elseif ($Mode -eq 'functional' -or $Mode -eq 'watch') {
             Assert-FunctionalReport $Name $Architecture $gameDir $dataDir $report
         } else {
         Assert-StealthReport $Name $Architecture $report
         }
         $checkCount = if ($null -ne $report.shim) { @($report.shim.checks).Count } else { 0 }
-        Write-Output "PASS: $Name (mode=$Mode, architecture=$Architecture, method=$Method, loader exit=$($capture.ExitCode), shim checks=$checkCount)"
+        $auditState = if ($SuppressAudit) { 'skipped' } else { 'enforced' }
+        Write-Output "PASS: $Name (mode=$Mode, architecture=$Architecture, method=$Method, loader exit=$($capture.ExitCode), shim checks=$checkCount, exposure audit=$auditState)"
     } catch {
         Stop-DemoProcesses $work
         $failure = $_.Exception.Message
@@ -524,7 +651,7 @@ function Invoke-AttachScenario {
     $psi.Environment['STEAMSHIM_QUIET'] = '1'
     $psi.Environment['SHIM_TEST_LOG'] = $tracePath
     $psi.Environment['SHIM_DEBUG_LOG'] = $shimTrace
-    $psi.Environment['STEAMSHIM_TEST_NO_EXPOSURE_AUDIT'] = '1'
+    Set-ExposureAuditSuppression $psi 'functional attach scenario'
     foreach ($name in @('STEAMSHIM_DISABLE_SELF_BOOTSTRAP', 'STEAMSHIM_READY_EVENT', 'STEAMSHIM_EARLY_CLOAK')) {
         $psi.Environment.Remove($name) | Out-Null
     }
@@ -542,7 +669,7 @@ function Invoke-AttachScenario {
             '--ini', $ini,
             '--verify', '--verbose'
         )
-        $capture = Start-CapturedProcess $loader $loaderArgs $gameDir $tracePath -DebugPath $shimTrace -TimeoutMs 30000
+        $capture = Start-CapturedProcess $loader $loaderArgs $gameDir $tracePath -DebugPath $shimTrace -TimeoutMs 30000 -SuppressExposureAudit
         if ($capture.TimedOut) { throw 'Loader timed out during --attach.' }
         $output = (Get-TaskText $capture.StandardOutputTask) + "`n" + (Get-TaskText $capture.StandardErrorTask)
         if (!$demoProcess.WaitForExit(30000)) { throw 'The demo did not exit after the attach.' }
@@ -555,7 +682,7 @@ function Invoke-AttachScenario {
         if ($null -eq $report) { throw 'The attached demo did not write a report.' }
         Assert-LoaderOutput $Name $output $capture.ExitCode 'loadlib' $Architecture $Architecture $false $true $false
         Assert-FunctionalReport $Name $Architecture $gameDir $dataDir $report
-        Write-Output "PASS: $Name (mode=attach, architecture=$Architecture, loader exit=$($capture.ExitCode))"
+        Write-Output "PASS: $Name (mode=attach, architecture=$Architecture, loader exit=$($capture.ExitCode), exposure audit=skipped)"
     } catch {
         Stop-DemoProcesses $work
         $failure = $_.Exception.Message
@@ -566,6 +693,71 @@ function Invoke-AttachScenario {
         if ($null -ne $capture) { $loaderOut = Get-TaskText $capture.StandardOutputTask 5000 }
         $message = "Attach scenario '$Name' failed: $failure"
         if ($loaderOut) { $message += "`n--- loader stdout ---`n$loaderOut" }
+        throw $message
+    }
+}
+
+function Get-HostLocalArtifactTokens {
+    # Host Library data under %LOCALAPPDATA%\SteamShim is not created by this
+    # clean package run. Record exactly what exists beforehand so the audit may
+    # classify only those pre-existing entries; any new file, window, local
+    # directory or welcome marker is still a failure.
+    $localRoot = Join-Path ([Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData)) 'SteamShim'
+    $tokens = [Collections.Generic.List[string]]::new()
+    if (Test-Path -LiteralPath $localRoot -PathType Container) {
+        $tokens.Add("localData:$localRoot")
+        foreach ($marker in @(Get-ChildItem -LiteralPath $localRoot -Recurse -Filter 'welcome.mark' -File -ErrorAction SilentlyContinue)) {
+            $tokens.Add("welcomeMarker:$($marker.FullName)")
+        }
+    }
+    return $tokens
+}
+
+function Invoke-CleanAuditScenario {
+    param([string] $Name)
+    $root = Join-Path $work "scenarios/$Name"
+    $gameDir = Join-Path $root 'game'
+    $reportPath = Join-Path $root 'report.json'
+    $tracePath = Join-Path $root 'clean.log'
+    $null = New-Item -ItemType Directory -Path $gameDir -Force
+    foreach ($file in $demoX64Files) {
+        Copy-Item -LiteralPath (Join-Path $DemoX64 $file) -Destination $gameDir -Force
+    }
+    Write-Fixture $gameDir
+    $demo = Join-Path $gameDir 'SteamShim.Demo.exe'
+    $null = Remove-Item -LiteralPath $reportPath, $tracePath -Force -ErrorAction SilentlyContinue
+    Stop-DemoProcesses $work
+    $preExistingTokens = @(Get-HostLocalArtifactTokens)
+    $capture = $null
+    try {
+        # No shim, no loader and no suppression: the mandatory audit must run
+        # against the real Steam client. Pre-existing host Library data may be
+        # classified separately; every other check must pass.
+        $capture = Start-CapturedProcess $demo @('--probe', '--report', $reportPath) $gameDir $tracePath -TimeoutMs 90000 -CleanExposureEnvironment
+        if ($capture.TimedOut) { throw 'Clean audit demo timed out.' }
+        $output = (Get-TaskText $capture.StandardOutputTask) + "`n" + (Get-TaskText $capture.StandardErrorTask)
+        $report = Wait-ForReport $reportPath 5000
+        if ($null -eq $report) { throw "The clean audit demo did not write a report.`n$output" }
+        Assert-CleanAuditReport $Name 'x64' $report -AllowedLocalArtifactTokens $preExistingTokens
+        if ($capture.ExitCode -ne $report.exitCode) {
+            throw "The clean audit demo exited with code $($capture.ExitCode), report exitCode=$($report.exitCode).`n$output"
+        }
+        $localCheck = @($report.integrity.checks | Where-Object { $_.name -ceq 'exposure.local-artifacts' })
+        $classifiedHostLocalArtifacts =
+            $preExistingTokens.Count -gt 0 -and
+            $localCheck.Count -eq 1 -and
+            $localCheck[0].status -cne 'passed'
+        if ($classifiedHostLocalArtifacts) {
+            Write-Output "  exposure.local-artifacts: pre-existing host artifacts classified: $($preExistingTokens -join '; ')"
+        }
+        Write-Output "PASS: $Name (mode=clean-audit, architecture=x64, exposure audit=enforced, checks=$($expectedAuditChecks.Count), classifiedHostLocalArtifacts=$classifiedHostLocalArtifacts, demo exit=$($capture.ExitCode))"
+    } catch {
+        Stop-DemoProcesses $work
+        $failure = $_.Exception.Message
+        $out = ''
+        if ($null -ne $capture) { $out = Get-TaskText $capture.StandardOutputTask 5000 }
+        $message = "Clean audit scenario '$Name' failed: $failure"
+        if ($out) { $message += "`n--- demo stdout ---`n$out" }
         throw $message
     }
 }
@@ -626,6 +818,10 @@ try {
         Name = 'x64-loadlib-visible'; Architecture = 'x64'; LoaderArchitecture = 'x64'; Mode = 'detected'
         Method = 'loadlib'; HideModule = $false; Overlay = $false; SpoofParent = $true
     })
+    $scenarios.Add(@{
+        Name = 'x64-exposure-audit'; Architecture = 'x64'; LoaderArchitecture = 'x64'; Mode = 'audit'
+        Method = 'loadlib'; HideModule = $true; Overlay = $true; SpoofParent = $true; SuppressAudit = $false
+    })
     if (!$SkipFunctional) {
         $scenarios.Add(@{
             Name = 'x64-loadlib-shimtest'; Architecture = 'x64'; LoaderArchitecture = 'x64'; Mode = 'functional'
@@ -668,6 +864,8 @@ try {
         Invoke-DemoScenario @scenario
     }
 
+    Invoke-CleanAuditScenario 'x64-clean-audit'
+
     if (!$SkipFunctional) {
         Invoke-AttachScenario 'x64-attach' 'x64'
         if (!$SkipX86) { Invoke-AttachScenario 'x86-attach' 'x86' }
@@ -701,7 +899,7 @@ try {
     $null = Remove-Item -LiteralPath $iniOnlyReport, $iniOnlyLog, $iniOnlyTrace, $iniOnlyShimTrace -Force -ErrorAction SilentlyContinue
     Stop-DemoProcesses $work
     try {
-        $capture = Start-CapturedProcess $iniOnlyLoader @() $gameX64 $iniOnlyTrace -DebugPath $iniOnlyShimTrace -TimeoutMs 120000
+        $capture = Start-CapturedProcess $iniOnlyLoader @() $gameX64 $iniOnlyTrace -DebugPath $iniOnlyShimTrace -TimeoutMs 120000 -SuppressExposureAudit
         if ($capture.TimedOut) { throw 'INI-only loader timed out.' }
         $iniOutput = (Get-TaskText $capture.StandardOutputTask) + "`n" + (Get-TaskText $capture.StandardErrorTask)
         $iniReport = Wait-ForReport $iniOnlyReport 30000
@@ -714,7 +912,7 @@ try {
         if ((Get-Content -LiteralPath $iniOnlyLog -Raw) -notmatch 'Injected:') {
             throw 'The INI-only loader log does not contain the injection.'
         }
-        Write-Output "PASS: $iniOnlyName (mode=stealth, architecture=x64, INI-driven start, loader exit=$($capture.ExitCode))"
+        Write-Output "PASS: $iniOnlyName (mode=stealth, architecture=x64, INI-driven start, loader exit=$($capture.ExitCode), exposure audit=skipped)"
     } catch {
         Stop-DemoProcesses $work
         $failure = $_.Exception.Message

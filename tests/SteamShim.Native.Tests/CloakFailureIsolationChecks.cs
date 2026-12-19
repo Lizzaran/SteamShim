@@ -7,12 +7,14 @@ unsafe partial class Program
     // HideModule failures are isolated per aspect: pinning the module and
     // hiding the module's PEB entry are separate aspects, and the overlay
     // library has its own PEB-hide aspect. A failed aspect must not fail the
-    // attach, must not skip the other aspects and must not suppress the ready
-    // signal; it stays observable through the debug log, SteamShim_LastError
-    // and the internal aspect status. The production attach path runs with the
-    // existing attach-step filter, and the cloak operations themselves are
-    // replaced by the CloakAspectOverride seam so the test host never has to
-    // unlink its own module.
+    // attach and must not suppress the ready signal; it stays observable
+    // through the debug log, SteamShim_LastError and the internal aspect
+    // status. The one dependency is deliberate: the PEB-hide aspect is not
+    // attempted when the pin failed ( no hiding without a permanent pin ).
+    // The production attach path runs with the existing attach-step filter,
+    // and the cloak operations themselves are replaced by the
+    // CloakAspectOverride seam so the test host never has to unlink its own
+    // module.
     static void TestCloakFailureIsolation()
     {
         var directory = CreateAbiFixtureDirectory();
@@ -106,8 +108,8 @@ unsafe partial class Program
             Check(attach(0) == 1, "a repeated Attach after a completed cloak still succeeds");
             Check(calls.Count == 0, "a completed cloak attempt is not repeated on a later Attach");
 
-            // Only pinning fails: the PEB-hide aspect still runs and the
-            // attach still succeeds/signals ready. Only pin is recorded.
+            // Only pinning fails: the PEB-hide aspect is skipped, the attach
+            // still succeeds/signals ready and only pin is recorded.
             Native.CloakAspectOverride = name =>
             {
                 calls.Add(name);
@@ -122,13 +124,10 @@ unsafe partial class Program
             );
             Check(readyEvent.WaitOne(1000), "the ready event is signaled despite a failed pin aspect");
             Check((bool)readySignaledField.GetValue(null)!, "a failed pin aspect still sets readySignaled");
+            Check(calls.SequenceEqual(["pin"]), "a failed pin aspect skips the PEB-hide aspect");
             Check(
-                calls.SequenceEqual(["pin", "peb-hide"]),
-                "a failed pin aspect still runs the PEB-hide aspect"
-            );
-            Check(
-                (int)attemptedField.GetValue(null)! == bothAspects,
-                "both aspects are marked attempted after a pin failure"
+                (int)attemptedField.GetValue(null)! == Native.CloakAspectPin,
+                "only the pin aspect is marked attempted after a pin failure"
             );
             Check(
                 (int)failedField.GetValue(null)! == Native.CloakAspectPin,
@@ -185,8 +184,9 @@ unsafe partial class Program
                 "the failed PEB-hide aspect is observable through SteamShim_LastError"
             );
 
-            // Both aspects fail: both are still attempted and both are
-            // recorded, but the attach still reports success and signals ready.
+            // Both operations would fail: because the pin fails first, the
+            // PEB-hide aspect is not attempted at all. The attach still
+            // reports success and signals ready.
             Native.CloakAspectOverride = name =>
             {
                 calls.Add(name);
@@ -196,19 +196,19 @@ unsafe partial class Program
             Check(attach(0) == 1, "both cloak aspects failing still does not fail the attach");
             Check((bool)attachedField.GetValue(null)!, "the attach stays committed when both aspects fail");
             Check(readyEvent.WaitOne(1000), "the ready event is signaled when both aspects fail");
+            Check(calls.SequenceEqual(["pin"]), "the PEB-hide aspect is not attempted after the pin fails");
             Check(
-                calls.SequenceEqual(["pin", "peb-hide"]),
-                "both aspects are attempted even when the first aspect fails"
+                (int)failedField.GetValue(null)! == Native.CloakAspectPin,
+                "only the pin aspect is recorded when the pin fails first"
             );
-            Check((int)failedField.GetValue(null)! == bothAspects, "both failed aspects are recorded");
             Check(
                 Native.CloakFailureSummary.Contains("'pin'", StringComparison.Ordinal)
-                    && Native.CloakFailureSummary.Contains("'peb-hide'", StringComparison.Ordinal),
-                "both failed aspects are kept in the failure summary"
+                    && !Native.CloakFailureSummary.Contains("'peb-hide'", StringComparison.Ordinal),
+                "the failure summary records the pin failure and no skipped PEB-hide failure"
             );
             Check(
-                Native.ReadLastError().Contains("'peb-hide'", StringComparison.Ordinal),
-                "the last failed aspect is observable through SteamShim_LastError"
+                Native.ReadLastError().Contains("'pin'", StringComparison.Ordinal),
+                "the pin failure is observable through SteamShim_LastError"
             );
 
             // An unexpected exception from the whole cloak step ( rather than

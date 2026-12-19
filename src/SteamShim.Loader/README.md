@@ -63,6 +63,17 @@ the target's shim reading its sidecar — an elevated loader therefore validates
 that sidecar as described under
 [Elevated runs](#elevated-runs-administrator-trust-policy).
 
+The `[Misc] HideModule` decision that drives the early-cloak handshake and the
+automatic direct-launch detach always comes from that same effective
+configuration: with `--ini-map` the map is authoritative, without a map the
+shim's own `SteamShim.ini` next to `SteamShim.dll` decides. A `[Misc]
+HideModule=true` in the loader's own configuration (`SteamShim.Loader.ini` or
+a `SteamShim.ini` in the loader directory that is a different file from the
+shim sidecar) therefore neither enables the early cloak nor detaches the
+loader, and a sidecar-only `HideModule=true` detaches the loader even when the
+loader configuration says `false`. The loader logs when it ignores a
+loader-only `HideModule=true`.
+
 The readiness handshake is cleaned up as well: the loader closes its ready-event handle
 before resuming a direct self-bootstrap launch once the shim has signaled; deferred
 APC/hijack launches close it as soon as the deferred bootstrap completes. The shim captures
@@ -297,8 +308,8 @@ downloads and without on-disk shellcode files:
 | `auto`    | `loadlib`, on method failure `nt`, `apc` ( then `hijack` only for a suspended startup / debug-stopped thread; a running target's auto chain stops at `apc` ) | Default; a definitive `LoadLibraryW` NULL in the target ( corrupt / wrong-bitness / dependency-missing DLL ) stops the chain at once and counts as failed injection; the previous real error is kept |
 | `loadlib` | `CreateRemoteThread` + `LoadLibraryW`               | The classic; returns the HMODULE |
 | `nt`      | `NtCreateThreadEx` + `LoadLibraryW`                 | Also works when CreateRemoteThread is blocked |
-| `apc`     | `QueueUserAPC2` (special user APC) / `QueueUserAPC` | With the suspended startup thread the DLL runs before the first instruction. On a running thread success requires the module to be listed under the EXACT injected full path (a pre-existing same-named module from another directory does not count; an already-correctly-loaded module from that path is accepted explicitly); the UTF-16 path block is freed only after a NEW module instance at that path is confirmed, otherwise it is retained (the APC may still run at a later alertable wait) |
-| `hijack`  | Thread-context hijack with a register-saving stub    | Only for a suspended startup thread or a stopped debug-event thread; a live running thread is refused. No new thread; the stub saves/restores GPRs, flags, XMM0-5 (x64) or XMM0-7 (x86) and the x87 control word, then jumps back. The path block is released once the stub has run; the stub page itself is freed only after the loader has verified the thread left it ( otherwise it is retained, never freed under a live thread ) |
+| `apc`     | `QueueUserAPC2` (special user APC) / `QueueUserAPC` | With the suspended startup thread the DLL runs before the first instruction; a deferred load is accepted only as a NEW module instance at the EXACT injected path (a pre-existing same-named module/main EXE from another directory never counts and its path block is never released while the APC may still run). On a running thread success requires the module to be listed under the EXACT injected full path (a pre-existing same-named module from another directory does not count; an already-correctly-loaded module from that path is accepted explicitly); the UTF-16 path block is freed only after a NEW module instance at that path is confirmed, otherwise it is retained (the APC may still run at a later alertable wait). The target's hard-error mode stays suppressed for ALL queued APC loads of a pass and is restored by the loader only after every completion stub reported (or the bounded wait timed out); a stub that never executes therefore cannot keep the suppression active forever |
+| `hijack`  | Thread-context hijack with a register-saving stub    | Only for a suspended startup thread or a stopped debug-event thread; a live running thread is refused. No new thread; the stub saves/restores GPRs, flags, XMM0-5 (x64) or XMM0-7 (x86) and the x87 control word, then jumps back. A deferred startup-thread hijack load is accepted only as a NEW module instance at the EXACT injected path; the path block is released once the stub has run; the stub page itself is freed only after the loader has verified the thread left it ( otherwise it is retained, never freed under a live thread ) |
 
 `--method` (INI `Method`) is honored by the `--debug` loop as well: `loadlib`
 and `nt` run as a pending remote thread, `apc` and `hijack` use the stopped
@@ -306,7 +317,12 @@ debug-event thread; `auto` walks the same fallback chain ( a definitive
 `LoadLibraryW` NULL also stops that chain immediately ). Before the first
 injection attempt the target's `SetErrorMode` is set to
 `SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX` so a modal "Bad Image"
-system dialog cannot block the remote `LoadLibraryW` thread.
+system dialog cannot block the remote `LoadLibraryW` thread. For a pass with
+several running-thread APC loads it stays suppressed until every queued
+completion stub reported that `LoadLibraryW` returned; a stub that never
+executed (classic `QueueUserAPC` on a thread without alertable waits) counts
+as not outstanding after the bounded wait, and the loader then restores the
+captured mode itself.
 
 For `apc` and `hijack` on a suspended startup thread the loader inserts a
 per-DLL startup gate: the APC path queues a small wait stub after the `LoadLibraryW`
@@ -387,9 +403,11 @@ SteamShim.Loader.exe <game.exe> [--inject <pattern>] [options]
 --pollms <ms>       Watch poll interval, 10..5000 (INI: PollMs)
 --linger <sec>      Follow-up after process exit (INI: Linger; default 5)
 --no-wait           Exit immediately after launch + injection (INI: NoWait).
-                    A direct [Misc] HideModule=true launch detaches at the
-                    same point unless watch/--inject, --debug or
-                    --remove-steam-appid is active.
+                    A direct launch whose effective shim configuration enables
+                    [Misc] HideModule=true (authoritative --ini-map, or the
+                    sidecar SteamShim.ini next to SteamShim.dll without a map)
+                    detaches at the same point unless watch/--inject, --debug
+                    or --remove-steam-appid is active.
 --show-console      Keep the loader console window visible (INI: ShowConsole;
                     default off: the console is hidden after the start)
 --ini-map <name>    Read the configuration from a named in-memory mapping
@@ -542,12 +560,27 @@ bootstrap removes the injected module from the PEB loader lists (the same
 effect as the shim's cloak); a non-hidden control must still fail the exact
 path verification, and a sibling whose bootstrap fails must still report
 exit code 4.
+Newer regression scenarios cover a direct deferred `--method=apc`/`hijack`
+launch whose DLL base name already exists as the target's main EXE (rejected
+by the exact-path new-instance proof, exit 4, no `Injected:` and no bootstrap
+call), the effective `HideModule` source for the automatic direct-launch
+detach (sidecar-only detaches, loader-INI-only with a non-hiding sidecar does
+not), and the multi-DLL running-thread APC error-mode lifecycle: the target
+stays suppressed while the second (broken) DLL is still being loaded, the
+loader restores the captured mode after every completion stub reported, and a
+classic `QueueUserAPC` that never executes is counted as not outstanding after
+the bounded wait instead of keeping the suppression active forever.
 The suite must be run **non-elevated**: with a real elevated token the trust
 policy correctly refuses the user-writable `artifacts\loader-dist` fixtures.
 Test-only hooks: `STEAMSHIM_LOADER_TEST_ELEVATED=1` forces the elevated policy
 on (never off), and `STEAMSHIM_LOADER_TEST_HIDDEN_MAP_NAME=<name>` redirects
 the per-process mapping name so the E2E suite can deterministically collide it
-with a pre-created mapping.
+with a pre-created mapping. `STEAMSHIM_LOADER_TEST_FORCE_CLASSIC_APC=1` makes
+the running-thread APC path use classic `QueueUserAPC` instead of
+`QueueUserAPC2`, so the suite can exercise an APC that is never delivered to a
+thread without alertable waits; `STEAMSHIM_LOADER_TEST_APC_THREAD_ID=<tid>`
+pins that APC to one exact target thread (used together with the test target's
+`-spinms` non-alertable CPU loop).
 `STEAMSHIM_LOADER_TEST_TRUSTED_USER=1` is the companion for elevated fixture
 tests: **only** while elevation is simulated on a token that is not actually
 elevated, it accepts the invoking user's SID as a trusted owner and ACE

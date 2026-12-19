@@ -163,6 +163,23 @@ internal sealed partial class RuntimeProtection
         return detected;
     }
 
+    private unsafe bool CheckAuditedExport(
+        CriticalExport export,
+        LoadedModule[] modules,
+        List<string> findings
+    )
+    {
+        nint address = export.Target.Module + (nint)export.Target.Rva;
+        string label = $"{export.RootDll}!{export.ExportName}";
+        ReadOnlySpan<byte> memory = new((void*)address, export.Target.Bytes.Length);
+        if (memory.SequenceEqual(export.Target.Bytes))
+            return false;
+        if (HookAudit.IsValveOverlayHook(address, modules, IsValveSignedModule, out _))
+            return false;
+        findings.Add($"inlineHook:{label}");
+        return true;
+    }
+
     private bool TryResolveCached(
         nint module,
         string name,

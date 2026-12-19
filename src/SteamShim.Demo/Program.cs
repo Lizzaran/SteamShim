@@ -241,15 +241,24 @@ internal static class Program
             ShimTest.TraceStartup(
                 $"runtime protection post-Steam complete: finding={files.ProtectionFinding ?? "none"}, failure={files.Failure ?? "none"}"
             );
-            if (!options.ShimTest && !ExposureAudit.SuppressedForFunctionalHarness)
+            if (!options.ShimTest)
             {
-                ExposureAuditResult audit = files.Passed
-                    ? ExposureAudit.RunAudit(files.Runtime)
-                    : ExposureAuditResult.NotRun($"integrity failed first ({files.Failure ?? "unknown"})");
-                files = files with { Checks = audit.Checks };
-                ShimTest.TraceStartup(
-                    $"exposure audit complete: passed={audit.Passed}, failed={audit.FailedCount}"
-                );
+                if (ExposureAudit.SuppressedForFunctionalHarness)
+                {
+                    ShimTest.TraceStartup("exposure audit skipped: functional harness suppression");
+                }
+                else
+                {
+                    ExposureAuditResult audit = files.Passed
+                        ? ExposureAudit.RunAudit(steam, files.Runtime)
+                        : ExposureAuditResult.NotRun(
+                            $"integrity failed first ({files.Failure ?? "unknown"})"
+                        );
+                    files = files with { Checks = audit.Checks };
+                    ShimTest.TraceStartup(
+                        $"exposure audit complete: passed={audit.Passed}, failed={audit.FailedCount}"
+                    );
+                }
             }
             if (!files.Passed)
                 steam.HaltIntegrity();

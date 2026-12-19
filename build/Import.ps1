@@ -64,6 +64,8 @@ try {
     )
     $cacheRoot = Join-Path $taskRoot 'artifacts/sdk-headers'
     $cacheTarget = Join-Path $cacheRoot $label
+    $generatedRoot = Join-Path $taskRoot 'src/SteamShim.Native/Generated'
+    $generationCache = Join-Path $taskRoot 'artifacts/work/generation-cache.json'
     $backupRoot = Join-Path ([IO.Path]::GetTempPath()) ("SteamShim import backup " + [guid]::NewGuid().ToString('N'))
     try {
         $null = New-Item -ItemType Directory -Path $backupRoot
@@ -78,6 +80,16 @@ try {
         $cacheExisted = Test-Path -LiteralPath $cacheTarget -PathType Container
         if ($cacheExisted) {
             Copy-Item -LiteralPath $cacheTarget -Destination (Join-Path $backupRoot 'cache') -Recurse -Force
+        }
+        # Generation runs before the verification stage and replaces the
+        # checked-in generated sources and the generation fingerprint cache.
+        $generatedExisted = Test-Path -LiteralPath $generatedRoot -PathType Container
+        if ($generatedExisted) {
+            Copy-Item -LiteralPath $generatedRoot -Destination (Join-Path $backupRoot 'Generated') -Recurse -Force
+        }
+        $generationCacheExisted = Test-Path -LiteralPath $generationCache -PathType Leaf
+        if ($generationCacheExisted) {
+            Copy-Item -LiteralPath $generationCache -Destination (Join-Path $backupRoot 'generation-cache.json') -Force
         }
         try {
             Invoke-Checked python $importArguments
@@ -105,6 +117,19 @@ try {
             }
             if ($cacheExisted) {
                 Copy-Item -LiteralPath (Join-Path $backupRoot 'cache') -Destination $cacheTarget -Recurse -Force
+            }
+            if (Test-Path -LiteralPath $generatedRoot) {
+                Remove-Item -LiteralPath $generatedRoot -Recurse -Force
+            }
+            if ($generatedExisted) {
+                Copy-Item -LiteralPath (Join-Path $backupRoot 'Generated') -Destination $generatedRoot -Recurse -Force
+            }
+            if (Test-Path -LiteralPath $generationCache) {
+                Remove-Item -LiteralPath $generationCache -Force
+            }
+            if ($generationCacheExisted) {
+                $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $generationCache)
+                Copy-Item -LiteralPath (Join-Path $backupRoot 'generation-cache.json') -Destination $generationCache -Force
             }
             throw
         }

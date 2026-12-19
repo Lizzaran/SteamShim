@@ -116,6 +116,40 @@ def write_archive_manifest(path, snapshots, headers=None):
     return data
 
 
+def interface_header(class_name, version, method):
+    return (
+        f'#define {class_name[1:].upper()}_INTERFACE_VERSION "{version}"\n\n'
+        f"class {class_name}\n{{\npublic:\n"
+        f"    virtual void {method}() = 0;\n}};\n"
+    )
+
+
+def write_empty_targets(path):
+    path.write_text(
+        json.dumps({"schema": "steamshim.struct-targets/1", "targets": []}) + "\n",
+        encoding="utf-8",
+    )
+
+
+def run_history(manifest, output, targets, extra_arguments=(), cache=None):
+    """Run the history tool with catalog involvement stubbed out."""
+    original_catalog = derive_abi_history.steam_catalog.load_all_methods
+    original_targets = derive_abi_history.STRUCT_TARGETS
+    derive_abi_history.steam_catalog.load_all_methods = lambda: ([], [])
+    derive_abi_history.STRUCT_TARGETS = targets
+    arguments = ["--manifest", str(manifest), "--output", str(output)]
+    if cache is not None:
+        arguments += ["--cache", str(cache)]
+    arguments += list(extra_arguments)
+    try:
+        with contextlib.redirect_stdout(io.StringIO()) as captured:
+            derive_abi_history.main(arguments)
+        return captured.getvalue()
+    finally:
+        derive_abi_history.steam_catalog.load_all_methods = original_catalog
+        derive_abi_history.STRUCT_TARGETS = original_targets
+
+
 def test_new_header_flow(temp):
     root = temp / "new-header"
     manifest = root / "sdk-sources.json"
@@ -151,9 +185,8 @@ public:
     require(summary["headers"] == len(TRACKED_HEADERS) + 1, summary)
     data = json.loads(manifest.read_text(encoding="utf-8"))
     require(
-        data["headers"]
-        == sorted(set(TRACKED_HEADERS) | {"isteamnewthing.h"}),
-        data["headers"],
+        data["headers"] == TRACKED_HEADERS,
+        "registration must not extend the manifest-level baseline headers",
     )
     entry = data["snapshots"][0]
     require(
@@ -531,6 +564,395 @@ public:
     require(not verify_output.exists(), "--download-only wrote history output")
 
 
+def test_snapshot_header_inventories(temp):
+    root = temp / "header-inventories"
+    root.mkdir(parents=True)
+    manifest = root / "sdk-sources.json"
+    cache = root / "cache"
+    targets = root / "struct-targets.json"
+    write_empty_targets(targets)
+    write_manifest(manifest, [])
+
+    sdk_one = root / "sdk-one"
+    write_sdk(sdk_one)
+    (sdk_one / "sdk/public/steam/isteamfirstnew.h").write_text(
+        interface_header("ISteamFirstNew", "SteamFirstNew001", "One"),
+        encoding="utf-8",
+    )
+    first = register_snapshot.register_snapshot(sdk_one, "local-one", manifest, cache)
+    require(first["headers"] == len(TRACKED_HEADERS) + 1, first)
+    data = json.loads(manifest.read_text(encoding="utf-8"))
+    require(data["headers"] == TRACKED_HEADERS, data["headers"])
+
+    # A second local SDK may contain a different set of new headers. The
+    # registration of the first snapshot must not have made its new header a
+    # manifest-level requirement.
+    sdk_two = root / "sdk-two"
+    write_sdk(sdk_two)
+    (sdk_two / "sdk/public/steam/isteamsecondnew.h").write_text(
+        interface_header("ISteamSecondNew", "SteamSecondNew001", "Two"),
+        encoding="utf-8",
+    )
+    second = register_snapshot.register_snapshot(sdk_two, "local-two", manifest, cache)
+    require(second["headers"] == len(TRACKED_HEADERS) + 1, second)
+    data = json.loads(manifest.read_text(encoding="utf-8"))
+    require(data["headers"] == TRACKED_HEADERS, data["headers"])
+    entries = {entry["label"]: entry for entry in data["snapshots"]}
+    require(
+        entries["local-one"]["headers"]
+        == sorted(set(TRACKED_HEADERS) | {"isteamfirstnew.h"}),
+        entries["local-one"],
+    )
+    require(
+        entries["local-two"]["headers"]
+        == sorted(set(TRACKED_HEADERS) | {"isteamsecondnew.h"}),
+        entries["local-two"],
+    )
+
+    history_output = root / "history.json"
+    run_history(
+        manifest,
+        history_output,
+        targets,
+        extra_arguments=["--download"],
+        cache=cache,
+    )
+    history = json.loads(history_output.read_text(encoding="utf-8"))
+    sources = {
+        source["label"]: sorted(source["headers"])
+        for source in history["sources"]
+    }
+    require(
+        sources["local-one"] == entries["local-one"]["headers"],
+        sources,
+    )
+    require(
+        sources["local-two"] == entries["local-two"]["headers"],
+        sources,
+    )
+    require(
+        "ISteamFirstNew" in history["interfaces"]
+        and "ISteamSecondNew" in history["interfaces"],
+        history["interfaces"].keys(),
+    )
+
+    # A one-off --snapshot may contain only the headers it needs; baseline
+    # headers absent from that directory are not required.
+    partial_manifest = root / "partial-sources.json"
+    write_manifest(partial_manifest, [])
+    partial_sdk = root / "partial-sdk"
+    partial_directory = partial_sdk / "public" / "steam"
+    partial_directory.mkdir(parents=True)
+    (partial_directory / "isteamlocal.h").write_text(HEADER, encoding="utf-8")
+    (partial_directory / "isteampartial.h").write_text(
+        interface_header("ISteamPartial", "SteamPartial001", "Partial"),
+        encoding="utf-8",
+    )
+    partial_history = root / "partial-history.json"
+    run_history(
+        partial_manifest,
+        partial_history,
+        targets,
+        extra_arguments=["--snapshot", f"partial={partial_sdk}"],
+    )
+    partial = json.loads(partial_history.read_text(encoding="utf-8"))
+    require(
+        sorted(partial["sources"][0]["headers"])
+        == ["isteamlocal.h", "isteampartial.h"],
+        partial["sources"],
+    )
+    require(
+        "ISteamTest" in partial["interfaces"]
+        and "ISteamPartial" in partial["interfaces"],
+        partial["interfaces"].keys(),
+    )
+
+    # A persisted partial snapshot uses the same per-snapshot header set while
+    # leaving the manifest baseline unchanged.
+    partial_register_manifest = root / "partial-register-sources.json"
+    write_manifest(partial_register_manifest, [])
+    partial_register_sdk = root / "partial-register-sdk"
+    partial_register_directory = partial_register_sdk / "public" / "steam"
+    partial_register_directory.mkdir(parents=True)
+    (partial_register_directory / "isteamlocal.h").write_text(
+        HEADER, encoding="utf-8"
+    )
+    (partial_register_directory / "isteampartialtwo.h").write_text(
+        interface_header("ISteamPartialTwo", "SteamPartialTwo001", "Two"),
+        encoding="utf-8",
+    )
+    partial_cache = root / "partial-cache"
+    partial_summary = register_snapshot.register_snapshot(
+        partial_register_sdk,
+        "partial-local",
+        partial_register_manifest,
+        partial_cache,
+        partial=True,
+    )
+    require(
+        partial_summary["headers"] == 2 and partial_summary["partial"],
+        partial_summary,
+    )
+    partial_data = json.loads(
+        partial_register_manifest.read_text(encoding="utf-8")
+    )
+    require(partial_data["headers"] == TRACKED_HEADERS, partial_data["headers"])
+    require(
+        partial_data["snapshots"][0]["headers"]
+        == ["isteamlocal.h", "isteampartialtwo.h"],
+        partial_data["snapshots"],
+    )
+    expect_error(
+        lambda: register_snapshot.register_snapshot(
+            partial_register_sdk,
+            "full-local",
+            partial_register_manifest,
+            partial_cache,
+        ),
+        "missing tracked headers",
+    )
+    require(
+        not (partial_cache / "full-local").exists(),
+        "a rejected full snapshot created a cache directory",
+    )
+
+
+def test_invalid_discovered_headers(temp):
+    root = temp / "invalid-headers"
+    root.mkdir(parents=True)
+    manifest = root / "sdk-sources.json"
+    cache = root / "cache"
+    write_manifest(manifest, [])
+    sdk = root / "sdk"
+    write_sdk(sdk)
+    header_directory = sdk / "sdk" / "public" / "steam"
+    manifest_before = manifest.read_bytes()
+
+    for invalid_name in ("isteamuser copy.h", "isteam..h"):
+        stray = header_directory / invalid_name
+        stray.write_text("// stray header\n", encoding="utf-8")
+        expect_error(
+            lambda: register_snapshot.register_snapshot(
+                sdk, "invalid", manifest, cache
+            ),
+            "invalid header name",
+        )
+        expect_error(
+            lambda: register_snapshot.register_snapshot(
+                sdk, "invalid", manifest, cache, dry_run=True
+            ),
+            "invalid header name",
+        )
+        require(
+            manifest.read_bytes() == manifest_before,
+            "invalid discovered header changed the manifest",
+        )
+        require(
+            not (cache / "invalid").exists(),
+            "invalid discovered header created a cache directory",
+        )
+        stray.unlink()
+
+    snapshot_manifest = root / "snapshot-sources.json"
+    write_manifest(snapshot_manifest, [])
+    partial_sdk = root / "snapshot-sdk"
+    partial_directory = partial_sdk / "public" / "steam"
+    partial_directory.mkdir(parents=True)
+    (partial_directory / "isteamlocal.h").write_text(HEADER, encoding="utf-8")
+    (partial_directory / "isteamuser copy.h").write_text(
+        "// stray header\n", encoding="utf-8"
+    )
+    expect_source_error(
+        lambda: derive_abi_history.main(
+            [
+                "--manifest",
+                str(snapshot_manifest),
+                "--output",
+                str(root / "snapshot-history.json"),
+                "--snapshot",
+                f"adhoc={partial_sdk}",
+            ]
+        ),
+        "invalid header name",
+    )
+    require(
+        not (root / "snapshot-history.json").exists(),
+        "invalid --snapshot header wrote history output",
+    )
+
+    headers_root = root / "headers-root"
+    archive_directory = headers_root / "1.0"
+    archive_directory.mkdir(parents=True)
+    (archive_directory / "isteamlocal.h").write_text(HEADER, encoding="utf-8")
+    (archive_directory / "isteam..h").write_text(
+        "// stray header\n", encoding="utf-8"
+    )
+    expect_source_error(
+        lambda: derive_abi_history.main(
+            [
+                "--manifest",
+                str(snapshot_manifest),
+                "--output",
+                str(root / "root-history.json"),
+                "--headers-root",
+                str(headers_root),
+            ]
+        ),
+        "invalid header name",
+    )
+    require(
+        not (root / "root-history.json").exists(),
+        "invalid --headers-root header wrote history output",
+    )
+
+    archive_entry = {
+        "label": "archive",
+        "commit": "a" * 40,
+        "headers": ["isteamtest.h"],
+        "files": {"isteamtest.h": steam_sdk.header_digest(HEADER)},
+    }
+    invalid_cache = root / "invalid-cache" / "archive"
+    invalid_cache.mkdir(parents=True)
+    (invalid_cache / "isteamtest.h").write_text(HEADER, encoding="utf-8")
+    (invalid_cache / "isteam..h").write_text(
+        "// stray header\n", encoding="utf-8"
+    )
+    expect_source_error(
+        lambda: steam_sources.verify_cached_snapshot(
+            "archive",
+            invalid_cache,
+            {"headers": ["isteamtest.h"], "snapshots": [archive_entry]},
+            archive_entry,
+        ),
+        "invalid header name",
+    )
+
+    import_sdk = root / "import-sdk"
+    import_directory = import_sdk / "public" / "steam"
+    import_directory.mkdir(parents=True)
+    (import_directory / "isteamlocal.h").write_text(HEADER, encoding="utf-8")
+    (import_directory / "isteamuser copy.h").write_text(
+        "// stray header\n", encoding="utf-8"
+    )
+    expect_source_error(
+        lambda: import_catalog.main(
+            [
+                "--sdk",
+                str(import_sdk),
+                "--output",
+                str(root / "imported.json"),
+                "--include-new-families",
+            ]
+        ),
+        "invalid header name",
+    )
+    require(
+        not (root / "imported.json").exists(),
+        "invalid discovered header wrote imported catalog output",
+    )
+
+
+def test_download_only_skips_local_snapshots(temp):
+    root = temp / "download-only-local"
+    root.mkdir(parents=True)
+    manifest_path = root / "sdk-sources.json"
+    cache = root / "sdk-headers"
+    output = root / "history.json"
+    digest = steam_sdk.header_digest(HEADER)
+    local_entry = {
+        "label": "local-x",
+        "local": True,
+        "headers": ["isteamtest.h"],
+        "files": {"isteamtest.h": digest},
+    }
+    write_archive_manifest(manifest_path, [local_entry], headers=["isteamtest.h"])
+
+    # An empty cache with only a local manifest entry must not fail Verify.
+    with contextlib.redirect_stdout(io.StringIO()) as captured:
+        derive_abi_history.main(
+            [
+                "--manifest",
+                str(manifest_path),
+                "--cache",
+                str(cache),
+                "--output",
+                str(output),
+                "--download-only",
+            ]
+        )
+    require(not output.exists(), "--download-only wrote history output")
+    require("Verified 0" in captured.getvalue(), captured.getvalue())
+    require(
+        "local-x" in captured.getvalue() and "skipped" in captured.getvalue(),
+        captured.getvalue(),
+    )
+    require(not cache.exists(), "download-only created a cache directory for a local snapshot")
+
+    archive_entry = {
+        "label": "archive",
+        "commit": "a" * 40,
+        "headers": ["isteamtest.h"],
+        "files": {"isteamtest.h": digest},
+    }
+    write_archive_manifest(
+        manifest_path,
+        [archive_entry, local_entry],
+        headers=["isteamtest.h"],
+    )
+    archive_cache = cache / "archive"
+    archive_cache.mkdir(parents=True)
+    (archive_cache / "isteamtest.h").write_text(HEADER, encoding="utf-8")
+    steam_sources.write_snapshot_metadata(
+        archive_cache,
+        steam_sources.build_snapshot_metadata(
+            "archive", "a" * 40, False, {"isteamtest.h": digest}
+        ),
+    )
+    with contextlib.redirect_stdout(io.StringIO()) as captured:
+        derive_abi_history.main(
+            [
+                "--manifest",
+                str(manifest_path),
+                "--cache",
+                str(cache),
+                "--output",
+                str(output),
+                "--download-only",
+            ]
+        )
+    require("Verified 1" in captured.getvalue(), captured.getvalue())
+    require("local-x" in captured.getvalue(), captured.getvalue())
+
+    # Local entries are outside the download-only verification pass, even
+    # when their cache happens to exist on this machine.
+    local_cache = cache / "local-x"
+    local_cache.mkdir(parents=True)
+    (local_cache / "isteamtest.h").write_text(HEADER, encoding="utf-8")
+    steam_sources.write_snapshot_metadata(
+        local_cache,
+        steam_sources.build_snapshot_metadata(
+            "local-x", None, True, {"isteamtest.h": digest}
+        ),
+    )
+    with contextlib.redirect_stdout(io.StringIO()) as captured:
+        derive_abi_history.main(
+            [
+                "--manifest",
+                str(manifest_path),
+                "--cache",
+                str(cache),
+                "--output",
+                str(output),
+                "--download-only",
+            ]
+        )
+    require("Verified 1" in captured.getvalue(), captured.getvalue())
+    require(
+        "local-x" in captured.getvalue() and "skipped" in captured.getvalue(),
+        captured.getvalue(),
+    )
+
+
 def test_register_rollback(temp):
     root = temp / "rollback"
     root.mkdir(parents=True)
@@ -606,6 +1028,9 @@ def main():
         temp = Path(directory)
         test_new_header_flow(temp)
         test_cache_integrity_and_downloads(temp)
+        test_snapshot_header_inventories(temp)
+        test_invalid_discovered_headers(temp)
+        test_download_only_skips_local_snapshots(temp)
         test_register_rollback(temp)
         manifest = temp / "sdk-sources.json"
         cache = temp / "sdk-headers"
@@ -747,7 +1172,10 @@ def main():
             history["interfaces"],
         )
 
-    print("PASS: persisted local SDK snapshot registration and history inclusion checks")
+    print(
+        "PASS: SDK snapshot registration, header-set, validation, "
+        "download-only and history inclusion checks"
+    )
 
 
 if __name__ == "__main__":

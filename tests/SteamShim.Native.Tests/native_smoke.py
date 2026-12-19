@@ -206,7 +206,10 @@ try:
     kernel.LoadLibraryExW.restype = c.c_void_p
     kernel.LoadLibraryExA.argtypes = [c.c_char_p, c.c_void_p, c.c_uint32]
     kernel.LoadLibraryExA.restype = c.c_void_p
+    kernel.FreeLibrary.argtypes = [c.c_void_p]
+    kernel.FreeLibrary.restype = c.c_int
     shim = library._handle
+    redirected = []
     for label, loaded in [
         ("W", kernel.LoadLibraryW(mock)),
         ("A", kernel.LoadLibraryA(mock.encode("mbcs"))),
@@ -219,6 +222,20 @@ try:
             loaded == shim,
             "resolved original-client path redirects via LoadLibrary" + label,
         )
+        redirected.append((label, loaded))
+    for label, loaded in redirected:
+        check(
+            kernel.FreeLibrary(loaded) != 0,
+            "each redirected handle carries its own loader reference" + label,
+        )
+    # The permanent pin is independent of HideModule: releasing the initial
+    # load reference must leave the shim mapped in both modes, so the rest of
+    # this run keeps exercising the mapped image.
+    check(kernel.FreeLibrary(shim) != 0, "initial shim load reference released")
+    check(
+        kernel.GetProcAddress(c.c_void_p(shim), c.c_void_p(8)) != 0,
+        "the permanent pin keeps the shim mapped after the initial reference is released",
+    )
     check(
         kernel.LoadLibraryW(str(folder / "missing" / "steamclient64.dll")) in (None, 0),
         "a non-matching steamclient path is not redirected to the shim",

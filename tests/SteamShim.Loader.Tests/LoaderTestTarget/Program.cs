@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.IO.MemoryMappedFiles;
 using System.Runtime.InteropServices;
@@ -14,6 +15,9 @@ internal static class Program
     [DllImport("kernel32.dll")]
     private static extern uint SetErrorMode(uint mode);
 
+    [DllImport("kernel32.dll")]
+    private static extern uint GetCurrentThreadId();
+
     private static int Main(string[] args)
     {
         string dir = Path.Combine(Path.GetTempPath(), "SteamShim.Loader.Tests");
@@ -29,7 +33,9 @@ internal static class Program
         // known non-zero previous mode ); the final marker is refreshed
         // continuously so tests can read the settled value while the target is
         // still alive.
-        if (Environment.GetEnvironmentVariable("LOADERTEST_TRACK_ERRORMODE") == "1")
+        bool trackErrorMode = Environment.GetEnvironmentVariable("LOADERTEST_TRACK_ERRORMODE") == "1";
+        int spinMs = ParseMillisecondsArg(args, "-spinms=");
+        if (trackErrorMode)
         {
             WriteErrorModeMarker(dir, "initial", GetErrorMode());
             string? errorModeArg = Array.Find(args, a =>
@@ -52,25 +58,50 @@ internal static class Program
                     SetErrorMode(parsed);
                 }
             }
-            var tracker = new Thread(() =>
+            if (spinMs <= 0)
             {
-                while (true)
+                var tracker = new Thread(() =>
                 {
-                    try
+                    while (true)
                     {
-                        WriteErrorModeMarker(dir, "final", GetErrorMode());
+                        try
+                        {
+                            WriteErrorModeMarker(dir, "final", GetErrorMode());
+                        }
+                        catch
+                        {
+                            // Marker directory removed/blocked: keep the target alive.
+                        }
+                        Thread.Sleep(25);
                     }
-                    catch
-                    {
-                        // Marker directory removed/blocked: keep the target alive.
-                    }
-                    Thread.Sleep(25);
-                }
-            })
+                })
+                {
+                    IsBackground = true,
+                };
+                tracker.Start();
+            }
+        }
+
+        // -spinms keeps the main thread in a non-alertable CPU loop. A classic
+        // QueueUserAPC is never delivered there; the spin ends with a final
+        // error-mode snapshot instead of a background tracker thread, so a
+        // loader under test can be observed restoring the target's mode.
+        if (spinMs > 0)
+        {
+            File.WriteAllText(
+                Path.Combine(dir, $"spintid_{Environment.ProcessId}.txt"),
+                GetCurrentThreadId().ToString(CultureInfo.InvariantCulture)
+            );
+            var spin = Stopwatch.StartNew();
+            while (spin.ElapsedMilliseconds < spinMs)
             {
-                IsBackground = true,
-            };
-            tracker.Start();
+                Thread.SpinWait(2000);
+            }
+            if (trackErrorMode)
+            {
+                WriteErrorModeMarker(dir, "final", GetErrorMode());
+            }
+            return 0;
         }
 
         if (Environment.GetEnvironmentVariable("LOADERTEST_CONSUME_MAP") == "1")
@@ -112,6 +143,27 @@ internal static class Program
             lifetimeMs = configuredLifetime;
         }
         Thread.Sleep(lifetimeMs);
+        return 0;
+    }
+
+    private static int ParseMillisecondsArg(string[] args, string prefix)
+    {
+        foreach (string arg in args)
+        {
+            if (
+                arg.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                && int.TryParse(
+                    arg[prefix.Length..],
+                    NumberStyles.Integer,
+                    CultureInfo.InvariantCulture,
+                    out int value
+                )
+                && value > 0
+            )
+            {
+                return value;
+            }
+        }
         return 0;
     }
 

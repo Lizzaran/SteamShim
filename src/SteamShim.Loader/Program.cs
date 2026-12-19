@@ -479,12 +479,34 @@ internal static unsafe partial class Program
         }
         bool direct = o.InjectsStartedExe(exe) && !skipRoot;
         bool watch = o.InjectNames.Count > 0;
+        string? shimDll = dlls.FirstOrDefault(d =>
+            string.Equals(Path.GetFileName(d), "SteamShim.dll", StringComparison.OrdinalIgnoreCase)
+        );
+        // Effective [Misc] HideModule - the SAME source the shim itself reads:
+        // an explicit configuration map is authoritative; without a map the
+        // shim reads its own sidecar SteamShim.ini next to SteamShim.dll ( the
+        // loader's own INI is a different configuration then ). Early cloak and
+        // the automatic direct-launch detach both use this one decision, so a
+        // loader-INI-only HideModule neither cloaks nor detaches and a
+        // sidecar-only HideModule does both.
+        bool effectiveHideModule = o.IniMapName is not null
+            ? o.HideModule
+            : shimDll is not null && ShimConfigHidesModule(shimDll, log);
+        if (o.IniMapName is null && o.HideModule && !effectiveHideModule)
+        {
+            log.Detail(
+                "HideModule: the loader's own [Misc] HideModule=true is not used without --ini-map - the "
+                    + "shim sidecar SteamShim.ini next to SteamShim.dll is authoritative (no early cloak or "
+                    + "auto-detach without it)."
+            );
+        }
         // HideModule direct launches already hide the shim and its map; do not
         // leave the loader process visible for the rest of the game session.
         // Watch/debug need the loader for later injections, and a deferred
         // steam_appid removal needs it to restore the file when the target
         // exits.
-        bool detachAfterInjection = o.HideModule && direct && !watch && !o.DebugFollow && !o.RemoveSteamAppId;
+        bool detachAfterInjection =
+            effectiveHideModule && direct && !watch && !o.DebugFollow && !o.RemoveSteamAppId;
 
         // Direct launches of SteamShim.dll use the module's own initializer
         // bootstrap. The loader announces itself through a readiness event so
@@ -500,9 +522,7 @@ internal static unsafe partial class Program
             && IntPtr.Size == 8
             && IsLoaderSelfBootstrapName(o.BootstrapName)
             && !(Environment.GetEnvironmentVariable("STEAMSHIM_DISABLE_SELF_BOOTSTRAP") is "1" or "true")
-            && dlls.Any(d =>
-                string.Equals(Path.GetFileName(d), "SteamShim.dll", StringComparison.OrdinalIgnoreCase)
-            );
+            && shimDll is not null;
         IntPtr readyEvent = IntPtr.Zero;
         bool steamEnvironmentSet = false;
         if (selfBootstrapTarget)
@@ -514,24 +534,15 @@ internal static unsafe partial class Program
                 inject.ReadyEvent = readyEvent;
                 Environment.SetEnvironmentVariable("STEAMSHIM_READY_EVENT", readyEventName);
                 steamEnvironmentSet = true;
-                string? shimDll = dlls.FirstOrDefault(d =>
-                    string.Equals(Path.GetFileName(d), "SteamShim.dll", StringComparison.OrdinalIgnoreCase)
-                );
-                if (shimDll is not null)
+                // The effective configuration source decides: an explicit map is
+                // the shim's complete configuration and wins over any sidecar next
+                // to the DLL; without a map the shim reads its sidecar
+                // (trust-validated when elevated).
+                if (effectiveHideModule)
                 {
-                    // The effective configuration source decides: an explicit
-                    // map is the shim's complete configuration and wins over any
-                    // sidecar next to the DLL; without a map the shim reads its
-                    // sidecar (trust-validated when elevated).
-                    bool hides = o.IniMapName is not null
-                        ? o.HideModule
-                        : ShimConfigHidesModule(shimDll, log);
-                    if (hides)
-                    {
-                        // The shim then hides itself from the module initializer,
-                        // before the first game instruction.
-                        Environment.SetEnvironmentVariable("STEAMSHIM_EARLY_CLOAK", "1");
-                    }
+                    // The shim then hides itself from the module initializer,
+                    // before the first game instruction.
+                    Environment.SetEnvironmentVariable("STEAMSHIM_EARLY_CLOAK", "1");
                 }
             }
             else

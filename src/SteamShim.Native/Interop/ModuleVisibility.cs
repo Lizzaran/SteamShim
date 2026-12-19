@@ -25,6 +25,22 @@ public static unsafe partial class Native
     }
 
     private const uint ModuleHandlePin = 0x00000001;
+    private const int ModulePinnedState = 1;
+    private static int modulePinState;
+
+    /// <summary>
+    /// Test seam: runs instead of the loader pin query. Returning false
+    /// simulates a pin failure through the production error path. Production
+    /// never sets it.
+    /// </summary>
+    internal static Func<bool>? PinModuleOperation { get; set; }
+
+    /// <summary>
+    /// True once the process-lifetime pin reference is held. The pin is
+    /// independent of HideModule; a failed attempt leaves this false so the
+    /// cloak orchestration can refuse to hide the module.
+    /// </summary>
+    internal static bool ModulePinHeld => Volatile.Read(ref modulePinState) == ModulePinnedState;
 
     /// <summary>
     /// Shared PEB walk: finds this module's entry in the loader's
@@ -72,24 +88,54 @@ public static unsafe partial class Native
     /// Pins a module in memory before it leaves the loader lists. A hidden
     /// module can no longer be found by name, so a later LoadLibrary redirect
     /// must hand out the already loaded handle; pinning keeps that handle
-    /// alive even if the game later calls FreeLibrary on it. A failure throws
-    /// so the cloak orchestration can record this aspect as failed and still
-    /// run the PEB-hide aspect ( and keep the attach alive ).
+    /// alive even if the game later calls FreeLibrary on it. The pin is taken
+    /// once per process and is independent of HideModule: the default
+    /// configuration also needs a permanent reference. A failure throws so
+    /// the attach can record it; PEB hiding is skipped while no pin is held.
+    /// A racing first caller can take an extra permanent reference; that is
+    /// harmless and avoids holding a managed lock around the loader call.
     /// </summary>
     internal static void PinModule()
     {
-        if (
-            !GetModuleHandleExW(
+        if (Volatile.Read(ref modulePinState) == ModulePinnedState)
+        {
+            return;
+        }
+
+        var pinned = PinModuleOperation is { } operation
+            ? operation()
+            : GetModuleHandleExW(
                 ModuleHandlePin | ModuleHandleFromAddress,
                 (nint)(delegate* unmanaged[Cdecl]<nint>)&SteamShimExport,
                 out _
-            )
-        )
+            );
+        if (!pinned)
         {
             throw new IOException(
                 $"Module pinning failed (Win32 {Marshal.GetLastWin32Error()}); "
                     + "the module stays loadable only while references exist."
             );
+        }
+
+        Volatile.Write(ref modulePinState, ModulePinnedState);
+        DebugLog("Module pinned permanently (loader reference independent of HideModule).");
+    }
+
+    /// <summary>
+    /// Attach-time permanent pin. Pin failure is recorded and swallowed so
+    /// the emulation still starts; the cloak orchestration retries the pin
+    /// and refuses to hide the module while it is not held.
+    /// </summary>
+    internal static void PinModuleForAttach()
+    {
+        try
+        {
+            PinModule();
+        }
+        catch (Exception error)
+        {
+            DebugLog($"Attach: permanent module pin failed ({error.Message}); continuing without a pin.");
+            RecordError(error);
         }
     }
 

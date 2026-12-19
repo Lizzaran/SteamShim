@@ -353,7 +353,10 @@ internal sealed partial class RuntimeProtection
     /// Exposure audit for the loader-redirection hooks that the normal
     /// protection check intentionally does not include. The shim needs these
     /// hooks, so finding them must not fail a normal run; the demo reports them
-    /// separately as the exposure.hooks check.
+    /// separately as the exposure.hooks check. Hooks owned by Steam's overlay
+    /// renderer or client (the jump target is in a loaded, Valve-signed module)
+    /// are not shim findings; shim hooks, private trampolines, other detours and
+    /// unbacked targets remain findings.
     /// </summary>
     internal (string Status, string? Finding) AuditHooks()
     {
@@ -408,7 +411,7 @@ internal sealed partial class RuntimeProtection
                 findings.Add($"exportSetup:{dll}!{name}:{error}");
                 continue;
             }
-            if (CheckCriticalExports([new CriticalExport(dll, name, target)], findings))
+            if (CheckAuditedExport(new CriticalExport(dll, name, target), modules, findings))
                 detected = true;
         }
 
@@ -418,6 +421,13 @@ internal sealed partial class RuntimeProtection
             : "clear";
         return (status, status == "clear" ? null : Compact(findings));
     }
+
+    // Steam's own overlay renderer hooks LoadLibrary* and can hook the registry
+    // queries too. Only a hook that transfers control into a loaded, Valve-signed
+    // overlay/client module is ignored; shim hooks, private trampolines and
+    // other detours stay findings.
+    private bool IsValveSignedModule(string path) =>
+        signatures.Get(path) == "valid" && ExposureAudit.IsValvePublisher(SignatureVerifier.Publisher(path));
 
     private (string Status, string? Finding) CheckCodeIntegrity(LoadedModule[] modules)
     {

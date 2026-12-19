@@ -26,7 +26,7 @@ import steam_sources
 
 
 def discover_headers(directory):
-    return steam_sdk.discover_headers(directory)
+    return steam_sources.discover_headers(directory, f"SDK directory {directory}")
 
 
 def known_handler_index(base_methods, imported_document, replaced_interfaces):

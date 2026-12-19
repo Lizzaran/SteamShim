@@ -25,6 +25,17 @@ $expectedChecks = @(
     'callbacks.api-results', 'callbacks.local-events'
 )
 
+# The default normal-run audit: twelve exposure checks plus the two detection
+# checks. Live scenarios that run without the suppression switch must report
+# exactly this set under integrity.checks.
+$expectedAuditChecks = @(
+    'exposure.client-signature', 'exposure.interface-origin', 'exposure.client-exports',
+    'exposure.client-handle', 'exposure.client-path-env', 'exposure.registry-redirect',
+    'exposure.hidden-image', 'exposure.hooks', 'exposure.overlay-thread',
+    'exposure.local-artifacts', 'exposure.steam-app-id', 'exposure.loader',
+    'detection.environment', 'detection.ini-map'
+)
+
 $demoX64Files = @(
     'SteamShim.Demo.exe', 'SteamShim.Demo.exe.sha256', 'SteamShim.Demo.exe.sig',
     'steam_api64.dll', 'raylib.dll', 'steam_appid.txt'
@@ -104,6 +115,15 @@ function Wait-ForDemoExit([string] $Root, [int] $TimeoutMs) {
     return $false
 }
 
+function Set-ExposureAuditSuppression {
+    param(
+        [Diagnostics.ProcessStartInfo] $StartInfo,
+        [string] $Reason = 'functional harness'
+    )
+    $StartInfo.Environment['STEAMSHIM_TEST_NO_EXPOSURE_AUDIT'] = '1'
+    Write-Host "  exposure audit: skipped (STEAMSHIM_TEST_NO_EXPOSURE_AUDIT=1; $Reason)"
+}
+
 function Start-CapturedProcess {
     param(
         [string] $FilePath,
@@ -112,7 +132,9 @@ function Start-CapturedProcess {
         [string] $TracePath,
         [int] $TimeoutMs = 30000,
         [string] $DebugPath = '',
-        [switch] $SkipTestEnvironment
+        [switch] $SkipTestEnvironment,
+        [switch] $SuppressExposureAudit,
+        [switch] $CleanExposureEnvironment
     )
     $psi = [Diagnostics.ProcessStartInfo]::new($FilePath)
     foreach ($argument in $Arguments) { $psi.ArgumentList.Add($argument) }
@@ -120,18 +142,29 @@ function Start-CapturedProcess {
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
     $psi.WorkingDirectory = $WorkingDirectory
-    # Functional harness: exercise shim/demo behavior, not the exposure audit.
-    $psi.Environment['STEAMSHIM_TEST_NO_EXPOSURE_AUDIT'] = '1'
-    if (!$SkipTestEnvironment) {
+    # The test controls suppression explicitly; never inherit it from the
+    # caller's shell, and never inherit stale handshake markers.
+    foreach ($name in @('STEAMSHIM_DISABLE_SELF_BOOTSTRAP', 'STEAMSHIM_READY_EVENT', 'STEAMSHIM_EARLY_CLOAK', 'STEAMSHIM_TEST_NO_EXPOSURE_AUDIT')) {
+        $psi.Environment.Remove($name) | Out-Null
+    }
+    if ($CleanExposureEnvironment) {
+        # Audit scenarios need an environment free of product-named
+        # instrumentation, including variables inherited from the caller.
+        foreach ($name in @($psi.Environment.Keys)) {
+            if ($name -like 'STEAMSHIM_*' -or $name -like 'SHIM_*' -or
+                $name -in @('SteamAppId', 'SteamGameId', 'SteamOverlayGameId')) {
+                $psi.Environment.Remove($name) | Out-Null
+            }
+        }
+    }
+    if ($SuppressExposureAudit) {
+        Set-ExposureAuditSuppression $psi 'functional harness'
+    }
+    if (!$SkipTestEnvironment -and !$CleanExposureEnvironment) {
         $psi.Environment['STEAMSHIM_QUIET'] = '1'
         $psi.Environment['SHIM_TEST_LOG'] = $TracePath
     }
     if ($DebugPath) { $psi.Environment['SHIM_DEBUG_LOG'] = $DebugPath }
-    # The test controls the loader's own bootstrap path; never inherit a stale
-    # diagnostic switch from the caller's shell.
-    foreach ($name in @('STEAMSHIM_DISABLE_SELF_BOOTSTRAP', 'STEAMSHIM_READY_EVENT', 'STEAMSHIM_EARLY_CLOAK')) {
-        $psi.Environment.Remove($name) | Out-Null
-    }
     $process = [Diagnostics.Process]::Start($psi)
     $outTask = $process.StandardOutput.ReadToEndAsync()
     $errTask = $process.StandardError.ReadToEndAsync()

@@ -6,6 +6,11 @@ the names from the PE export name table, so consumers resolve the API by the
 pinned ordinals below. ``tests/SteamShim.Overlay.Tests/verify_overlay_exports.py``
 independently checks the final image.
 
+The raw export set depends on the build configuration: Debug NativeAOT images
+also export the debugger contract marker ( ``DotNetRuntimeContractDescriptor`` ).
+Release images must not contain it. The marker is never exposed by the final
+image in either configuration; only the pinned overlay ordinals remain.
+
 Works for both x64 (PE32+) and x86 (PE32).
 """
 
@@ -30,18 +35,26 @@ PINNED_ORDINALS = {
     "OverlayRuntime_StartRenderer": 7,
 }
 
+DEBUG_ONLY_EXPORTS = frozenset({"DotNetRuntimeContractDescriptor"})
 
-def finalize(source, destination):
+
+def finalize(source, destination, configuration="Release"):
+    if configuration not in ("Debug", "Release"):
+        raise ValueError(f"Unsupported build configuration {configuration!r}.")
     data = bytearray(source.read_bytes())
     p = PE(data)
     exports = p.exports()
     expected = set(PINNED_ORDINALS)
-    if set(exports) != expected:
-        missing = sorted(expected - set(exports))
-        unexpected = sorted(set(exports) - expected)
+    allowed_extra = (
+        set(DEBUG_ONLY_EXPORTS) if configuration == "Debug" else set()
+    )
+    missing = sorted(expected - set(exports))
+    unexpected = sorted(set(exports) - expected - allowed_extra)
+    if missing or unexpected:
         raise ValueError(
             f"Overlay export set mismatch (missing={missing}, unexpected={unexpected})."
         )
+    extra_names = sorted(set(exports) - expected)
 
     rva, _size = p.directory(0)
     o = p.off(rva)
@@ -56,7 +69,10 @@ def finalize(source, destination):
             f"EAT has {nfunc} entries but pinned ordinals need {required}."
         )
     old_ordinals = p.export_ordinals()
-    if set(old_ordinals) != set(PINNED_ORDINALS.values()):
+    exported_ordinals = {
+        ordinal for ordinal, _address in exports.values()
+    }
+    if set(old_ordinals) != exported_ordinals:
         raise ValueError(
             f"Unexpected existing ordinal set: {sorted(old_ordinals)}."
         )
@@ -89,6 +105,8 @@ def finalize(source, destination):
         "bits": p.bits,
         "export_names": 0,
         "export_functions": len(final_ordinals),
+        "configuration": configuration,
+        "removed_exports": extra_names,
         "pinned_ordinals": {
             name: ordinal for name, ordinal in sorted(
                 PINNED_ORDINALS.items(), key=lambda item: item[1]
@@ -101,10 +119,16 @@ def finalize(source, destination):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--configuration",
+        choices=("Debug", "Release"),
+        default="Release",
+        help="Build configuration the source image was published with",
+    )
     parser.add_argument("source", type=Path)
     parser.add_argument("destination", type=Path)
     args = parser.parse_args()
-    finalize(args.source, args.destination)
+    finalize(args.source, args.destination, args.configuration)
 
 
 if __name__ == "__main__":

@@ -147,7 +147,12 @@ def download_headers(manifest, cache, warnings):
     ) in plans:
         files = {}
         effective_headers = sorted(
-            set(headers) | set(steam_sdk.discover_headers(directory))
+            set(headers)
+            | set(
+                steam_sources.discover_headers(
+                    directory, f"{label}: cached header"
+                )
+            )
         )
         for name in effective_headers:
             target = directory / name
@@ -474,7 +479,9 @@ def main(argv=None):
                 if entry is not None
                 else manifest["headers"]
             )
-            discovered = steam_sdk.discover_headers(directory)
+            discovered = steam_sources.discover_headers(
+                directory, f"{directory.name}: archive header"
+            )
             header_names = sorted(set(base) | set(discovered))
             snapshots.append(
                 (
@@ -487,15 +494,22 @@ def main(argv=None):
     else:
         if args.download or args.download_only:
             download_headers(manifest, args.cache, warnings)
-        verified_local = []
+        verified_local = 0
+        skipped_local = []
         for entry in manifest["snapshots"]:
             label = entry["label"]
             directory = args.cache / label
             if args.download_only:
+                # Local snapshots are deliberately not versioned and their
+                # header cache is absent in a fresh checkout. Fetching and
+                # verifying the archive evidence does not need them.
+                if entry.get("local") is True:
+                    skipped_local.append(label)
+                    continue
                 steam_sources.verify_cached_snapshot(
                     label, directory, manifest, entry
                 )
-                verified_local.append(label)
+                verified_local += 1
                 continue
             header_names = steam_sources.verify_cached_snapshot(
                 label, directory, manifest, entry
@@ -504,9 +518,13 @@ def main(argv=None):
                 (label, directory, header_names, entry.get("commit"))
             )
         if args.download_only:
-            print(
-                f"Verified {len(verified_local)} SDK snapshots in {args.cache}"
-            )
+            message = f"Verified {verified_local} SDK snapshots in {args.cache}"
+            if skipped_local:
+                message += (
+                    "; skipped local snapshots without a cache directory: "
+                    + ", ".join(skipped_local)
+                )
+            print(message)
             return
 
     labels = [snapshot[0] for snapshot in snapshots]
@@ -520,8 +538,11 @@ def main(argv=None):
         if label in labels:
             parser.error(f"--snapshot {label}: label is already used")
         labels.append(label)
-        discovered = steam_sdk.discover_headers(directory)
-        header_names = sorted(set(manifest["headers"]) | set(discovered))
+        discovered = steam_sources.discover_headers(
+            directory, f"--snapshot {label}: local header"
+        )
+        present = steam_sources.present_headers(directory, manifest["headers"])
+        header_names = sorted(set(present) | set(discovered))
         if not header_names:
             warnings.append(
                 f"{label}: no tracked headers found in local snapshot {directory}"

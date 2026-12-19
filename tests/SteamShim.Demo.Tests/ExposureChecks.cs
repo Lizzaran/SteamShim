@@ -6,16 +6,33 @@ using System.Text.Json;
 public sealed partial class DemoTests
 {
     private const string TestClientPath = @"C:\Program Files (x86)\Steam\steamclient64.dll";
+    private const uint LoadLibraryAsImageResource = 0x00000020;
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern nint LoadLibraryExW(string fileName, nint file, uint flags);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool FreeLibrary(nint module);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern nint GetModuleHandleW(string? moduleName);
 
     private static SignedModuleObservation ValveClient(string? path = null) =>
         new(path ?? TestClientPath, "valid", "Valve Corp.");
+
+    private static ModuleOrigin ValveOrigin(nint address) =>
+        new(address, TestClientPath, "valid", "Valve Corp.");
 
     private sealed class FakeExposureProbe : IExposureProbe
     {
         public Dictionary<string, string> Environment { get; } = new(StringComparer.OrdinalIgnoreCase);
         public ClientObservation Client { get; set; } = default!;
+        public List<InterfaceObservation> Interfaces { get; } = [];
         public List<RegistryObservation> Registry { get; } = [];
+        public List<ImageObservation> Images { get; } = [];
         public HookObservation Hooks { get; set; } = new("clear", null);
+        public List<ThreadObservation> Threads { get; } = [];
         public LocalArtifactsObservation LocalArtifacts { get; set; } = new([], [], null, null, null);
         public List<string> Loaders { get; } = [];
         public NamedDetectionObservation NamedDetection { get; set; } =
@@ -34,9 +51,23 @@ public sealed partial class DemoTests
                     null
                 ),
             };
+            foreach (string name in new[] { "SteamApps", "SteamUser", "SteamFriends", "SteamUtils" })
+            {
+                probe.Interfaces.Add(
+                    new(
+                        name,
+                        0x2000,
+                        0x3000,
+                        ValveOrigin(0x3000),
+                        [ValveOrigin(0x4000), ValveOrigin(0x4010)],
+                        null
+                    )
+                );
+            }
             probe.Registry.Add(
                 new("x64", "SteamClientDll64", TestClientPath, TestClientPath, ValveClient(), null)
             );
+            probe.Threads.Add(new(7, ".NET Finalizer", 0x5000, TestClientPath));
             return probe;
         }
 
@@ -44,9 +75,15 @@ public sealed partial class DemoTests
 
         public ClientObservation ObserveClient() => Client;
 
+        public IReadOnlyList<InterfaceObservation> ObserveInterfaces(SteamSession session) => Interfaces;
+
         public IReadOnlyList<RegistryObservation> ObserveRegistry() => Registry;
 
+        public IReadOnlyList<ImageObservation> ObserveImages() => Images;
+
         public HookObservation ObserveHooks(RuntimeProtection? runtime) => Hooks;
+
+        public IReadOnlyList<ThreadObservation> ObserveThreads() => Threads;
 
         public LocalArtifactsObservation ObserveLocalArtifacts() => LocalArtifacts;
 
@@ -61,30 +98,42 @@ public sealed partial class DemoTests
         public List<uint> Views { get; } = [];
         public List<string[]> RequestedValues { get; } = [];
         public IReadOnlyList<RegistryRawValue> Values { get; set; } = [];
+        public RegistryReadResult Result { get; set; } = RegistryReadResult.Values;
+        public string? Error { get; set; }
 
-        public bool TryRead(
+        public RegistryReadResult Read(
             string subKey,
             uint viewFlags,
             IReadOnlyList<string> valueNames,
-            out IReadOnlyList<RegistryRawValue> values
+            out IReadOnlyList<RegistryRawValue> values,
+            out string? error
         )
         {
             SubKeys.Add(subKey);
             Views.Add(viewFlags);
             RequestedValues.Add([.. valueNames]);
-            values = subKey == @"Software\Valve\Steam\ActiveProcess" && viewFlags == 0x0100 ? Values : [];
-            return true;
+            error = Error;
+            values =
+                Result == RegistryReadResult.Values
+                && subKey == @"Software\Valve\Steam\ActiveProcess"
+                && viewFlags == 0x0100
+                    ? Values
+                    : [];
+            return Result;
         }
     }
 
     private static readonly string[] ExposureCheckNames =
     [
         "exposure.client-signature",
+        "exposure.interface-origin",
         "exposure.client-exports",
         "exposure.client-handle",
         "exposure.client-path-env",
         "exposure.registry-redirect",
+        "exposure.hidden-image",
         "exposure.hooks",
+        "exposure.overlay-thread",
         "exposure.local-artifacts",
         "exposure.steam-app-id",
         "exposure.loader",
@@ -99,7 +148,8 @@ public sealed partial class DemoTests
 
     private ExposureAuditResult RunAudit(FakeExposureProbe probe)
     {
-        return ExposureAudit.RunAudit(null, probe);
+        using var session = new SteamSession();
+        return ExposureAudit.RunAudit(session, null, probe);
     }
 
     private void CheckExposureFailure(string expectedName, Action<FakeExposureProbe> configure)
@@ -158,7 +208,8 @@ public sealed partial class DemoTests
     {
         ShimTestResult Build(FakeExposureProbe probe)
         {
-            var context = new ExposureContext(null, probe);
+            using var session = new SteamSession();
+            var context = new ExposureContext(session, null, probe);
             var required = new List<ShimCheck> { new("native", "native.vtable", "passed", "All slots") };
             required.AddRange(ExposureAudit.EvaluateChecks(ExposureAudit.Definitions, context));
             return new(@"C:\Game\SteamShim.dll", null, [.. required]);
@@ -197,7 +248,8 @@ public sealed partial class DemoTests
     [TestMethod]
     public void ExposureEvaluationErrorsNeverLeakExceptionDetails()
     {
-        var context = new ExposureContext(null, FakeExposureProbe.Clear());
+        using var session = new SteamSession();
+        var context = new ExposureContext(session, null, FakeExposureProbe.Clear());
         var throwing = new ExposureDefinition(ExposureAudit.Category, "exposure.throwing", _ =>
             throw new InvalidOperationException("secret-detail")
         );
@@ -219,6 +271,30 @@ public sealed partial class DemoTests
             {
                 LoadedModule = new(@"C:\Game\SteamShim.dll", "NotSigned", null),
             }
+        );
+        CheckExposureFailure("exposure.interface-origin", probe =>
+            probe.Interfaces.Add(
+                new(
+                    "SteamShimInterface",
+                    0x2000,
+                    0x3000,
+                    ValveOrigin(0x3000),
+                    [new ModuleOrigin(0x4010, @"C:\Game\SteamShim.dll", "NotSigned", null)],
+                    null
+                )
+            )
+        );
+        CheckExposureFailure("exposure.interface-origin", probe =>
+            probe.Interfaces.Add(
+                new(
+                    "SteamShimPrivateMethod",
+                    0x2000,
+                    0x3000,
+                    ValveOrigin(0x3000),
+                    [new ModuleOrigin(0x4010, null, null, null)],
+                    null
+                )
+            )
         );
         CheckExposureFailure("exposure.client-exports", probe =>
             probe.Client = probe.Client with
@@ -259,8 +335,27 @@ public sealed partial class DemoTests
                 )
             )
         );
+        CheckExposureFailure("exposure.registry-redirect", probe =>
+            probe.Registry.Add(new("x64", "SteamClientDll64", null, null, null, "RegQueryValueExW=5"))
+        );
+        CheckExposureFailure("exposure.hidden-image", probe =>
+            probe.Images.Add(
+                new(
+                    "image",
+                    0x7000,
+                    @"C:\Game\SteamShim.dll",
+                    "mapped image 0x7000 'C:\\Game\\SteamShim.dll'"
+                )
+            )
+        );
         CheckExposureFailure("exposure.hooks", probe =>
             probe.Hooks = new("detected", "inlineHook:kernel32.dll!LoadLibraryW")
+        );
+        CheckExposureFailure("exposure.overlay-thread", probe =>
+            probe.Threads.Add(new(42, "SteamShim overlay host", 0x8000, TestClientPath))
+        );
+        CheckExposureFailure("exposure.overlay-thread", probe =>
+            probe.Threads.Add(new(43, "Finalizer", 0x8000, @"C:\Game\SteamShim.Overlay.dll"))
         );
         CheckExposureFailure("exposure.local-artifacts", probe =>
             probe.LocalArtifacts = new(
@@ -353,10 +448,28 @@ public sealed partial class DemoTests
             null,
             null
         );
+        probe.Threads.Add(new(8, "Steam client", 0x9000, TestClientPath));
         var result = RunAudit(probe);
         Check(
             result.Passed,
             $"Legitimate artifacts must not fail: {string.Join(" | ", result.Checks.Where(check => check.Status != "passed").Select(check => $"{check.Name}={check.Detail}"))}"
+        );
+
+        var heapTable = FakeExposureProbe.Clear();
+        heapTable.Interfaces.Clear();
+        heapTable.Interfaces.Add(
+            new(
+                "HeapWrapper",
+                0x2000,
+                0x3000,
+                new ModuleOrigin(0x3000, null, null, null),
+                [ValveOrigin(0x4000)],
+                null
+            )
+        );
+        Check(
+            RunAudit(heapTable).Passed,
+            "A heap vtable whose methods are Valve-signed code is a legitimate wrapper"
         );
     }
 
@@ -379,12 +492,23 @@ public sealed partial class DemoTests
 
         var probe = new NativeExposureProbe();
         Check(probe.ObserveEnvironment() is not null, "Environment snapshot");
+        var threads = probe.ObserveThreads();
+        Check(
+            threads.Count > 0 && threads.Any(thread => thread.ThreadId != 0),
+            "Current-process threads are enumerable"
+        );
+        Check(probe.ObserveImages() is not null, "Image scan completes");
         var local = probe.ObserveLocalArtifacts();
         Check(local.Error is null && local.Files is not null, "Local artifact enumeration");
         var registry = probe.ObserveRegistry();
         Check(
             registry.All(observation => observation.Error is null),
             $"Registry observation completes without query errors: {string.Join(" | ", registry.Select(observation => observation.Error).Where(error => error is not null))}"
+        );
+        using var session = new SteamSession();
+        Check(
+            probe.ObserveInterfaces(session).Count == 0,
+            "An unstarted session exposes no interface pointers"
         );
         Check(
             probe.ObserveHooks(null)
@@ -437,6 +561,61 @@ public sealed partial class DemoTests
             NativeExposureProbe.ModulePathForTesting(1) == "",
             "An invalid module handle yields no path without throwing"
         );
+    }
+
+    [TestMethod]
+    public void NativeProbeDetectsMappedHiddenImageFixture()
+    {
+        string directory = Path.Combine(
+            Path.GetTempPath(),
+            "SteamShim-Image-" + Guid.NewGuid().ToString("N")
+        );
+        string fixture = Path.Combine(directory, "SteamShim.MappedFixture.dll");
+        string source = Path.Combine(Environment.SystemDirectory, "version.dll");
+        nint image = 0;
+        Directory.CreateDirectory(directory);
+        try
+        {
+            File.Copy(source, fixture);
+            image = LoadLibraryExW(fixture, 0, LoadLibraryAsImageResource);
+            Check(
+                image != 0,
+                $"Image-resource fixture maps into the current process (error {Marshal.GetLastWin32Error()})"
+            );
+            Check(
+                GetModuleHandleW(Path.GetFileName(fixture)) == 0,
+                "The image-resource fixture is hidden from the PEB module list"
+            );
+
+            var images = new NativeExposureProbe().ObserveImages();
+            Check(
+                images.Any(item =>
+                    string.Equals(
+                        Path.GetFileName(item.Path ?? ""),
+                        "SteamShim.MappedFixture.dll",
+                        StringComparison.OrdinalIgnoreCase
+                    ) && item.Summary.Contains("pebVisible=False", StringComparison.OrdinalIgnoreCase)
+                ),
+                $"The mapped hidden image is reported: {string.Join(" | ", images.Select(item => item.Summary))}"
+            );
+        }
+        finally
+        {
+            if (image != 0)
+                _ = FreeLibrary(image);
+            try
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+            catch (IOException)
+            {
+                // Best-effort cleanup of the temporary fixture.
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Best-effort cleanup of the temporary fixture.
+            }
+        }
     }
 
     [TestMethod]
@@ -501,6 +680,77 @@ public sealed partial class DemoTests
             !mismatch.Passed
                 && mismatch.FailDetail.Contains("!= direct NtQueryValueKey", StringComparison.Ordinal),
             $"An API/direct path mismatch alone is a finding: {mismatch.FailDetail}"
+        );
+    }
+
+    [TestMethod]
+    public void RegistryAuditFailsClosedOnAccessAndQueryErrors()
+    {
+        var deniedAccessor = new FakeRegistryAccessor
+        {
+            Result = RegistryReadResult.Error,
+            Error = "RegOpenKeyExW=5",
+        };
+        var deniedObservations = new NativeExposureProbe(deniedAccessor).ObserveRegistry();
+        Check(
+            deniedObservations.Count == 2
+                && deniedObservations.All(observation =>
+                    observation.Error == "RegOpenKeyExW=5" && !observation.KeyAbsent
+                ),
+            "A denied key open is reported for both registry views instead of being skipped"
+        );
+        var denied = ExposureAudit.EvaluateRegistry(deniedObservations);
+        Check(
+            !denied.Passed
+                && denied.FailDetail.Contains("audit unavailable", StringComparison.Ordinal)
+                && denied.FailDetail.Contains("RegOpenKeyExW=5", StringComparison.Ordinal),
+            $"A denied key open must fail the check: {denied.FailDetail}"
+        );
+
+        var partialAccessor = new FakeRegistryAccessor
+        {
+            Values = [new("SteamClientDll64", null, null, "RegQueryValueExW=5")],
+        };
+        var partialObservations = new NativeExposureProbe(partialAccessor).ObserveRegistry();
+        Check(
+            partialObservations.Count == 1 && partialObservations[0].Error == "RegQueryValueExW=5",
+            "A partial query error is carried into the observation"
+        );
+        var partial = ExposureAudit.EvaluateRegistry(partialObservations);
+        Check(
+            !partial.Passed && partial.FailDetail.Contains("RegQueryValueExW=5", StringComparison.Ordinal),
+            $"A partial query error must fail the check: {partial.FailDetail}"
+        );
+
+        var absentAccessor = new FakeRegistryAccessor { Result = RegistryReadResult.KeyAbsent };
+        var absentObservations = new NativeExposureProbe(absentAccessor).ObserveRegistry();
+        Check(
+            absentObservations.Count == 2
+                && absentObservations.All(observation => observation.KeyAbsent && observation.Error is null),
+            "A missing key is distinguished from an access error"
+        );
+        var absent = ExposureAudit.EvaluateRegistry(absentObservations);
+        Check(
+            absent.Passed
+                && absent.PassDetail.Contains("absent", StringComparison.Ordinal)
+                && absent.PassDetail.Contains("no redirect", StringComparison.Ordinal),
+            $"A missing key is the documented clean case: {absent.PassDetail}"
+        );
+
+        var emptyAccessor = new FakeRegistryAccessor();
+        var emptyObservations = new NativeExposureProbe(emptyAccessor).ObserveRegistry();
+        Check(
+            emptyObservations.Count == 0 && emptyAccessor.SubKeys.Count == 2,
+            "An existing key without Steam client values yields no observations"
+        );
+        var empty = ExposureAudit.EvaluateRegistry(emptyObservations);
+        Check(
+            empty.Passed
+                && empty.PassDetail.Contains(
+                    "no SteamClientDll/SteamClientDll64 values",
+                    StringComparison.Ordinal
+                ),
+            $"An existing key without values is reported distinctly: {empty.PassDetail}"
         );
     }
 

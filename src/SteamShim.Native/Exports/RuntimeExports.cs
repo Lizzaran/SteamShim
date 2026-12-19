@@ -356,11 +356,12 @@ public static unsafe partial class Native
 
     /// <summary>
     /// Runs one cloak aspect in isolation. A failure is recorded ( summary,
-    /// debug log and SteamShim_LastError ) and swallowed; the remaining
-    /// aspects still run and the caller continues. A later success clears the
-    /// aspect's failed bit.
+    /// debug log and SteamShim_LastError ) and swallowed so the caller
+    /// continues. Returns whether the aspect succeeded; the caller decides
+    /// whether a failed pin must skip the PEB-hide aspect. A later success
+    /// clears the aspect's failed bit.
     /// </summary>
-    private static void RunCloakAspect(int aspect, string name, Action operation)
+    private static bool RunCloakAspect(int aspect, string name, Action operation)
     {
         try
         {
@@ -375,12 +376,14 @@ public static unsafe partial class Native
 
             Interlocked.Or(ref cloakAttemptedAspects, aspect);
             Interlocked.And(ref cloakFailedAspects, ~aspect);
+            return true;
         }
         catch (Exception error)
         {
             Interlocked.Or(ref cloakAttemptedAspects, aspect);
             Interlocked.Or(ref cloakFailedAspects, aspect);
             RecordCloakFailure(name, error);
+            return false;
         }
     }
 
@@ -434,9 +437,9 @@ public static unsafe partial class Native
     /// loader announces [Misc] HideModule through STEAMSHIM_EARLY_CLOAK and
     /// this runs from the module initializer, while the process still sits
     /// before its first game instruction (loadlib/nt) or inside the APC/hijack
-    /// thread that loaded us. Each aspect is isolated: a failure is recorded
-    /// ( log/status/LastError ) and the attempt still completes, so the
-    /// attach keeps running and the remaining aspects stay in effect.
+    /// thread that loaded us. A failure is recorded ( log/status/LastError )
+    /// and the attempt still completes, so the attach keeps running. The PEB
+    /// entry is only unlinked after the pin succeeded.
     /// </summary>
     internal static void EarlyCloakFromLoader()
     {
@@ -460,8 +463,15 @@ public static unsafe partial class Native
             }
 
             var handle = moduleHandle;
-            RunCloakAspect(CloakAspectPin, "pin", PinModule);
-            RunCloakAspect(CloakAspectPebHide, "peb-hide", () => HideModuleEntryUnderLoaderLock(handle));
+            var pinned = RunCloakAspect(CloakAspectPin, "pin", PinModule);
+            if (pinned)
+            {
+                RunCloakAspect(CloakAspectPebHide, "peb-hide", () => HideModuleEntryUnderLoaderLock(handle));
+            }
+            else
+            {
+                DebugLog("Early module cloaking: PEB-hide skipped because the permanent pin failed.");
+            }
             CompleteCloak();
             LogCloakOutcome("early (module initializer)");
         }
@@ -539,9 +549,10 @@ public static unsafe partial class Native
     /// stealth). The PE headers stay intact: the real steam_api resolves
     /// CreateInterface from our module handle via GetProcAddress on every
     /// interface creation and Steam re-initialisation, so erasing them would
-    /// break real games. Pinning and the PEB unlink are isolated aspects:
-    /// either may fail ( recorded as log/status/LastError ) while the other
-    /// still runs and the emulation keeps running instead of breaking.
+    /// break real games. The permanent pin is taken independently of
+    /// HideModule at attach; the PEB unlink is only attempted after the pin
+    /// succeeded, so a failed pin leaves the module visible rather than
+    /// hiding it without lifetime protection.
     /// </summary>
     private static void MaybeCloakModule(bool waitForCompletion = false)
     {
@@ -606,8 +617,15 @@ public static unsafe partial class Native
                 // the loader-lock inversion ( the probe lets the tests prove the
                 // lock is NOT held at this point ).
                 LoaderLockProbe?.Invoke("cloak");
-                RunCloakAspect(CloakAspectPin, "pin", PinModule);
-                RunCloakAspect(CloakAspectPebHide, "peb-hide", () => HideModuleEntry(handle));
+                var pinned = RunCloakAspect(CloakAspectPin, "pin", PinModule);
+                if (pinned)
+                {
+                    RunCloakAspect(CloakAspectPebHide, "peb-hide", () => HideModuleEntry(handle));
+                }
+                else
+                {
+                    DebugLog("Module cloaking: PEB-hide skipped because the permanent pin failed.");
+                }
                 CompleteCloak();
                 LogCloakOutcome("at attach/first wrap");
                 return;

@@ -1230,8 +1230,8 @@ unsafe partial class Program
             steps.Clear();
             Check(attach(0) == 1, "the overridden attach completes");
             Check(
-                steps.SequenceEqual(["initialize", "registry-hooks", "overlay", "cloak"]),
-                "the attach performs initialize/registry-hooks/overlay/cloak in order"
+                steps.SequenceEqual(["initialize", "pin", "registry-hooks", "overlay", "cloak"]),
+                "the attach performs initialize/pin/registry-hooks/overlay/cloak in order"
             );
 
             // Attach after an explicit Initialize: only the registry hooks
@@ -1241,8 +1241,8 @@ unsafe partial class Program
             steps.Clear();
             Check(attach(0) == 1, "attach after Initialize completes");
             Check(
-                steps.SequenceEqual(["registry-hooks", "cloak"]),
-                "a pre-initialized runtime attaches with registry hooks and cloak only"
+                steps.SequenceEqual(["pin", "registry-hooks", "cloak"]),
+                "a pre-initialized runtime attaches with pin, registry hooks and cloak only"
             );
 
             // A caller that may hold the loader lock ( EnsureAttached ) must
