@@ -216,6 +216,7 @@ if ABI_HISTORY_PATH.exists():
 # manifest. A history derived from other snapshot commits, header sets or local
 # snapshots must never feed gates into the generated tables.
 SDK_SOURCES_PATH = ROOT / "build/metadata/sdk-sources.json"
+STRUCT_TARGETS_PATH = ROOT / "build/metadata/struct-targets.json"
 if ABI_HISTORY is not None:
     try:
         _sdk_sources = steam_sources.load_manifest(SDK_SOURCES_PATH)
@@ -228,7 +229,33 @@ if ABI_HISTORY is not None:
         raise ValueError(
             "ABI history evidence sources are stale or inconsistent with "
             f"{SDK_SOURCES_PATH}: {error}; rerun tools/steam-tools.ps1 "
-            "abi-history --download, then tools/steam-tools.ps1 generate."
+            "abi-history --download for manifest evidence, or re-derive one-off "
+            "evidence with the same --snapshot/--headers-root arguments plus "
+            "--allow-unregistered-sources, then tools/steam-tools.ps1 generate."
+        ) from error
+
+# Bind the layout evidence to the current struct targets and the catalog
+# classification. A target added, removed or changed without a new derive run
+# would leave the manual/layout-sensitive flags, the tracked set and the
+# manual target records stale, so the layout gate could be too low.
+if ABI_HISTORY is not None:
+    try:
+        _struct_targets, _struct_target_records = steam_sources.load_struct_targets(
+            STRUCT_TARGETS_PATH
+        )
+        steam_sources.validate_history_struct_targets(
+            ABI_HISTORY,
+            METHODS,
+            _struct_targets,
+            _struct_target_records,
+            context=str(ABI_HISTORY_PATH),
+        )
+    except (steam_sources.SourceError, OSError, UnicodeError) as error:
+        raise ValueError(
+            "ABI history evidence for struct targets is stale or inconsistent "
+            f"with {STRUCT_TARGETS_PATH} and the catalog classification: {error}; "
+            "rerun tools/steam-tools.ps1 abi-history after changing "
+            "struct-targets.json and before tools/steam-tools.ps1 generate."
         ) from error
 
 # Interface versions covered by header evidence or the audited/imported

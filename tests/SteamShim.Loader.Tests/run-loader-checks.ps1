@@ -526,6 +526,91 @@ Invoke-Scenario 'C4: --debug with --method=hijack' {
     & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--debug' '--method=hijack' '--linger=1' '--verbose'
 } -ExpectInOutput @('via Thread-Hijack (debug loop)', 'Hijack DLL path block was released') -ExpectMarkers @('target_*.txt') -MaxInjects 1
 
+# Debug auto fallback with a forced APC stage failure: the shared DLL path
+# block must stay intact for the hijack stage. The hijack stub reads the path
+# and loads the DLL; a block released by the failed APC stage would crash the
+# target or lose the load. The auto chain is first forced through the two
+# earlier stages so the APC stage is actually reached.
+Invoke-Scenario 'debug auto falls back to hijack after a failed APC stub build' {
+    $previous = $env:STEAMSHIM_LOADER_TEST_DEBUG_FAIL_STAGES
+    $env:STEAMSHIM_LOADER_TEST_DEBUG_FAIL_STAGES = 'loadlib,nt,apc-stub'
+    try {
+        & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--debug' '--method=auto' '--bootstrap=LoaderTestBootstrap' '--linger=1' '--verbose'
+        $loaderExit = $LASTEXITCODE
+    }
+    finally {
+        if ($null -eq $previous) { Remove-Item Env:STEAMSHIM_LOADER_TEST_DEBUG_FAIL_STAGES -ErrorAction SilentlyContinue }
+        else { $env:STEAMSHIM_LOADER_TEST_DEBUG_FAIL_STAGES = $previous }
+    }
+    $loaderExit
+} -ExpectInOutput @('APC completion stub could not be prepared: test-only stage failure', 'trying hijack as fallback', 'via Thread-Hijack (debug loop)', 'Hijack DLL path block was released', "Bootstrap: 'LoaderTestBootstrap' executed", 'Injected:') -ExpectAbsentInOutput @('Releasing the DLL path block') -ExpectMarkers @('target_*.txt', 'bootstrap_*.txt') -MaxInjects 1 -ExpectExitCode 0 -MaxSeconds 30
+
+Invoke-Scenario 'debug auto falls back to hijack after a failed APC queue' {
+    $previous = $env:STEAMSHIM_LOADER_TEST_DEBUG_FAIL_STAGES
+    $env:STEAMSHIM_LOADER_TEST_DEBUG_FAIL_STAGES = 'loadlib,nt,apc-queue'
+    try {
+        & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--debug' '--method=auto' '--bootstrap=LoaderTestBootstrap' '--linger=1' '--verbose'
+        $loaderExit = $LASTEXITCODE
+    }
+    finally {
+        if ($null -eq $previous) { Remove-Item Env:STEAMSHIM_LOADER_TEST_DEBUG_FAIL_STAGES -ErrorAction SilentlyContinue }
+        else { $env:STEAMSHIM_LOADER_TEST_DEBUG_FAIL_STAGES = $previous }
+    }
+    $loaderExit
+} -ExpectInOutput @('QueueUserAPC failed: test-only stage failure', 'trying hijack as fallback', 'via Thread-Hijack (debug loop)', 'Hijack DLL path block was released', "Bootstrap: 'LoaderTestBootstrap' executed", 'Injected:') -ExpectAbsentInOutput @('Releasing the DLL path block') -ExpectMarkers @('target_*.txt', 'bootstrap_*.txt') -MaxInjects 1 -ExpectExitCode 0 -MaxSeconds 30
+
+# Fixed --method=apc with a forced APC stage failure: nothing else owns the
+# shared path block, so the chain end releases it exactly once. A second
+# release would make VirtualFreeEx fail and log the release warning.
+Invoke-Scenario 'debug fixed apc releases the path block once after a failed stub build' {
+    $previous = $env:STEAMSHIM_LOADER_TEST_DEBUG_FAIL_STAGES
+    $env:STEAMSHIM_LOADER_TEST_DEBUG_FAIL_STAGES = 'apc-stub'
+    try {
+        & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--debug' '--method=apc' '--linger=1' '--verbose'
+        $loaderExit = $LASTEXITCODE
+    }
+    finally {
+        if ($null -eq $previous) { Remove-Item Env:STEAMSHIM_LOADER_TEST_DEBUG_FAIL_STAGES -ErrorAction SilentlyContinue }
+        else { $env:STEAMSHIM_LOADER_TEST_DEBUG_FAIL_STAGES = $previous }
+    }
+    $loaderExit
+} -ExpectInOutput @('APC completion stub could not be prepared: test-only stage failure', 'failed:', 'Debug path: released the DLL path block') -ExpectAbsentInOutput @('Injected:', 'Releasing the DLL path block') -MaxInjects 0 -ExpectExitCode 4 -MaxSeconds 25
+
+Invoke-Scenario 'debug fixed apc releases the path block once after a failed queue' {
+    $previous = $env:STEAMSHIM_LOADER_TEST_DEBUG_FAIL_STAGES
+    $env:STEAMSHIM_LOADER_TEST_DEBUG_FAIL_STAGES = 'apc-queue'
+    try {
+        & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--debug' '--method=apc' '--linger=1' '--verbose'
+        $loaderExit = $LASTEXITCODE
+    }
+    finally {
+        if ($null -eq $previous) { Remove-Item Env:STEAMSHIM_LOADER_TEST_DEBUG_FAIL_STAGES -ErrorAction SilentlyContinue }
+        else { $env:STEAMSHIM_LOADER_TEST_DEBUG_FAIL_STAGES = $previous }
+    }
+    $loaderExit
+} -ExpectInOutput @('QueueUserAPC failed: test-only stage failure', 'failed:', 'Debug path: released the DLL path block') -ExpectAbsentInOutput @('Injected:', 'Releasing the DLL path block') -MaxInjects 0 -ExpectExitCode 4 -MaxSeconds 25
+
+# The debug stage-failure hook is inert without the explicit test mode: the
+# auto chain still injects through its first stage even though the variable is
+# set in the environment.
+Invoke-Scenario 'debug stage-failure hook is inert without the explicit test mode' {
+    $previousMode = $env:STEAMSHIM_LOADER_TEST_MODE
+    $previous = $env:STEAMSHIM_LOADER_TEST_DEBUG_FAIL_STAGES
+    Remove-Item Env:STEAMSHIM_LOADER_TEST_MODE -ErrorAction SilentlyContinue
+    $env:STEAMSHIM_LOADER_TEST_DEBUG_FAIL_STAGES = 'loadlib,nt,apc-stub'
+    try {
+        & $loader "--exe=$(Join-Path $distTests64 'LoaderTestTarget.exe')" "--dll=$(Join-Path $distTests64 'LoaderTestDll.dll')" '--debug' '--method=auto' '--bootstrap=off' '--linger=1'
+        $loaderExit = $LASTEXITCODE
+    }
+    finally {
+        if ($null -eq $previousMode) { Remove-Item Env:STEAMSHIM_LOADER_TEST_MODE -ErrorAction SilentlyContinue }
+        else { $env:STEAMSHIM_LOADER_TEST_MODE = $previousMode }
+        if ($null -eq $previous) { Remove-Item Env:STEAMSHIM_LOADER_TEST_DEBUG_FAIL_STAGES -ErrorAction SilentlyContinue }
+        else { $env:STEAMSHIM_LOADER_TEST_DEBUG_FAIL_STAGES = $previous }
+    }
+    $loaderExit
+} -ExpectInOutput @('via CreateRemoteThread', 'Injected:') -ExpectMarkers @('target_*.txt') -MaxInjects 1 -ExpectExitCode 0 -MaxSeconds 25
+
 # O: debug loop initializes foreign DLLs through the BOOTSTRAP EXPORT:
 # LoaderTestDll exports LoaderTestBootstrap which writes a marker in the target.
 Invoke-Scenario 'O: --debug calls the bootstrap export of the injected DLL' {

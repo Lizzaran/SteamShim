@@ -59,6 +59,11 @@ not a compiled `sizeof`/`offsetof` measurement.
 [struct-targets.json](../build/metadata/struct-targets.json) names the
 methods whose handlers read or write a pointer-passed layout; by-value layout
 references are detected from the method signature automatically.
+The generator and `abi-history --download-only` bind the recorded
+`structEvidence.manualTargets`/`tracked` lists and every method's
+`structDependencies[*].manual`/`layoutSensitive` flags to the current targets
+and catalog classification; a missing, extra or changed target stops with the
+rerun command for `abi-history`.
 The generator merges each archive-derived lower bound with the curated gate
 data in [abi-overrides.json](../build/metadata/abi-overrides.json) using
 `max()`: imported header evidence can tighten a gate, but it cannot weaken a
@@ -89,7 +94,11 @@ history output's `sources` to the manifest: every snapshot must have one
 source with the same label, commit (archive) or `"local": true` without a
 commit (local snapshot), the same per-header SHA-256 map and no missing or
 additional headers, in manifest order. A mismatch fails with the command that
-reruns the derive step. The pass then fetches and verifies the manifest
+reruns the derive step. Explicitly marked one-off sources are accepted in
+addition to the manifest snapshots; their recorded label and header hashes must
+match their `fingerprint`, and they may not use a manifest label. The pass
+also binds the layout evidence to `struct-targets.json` and the catalog
+classification. It then fetches and verifies the manifest
 snapshot headers. Archive snapshots must be present and are verified. A local
 snapshot cache is verified when its cache directory exists and is skipped only
 when that directory is absent, so a fresh checkout with local manifest entries
@@ -111,16 +120,38 @@ atomically, and the manifest is replaced atomically; a failure preserves the
 previous snapshot and manifest. No local path is recorded.
 For an archive, pass
 `--headers-root <directory>` with one subdirectory per SDK label containing
-the public headers. For a one-off local snapshot that should not be persisted,
-pass `--snapshot <label>=<directory>` to the history tool. Such a snapshot
-uses the baseline headers present in the directory plus every discovered
-`isteam*.h`, so a directory with only the headers relevant to one interface
-works as a partial snapshot. The generator validates the history file's
-schema, binds every history source to a current `sdk-sources.json` snapshot
-(label, commit or local entry without a commit, per-file header hashes and
-source order), and checks its ABI-stability and tolerance flags against the
-catalog signatures on every generation. Stale or incomplete header evidence
-stops generation with the rerun command for `abi-history --download`.
+the public headers. Labels listed in `sdk-sources.json` keep the full manifest
+binding; labels that are not listed are rejected unless
+`--allow-unregistered-sources` is also passed. For a one-off local snapshot
+that should not be persisted, pass `--snapshot <label>=<directory>` together
+with `--allow-unregistered-sources` to the history tool; without that opt-in
+the tool rejects the one-off snapshot and points at `register-snapshot`. Such
+a snapshot uses the baseline headers present in the directory plus every
+discovered `isteam*.h`, so a directory with only the headers relevant to one
+interface works as a partial snapshot.
+
+An opt-in one-off source is recorded in the history with `"oneOff": true`,
+`"local": true` and a SHA-256 `fingerprint` over its label and per-header
+hashes. The generator and `--download-only` accept one-off sources only when
+that marker and the matching fingerprint are present; changing the recorded
+headers or dropping the marker makes the history stale. A one-off source may
+not use a label that exists in `sdk-sources.json`; manifest snapshots keep the
+full label, commit, header-hash and order binding. Use `register-snapshot` to
+persist a snapshot instead of keeping it one-off.
+
+The generator validates the history file's schema, binds every manifest-backed
+history source to a current `sdk-sources.json` snapshot (label, commit or
+local entry without a commit, per-file header hashes and source order), accepts
+explicitly marked one-off sources as described above, binds
+`structEvidence.manualTargets`/`tracked` and every method's
+`structDependencies[*].manual`/`layoutSensitive` flags to the current
+`struct-targets.json` and catalog classification, and checks its ABI-stability
+and tolerance flags against the catalog signatures on every generation. Stale
+or incomplete header or layout evidence stops generation with the rerun
+command for `abi-history`; changed struct targets and one-off sources require
+a fresh derive run (`--download` for manifest snapshots, or the same
+`--snapshot`/`--headers-root` arguments with `--allow-unregistered-sources` for
+one-off evidence).
 
 ## PE finalization
 

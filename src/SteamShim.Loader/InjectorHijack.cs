@@ -254,18 +254,56 @@ internal static unsafe partial class Injector
             );
             return false;
         }
-        Native.VirtualFreeEx(hProcess, cleanup.PathMem, UIntPtr.Zero, Native.MEM_RELEASE);
+        // Never free a page the target thread may still execute: a path block
+        // that aliases ( or lies inside ) the executable stub region is released
+        // only together with the stub after the thread has demonstrably left it.
+        bool pathAliasesStub =
+            cleanup.PathMem != IntPtr.Zero
+            && cleanup.StubMem != IntPtr.Zero
+            && (
+                cleanup.PathMem == cleanup.StubMem
+                || (
+                    cleanup.StubSize > 0
+                    && cleanup.PathMem.ToInt64() >= cleanup.StubMem.ToInt64()
+                    && cleanup.PathMem.ToInt64() < cleanup.StubMem.ToInt64() + cleanup.StubSize
+                )
+            );
+        if (cleanup.PathMem != IntPtr.Zero)
+        {
+            if (pathAliasesStub)
+            {
+                log.Detail(
+                    "Hijack path block lies inside the executable stub region - it is released only together "
+                        + "with the stub after the thread left it."
+                );
+            }
+            else
+            {
+                Native.VirtualFreeEx(hProcess, cleanup.PathMem, UIntPtr.Zero, Native.MEM_RELEASE);
+            }
+        }
         // The completion flag is written before popfq/ret. Only release the
         // stub page after the target thread's RIP has left it.
-        if (IsThreadOutsideStub(cleanup.ThreadId, cleanup.StubMem, cleanup.StubSize))
+        if (
+            cleanup.StubMem != IntPtr.Zero
+            && IsThreadOutsideStub(cleanup.ThreadId, cleanup.StubMem, cleanup.StubSize)
+        )
         {
             Native.VirtualFreeEx(hProcess, cleanup.StubMem, UIntPtr.Zero, Native.MEM_RELEASE);
-            log.Detail("Hijack DLL path block was released; stub released after execution.");
+            log.Detail(
+                pathAliasesStub
+                    ? "Hijack stub page (also the path block) was released after execution."
+                    : "Hijack DLL path block was released; stub released after execution."
+            );
         }
         else
         {
             log.Detail(
-                "Hijack DLL path block was released; stub retained because the thread was not verified outside it."
+                pathAliasesStub
+                    ? "Hijack stub page (also the path block) retained because the thread was not verified "
+                        + "outside it."
+                    : "Hijack DLL path block was released; stub retained because the thread was not verified "
+                        + "outside it."
             );
         }
         return true;

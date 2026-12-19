@@ -1,12 +1,17 @@
-"""SDK snapshot manifest, header hashes, and atomic cache helpers.
+"""SDK snapshot manifest, header hashes, history binding and atomic cache helpers.
 
 The evidence tools share the manifest schema in build/metadata/sdk-sources.json
 and the header cache under artifacts/sdk-headers. A snapshot entry records the
 header names it contains and the SHA-256 of each header's parsed UTF-8 text.
 A cache directory also carries a small provenance record so a changed manifest
 commit or a replaced header set cannot silently reuse stale files.
+
+The same module binds ABI history sources (including explicitly marked one-off
+sources) and layout evidence to the manifest, struct targets and catalog so the
+generator and the history verifier reject stale evidence before generation.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -19,6 +24,8 @@ import steam_sdk
 SCHEMA = "steamshim.sdk-sources/1"
 CACHE_SCHEMA = "steamshim.sdk-cache/1"
 SNAPSHOT_METADATA = ".snapshot.json"
+STRUCT_TARGETS_SCHEMA = "steamshim.struct-targets/1"
+ONE_OFF_FINGERPRINT_SCHEMA = "steamshim.one-off-source/1"
 HEADER_NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]*$")
 SHA256_HEX = re.compile(r"^[0-9a-f]{64}$")
 
@@ -291,6 +298,309 @@ def verify_cached_snapshot(label, directory, manifest, snapshot):
     return header_names
 
 
+def one_off_source_fingerprint(label, headers):
+    """Return the fingerprint recorded for a one-off history source.
+
+    A one-off snapshot is deliberately not stored in sdk-sources.json, so the
+    history source itself carries the label and the per-header SHA-256 map.
+    The fingerprint binds those recorded values together; the generator and
+    the history verifier recompute it and reject a source whose recorded
+    headers were changed without a new derive run.
+    """
+    payload = {
+        "schema": ONE_OFF_FINGERPRINT_SCHEMA,
+        "label": label,
+        "headers": {name: headers[name] for name in sorted(headers)},
+    }
+    encoded = json.dumps(
+        payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True
+    )
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
+def load_struct_targets(path):
+    """Load struct-targets.json and return its method map and ordered records."""
+    path = Path(path)
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except FileNotFoundError as error:
+        raise SourceError(f"{path}: struct layout targets are missing") from error
+    except (OSError, UnicodeError) as error:
+        raise SourceError(
+            f"{path}: struct layout targets cannot be read: {error}"
+        ) from error
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as error:
+        raise SourceError(f"{path}: invalid JSON: {error}") from error
+    if not isinstance(data, dict):
+        raise SourceError(f"{path}: struct layout targets must be an object")
+    if data.get("schema") != STRUCT_TARGETS_SCHEMA:
+        raise SourceError(
+            f"{path}: unsupported schema {data.get('schema')!r}"
+        )
+    raw_targets = data.get("targets")
+    if not isinstance(raw_targets, list):
+        raise SourceError(f"{path}: targets must be a list")
+    targets = {}
+    records = []
+    for target in raw_targets:
+        if not isinstance(target, dict):
+            raise SourceError(f"{path}: invalid struct target {target!r}")
+        name = target.get("name")
+        methods = target.get("methods")
+        reason = target.get("reason", "")
+        if (
+            not isinstance(name, str)
+            or not name
+            or not isinstance(methods, list)
+            or not isinstance(reason, str)
+        ):
+            raise SourceError(f"{path}: incomplete struct target {target!r}")
+        normalized_methods = []
+        for method in methods:
+            if not isinstance(method, dict):
+                raise SourceError(
+                    f"{path}: invalid struct target method {method!r} for {name}"
+                )
+            interface = method.get("interface")
+            slot = method.get("slot")
+            if (
+                not isinstance(interface, str)
+                or not interface
+                or not isinstance(slot, int)
+                or isinstance(slot, bool)
+            ):
+                raise SourceError(
+                    f"{path}: incomplete struct target method {method!r} for {name}"
+                )
+            normalized_methods.append(dict(method))
+        records.append(
+            {"name": name, "reason": reason, "methods": normalized_methods}
+        )
+        for method in normalized_methods:
+            targets.setdefault((method["interface"], method["slot"]), set()).add(
+                name
+            )
+    return targets, records
+
+
+def validate_history_struct_targets(
+    history,
+    catalog_methods,
+    manual_targets,
+    target_records,
+    context="ABI history struct targets",
+):
+    """Bind the history's layout evidence to the current struct targets.
+
+    A history file derived before a struct-target or catalog-classification
+    change would carry stale ``manual``/``layoutSensitive`` flags, a stale
+    tracked set or stale manual target records. The generator and the history
+    verifier both call this so such evidence is rejected with a rerun hint.
+    """
+    if not isinstance(history, dict):
+        raise SourceError(f"{context}: history must be an object")
+    catalog_by_key = {}
+    for method in catalog_methods:
+        key = (method["interface"], method["slot"])
+        if key in catalog_by_key:
+            raise SourceError(f"{context}: duplicate catalog method slot {key}")
+        catalog_by_key[key] = method
+
+    evidence = history.get("structEvidence")
+    if not isinstance(evidence, dict):
+        raise SourceError(
+            f"{context}: structEvidence is missing or not an object"
+        )
+    tracked = evidence.get("tracked")
+    if (
+        not isinstance(tracked, list)
+        or not all(isinstance(name, str) and name for name in tracked)
+        or len(set(tracked)) != len(tracked)
+        or tracked != sorted(tracked)
+    ):
+        raise SourceError(
+            f"{context}: structEvidence.tracked must be a sorted unique list of names"
+        )
+    manual_records = evidence.get("manualTargets")
+    if not isinstance(manual_records, list):
+        raise SourceError(
+            f"{context}: structEvidence.manualTargets must be a list"
+        )
+    for record in manual_records:
+        if (
+            not isinstance(record, dict)
+            or not isinstance(record.get("name"), str)
+            or not record["name"]
+            or not isinstance(record.get("reason"), str)
+            or not isinstance(record.get("methods"), list)
+        ):
+            raise SourceError(
+                f"{context}: malformed structEvidence.manualTargets record "
+                f"{record!r}"
+            )
+        for method in record["methods"]:
+            if (
+                not isinstance(method, dict)
+                or not isinstance(method.get("interface"), str)
+                or not method["interface"]
+                or not isinstance(method.get("slot"), int)
+                or isinstance(method.get("slot"), bool)
+            ):
+                raise SourceError(
+                    f"{context}: malformed struct target method {method!r} in "
+                    "structEvidence.manualTargets"
+                )
+
+    problems = []
+    expected_records = sorted(target_records, key=lambda record: record["name"])
+    expected_names = {record["name"] for record in expected_records}
+    history_names = {record["name"] for record in manual_records}
+    missing_targets = sorted(expected_names - history_names)
+    extra_targets = sorted(history_names - expected_names)
+    if missing_targets:
+        problems.append(
+            "structEvidence.manualTargets is missing current target(s) "
+            + ", ".join(repr(name) for name in missing_targets)
+        )
+    if extra_targets:
+        problems.append(
+            "structEvidence.manualTargets lists target(s) absent from "
+            "struct-targets.json: "
+            + ", ".join(repr(name) for name in extra_targets)
+        )
+    if (
+        not missing_targets
+        and not extra_targets
+        and manual_records != expected_records
+    ):
+        changed = sorted(
+            name
+            for name in expected_names
+            if [record for record in manual_records if record["name"] == name]
+            != [record for record in expected_records if record["name"] == name]
+        )
+        problems.append(
+            "structEvidence.manualTargets differs from struct-targets.json for "
+            "target(s) " + ", ".join(repr(name) for name in changed)
+        )
+
+    gates = history.get("catalogGates", {})
+    if not isinstance(gates, dict):
+        raise SourceError(f"{context}: catalogGates must be an object")
+    gate_keys = set()
+    dependency_names = set()
+    for interface, slots in gates.items():
+        if not isinstance(slots, dict):
+            raise SourceError(
+                f"{context}: catalogGates for {interface!r} must be an object"
+            )
+        for slot_text, entry in slots.items():
+            try:
+                slot = int(slot_text)
+            except (TypeError, ValueError) as error:
+                raise SourceError(
+                    f"{context}: invalid catalog gate slot {slot_text!r} for "
+                    f"{interface!r}"
+                ) from error
+            key = (interface, slot)
+            gate_keys.add(key)
+            if not isinstance(entry, dict):
+                raise SourceError(
+                    f"{context}: catalog gate {key} must be an object"
+                )
+            dependencies = entry.get("structDependencies")
+            if not isinstance(dependencies, list):
+                raise SourceError(
+                    f"{context}: structDependencies for {key} is not a list"
+                )
+            catalog_method = catalog_by_key.get(key)
+            target_names = set(manual_targets.get(key, set()))
+            if catalog_method is None:
+                expected_manual = set()
+            elif catalog_method.get("classification") == "direct_forwarder":
+                expected_manual = set()
+                if dependencies:
+                    problems.append(
+                        f"direct forwarder {key} carries struct dependencies"
+                    )
+            else:
+                expected_manual = target_names
+            seen = set()
+            for dependency in dependencies:
+                if (
+                    not isinstance(dependency, dict)
+                    or not isinstance(dependency.get("name"), str)
+                    or not dependency["name"]
+                    or any(
+                        not isinstance(dependency.get(field), bool)
+                        for field in ("byValue", "layoutSensitive", "manual")
+                    )
+                ):
+                    raise SourceError(
+                        f"{context}: malformed struct dependency for {key}: "
+                        f"{dependency!r}"
+                    )
+                name = dependency["name"]
+                if name in seen:
+                    raise SourceError(
+                        f"{context}: duplicate struct dependency {name!r} for {key}"
+                    )
+                seen.add(name)
+                dependency_names.add(name)
+                if dependency["manual"] != (name in expected_manual):
+                    problems.append(
+                        f"method {key} struct dependency {name!r} manual flag "
+                        f"{dependency['manual']} does not match struct-targets.json"
+                    )
+                expected_sensitive = dependency["byValue"] or dependency["manual"]
+                if dependency["layoutSensitive"] != expected_sensitive:
+                    problems.append(
+                        f"method {key} struct dependency {name!r} layoutSensitive "
+                        f"flag {dependency['layoutSensitive']} does not match its "
+                        "byValue/manual flags"
+                    )
+            if catalog_method is not None and (
+                catalog_method.get("classification") != "direct_forwarder"
+            ):
+                missing_manual = sorted(expected_manual - seen)
+                if missing_manual:
+                    problems.append(
+                        f"method {key} is missing structDependencies entries for "
+                        "struct target(s) "
+                        + ", ".join(repr(name) for name in missing_manual)
+                    )
+
+    for key, names in manual_targets.items():
+        if key in catalog_by_key and key not in gate_keys:
+            problems.append(
+                "struct target(s) "
+                + ", ".join(repr(name) for name in sorted(names))
+                + f" for method {key} have no catalog gate evidence"
+            )
+
+    expected_tracked = set(dependency_names)
+    for names in manual_targets.values():
+        expected_tracked.update(names)
+    tracked_names = set(tracked)
+    missing_tracked = sorted(expected_tracked - tracked_names)
+    extra_tracked = sorted(tracked_names - expected_tracked)
+    if missing_tracked:
+        problems.append(
+            "structEvidence.tracked is missing "
+            + ", ".join(repr(name) for name in missing_tracked)
+        )
+    if extra_tracked:
+        problems.append(
+            "structEvidence.tracked lists untracked struct(s) "
+            + ", ".join(repr(name) for name in extra_tracked)
+        )
+
+    if problems:
+        raise SourceError(f"{context}: " + "; ".join(problems))
+
+
 def validate_history_sources(manifest, sources, context="ABI history sources"):
     """Bind the history ``sources`` list to the current snapshot manifest.
 
@@ -299,11 +609,18 @@ def validate_history_sources(manifest, sources, context="ABI history sources"):
     local (local entries), the same per-header SHA-256 digests and no missing
     or additional headers. The order is part of the evidence because the
     derived interface lists and layout baselines follow manifest order.
+
+    A source explicitly marked ``"oneOff": true`` is an opt-in one-off
+    snapshot that is deliberately absent from the manifest. It must be local,
+    record no commit and carry a matching ``fingerprint`` over its label and
+    header hashes. One-off sources never replace manifest binding: a manifest
+    label may not be marked one-off, and unmarked extra sources are rejected.
     """
     if not isinstance(sources, list):
         raise SourceError(f"{context}: sources must be a list")
     records = {}
     order = []
+    one_off_labels = set()
     for index, source in enumerate(sources):
         if not isinstance(source, dict):
             raise SourceError(
@@ -343,16 +660,60 @@ def validate_history_sources(manifest, sources, context="ABI history sources"):
             raise SourceError(
                 f"{context}: local source {label!r} must not record a commit"
             )
+        one_off = source.get("oneOff")
+        if one_off is not None and one_off is not True:
+            raise SourceError(
+                f"{context}: source {label!r} oneOff flag must be true when present"
+            )
+        fingerprint = source.get("fingerprint")
+        if one_off is not True:
+            if fingerprint is not None:
+                raise SourceError(
+                    f"{context}: source {label!r} records a fingerprint without "
+                    "being marked as a one-off source"
+                )
+        else:
+            if local is not True or commit is not None:
+                raise SourceError(
+                    f"{context}: one-off source {label!r} must be marked local "
+                    "and must not record a commit"
+                )
+            if (
+                not isinstance(fingerprint, str)
+                or not SHA256_HEX.fullmatch(fingerprint)
+            ):
+                raise SourceError(
+                    f"{context}: one-off source {label!r} needs a SHA-256 "
+                    "fingerprint"
+                )
+            if fingerprint != one_off_source_fingerprint(label, headers):
+                raise SourceError(
+                    f"{context}: one-off source {label!r} fingerprint does not "
+                    "match its recorded headers"
+                )
         records[label] = source
         order.append(label)
+        if one_off is True:
+            one_off_labels.add(label)
 
     manifest_entries = {
         snapshot["label"]: snapshot for snapshot in manifest["snapshots"]
     }
     manifest_order = [snapshot["label"] for snapshot in manifest["snapshots"]]
     problems = []
+    for label in order:
+        if label in one_off_labels and label in manifest_entries:
+            raise SourceError(
+                f"{context}: source {label!r} is marked as a one-off source but "
+                "matches a snapshot in sdk-sources.json; manifest-backed "
+                "sources keep the full commit and header binding"
+            )
     missing = [label for label in manifest_order if label not in records]
-    extra = [label for label in order if label not in manifest_entries]
+    extra = [
+        label
+        for label in order
+        if label not in manifest_entries and label not in one_off_labels
+    ]
     if missing:
         problems.append(
             "manifest snapshot"
@@ -369,7 +730,8 @@ def validate_history_sources(manifest, sources, context="ABI history sources"):
             + " "
             + ", ".join(repr(label) for label in extra)
             + (" match" if len(extra) > 1 else " matches")
-            + " no snapshot in sdk-sources.json"
+            + " no snapshot in sdk-sources.json (register the snapshot, or "
+            "re-derive one-off evidence with --allow-unregistered-sources)"
         )
     for label in manifest_order:
         snapshot = manifest_entries[label]
@@ -438,10 +800,11 @@ def validate_history_sources(manifest, sources, context="ABI history sources"):
                     f"history source {label!r} commit {history_commit!r} does "
                     f"not match manifest commit {manifest_commit!r}"
                 )
-    if not missing and not extra and order != manifest_order:
+    manifest_sequence = [label for label in order if label in manifest_entries]
+    if not missing and not extra and manifest_sequence != manifest_order:
         problems.append(
             "history source order "
-            + ", ".join(repr(label) for label in order)
+            + ", ".join(repr(label) for label in manifest_sequence)
             + " does not match the manifest snapshot order "
             + ", ".join(repr(label) for label in manifest_order)
         )

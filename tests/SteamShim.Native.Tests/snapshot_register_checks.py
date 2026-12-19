@@ -91,6 +91,18 @@ def expect_source_error(action, fragment):
     raise AssertionError(f"expected SourceError containing {fragment!r}")
 
 
+def expect_cli_error(action, fragment):
+    try:
+        with contextlib.redirect_stderr(io.StringIO()) as captured:
+            action()
+    except SystemExit as error:
+        require(error.code == 2, f"expected exit code 2, got {error.code}")
+        text = captured.getvalue()
+        require(fragment in text, f"expected {fragment!r} in {text!r}")
+        return
+    raise AssertionError(f"expected a command-line error containing {fragment!r}")
+
+
 class FakeResponse:
     def __init__(self, body):
         self.body = body
@@ -117,9 +129,21 @@ def write_archive_manifest(path, snapshots, headers=None):
     return data
 
 
-def write_history(path, sources, schema="steamshim.abi-history/2"):
+def write_history(
+    path, sources, schema="steamshim.abi-history/2", struct_evidence=None
+):
+    if struct_evidence is None:
+        struct_evidence = {"tracked": [], "manualTargets": []}
     path.write_text(
-        json.dumps({"schema": schema, "sources": sources}, indent=2) + "\n",
+        json.dumps(
+            {
+                "schema": schema,
+                "sources": sources,
+                "structEvidence": struct_evidence,
+            },
+            indent=2,
+        )
+        + "\n",
         encoding="utf-8",
     )
 
@@ -139,11 +163,19 @@ def write_empty_targets(path):
     )
 
 
-def run_history(manifest, output, targets, extra_arguments=(), cache=None):
+def run_history(
+    manifest,
+    output,
+    targets,
+    extra_arguments=(),
+    cache=None,
+    catalog_methods=(),
+):
     """Run the history tool with catalog involvement stubbed out."""
     original_catalog = derive_abi_history.steam_catalog.load_all_methods
     original_targets = derive_abi_history.STRUCT_TARGETS
-    derive_abi_history.steam_catalog.load_all_methods = lambda: ([], [])
+    catalog = list(catalog_methods)
+    derive_abi_history.steam_catalog.load_all_methods = lambda: (list(catalog), [])
     derive_abi_history.STRUCT_TARGETS = targets
     arguments = ["--manifest", str(manifest), "--output", str(output)]
     if cache is not None:
@@ -287,14 +319,25 @@ public:
                     str(adhoc_output),
                     "--snapshot",
                     f"adhoc={header_directory}",
+                    "--allow-unregistered-sources",
                 ]
             )
         adhoc_history = json.loads(adhoc_output.read_text(encoding="utf-8"))
+        adhoc_source = adhoc_history["sources"][0]
         require(
-            "isteamnewthing.h" in adhoc_history["sources"][0]["headers"]
+            "isteamnewthing.h" in adhoc_source["headers"]
             and "ISteamNewThing001"
             in adhoc_history["interfaces"]["ISteamNewThing"],
             adhoc_history["sources"],
+        )
+        require(
+            adhoc_source.get("local") is True
+            and adhoc_source.get("oneOff") is True
+            and adhoc_source.get("fingerprint")
+            == steam_sources.one_off_source_fingerprint(
+                "adhoc", adhoc_source["headers"]
+            ),
+            adhoc_source,
         )
 
         headers_root = root / "headers-root"
@@ -312,14 +355,25 @@ public:
                     str(root_output),
                     "--headers-root",
                     str(headers_root),
+                    "--allow-unregistered-sources",
                 ]
             )
         root_history = json.loads(root_output.read_text(encoding="utf-8"))
+        root_source = root_history["sources"][0]
         require(
-            "isteamnewthing.h" in root_history["sources"][0]["headers"]
+            "isteamnewthing.h" in root_source["headers"]
             and "ISteamNewThing001"
             in root_history["interfaces"]["ISteamNewThing"],
             root_history["sources"],
+        )
+        require(
+            root_source.get("local") is True
+            and root_source.get("oneOff") is True
+            and root_source.get("fingerprint")
+            == steam_sources.one_off_source_fingerprint(
+                "1.0", root_source["headers"]
+            ),
+            root_source,
         )
     finally:
         steam_catalog.load_all_methods = original_catalog
@@ -556,6 +610,8 @@ public:
         "failed atomic write left a temporary file",
     )
 
+    targets = root / "struct-targets.json"
+    write_empty_targets(targets)
     verify_history = root / "verify-history.json"
     write_history(
         verify_history,
@@ -568,18 +624,13 @@ public:
         ],
     )
     verify_history_before = verify_history.read_bytes()
-    with contextlib.redirect_stdout(io.StringIO()):
-        derive_abi_history.main(
-            [
-                "--manifest",
-                str(download_manifest_path),
-                "--cache",
-                str(download_cache),
-                "--output",
-                str(verify_history),
-                "--download-only",
-            ]
-        )
+    run_history(
+        download_manifest_path,
+        verify_history,
+        targets,
+        ["--download-only"],
+        download_cache,
+    )
     require(
         verify_history.read_bytes() == verify_history_before,
         "--download-only rewrote history output",
@@ -675,7 +726,11 @@ def test_snapshot_header_inventories(temp):
         partial_manifest,
         partial_history,
         targets,
-        extra_arguments=["--snapshot", f"partial={partial_sdk}"],
+        extra_arguments=[
+            "--snapshot",
+            f"partial={partial_sdk}",
+            "--allow-unregistered-sources",
+        ],
     )
     partial = json.loads(partial_history.read_text(encoding="utf-8"))
     require(
@@ -793,6 +848,7 @@ def test_invalid_discovered_headers(temp):
                 str(root / "snapshot-history.json"),
                 "--snapshot",
                 f"adhoc={partial_sdk}",
+                "--allow-unregistered-sources",
             ]
         ),
         "invalid header name",
@@ -818,6 +874,7 @@ def test_invalid_discovered_headers(temp):
                 str(root / "root-history.json"),
                 "--headers-root",
                 str(headers_root),
+                "--allow-unregistered-sources",
             ]
         ),
         "invalid header name",
@@ -880,6 +937,8 @@ def test_download_only_verifies_local_snapshot_cache(temp):
     manifest_path = root / "sdk-sources.json"
     cache = root / "sdk-headers"
     output = root / "history.json"
+    targets = root / "struct-targets.json"
+    write_empty_targets(targets)
     digest = steam_sdk.header_digest(HEADER)
     local_entry = {
         "label": "local-x",
@@ -895,26 +954,17 @@ def test_download_only_verifies_local_snapshot_cache(temp):
     output_before = output.read_bytes()
 
     # An absent local cache is the only case the verification pass may skip.
-    with contextlib.redirect_stdout(io.StringIO()) as captured:
-        derive_abi_history.main(
-            [
-                "--manifest",
-                str(manifest_path),
-                "--cache",
-                str(cache),
-                "--output",
-                str(output),
-                "--download-only",
-            ]
-        )
+    captured = run_history(
+        manifest_path, output, targets, ["--download-only"], cache
+    )
     require(
         output.read_bytes() == output_before,
         "--download-only rewrote the history output",
     )
-    require("Verified 0" in captured.getvalue(), captured.getvalue())
+    require("Verified 0" in captured, captured)
     require(
-        "local-x" in captured.getvalue() and "skipped" in captured.getvalue(),
-        captured.getvalue(),
+        "local-x" in captured and "skipped" in captured,
+        captured,
     )
     require(
         not cache.exists(),
@@ -952,22 +1002,13 @@ def test_download_only_verifies_local_snapshot_cache(temp):
             "archive", "a" * 40, False, {"isteamtest.h": digest}
         ),
     )
-    with contextlib.redirect_stdout(io.StringIO()) as captured:
-        derive_abi_history.main(
-            [
-                "--manifest",
-                str(manifest_path),
-                "--cache",
-                str(cache),
-                "--output",
-                str(output),
-                "--download-only",
-            ]
-        )
-    require("Verified 1" in captured.getvalue(), captured.getvalue())
+    captured = run_history(
+        manifest_path, output, targets, ["--download-only"], cache
+    )
+    require("Verified 1" in captured, captured)
     require(
-        "local-x" in captured.getvalue() and "skipped" in captured.getvalue(),
-        captured.getvalue(),
+        "local-x" in captured and "skipped" in captured,
+        captured,
     )
 
     # A present local cache is verified and counted like archive evidence.
@@ -980,20 +1021,11 @@ def test_download_only_verifies_local_snapshot_cache(temp):
             "local-x", None, True, {"isteamtest.h": digest}
         ),
     )
-    with contextlib.redirect_stdout(io.StringIO()) as captured:
-        derive_abi_history.main(
-            [
-                "--manifest",
-                str(manifest_path),
-                "--cache",
-                str(cache),
-                "--output",
-                str(output),
-                "--download-only",
-            ]
-        )
-    require("Verified 2" in captured.getvalue(), captured.getvalue())
-    require("skipped" not in captured.getvalue(), captured.getvalue())
+    captured = run_history(
+        manifest_path, output, targets, ["--download-only"], cache
+    )
+    require("Verified 2" in captured, captured)
+    require("skipped" not in captured, captured)
 
     # Provenance that disagrees with the manifest is stale, not merely a
     # mismatched file; the local cache must be refreshed before reuse.
@@ -1004,16 +1036,8 @@ def test_download_only_verifies_local_snapshot_cache(temp):
         ),
     )
     expect_source_error(
-        lambda: derive_abi_history.main(
-            [
-                "--manifest",
-                str(manifest_path),
-                "--cache",
-                str(cache),
-                "--output",
-                str(output),
-                "--download-only",
-            ]
+        lambda: run_history(
+            manifest_path, output, targets, ["--download-only"], cache
         ),
         "provenance does not match",
     )
@@ -1029,16 +1053,8 @@ def test_download_only_verifies_local_snapshot_cache(temp):
         HEADER.replace("Ping", "Pong"), encoding="utf-8"
     )
     expect_source_error(
-        lambda: derive_abi_history.main(
-            [
-                "--manifest",
-                str(manifest_path),
-                "--cache",
-                str(cache),
-                "--output",
-                str(output),
-                "--download-only",
-            ]
+        lambda: run_history(
+            manifest_path, output, targets, ["--download-only"], cache
         ),
         "failed integrity verification",
     )
@@ -1050,6 +1066,8 @@ def test_download_only_rejects_stale_history(temp):
     manifest_path = root / "sdk-sources.json"
     history_path = root / "history.json"
     cache = root / "cache"
+    targets = root / "struct-targets.json"
+    write_empty_targets(targets)
     digest = steam_sdk.header_digest(HEADER)
     snapshots = [
         {
@@ -1080,22 +1098,12 @@ def test_download_only_rejects_stale_history(temp):
             steam_sources.build_snapshot_metadata(
                 label, commit, False, {"isteamtest.h": digest}
             ),
-        )
+    )
 
     def verify():
-        with contextlib.redirect_stdout(io.StringIO()) as captured:
-            derive_abi_history.main(
-                [
-                    "--manifest",
-                    str(manifest_path),
-                    "--cache",
-                    str(cache),
-                    "--output",
-                    str(history_path),
-                    "--download-only",
-                ]
-            )
-        return captured.getvalue()
+        return run_history(
+            manifest_path, history_path, targets, ["--download-only"], cache
+        )
 
     history_before = history_path.read_bytes()
     require("Verified 2" in verify(), "matching history and cache were not verified")
@@ -1277,6 +1285,314 @@ def test_history_binding_and_local_cache(temp):
     )
 
 
+def test_history_struct_target_binding(temp):
+    root = temp / "history-struct-targets"
+    root.mkdir(parents=True)
+    manifest_path = root / "sdk-sources.json"
+    history_path = root / "history.json"
+    cache = root / "cache"
+    targets_path = root / "struct-targets.json"
+    digest = steam_sdk.header_digest(HEADER)
+    snapshot = {
+        "label": "first",
+        "commit": "a" * 40,
+        "headers": ["isteamtest.h"],
+        "files": {"isteamtest.h": digest},
+    }
+    write_archive_manifest(manifest_path, [snapshot], headers=["isteamtest.h"])
+    cache_directory = cache / "first"
+    cache_directory.mkdir(parents=True)
+    (cache_directory / "isteamtest.h").write_text(HEADER, encoding="utf-8")
+    steam_sources.write_snapshot_metadata(
+        cache_directory,
+        steam_sources.build_snapshot_metadata(
+            "first", "a" * 40, False, {"isteamtest.h": digest}
+        ),
+    )
+    target = {
+        "name": "TestLayout_t",
+        "methods": [
+            {"interface": "ISteamTest001", "slot": 0, "method": "Ping"}
+        ],
+        "reason": "Ping reads a caller-owned TestLayout_t.",
+    }
+
+    def write_targets(targets):
+        targets_path.write_text(
+            json.dumps(
+                {"schema": "steamshim.struct-targets/1", "targets": targets}
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+
+    catalog_method = {
+        "interface": "ISteamTest001",
+        "slot": 0,
+        "method": "Ping",
+        "signature": "void Ping()",
+        "classification": "adapted_forward",
+    }
+    history = {
+        "schema": "steamshim.abi-history/2",
+        "sources": [
+            {
+                "label": "first",
+                "commit": "a" * 40,
+                "headers": {"isteamtest.h": digest},
+            }
+        ],
+        "structEvidence": {
+            "tracked": ["TestLayout_t"],
+            "manualTargets": [
+                {
+                    "name": "TestLayout_t",
+                    "reason": target["reason"],
+                    "methods": target["methods"],
+                }
+            ],
+        },
+        "catalogGates": {
+            "ISteamTest001": {
+                "0": {
+                    "structDependencies": [
+                        {
+                            "name": "TestLayout_t",
+                            "byValue": False,
+                            "layoutSensitive": True,
+                            "manual": True,
+                        }
+                    ]
+                }
+            }
+        },
+    }
+
+    def write_target_history(evidence=None):
+        if evidence is None:
+            evidence = history
+        history_path.write_text(
+            json.dumps(evidence, indent=2) + "\n", encoding="utf-8"
+        )
+
+    def verify(catalog=None):
+        return run_history(
+            manifest_path,
+            history_path,
+            targets_path,
+            ["--download-only"],
+            cache,
+            catalog_methods=[catalog_method] if catalog is None else [catalog],
+        )
+
+    def expect_target_error(mutate, fragment):
+        write_targets([target])
+        write_target_history()
+        mutate()
+        try:
+            verify()
+        except steam_sources.SourceError as error:
+            text = str(error)
+            require("ABI history evidence" in text, text)
+            require(
+                "rerun tools/steam-tools.ps1 abi-history" in text,
+                f"missing rerun guidance in {text!r}",
+            )
+            require(fragment in text, f"expected {fragment!r} in {text!r}")
+            return
+        raise AssertionError(f"stale struct target evidence was accepted: {fragment}")
+
+    write_targets([target])
+    write_target_history()
+    require(
+        "Verified 1" in verify(),
+        "matching struct target evidence was not verified",
+    )
+
+    # Removing a target leaves stale manual/layout-sensitive flags.
+    expect_target_error(lambda: write_targets([]), "manualTargets")
+
+    # Adding a target is not covered by the existing tracked set or deps.
+    def add_target():
+        write_targets(
+            [
+                target,
+                {
+                    "name": "ExtraLayout_t",
+                    "methods": [
+                        {
+                            "interface": "ISteamTest001",
+                            "slot": 1,
+                            "method": "Ping",
+                        }
+                    ],
+                    "reason": "Extra layout target.",
+                },
+            ]
+        )
+
+    expect_target_error(add_target, "manualTargets")
+
+    # Changing a target record also requires a new derive run.
+    def change_target():
+        changed = json.loads(json.dumps(target))
+        changed["reason"] = "Ping reads a different caller-owned layout."
+        write_targets([changed])
+
+    expect_target_error(change_target, "manualTargets")
+
+    # A catalog classification change invalidates recorded manual dependencies.
+    write_targets([target])
+    write_target_history()
+    direct = dict(catalog_method, classification="direct_forwarder")
+    try:
+        verify(direct)
+    except steam_sources.SourceError as error:
+        text = str(error)
+        require("ABI history evidence" in text, text)
+        require("rerun tools/steam-tools.ps1 abi-history" in text, text)
+        require("direct forwarder" in text, text)
+    else:
+        raise AssertionError(
+            "direct forwarder classification was accepted with layout deps"
+        )
+
+    # Missing struct evidence must not silently skip the binding.
+    def drop_struct_evidence():
+        evidence = json.loads(json.dumps(history))
+        evidence.pop("structEvidence")
+        write_target_history(evidence)
+
+    expect_target_error(drop_struct_evidence, "structEvidence")
+
+
+def test_one_off_source_opt_in(temp):
+    root = temp / "one-off"
+    root.mkdir(parents=True)
+    manifest = root / "sdk-sources.json"
+    cache = root / "cache"
+    targets = root / "struct-targets.json"
+    history_output = root / "abi-history.json"
+    write_manifest(manifest, [])
+    write_empty_targets(targets)
+    sdk = root / "sdk"
+    header_directory = sdk / "public" / "steam"
+    header_directory.mkdir(parents=True)
+    (header_directory / "isteamlocal.h").write_text(HEADER, encoding="utf-8")
+    (header_directory / "isteampartial.h").write_text(
+        interface_header("ISteamPartial", "SteamPartial001", "Partial"),
+        encoding="utf-8",
+    )
+
+    snapshot_arguments = ["--snapshot", f"adhoc={sdk}"]
+    expect_cli_error(
+        lambda: run_history(manifest, history_output, targets, snapshot_arguments),
+        "--allow-unregistered-sources",
+    )
+    require(
+        not history_output.exists(),
+        "rejected one-off snapshot wrote history output",
+    )
+    run_history(
+        manifest,
+        history_output,
+        targets,
+        snapshot_arguments + ["--allow-unregistered-sources"],
+    )
+    history = json.loads(history_output.read_text(encoding="utf-8"))
+    source = history["sources"][0]
+    require(
+        source["label"] == "adhoc"
+        and source.get("local") is True
+        and source.get("oneOff") is True
+        and "commit" not in source
+        and source.get("fingerprint")
+        == steam_sources.one_off_source_fingerprint("adhoc", source["headers"]),
+        source,
+    )
+    require("ISteamPartial" in history["interfaces"], history["interfaces"].keys())
+
+    # The verifier accepts an explicitly marked one-off source.
+    captured = run_history(
+        manifest, history_output, targets, ["--download-only"], cache
+    )
+    require("Verified 0" in captured, captured)
+
+    # An unmarked one-off source is still rejected by the verifier.
+    unmarked = json.loads(json.dumps(history))
+    unmarked["sources"][0].pop("oneOff")
+    unmarked["sources"][0].pop("fingerprint")
+    history_output.write_text(
+        json.dumps(unmarked, indent=2) + "\n", encoding="utf-8"
+    )
+    expect_source_error(
+        lambda: run_history(
+            manifest, history_output, targets, ["--download-only"], cache
+        ),
+        "matches no snapshot",
+    )
+
+    # A tampered fingerprint is rejected even with the marker present.
+    tampered = json.loads(json.dumps(history))
+    tampered["sources"][0]["fingerprint"] = "0" * 64
+    history_output.write_text(
+        json.dumps(tampered, indent=2) + "\n", encoding="utf-8"
+    )
+    expect_source_error(
+        lambda: run_history(
+            manifest, history_output, targets, ["--download-only"], cache
+        ),
+        "fingerprint does not match",
+    )
+
+    # A non-manifest --headers-root label follows the same opt-in contract.
+    root_sdk = root / "root-sdk"
+    write_sdk(root_sdk)
+    root_header_directory = root_sdk / "sdk" / "public" / "steam"
+    (root_header_directory / "isteampartial.h").write_text(
+        interface_header("ISteamPartial", "SteamPartial001", "Partial"),
+        encoding="utf-8",
+    )
+    headers_root = root / "headers-root"
+    archive = headers_root / "adhoc-root"
+    archive.mkdir(parents=True)
+    for path in root_header_directory.glob("*.h"):
+        (archive / path.name).write_bytes(path.read_bytes())
+    root_output = root / "root-history.json"
+    expect_cli_error(
+        lambda: run_history(
+            manifest,
+            root_output,
+            targets,
+            ["--headers-root", str(headers_root)],
+        ),
+        "--allow-unregistered-sources",
+    )
+    require(
+        not root_output.exists(),
+        "rejected one-off headers root wrote history output",
+    )
+    run_history(
+        manifest,
+        root_output,
+        targets,
+        ["--headers-root", str(headers_root), "--allow-unregistered-sources"],
+    )
+    root_history = json.loads(root_output.read_text(encoding="utf-8"))
+    root_source = root_history["sources"][0]
+    require(
+        root_source["label"] == "adhoc-root"
+        and root_source.get("local") is True
+        and root_source.get("oneOff") is True
+        and root_source.get("fingerprint")
+        == steam_sources.one_off_source_fingerprint(
+            "adhoc-root", root_source["headers"]
+        ),
+        root_source,
+    )
+    require("ISteamPartial" in root_history["interfaces"], root_history["interfaces"])
+
+
 def test_register_rollback(temp):
     root = temp / "rollback"
     root.mkdir(parents=True)
@@ -1357,6 +1673,8 @@ def main():
         test_download_only_verifies_local_snapshot_cache(temp)
         test_download_only_rejects_stale_history(temp)
         test_history_binding_and_local_cache(temp)
+        test_history_struct_target_binding(temp)
+        test_one_off_source_opt_in(temp)
         test_register_rollback(temp)
         manifest = temp / "sdk-sources.json"
         cache = temp / "sdk-headers"

@@ -11,6 +11,10 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools/internal"))
+
+import steam_sources  # noqa: E402
+
 RERUN_MESSAGE = "rerun tools/steam-tools.ps1 abi-history"
 
 
@@ -42,6 +46,7 @@ def reset_metadata(temp):
     for name in (
         "abi-history.json",
         "sdk-sources.json",
+        "struct-targets.json",
         "steam-methods.json",
         "abi-overrides.json",
     ):
@@ -77,6 +82,43 @@ def find_manifest_snapshot(manifest, label):
     raise AssertionError(f"manifest snapshot {label} not found")
 
 
+def change_targets(workspace, mutate):
+    path = workspace / "build/metadata/struct-targets.json"
+    targets = load_json(path)
+    mutate(targets)
+    write_json(path, targets)
+
+
+def append_one_off_source(
+    workspace,
+    *,
+    marked=True,
+    local=True,
+    fingerprint="auto",
+    label="adhoc",
+    header="isteamapps.h",
+    commit=None,
+):
+    """Append one unregistered history source to the current ABI history."""
+    path = workspace / "build/metadata/abi-history.json"
+    history = load_json(path)
+    headers = {header: "b" * 64}
+    source = {"label": label, "headers": headers}
+    if local:
+        source["local"] = True
+    if commit is not None:
+        source["commit"] = commit
+    if marked:
+        source["oneOff"] = True
+        source["fingerprint"] = (
+            steam_sources.one_off_source_fingerprint(label, headers)
+            if fingerprint == "auto"
+            else fingerprint
+        )
+    history["sources"].append(source)
+    write_json(path, history)
+
+
 def add_local_snapshot(workspace, history_mutation=None):
     """Add one local snapshot to the manifest and a matching history source."""
     manifest_path = workspace / "build/metadata/sdk-sources.json"
@@ -104,7 +146,7 @@ def add_local_snapshot(workspace, history_mutation=None):
     write_json(history_path, history)
 
 
-def expect_history_error(temp, mutate, detail):
+def expect_history_error(temp, mutate, detail, fragment=None):
     reset_metadata(temp)
     mutate(temp)
     result = run_generator(temp)
@@ -117,6 +159,11 @@ def expect_history_error(temp, mutate, detail):
         "ABI history evidence" in output and RERUN_MESSAGE in output,
         f"error for {detail} does not point at rerunning derive: {output}",
     )
+    if fragment is not None:
+        require(
+            fragment in output,
+            f"error for {detail} does not mention {fragment!r}: {output}",
+        )
 
 
 def main():
@@ -366,6 +413,198 @@ def main():
             temp,
             mark_manifest_snapshot_local,
             "manifest snapshot marked local with a commit",
+        )
+
+        # A struct target added to, removed from or changed in
+        # struct-targets.json must be re-derived before its layout evidence can
+        # feed generated gates.
+        def add_struct_target(workspace):
+            def mutate(targets):
+                targets["targets"].append(
+                    {
+                        "name": "SteamNetworkingIdentity",
+                        "methods": [
+                            {
+                                "interface": "ISteamUser023",
+                                "slot": 13,
+                                "method": "GetAuthSessionTicket",
+                            }
+                        ],
+                        "reason": (
+                            "GetAuthSessionTicket exposes the caller's "
+                            "networking identity layout."
+                        ),
+                    }
+                )
+
+            change_targets(workspace, mutate)
+
+        expect_history_error(
+            temp,
+            add_struct_target,
+            "struct target added without a new derive run",
+            "manualTargets",
+        )
+
+        def remove_struct_target(workspace):
+            def mutate(targets):
+                targets["targets"] = [
+                    target
+                    for target in targets["targets"]
+                    if target["name"] != "SteamUGCDetails_t"
+                ]
+
+            change_targets(workspace, mutate)
+
+        expect_history_error(
+            temp,
+            remove_struct_target,
+            "struct target removed without a new derive run",
+            "manualTargets",
+        )
+
+        def change_struct_target(workspace):
+            def mutate(targets):
+                target = next(
+                    target
+                    for target in targets["targets"]
+                    if target["name"] == "LeaderboardEntry_t"
+                )
+                target["methods"].append(
+                    {
+                        "interface": "ISteamUserStats013",
+                        "slot": 28,
+                        "method": "DownloadLeaderboardEntriesForUsers",
+                    }
+                )
+
+            change_targets(workspace, mutate)
+
+        expect_history_error(
+            temp,
+            change_struct_target,
+            "struct target methods changed without a new derive run",
+            "manualTargets",
+        )
+
+        def mark_target_direct_forwarder(workspace):
+            path = workspace / "build/metadata/steam-methods.json"
+            catalog = load_json(path)
+            method = find_catalog_method(catalog, "ISteamUserStats013", 29)
+            require(
+                method["classification"] != "direct_forwarder",
+                "target method is already a direct forwarder",
+            )
+            method["classification"] = "direct_forwarder"
+            write_json(path, catalog)
+
+        expect_history_error(
+            temp,
+            mark_target_direct_forwarder,
+            "target method reclassified as a direct forwarder",
+            "direct forwarder",
+        )
+
+        def drop_layout_sensitivity(workspace):
+            path = workspace / "build/metadata/abi-history.json"
+            history = load_json(path)
+            dependency = next(
+                dependency
+                for dependency in history["catalogGates"]["ISteamUserStats013"][
+                    "29"
+                ]["structDependencies"]
+                if dependency["name"] == "LeaderboardEntry_t"
+            )
+            require(dependency["layoutSensitive"] is True, dependency)
+            dependency["layoutSensitive"] = False
+            write_json(path, history)
+
+        expect_history_error(
+            temp,
+            drop_layout_sensitivity,
+            "layoutSensitive flag removed from a manual struct dependency",
+            "layoutSensitive",
+        )
+
+        # One-off snapshot evidence is accepted only when the history source
+        # records the explicit opt-in flag and a matching fingerprint.
+        # Manifest-backed sources keep their full commit and header binding.
+        reset_metadata(temp)
+        append_one_off_source(temp)
+        result = run_generator(temp)
+        require(result.returncode == 0, result.stdout + result.stderr)
+
+        def add_unmarked_one_off(workspace):
+            append_one_off_source(workspace, marked=False)
+
+        expect_history_error(
+            temp,
+            add_unmarked_one_off,
+            "unmarked one-off history source",
+            "matches no snapshot",
+        )
+
+        def add_one_off_bad_fingerprint(workspace):
+            append_one_off_source(workspace, fingerprint="0" * 64)
+
+        expect_history_error(
+            temp,
+            add_one_off_bad_fingerprint,
+            "one-off history source with a wrong fingerprint",
+            "fingerprint",
+        )
+
+        def add_one_off_without_local(workspace):
+            append_one_off_source(workspace, local=False)
+
+        expect_history_error(
+            temp,
+            add_one_off_without_local,
+            "one-off history source without the local marker",
+            "one-off",
+        )
+
+        def add_one_off_with_commit(workspace):
+            append_one_off_source(workspace, commit="c" * 40)
+
+        expect_history_error(
+            temp,
+            add_one_off_with_commit,
+            "one-off history source with a commit",
+            "commit",
+        )
+
+        def mark_manifest_local_source_one_off(workspace):
+            add_local_snapshot(workspace)
+            path = workspace / "build/metadata/abi-history.json"
+            history = load_json(path)
+            source = next(
+                source
+                for source in history["sources"]
+                if source["label"] == "local-evidence"
+            )
+            source["oneOff"] = True
+            source["fingerprint"] = steam_sources.one_off_source_fingerprint(
+                source["label"], source["headers"]
+            )
+            write_json(path, history)
+
+        expect_history_error(
+            temp,
+            mark_manifest_local_source_one_off,
+            "manifest snapshot marked as a one-off source",
+            "manifest",
+        )
+
+        def add_one_off_and_change_manifest(workspace):
+            append_one_off_source(workspace)
+            change_manifest_commit(workspace)
+
+        expect_history_error(
+            temp,
+            add_one_off_and_change_manifest,
+            "one-off source must not bypass manifest binding",
+            "commit",
         )
 
         # Curated overrides remain an independent input: changing one must

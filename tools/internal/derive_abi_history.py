@@ -86,6 +86,29 @@ def validate_history_output(output, manifest):
             "ABI history evidence is stale or inconsistent with the SDK "
             f"manifest: {error}; {RERUN_HISTORY}"
         ) from error
+    try:
+        manual_targets, target_records = steam_sources.load_struct_targets(
+            STRUCT_TARGETS
+        )
+    except steam_sources.SourceError as error:
+        raise steam_sources.SourceError(
+            "ABI history evidence cannot be bound to the struct layout targets: "
+            f"{error}; {RERUN_HISTORY}"
+        ) from error
+    catalog_methods, _ = steam_catalog.load_all_methods()
+    try:
+        steam_sources.validate_history_struct_targets(
+            history,
+            catalog_methods,
+            manual_targets,
+            target_records,
+            context=str(output),
+        )
+    except steam_sources.SourceError as error:
+        raise steam_sources.SourceError(
+            "ABI history evidence is stale or inconsistent with the struct "
+            f"layout targets and catalog classification: {error}; {RERUN_HISTORY}"
+        ) from error
 
 
 def raw_header_url(manifest, snapshot, name):
@@ -226,30 +249,11 @@ def download_headers(manifest, cache, warnings):
 
 def load_struct_targets(path, warnings):
     """Load the curated methods whose handlers read/write a struct layout."""
-    targets = {}
-    records = []
+    path = Path(path)
     if not path.exists():
         warnings.append(f"{path}: struct layout targets are missing")
-        return targets, records
-    data = json.loads(path.read_text(encoding="utf-8-sig"))
-    if data.get("schema") != "steamshim.struct-targets/1":
-        raise ValueError(f"{path}: unsupported schema {data.get('schema')!r}")
-    for target in data.get("targets", []):
-        name = target.get("name")
-        methods = target.get("methods", [])
-        reason = target.get("reason", "")
-        if not isinstance(name, str) or not isinstance(methods, list):
-            raise ValueError(f"{path}: incomplete struct target {target!r}")
-        records.append({"name": name, "reason": reason, "methods": methods})
-        for method in methods:
-            interface = method.get("interface")
-            slot = method.get("slot")
-            if not isinstance(interface, str) or not isinstance(slot, int):
-                raise ValueError(
-                    f"{path}: incomplete struct target method {method!r} for {name}"
-                )
-            targets.setdefault((interface, slot), set()).add(name)
-    return targets, records
+        return {}, []
+    return steam_sources.load_struct_targets(path)
 
 
 def latest_snapshot_label(interfaces, family, interface_id):
@@ -474,7 +478,11 @@ def main(argv=None):
     parser.add_argument(
         "--headers-root",
         type=Path,
-        help="Local archive: one subdirectory per SDK label containing public/steam headers",
+        help=(
+            "Local archive: one subdirectory per SDK label containing "
+            "public/steam headers. A subdirectory not listed in the manifest "
+            "requires --allow-unregistered-sources and becomes a one-off source"
+        ),
     )
     parser.add_argument(
         "--download",
@@ -497,9 +505,21 @@ def main(argv=None):
         metavar="LABEL=PATH",
         help=(
             "Include a local SDK snapshot for this run only after the manifest "
-            "snapshots. May be repeated; the label must be unique. Use "
-            "tools/steam-tools.ps1 register-snapshot to persist a local snapshot in the "
-            "manifest and header cache."
+            "snapshots. May be repeated; the label must be unique and requires "
+            "--allow-unregistered-sources, which records it as a one-off "
+            "history source. Use tools/steam-tools.ps1 register-snapshot to "
+            "persist a local snapshot in the manifest and header cache."
+        ),
+    )
+    parser.add_argument(
+        "--allow-unregistered-sources",
+        action="store_true",
+        help=(
+            "Record --snapshot entries and --headers-root labels that are not "
+            "listed in sdk-sources.json as one-off history sources. Each one-off "
+            "source is marked and bound to a fingerprint of its header hashes; "
+            "manifest snapshots keep the full binding. Without this flag such "
+            "sources are rejected."
         ),
     )
     args = parser.parse_args(argv)
@@ -522,6 +542,13 @@ def main(argv=None):
             path for path in args.headers_root.iterdir() if path.is_dir()
         ):
             entry = steam_sources.find_snapshot(manifest, directory.name)
+            if entry is None and not args.allow_unregistered_sources:
+                parser.error(
+                    f"--headers-root snapshot {directory.name!r} matches no entry "
+                    f"in {args.manifest}; register it with tools/steam-tools.ps1 "
+                    "register-snapshot, or rerun with --allow-unregistered-sources "
+                    "to record it as a one-off history source"
+                )
             base = (
                 steam_sources.snapshot_headers(manifest, entry)
                 if entry is not None
@@ -537,6 +564,7 @@ def main(argv=None):
                     directory,
                     header_names,
                     entry.get("commit") if entry is not None else None,
+                    entry is None,
                 )
             )
     else:
@@ -565,7 +593,7 @@ def main(argv=None):
                 label, directory, manifest, entry
             )
             snapshots.append(
-                (label, directory, header_names, entry.get("commit"))
+                (label, directory, header_names, entry.get("commit"), False)
             )
         if args.download_only:
             message = f"Verified {verified} SDK snapshots in {args.cache}"
@@ -587,6 +615,13 @@ def main(argv=None):
             parser.error(f"--snapshot {label}: {directory} is not a directory")
         if label in labels:
             parser.error(f"--snapshot {label}: label is already used")
+        if not args.allow_unregistered_sources:
+            parser.error(
+                f"--snapshot {label}: one-off snapshots are not registered in "
+                f"{args.manifest}; pass --allow-unregistered-sources to record it "
+                "as a one-off history source, or persist it with "
+                "tools/steam-tools.ps1 register-snapshot"
+            )
         labels.append(label)
         discovered = steam_sources.discover_headers(
             directory, f"--snapshot {label}: local header"
@@ -597,7 +632,7 @@ def main(argv=None):
             warnings.append(
                 f"{label}: no tracked headers found in local snapshot {directory}"
             )
-        snapshots.append((label, directory, header_names, None))
+        snapshots.append((label, directory, header_names, None, True))
 
     if not snapshots:
         raise SystemExit("No SDK snapshots found.")
@@ -605,7 +640,7 @@ def main(argv=None):
     sources = []
     interfaces = {}
     snapshot_results = {}
-    for label, directory, header_names, commit in snapshots:
+    for label, directory, header_names, commit, one_off in snapshots:
         if not directory.is_dir():
             raise steam_sources.SourceError(
                 f"{label}: snapshot directory is missing: {directory}"
@@ -613,7 +648,13 @@ def main(argv=None):
         result = parse_snapshot(label, directory, header_names, warnings)
         snapshot_results[label] = result
         source = {"label": label, "headers": result["files"]}
-        if commit:
+        if one_off:
+            source["local"] = True
+            source["oneOff"] = True
+            source["fingerprint"] = steam_sources.one_off_source_fingerprint(
+                label, result["files"]
+            )
+        elif commit:
             source["commit"] = commit
         else:
             source["local"] = True

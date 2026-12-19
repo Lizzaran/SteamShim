@@ -611,6 +611,14 @@ thread ID is refused before `OpenThread`/`QueueUserAPC`.
 remote-thread wait (100..20000 ms, default 20000) so the suite can make an
 earlier auto stage time out and still load late after the loader switched to
 the APC.
+`STEAMSHIM_LOADER_TEST_DEBUG_FAIL_STAGES=<stages>` forces selected debug-loop
+stages to fail before they are attempted; `<stages>` is a comma-separated list
+of `loadlib`, `nt`, `apc-stub` (the completion stub cannot be prepared) and
+`apc-queue` (queueing the APC fails). This lets the suite reach the APC stage in
+the auto chain and exercise the fallback to hijack as well as the fixed
+`--method=apc` failure path. The shared DLL path block is not affected by the
+forced stage failure: it stays intact for the next stage and is released
+exactly once by the stage that starts or at the chain end.
 `STEAMSHIM_LOADER_TEST_TRUSTED_USER=1` is the companion for elevated fixture
 tests: **only** while elevation is simulated on a token that is not actually
 elevated, it accepts the invoking user's SID as a trusted owner and ACE

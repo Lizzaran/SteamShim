@@ -4,6 +4,29 @@ namespace SteamShim.Loader;
 
 internal sealed unsafe partial class DebugLoop
 {
+    private const string TestDebugFailStagesVariable = "STEAMSHIM_LOADER_TEST_DEBUG_FAIL_STAGES";
+
+    // Test-only seam: forces selected debug-loop stages to fail so the suite can
+    // exercise the auto fallback and the fixed-method failure paths. Inert
+    // unless the explicit loader test mode is enabled.
+    private static bool ForceDebugStageFailure(string stage)
+    {
+        string? raw = LoaderTestHooks.Get(TestDebugFailStagesVariable);
+        if (string.IsNullOrEmpty(raw))
+            return false;
+        foreach (
+            string token in raw.Split(
+                ',',
+                StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
+            )
+        )
+        {
+            if (string.Equals(token, stage, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
+
     // One pending group per target process: the process is stopped during the
     // debug event; one remote thread runs per DLL and completes only after
     // ContinueDebugEvent. The process handle belongs to the group and is closed
@@ -319,6 +342,11 @@ internal sealed unsafe partial class DebugLoop
             {
                 case InjectionMethod.LoadLib:
                 {
+                    if (ForceDebugStageFailure("loadlib"))
+                    {
+                        lastError = "CreateRemoteThread failed: test-only stage failure.";
+                        break;
+                    }
                     IntPtr hRemote = Native.CreateRemoteThread(
                         hProcess,
                         IntPtr.Zero,
@@ -351,6 +379,11 @@ internal sealed unsafe partial class DebugLoop
                 }
                 case InjectionMethod.NtThread:
                 {
+                    if (ForceDebugStageFailure("nt"))
+                    {
+                        lastError = "NtCreateThreadEx failed: test-only stage failure.";
+                        break;
+                    }
                     int st = Native.NtCreateThreadEx(
                         out IntPtr hRemote,
                         Native.THREAD_ALL_ACCESS,
@@ -395,6 +428,16 @@ internal sealed unsafe partial class DebugLoop
                     // Queue an in-target completion stub instead of the raw
                     // LoadLibraryW so a new module instance at the path can only
                     // be accepted after the queued APC itself consumed the path.
+                    // The path block is shared by the whole chain and is freed
+                    // exactly once: by the stage that starts ( pending thread /
+                    // APC / hijack cleanup ) or at the chain end when nothing
+                    // started. A failed APC stage must therefore leave it alone
+                    // for the next fallback stage.
+                    if (ForceDebugStageFailure("apc-stub"))
+                    {
+                        lastError = "APC completion stub could not be prepared: test-only stage failure.";
+                        break;
+                    }
                     if (
                         !Injector.TryBuildLoadApcStub(
                             hProcess,
@@ -409,11 +452,11 @@ internal sealed unsafe partial class DebugLoop
                     )
                     {
                         lastError = $"APC completion stub could not be prepared: {stubError}";
-                        Native.VirtualFreeEx(hProcess, remote, UIntPtr.Zero, Native.MEM_RELEASE);
                         break;
                     }
-                    bool queued = Native.QueueUserAPC(stubMem, hThread, remote);
-                    if (!queued)
+                    bool forceQueueFailure = ForceDebugStageFailure("apc-queue");
+                    bool queued = !forceQueueFailure && Native.QueueUserAPC(stubMem, hThread, remote);
+                    if (!queued && !forceQueueFailure)
                     {
                         try
                         {
@@ -431,10 +474,11 @@ internal sealed unsafe partial class DebugLoop
                     }
                     if (!queued)
                     {
-                        lastError = Injector.Describe(Injector.Err(), "QueueUserAPC");
+                        lastError = forceQueueFailure
+                            ? "QueueUserAPC failed: test-only stage failure."
+                            : Injector.Describe(Injector.Err(), "QueueUserAPC");
                         Native.VirtualFreeEx(hProcess, stubMem, UIntPtr.Zero, Native.MEM_RELEASE);
                         Native.VirtualFreeEx(hProcess, stubData, UIntPtr.Zero, Native.MEM_RELEASE);
-                        Native.VirtualFreeEx(hProcess, remote, UIntPtr.Zero, Native.MEM_RELEASE);
                         break;
                     }
                     // No waitable handle: the completion check polls the module
@@ -517,7 +561,20 @@ internal sealed unsafe partial class DebugLoop
         {
             _log.Warn($"Injecting '{dllFile}' into '{name}' (PID {pid}) failed: {lastError}");
             FinishAttempt(attempt, failed: true);
-            Native.VirtualFreeEx(hProcess, remote, UIntPtr.Zero, Native.MEM_RELEASE);
+            // Nothing owns the shared path block: release it exactly once.
+            if (Native.VirtualFreeEx(hProcess, remote, UIntPtr.Zero, Native.MEM_RELEASE))
+            {
+                _log.Detail(
+                    $"Debug path: released the DLL path block for '{dllFile}' (PID {pid}) after no stage started."
+                );
+            }
+            else
+            {
+                _log.Warn(
+                    $"Releasing the DLL path block for '{name}' (PID {pid}) failed: "
+                        + Injector.Describe(Injector.Err(), "")
+                );
+            }
         }
     }
 
