@@ -1,270 +1,143 @@
 # Development tools
 
-Use [steam.ps1](../steam.ps1) for routine work. The [build guide](../README.md#build) lists the commands. No separate tools build is required.
+`tools/` contains the low-level code generators, ABI evidence and SDK import tools, PE finalizers, API snapshot verifier and two manual diagnostics. The build and test scripts call them directly; [steam-tools.ps1](steam-tools.ps1) exposes the same commands for inspection and manual workflows. Routine work uses the root entry points; [build/README.md](../build/README.md) puts these tools in pipeline order.
 
-All low-level tools are started through [steam-tools.ps1](steam-tools.ps1). The
-Python implementations and shared modules live in `internal/`; the manual .NET
-projects keep their own folders.
+## Role
+
+Every low-level command starts at [steam-tools.ps1](steam-tools.ps1), which validates the command and forwards all remaining arguments. Python implementations and shared modules live in `internal/`. Of the three .NET projects, ContractVerifier is part of [SteamShim.sln](../SteamShim.sln) and is built and run by full verification; HookBench and SteamApiHost are manual-only projects outside the solution. There is no separate tools build.
 
 | Command | Purpose | Implementation | Used by |
 | --- | --- | --- | --- |
-| `contract-verifier` | Compare the public .NET APIs with the saved JSON snapshots | [ContractVerifier](ContractVerifier/) | Test |
-| `generate` | Generate C# sources from project metadata | `internal/generate.py`, `internal/generate_legacy.py` | Generate, Test |
-| `finalize-pe` | Post-process the Windows build output | `internal/finalize_pe.py` | Build, Release, Test |
-| `finalize-overlay` | Make Overlay export names ordinal-only | `internal/finalize_overlay.py` | Build, Release, Test |
-| `flat-registry` | Standalone metadata utility | `internal/generate_flat_registry.py` | Generate, manual only |
-| `abi-history` | Derive ABI and struct-layout evidence from archived SDK headers | `internal/derive_abi_history.py` | Import, manual only |
-| `import-catalog` | Import new interface versions from SDK headers into generated catalog data | `internal/import_catalog.py` | Import, manual only |
-| `register-snapshot` | Persist a local SDK snapshot in `sdk-sources.json` and the header cache | `internal/register_snapshot.py` | Import, manual only |
-| — | Shared PE-image, signature, header, manifest/cache and catalog evidence modules | `internal/pe_image.py`, `internal/steam_abi.py`, `internal/steam_sdk.py`, `internal/steam_catalog.py`, `internal/steam_sources.py` | Finalizers, generator, verifiers, manual tools |
-| `benchmark` | Performance measurements | [HookBench](HookBench/) | Manual only |
-| `api-host` | Diagnostic host | [SteamApiHost](SteamApiHost/) | Manual only |
+| `generate` | Regenerate modern, legacy and flat-slot C# sources | `internal/generate.py`, `generate_legacy.py`, `generate_flat_registry.py` | Generate, test |
+| `finalize-pe` | Restore exports and add the x64 ABI glue | `internal/finalize_pe.py` | Build, release, test |
+| `finalize-overlay` | Hide Overlay export names and pin ordinals | `internal/finalize_overlay.py` | Build, release, test |
+| `flat-registry` | Extract a slot map from a `steam_api64.dll` | `internal/generate_flat_registry.py` | Manual; Generate merges saved registries |
+| `abi-history` | Derive or verify header and layout evidence | `internal/derive_abi_history.py` | Import, test, manual |
+| `import-catalog` | Derive catalog versions from SDK headers | `internal/import_catalog.py` | Import, manual |
+| `register-snapshot` | Register local SDK headers in the manifest and cache | `internal/register_snapshot.py` | Import, manual |
+| `contract-verifier` | Compare or update the public API snapshots | ContractVerifier | Test, CI, manual |
+| `benchmark` | Measure the process-global hooks | HookBench | Manual only |
+| `api-host` | Diagnose the Steam init chain | SteamApiHost | Manual only |
 
-Run `./tools/steam-tools.ps1 help` for the command list. The two manual .NET
-projects stay outside the normal solution build. All three .NET tools inherit
-the framework and compiler defaults from [Directory.Build.props](../Directory.Build.props).
+## Architecture
 
-## API snapshots
+For Python commands the dispatcher runs `python tools/internal/<name>.py` with the remaining arguments; for .NET commands it runs `dotnet run --project tools/<Project> --` with the same arguments and propagates the exit code. The `generate` command is special: it calls `Invoke-SourceGeneration` in [BuildSupport.ps1](../build/BuildSupport.ps1), the same routine Generate.ps1 uses on a cache miss. It does not format or update the generation cache.
 
-The reference files are [api-core.json](../tests/Shared/Contracts/api-core.json) and [api-native.json](../tests/Shared/Contracts/api-native.json). The protocol snapshot in the same directory has a separate check.
+The shared Python modules keep parsing out of the entry points. `pe_image.py` reads PE32 and PE32+ export tables for both finalizers and the flat-registry extractor. `steam_abi.py` models C++ signatures, `steam_sdk.py` discovers headers and extracts vtable and struct layouts, `steam_catalog.py` loads the audited and imported catalogs, and `steam_sources.py` owns the snapshot manifest, header hashes, cache provenance and evidence binding. Evidence tools never import the generator, so handler decisions cannot leak into ABI derivation. The .NET projects inherit [Directory.Build.props](../Directory.Build.props) and build under `artifacts/managed/bin/<Project>/<Configuration>/net11.0/`.
 
-- `Test` passes `--verify` explicitly. A difference reports the first affected type or member and returns exit code 1. Object property order and whitespace do not affect comparisons. Array order matters.
-- `--capture` updates the two API files after both assemblies have been read. It reports how many files changed. Review the diff before committing an intentional API change.
-- With no flag, the original three-argument command still honors `STEAMSHIM_CAPTURE_CONTRACTS=1`. Explicit flags take precedence. Invalid command lines return exit code 2.
+## Usage
 
-Run `./tools/steam-tools.ps1 contract-verifier --help` for the argument order. Run `pwsh -File tests/Check-ContractVerifier.ps1` to test the verifier in a temporary directory without building the rest of the solution.
+Run commands from the repository root. `./tools/steam-tools.ps1 help` lists the command set. Options after a command are passed unchanged to that tool.
 
-## ABI history
+`./steam.ps1 tools <command>` reaches the same dispatcher through the root command set.
 
-[derive_abi_history.py](internal/derive_abi_history.py) parses the public interface
-headers and the layout-bearing public headers of the SDK snapshots listed in
-[sdk-sources.json](../build/metadata/sdk-sources.json) and writes
-[abi-history.json](../build/metadata/abi-history.json). The manifest tracks the
-ten interface headers plus `steam_api_common.h`, `steamclientpublic.h`,
-`steamnetworkingtypes.h` and `steamtypes.h`, so the history includes
-`CSteamID`, `CGameID` and `SteamNetworkingIdentity` as well as the callback
-and result structs declared by interface headers. Each snapshot also records
-its own header names, every `isteam*.h` found in the snapshot directory is
-parsed in addition to the manifest headers, and each header's parsed UTF-8
-text SHA-256 is stored in the manifest.
-
-Schema `steamshim.abi-history/2` records the method signatures of every
-interface version, a declaration-level layout fingerprint for the
-structs/classes referenced by catalog adapters, and per-method signature and
-layout lower bounds. A layout fingerprint contains the ordered data members,
-resolved array bounds, the active `#pragma pack` value and the recursive
-layout hashes of referenced declared types. Both preprocessor branches of a
-declaration are retained ( conservative ), so this is declaration evidence,
-not a compiled `sizeof`/`offsetof` measurement.
-[struct-targets.json](../build/metadata/struct-targets.json) names the
-methods whose handlers read or write a pointer-passed layout; by-value layout
-references are detected from the method signature automatically.
-The generator and `abi-history --download-only` bind the recorded
-`structEvidence.manualTargets`/`tracked` lists and every method's
-`structDependencies[*].manual`/`layoutSensitive` flags to the current targets
-and catalog classification; a missing, extra or changed target stops with the
-rerun command for `abi-history`.
-The generator merges each archive-derived lower bound with the curated gate
-data in [abi-overrides.json](../build/metadata/abi-overrides.json) using
-`max()`: imported header evidence can tighten a gate, but it cannot weaken a
-curated gate. Direct forwarders remain ungated because they use the generic
-pass-through thunk.
-Moving the curated gates into data keeps evidence out of the handler code in
-`generate.py`. The evidence tools use `steam_abi.py`, `steam_sdk.py`,
-`steam_catalog.py` and `steam_sources.py`; they never import the generator.
-Layout fingerprints retain function-pointer members, brace-initialized members
-and nested aggregates; only inline method bodies and method declarations are
-excluded.
-
-The `steam.ps1 import` command runs the whole chain ( see below ). For background use,
-`./tools/steam-tools.ps1 abi-history --download` fetches the listed header
-files into the local artifacts cache, writes each file through a temporary
-sibling and verifies the manifest hash before replacing anything. Local
-manifest entries (`"local": true`, without a commit) are skipped by
-`--download` and read from the same cache; their history sources record
-`"local": true` and no commit. A cache directory carries a
-provenance record with its label, commit and header hashes; reuse is refused
-when the manifest hash, commit or provenance record differs, and a missing
-required header or download `404` is an error. Different copies of the same
-header under one snapshot directory are rejected instead of choosing one.
-`./tools/steam-tools.ps1 abi-history --download-only` verifies existing
-evidence without writing history; `build/Verify.ps1` runs it before the tool
-checks so the archive slot validation is always available. It first binds the
-history output's `sources` to the manifest: every snapshot must have one
-source with the same label, commit (archive) or `"local": true` without a
-commit (local snapshot), the same per-header SHA-256 map and no missing or
-additional headers, in manifest order. A mismatch fails with the command that
-reruns the derive step. Explicitly marked one-off sources are accepted in
-addition to the manifest snapshots; their recorded label and header hashes must
-match their `fingerprint`, and they may not use a manifest label. The pass
-also binds the layout evidence to `struct-targets.json` and the catalog
-classification. It then fetches and verifies the manifest
-snapshot headers. Archive snapshots must be present and are verified. A local
-snapshot cache is verified when its cache directory exists and is skipped only
-when that directory is absent, so a fresh checkout with local manifest entries
-still verifies while a present cache is checked like archive evidence.
-`--download` keeps requiring the local cache because it derives that
-snapshot's evidence.
-[register_snapshot.py](internal/register_snapshot.py) validates every tracked SDK header,
-copies it to `artifacts/sdk-headers/<label>` and appends or replaces the local
-entry in `sdk-sources.json`. Every discovered `isteam*.h` is copied and
-recorded alongside the tracked headers. Discovered names are validated before
-they can reach the manifest or the cache, so a stray backup file such as
-`isteamuser copy.h` or `isteam..h` is rejected. The manifest-level `headers`
-list is a fixed baseline and is never extended by a registration; every
-snapshot records its own header and hash lists, so snapshots with different
-header inventories can coexist. A full registration requires every baseline
-header; pass `--partial` to record only the baseline headers present in the
-SDK. The cache is written to a staging directory and swapped into place
-atomically, and the manifest is replaced atomically; a failure preserves the
-previous snapshot and manifest. No local path is recorded.
-For an archive, pass
-`--headers-root <directory>` with one subdirectory per SDK label containing
-the public headers. Labels listed in `sdk-sources.json` keep the full manifest
-binding; labels that are not listed are rejected unless
-`--allow-unregistered-sources` is also passed. For a one-off local snapshot
-that should not be persisted, pass `--snapshot <label>=<directory>` together
-with `--allow-unregistered-sources` to the history tool; without that opt-in
-the tool rejects the one-off snapshot and points at `register-snapshot`. Such
-a snapshot uses the baseline headers present in the directory plus every
-discovered `isteam*.h`, so a directory with only the headers relevant to one
-interface works as a partial snapshot.
-
-An opt-in one-off source is recorded in the history with `"oneOff": true`,
-`"local": true` and a SHA-256 `fingerprint` over its label and per-header
-hashes. The generator and `--download-only` accept one-off sources only when
-that marker and the matching fingerprint are present; changing the recorded
-headers or dropping the marker makes the history stale. A one-off source may
-not use a label that exists in `sdk-sources.json`; manifest snapshots keep the
-full label, commit, header-hash and order binding. Use `register-snapshot` to
-persist a snapshot instead of keeping it one-off.
-
-The generator validates the history file's schema, binds every manifest-backed
-history source to a current `sdk-sources.json` snapshot (label, commit or
-local entry without a commit, per-file header hashes and source order), accepts
-explicitly marked one-off sources as described above, binds
-`structEvidence.manualTargets`/`tracked` and every method's
-`structDependencies[*].manual`/`layoutSensitive` flags to the current
-`struct-targets.json` and catalog classification, and checks its ABI-stability
-and tolerance flags against the catalog signatures on every generation. Stale
-or incomplete header or layout evidence stops generation with the rerun
-command for `abi-history`; changed struct targets and one-off sources require
-a fresh derive run (`--download` for manifest snapshots, or the same
-`--snapshot`/`--headers-root` arguments with `--allow-unregistered-sources` for
-one-off evidence).
-
-## PE finalization
-
-`finalize-pe` hides the shim contract and NativeAOT marker export names and
-pins their ordinals. `finalize-overlay` accepts
-`--configuration Debug|Release`: Debug NativeAOT images also export
-`DotNetRuntimeContractDescriptor`, which the finalizer removes before the
-image becomes ordinal-only; Release images must not contain that marker.
-`build/Verify.ps1` and `build/Publish-Distribution.ps1` pass the selected
-configuration to the overlay finalizer and to the independent PE check
-(`tests/SteamShim.Native.Tests/verify_pe.py --configuration`). The marker
-absence rule applies to Release only. `tools/internal/pe_finalizer_checks.py`
-exercises the overlay finalizer with synthetic Release and Debug images and
-is run by `tests/Check-Build.ps1`.
-
-## Automatic catalog import
-
-New interface versions come from SDK headers, not hand-edited tables:
+### Source generation
 
 ```powershell
-./steam.ps1 import -SdkDirectory <new-sdk-directory> -Label <snapshot>
+./steam.ps1 generate
+./tools/steam-tools.ps1 generate
 ```
 
-`Import` validates the SDK directory, runs `register_snapshot.py --dry-run`,
-runs `import_catalog.py`, persists the local headers with
-`register_snapshot.py`, derives the history with `--download` and then runs
-`Verify.ps1`. Add `-SkipTest` to regenerate and format without the full test
-pipeline, or `-DryRun` to inspect and validate the import without writing
-anything. Before the first write it records the previous `imported-methods.json`,
-`abi-history.json`, `sdk-sources.json` and snapshot cache; if any step fails,
-those files and the cache are restored and the error is rethrown. The
-generated `src/SteamShim.Native/Generated` sources and the generation
-fingerprint cache are restored as well, so a failure after generation or
-verification cannot leave the rejected import's generated tables behind. The same
-steps can be run by hand:
+`steam.ps1 generate` runs Generate.ps1: it reuses verified outputs when the input and output fingerprints match, always formats and caches its fingerprint in `artifacts/work/generation-cache.json`. When the generators run they write the four reports under `artifacts/reports/generation/`. The low-level `generate` command always runs the three generators, does not format and does not update the cache.
+
+The generators used by `generate` write C# under `src/SteamShim.Native/Generated/`, which is checked in. `generate.py` emits the per-interface adapters, routing, interface index and tolerant stubs. `generate_legacy.py` emits `LegacyInterfaces.g.cs` from `interface-tables.json` and `legacy-forward-slots.json`. `generate_flat_registry.py --emit-cs` merges every `build/metadata/flat-registry-*.json` into `FlatSlotRegistry.g.cs`. Do not edit generated files by hand.
+
+Generation validates its inputs before writing. It binds ABI history sources and struct evidence to `sdk-sources.json`, `struct-targets.json` and the catalog, checks ABI and tolerance flags, and refuses to emit an imported interface without matching history evidence. Stale or incomplete evidence stops with the command that reruns `abi-history`. Curated gates in `abi-overrides.json` are merged with header-derived lower bounds using `max()`, so imports can tighten a gate but never weaken it. Layout fingerprints are conservative declaration-level evidence, not compiled `sizeof` or `offsetof` measurements; curated RVA and layout gates remain the authority where headers do not prove an older ABI.
+
+After editing metadata or a generator, run `./steam.ps1 generate`, review the checked-in C# diff and run `./test.ps1`. If the new data comes from an SDK, use the import workflow below so the catalog, headers, history and verification stay in step instead of copying headers into the manifest by hand.
+
+### Flat registry extraction
 
 ```powershell
-./tools/steam-tools.ps1 import-catalog --sdk <new-sdk-directory> --label <snapshot>
-./tools/steam-tools.ps1 register-snapshot --sdk <new-sdk-directory> --label <snapshot>
+./tools/steam-tools.ps1 flat-registry <steam_api64.dll> [output.json]
+```
+
+The extractor decodes each `SteamAPI_ISteam*_*` flat export thunk and writes a JSON map of interface, method and slot plus the pinned interface versions it observed. It reads the actual DLL the game links against, so the result is evidence for that binary. A registry becomes an input only after it is saved as `build/metadata/flat-registry-*.json`; every such file is merged by `generate`. Registries are grouped by pinned interface version, so methods from different versions are never merged into one table.
+
+### PE finalization
+
+```powershell
+./tools/steam-tools.ps1 finalize-pe <raw-SteamShim.dll> <final-SteamShim.dll>
+./tools/steam-tools.ps1 finalize-overlay <raw-Overlay.dll> <final-Overlay.dll> --configuration Release
+```
+
+`finalize-pe` is x64 only. It restores the original exports and ordinals listed in `original-exports.json`, adds ABI-transparent forwarders, hides the shim contract export names and pins their ordinals. It also wraps the PE entry point so `DLL_PROCESS_ATTACH` starts `SteamShim_BootstrapWorker` on its own thread; `--no-attach` leaves the original entry point unwrapped. The forwarders preserve `RCX`, `RDX`, `R8`, `R9`, `XMM0` to `XMM3` and all caller stack arguments; ordinary C# resolves legacy exports, so no legacy signature is guessed. The tool writes `<output-name>.abi.json` beside the image, including whether the bootstrap was added. The x86 Native image is deliberately not finalized because the generated ABI glue is x64-only.
+
+`finalize-overlay` handles x64 and x86. It hides the seven `OverlayRuntime_*` host export names and pins ordinals 1 to 7. Pass the configuration the raw image was published with: Debug NativeAOT images also export `DotNetRuntimeContractDescriptor`, which must be removed, and Release images must not contain it. Missing or unexpected exports are rejected. After finalization, BuildSupport runs the independent [verify_overlay_exports.py](../tests/SteamShim.Overlay.Tests/verify_overlay_exports.py) check.
+
+**Never finalize in place.** Always read a raw NativeAOT image (the `native\` output where available, or a raw `-o` publish output) and write to a separate destination. Feeding a finalized image back in can fail or keep stale bytes. The build stages its finalized images under `artifacts/work/dist-final`; Verify writes them to `artifacts/publish/win-x64`.
+
+### API snapshots
+
+ContractVerifier compares the public .NET API of two built assemblies with `tests/Shared/Contracts/api-core.json` and `api-native.json`. For the native managed assembly it also checks the sizes and field offsets of four x64 layouts. Its command line is:
+
+```text
+ContractVerifier [--verify|--capture] <core.dll> <native-managed.dll> <contracts-directory>
+```
+
+```powershell
+./tools/steam-tools.ps1 contract-verifier --verify <SteamShim.Core.dll> <managed SteamShim.dll> tests/Shared/Contracts
+```
+
+The full pipeline passes `artifacts/managed/bin/SteamShim.Core/<Configuration>/net11.0/SteamShim.Core.dll` and `artifacts/managed/bin/SteamShim.Native/<Configuration>/net11.0/SteamShim.dll`. The second is the managed assembly, not the NativeAOT `artifacts/steamshim-dist/SteamShim.dll`.
+
+- `--verify` is read-only. A difference reports the first affected type or member and exit code 1. Object property order and whitespace do not affect the comparison; array order does. Invalid command lines return exit code 2.
+- `--capture` reads both assemblies before updating both snapshot files and reports how many files changed. Review the diff before committing an intentional API change. With no flag, the legacy `STEAMSHIM_CAPTURE_CONTRACTS=1` environment variable selects capture; an explicit flag takes precedence.
+- `pwsh -File tests/Check-ContractVerifier.ps1` self-tests the verifier against sample assemblies in a temporary directory. `./test.ps1 -Contract` runs the same check. Full verification passes the built verifier to the same script. The separate `native-protocol.json` snapshot is checked by the native protocol test, not by ContractVerifier.
+
+### ABI evidence and SDK import
+
+```powershell
+./tools/steam-tools.ps1 abi-history --download
+./tools/steam-tools.ps1 abi-history --download-only
+./tools/steam-tools.ps1 import-catalog --sdk <dir> --label <label>
+./tools/steam-tools.ps1 register-snapshot --sdk <dir> --label <label>
+```
+
+`abi-history` parses the public headers of every snapshot in [sdk-sources.json](../build/metadata/sdk-sources.json) and writes [abi-history.json](../build/metadata/abi-history.json) (schema `steamshim.abi-history/2`). It records method signatures for every interface version, declaration-level struct-layout fingerprints for types used by catalog adapters, and per-method ABI lower bounds. The manifest baseline covers the ten interface headers plus `steam_api_common.h`, `steamclientpublic.h`, `steamnetworkingtypes.h` and `steamtypes.h`; every `isteam*.h` discovered in a snapshot is also parsed, and each header's parsed UTF-8 SHA-256 is recorded.
+
+`--download` fetches archive snapshots from their recorded commits into `artifacts/sdk-headers/<label>`, verifies each header hash before writing history, and fails on a missing required header or a download failure. If cached provenance does not match the manifest, it treats the cache as stale and re-fetches its headers. Locally registered snapshots are read from the same cache and recorded as `local: true` without a commit; `--download` still requires that cache because it derives the snapshot's history. `--download-only` never writes history: it verifies existing evidence against the manifest, struct targets and catalog, and fails if a present cache's provenance or header hashes do not match. It skips a local cache only when its directory is absent. Verify runs it before the evidence tests; a changed commit or header set is not silently reused.
+
+`register-snapshot` validates the label and header names, requires every manifest baseline header unless `--partial` is passed, copies those headers plus every discovered `isteam*.h` into a staging cache, swaps the cache atomically, and records hashes and a `local: true` entry in `sdk-sources.json`. Only header contents are cached; no local filesystem path is stored. For a one-off source, pass `--snapshot LABEL=DIR` (or `--headers-root`) with `--allow-unregistered-sources` to `abi-history`; the source is marked `oneOff` with a fingerprint, may not reuse a manifest label, and is not persisted. Use `register-snapshot` to keep it.
+
+ABI history is bound to the manifest's labels, order, commits or local entries and per-header hashes, and to the pointer-passing method list in [struct-targets.json](../build/metadata/struct-targets.json) and the catalog classification. A mismatch is stale evidence and stops generation with the rerun command. Layout evidence is declaration-level and conservative (both preprocessor branches are retained), not a compiled measurement; curated RVA and layout gates remain the authority for declarations the archive lacks.
+
+The complete import workflow is `./steam.ps1 import -SdkDirectory <dir> -Label <label>`. It validates the SDK directory and label, dry-runs registration, backs up `imported-methods.json`, `abi-history.json`, `sdk-sources.json`, the target header cache, the generated sources and the generation cache, then runs `import-catalog`, `register-snapshot`, `abi-history --download` and Verify.ps1. Add `-SkipTest` to run Generate.ps1 instead of full verification, or `-DryRun` to validate without writing. Any failure restores all backed-up files and cache entries and removes outputs that did not exist before, including failures after generation has started.
+
+The same steps by hand are below; the manual sequence does not provide Import.ps1's rollback:
+
+```powershell
+./tools/steam-tools.ps1 import-catalog --sdk <dir> --label <label>
+./tools/steam-tools.ps1 register-snapshot --sdk <dir> --label <label>
 ./tools/steam-tools.ps1 abi-history --download
 pwsh -File build/Generate.ps1
+./test.ps1
 ```
 
-The local snapshot is recorded in `sdk-sources.json` and its headers are
-copied to `artifacts/sdk-headers/<snapshot>`; later history runs include it
-automatically, without `--snapshot`. The cache is not versioned, so on another
-checkout provide the SDK and rerun `Import` ( or copy that cache directory
-with its provenance record ) when regenerating the history. The checked-in
-history contains the header hashes and evidence, so normal builds do not need
-the SDK again; `build/Verify.ps1` downloads the archive headers into the cache
-before running the evidence checks.
+- Vtable slots come from header declaration order, with MSVC's reverse ordering of same-name overload groups. The slot tests validate that rule against the catalog.
+- A method reuses a curated handler only when its normalized C++ signature exactly matches on family, name, return type and parameter types. Every other method becomes a direct forwarder. A similar name never transfers semantics.
+- Imported versions are written to `build/metadata/imported-methods.json`, separate from the audited `steam-methods.json`; re-importing a label replaces its entries. Generation refuses an imported interface until matching ABI history exists.
+- New interface families are reported but not imported unless `--include-new-families` is passed; the runtime already forwards unknown families safely. New methods of a version already in the static catalog are not added to it.
 
-- Vtable slots are derived from the header declaration order, with MSVC's
-  reverse ordering of same-name overloads, placing each overload group at the
-  first declaration of that name even when other methods intervene. The test
-  suite validates that rule against every method in the curated catalog
-  (465/465); a missing archive header cache fails the check with the command
-  that restores it.
-- Methods whose normalized C++ signature exactly matches a curated handler
-  reuse that handler. The key includes the family, method name, return type
-  and parameter types, so overloads such as `GetStat(float*)` and
-  `GetStat(int32*)` cannot inherit each other's semantics. Methods without an
-  exact handler become direct forwarders. An unknown method never picks up a
-  handler merely because its name or family looks familiar.
-- New versions are written to the generated, untracked
-  `build/metadata/imported-methods.json`, never into the audited base catalog.
-  Re-importing a label replaces that label's old
-  entries. Retracted imports and their generated tables are removed on the
-  next generation.
-- New interface families are recorded as observations but are not imported
-  into the static catalog by default, because the runtime already forwards
-  unknown families safely. Pass `--include-new-families` to opt in; their
-  methods are direct forwarders until audited.
-- The generator refuses to emit an imported interface before
-  `derive_abi_history.py` has produced matching evidence for it. This keeps
-  the import -> evidence -> generate order explicit.
-- New methods of an interface version that is already curated (same version
-  string) are not added to the static catalog; they are still discovered by
-  the runtime and shown in the compatibility report.
+### Benchmark and diagnostic host
 
-Evidence flags in `abi-history.json` stay conservative for old ABI layouts.
-Runtime tolerance for newer versions is a separate policy documented below.
+`./tools/steam-tools.ps1 benchmark ref` measures `RegQueryValueExW` and `LoadLibraryW`/`FreeLibrary` without loading the shim. `benchmark hook` loads the finalized `SteamShim.dll` from beside the built HookBench executable, calls `SteamShim_Attach` (falling back to pinned ordinal 50) and measures the same calls through the installed hooks. Each run prints three `ROUND` lines with nanoseconds per call; interleave separate `ref` and `hook` runs on the same machine. Copy the finalized shim beside `artifacts/managed/bin/HookBench/<Configuration>/net11.0/HookBench.exe` for hook mode. Neither mode is part of Verify.
 
-## ABI tolerance
+`./tools/steam-tools.ps1 api-host <SteamShim.dll> <steam_api64.dll> [cwd] [facepunch] [appid]` loads the chosen shim, attaches it, loads the game's `steam_api` module and calls `SteamAPI_InitFlat`, printing the failure reason (or falling back to `SteamAPI_Init` when the export is absent). With no arguments it reads `SH_DLL`, `SH_API`, `SH_CWD` and `SH_APPID`; `SH_LOG` appends console output to a file, and `SH_NO_ATTACH` skips the explicit attach to test the module-initializer bootstrap.
 
-- On x64, adapted forwarders use the fixed-arity tolerant stubs
-  (`TolerantInterfaces.g.cs`). `recovered_local` stubs are mounted for newer
-  versions without an anchor proof when their return type and arguments are
-  not floating point; pointer arguments (`nint`) are included. Float/double
-  locals remain proof-gated.
-- On x86 thiscall callees pop their own arguments, so a fixed catalog stub
-  cannot safely be handed a newer method that added tail arguments. The live
-  registry reads the stack-argument word count from the game's flat thunk
-  (`RuntimeSlotRegistry.ReadThunkArgumentSlots32`). For audited pointer/scalar
-  shapes, `X86TolerantInterfaces.g.cs` then supplies variants with 1-8 extra
-  raw `nint` stack words, preserving the tail in the original call and in the
-  wrapper epilogue. Float/double signatures, register saves *after* argument
-  preparation has started, and non-flat methods without readable argument
-  evidence stay on the anchor-proof path. Register saves before the first
-  argument push, and a compiler-reserved tail block after pushes ( the
-  `TrackAppUsageEvent` shape ), are decoded and covered by
-  `tests/Check-NativeX86.ps1` in a real 32-bit process.
-- This stack-shape evidence is about stack and register layout, not struct
-  layouts. Struct-layout changes are covered separately by the
-  declaration-level `structLayouts` evidence in `abi-history.json` ( schema
-  `/2` ); curated RVA/layout gates remain the authority for handler-accessed
-  pointer layouts listed in `struct-targets.json` and for declarations not
-  present in the archive.
-- **Strict mode is opt-in**: set `SHIM_STRICT_ABI=1` to refuse adapter
-  mounting for any interface version above the family's generated
-  `GetAbiEvidenceUpperBound` ( highest version in header/catalog evidence ).
-  The pass-through table still serves the game, so this is a conservative
-  policy rather than a compatibility failure. The default stays optimistic
-  for unknown newer versions. The generated bounds are also written to
-  `artifacts/reports/generation/abi-gates.json` and surfaced as
-  `abiEvidenceUpperBound` in the compatibility report.
+## Dependencies
+
+PowerShell 7 and Python 3.10 or later on `PATH` are required for the Python tools, which use only the standard library. The .NET projects use the SDK selected by [global.json](../global.json). ContractVerifier is built by the full pipeline; HookBench and SteamApiHost build on demand through `dotnet run`. The MSVC and Windows SDK toolchain and NativeAOT prerequisites are listed under [build dependencies](../build/README.md#dependencies).
+
+## Build and test
+
+Full verification, [test.ps1](../test.ps1), runs `tests/Check-Build.ps1` (which includes `tools/internal/pe_finalizer_checks.py`), the ContractVerifier self-test and comparison, the evidence checks `catalog_import_checks.py`, `struct_layout_checks.py`, `snapshot_register_checks.py` and `generator_evidence_checks.py`, and the independent `verify_pe.py` and `verify_overlay_exports.py` checks. `pwsh -File tests/Check-Build.ps1` and `pwsh -File tests/Check-ContractVerifier.ps1` run the build-script and verifier checks on their own; `./test.ps1 -Contract` selects only the ContractVerifier check. The [tests guide](../tests/README.md) owns the suite map and CI details.
+
+## Related documentation
+
+- [Build pipeline](../build/README.md) - stages, outputs, import, release and verification order.
+- [Tests guide](../tests/README.md) - runners, suite coverage, contracts and CI.
+- [Native guide](../src/SteamShim.Native/README.md) - runtime behavior and the generated ABI adapters.
+- [Overlay guide](../src/SteamShim.Overlay/README.md) - the overlay host and its ordinal ABI.
+- [Demo guide](../src/SteamShim.Demo/README.md) - Solar Run packages and package tests.
+- [Solution README](../README.md) - quick start and runtime overview.

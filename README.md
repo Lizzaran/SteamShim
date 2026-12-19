@@ -1,228 +1,200 @@
 # SteamShim
 
-SteamShim is a thin forwarder — a *shim* — that sits between a game and the
-real Steam client. It mirrors the real client's vtables slot by slot and
-intercepts only what ownership emulation needs: AppID, ownership/SubscribedApp
-queries, DLC and persona. It never fabricates a response: any slot that is not
-explicitly verified as owned by our intercept registry runs through raw to the
-original client. The desktop applications target Windows x64.
-The optional x86 (WOW64) components have known runtime limitations.
-The offline tests provide no x86 compatibility guarantee.
+SteamShim is a Windows toolkit for running games against a locally configured Steam
+profile. A startup loader injects a thin NativeAOT shim into the game. The shim handles
+app identity, ownership, local game data and a small set of related Steam interfaces,
+and forwards the rest of the Steam API to the installed Steam client. Desktop applications
+manage profiles and the game library. The bundled Solar Run demo is both a playable game
+and the security test fixture for the shim.
 
-## Project structure
+Windows x64 is the primary target. The repository also builds x86 runtime binaries and
+has deterministic x86 tests; compatibility with an individual third-party game still
+needs live testing against that game and the installed Steam client.
 
-| Path | Purpose |
+## Architecture
+
+```text
+Game process
+├─ SteamShim.dll (Native, NativeAOT)
+│  ├─ SteamShim.Core ─ SteamShim.Common      configuration and local game state
+│  ├─ SteamShim.Overlay.dll                  optional in-process overlay host
+│  └─ wrapped Steam interfaces ─────────────▶ installed Steam client
+└─ game code and its steam_api
+
+SteamShim.Loader.exe ── starts and injects ──▶ Game process
+
+SteamShim.Launcher.exe ─────┐
+                            ├─ SteamShim.Shell ─ SteamShim.Common
+SteamShim.Configurator.exe ─┘
+```
+
+The loader and the native shim are separate components. The loader starts the target,
+chooses a compatible DLL, injects it and coordinates the attach handshake; it is not
+loaded into the game. `SteamShim.dll` owns the in-process hooks, interface wrappers and
+bootstrap. It loads the overlay library when `[Misc] Overlay` is enabled and calls the
+overlay through its C ABI. Core contains no UI, hooking or native Steam exports; it is
+also used by tests and includes Windows-specific storage file-safety checks with portable
+fallbacks. Shell is a library shared by the two desktop entry points and has no reference
+back to either application.
+
+## Projects
+
+| Project | Output | Responsibilities |
+|---|---|---|
+| [SteamShim.Native](src/SteamShim.Native/README.md) | `SteamShim.dll` (x64/x86) | Module-initializer bootstrap, registry and `LoadLibrary` hooks, runtime interface wrapping, Steam-specific emulation and overlay startup. |
+| [SteamShim.Core](src/SteamShim.Core/README.md) | Library | Managed configuration model and emulation state: storage, statistics, inventory, workshop, callbacks, tickets and schema catalog. |
+| [SteamShim.Common](src/SteamShim.Common/README.md) | Library | INI document model, value schema, data-path resolution, named-map access and atomic file changes. |
+| [SteamShim.Loader](src/SteamShim.Loader/README.md) | `SteamShim.Loader.exe` (x64/x86) | Starts or attaches to game processes, injects configured DLLs, runs watch/debug modes and applies the elevated-run trust policy. |
+| [SteamShim.Overlay](src/SteamShim.Overlay/README.md) | `SteamShim.Overlay.dll` | Host-driven bridge that starts Valve's overlay renderer and attaches it to a game-owned or overlay-owned Steam session. |
+| [SteamShim.Shell](src/SteamShim.Shell/README.md) | Library | Shared Avalonia views, profile editor and format handling, store search, dialogs and window/theme services. |
+| [SteamShim.Launcher](src/SteamShim.Launcher/README.md) | `SteamShim.Launcher.exe` | Library storage, profile integration and move/recovery, game scanning, launches, shortcuts, artwork and metadata. |
+| [SteamShim.Configurator](src/SteamShim.Configurator/README.md) | `SteamShim.Configurator.exe` | Standalone profile editor built on Shell. |
+| [SteamShim.Demo](src/SteamShim.Demo/README.md) | Solar Run packages (x64/x86) | Standalone Steamworks game and a probing, integrity-auditing fixture for live shim tests. |
+
+Supporting directories:
+
+| Directory | Purpose |
 |---|---|
-| `src/SteamShim.Core` | managed emulation core (configuration, persistence, Steam interface model, security) |
-| `src/SteamShim.Native` | NativeAOT DLL — the actual `SteamShim.dll`: bootstrap, registry/file hooks, dynamic vtable wrapping |
-| `src/SteamShim.Loader` | `SteamShim.Loader.exe` — startup loader that launches the game and injects the DLL (see its [README](src/SteamShim.Loader/README.md)) |
-| `src/SteamShim.Overlay` | `SteamShim.Overlay.dll` — in-process Steam overlay host, host-driven via its exports (pure managed, no C++) |
-| `src/SteamShim.Configurator` | Standalone [profile editor](src/SteamShim.Configurator/README.md) for Windows x64, built as `SteamShim.Configurator.exe` |
-| `src/SteamShim.Launcher` | `SteamShim.Launcher.exe` owns the library window, game records, artwork cache and profile integration. |
-| `src/SteamShim.Shell` | Shared Avalonia editor, dialogs, styles, profile storage and store search. See the [desktop guide](src/SteamShim.Shell/README.md). |
-| `src/SteamShim.Common` | Shared INI models, key schema and atomic file writes used by the desktop and runtime projects without an Avalonia dependency |
-| [steam.ps1](steam.ps1) | Single entry point for build, test, release and tool commands |
-| [build.ps1](build.ps1), [test.ps1](test.ps1), [release.ps1](release.ps1) | Dedicated wrappers for the common workflows |
-| `build/` | Internal scripts, build settings and generator inputs |
-| `tests/` | One `SteamShim.<Component>.Tests` directory per suite. Shared helpers and contract snapshots live in `tests/Shared`. See [test notes](tests/QUALITY.md). |
-| [tools/](tools/README.md) | Code generators, API verification and optional development utilities |
+| [tests](tests/README.md) | Unit, integration, native, loading, overlay and live harnesses. Start with the [test guide](tests/README.md); [coverage notes](tests/QUALITY.md) record suite-specific details. |
+| [tools](tools/README.md) | Generator, ABI/SDK import utilities, PE finalizers, API contract verifier and manual diagnostics. |
+| [build](build/README.md) | Publishing, packaging, release and verification scripts plus generation metadata. |
+| [config](config/SteamShim.ini) | Commented default template and reference for common runtime and loader settings. The Core guide documents optional `[UGC]` titles; the Demo guide documents the test-only `[ShimTest] Enable` switch. |
+| [dependencies](dependencies) | Pinned MinHook and UPX binaries, provenance and licenses. MinHook is linked statically into the shim. |
+| [assets/icons](assets/icons) | Application icon sources and generated ICO/PNG files. |
 
-Configurator and Launcher each own their entry point. They share the Avalonia controls in Shell and the build settings in [Desktop.props](build/Desktop.props) and [Desktop.targets](build/Desktop.targets). Core stays independent of the UI, and Native provides its platform-specific entry points.
+The product projects are in [SteamShim.sln](SteamShim.sln). [tests/Quality.slnx](tests/Quality.slnx)
+adds the managed test graph and most loader fixtures. `tests/Offline.slnf` and `tests/Desktop.slnf`
+select the dependency sets used by the offline and desktop checks.
 
-## Quick start
+## Startup and runtime model
 
-1. Put `SteamShim.dll` and `SteamShim.Overlay.dll` (plus the `x86\` siblings for
-   32-bit games) into the game folder — MinHook is linked statically inside
-   `SteamShim.dll`, no extra hooking DLL ships.
-2. Place a `SteamShim.ini` next to them:
+1. The loader resolves its configuration and target, then starts the game suspended.
+   A direct x64 launch lets Native's load-time bootstrap initialize the shim before
+   the game runs; other paths use a thread, APC, debug event or the explicit
+   `SteamShim_Attach` barrier. x86 targets are delegated to the x86 loader sibling.
+2. Native reads the effective runtime INI from a named mapping or the `SteamShim.ini`
+   beside the DLL, installs its hooks, and resolves the real Steam client and its exports.
+3. `CreateInterface` and flat Steam API calls are wrapped with verified emulation slots.
+   Core supplies configuration and local state; unhandled methods use the real client.
+   Missing or newer interface versions use the dynamic table and tolerance mechanisms
+   described in the Native guide.
+4. Native starts the overlay host when enabled. The host loads Valve's renderer, waits
+   for a usable Steam session and exposes the overlay lifecycle through its C ABI.
 
-   ```ini
-   [Main]
-   RealAppId=5472080
+The loader, its INI conventions and its injection and security model are documented in
+the [loader guide](src/SteamShim.Loader/README.md). Windows hook and interface behavior
+belongs to the [Native guide](src/SteamShim.Native/README.md); local emulation state is
+covered by [Core](src/SteamShim.Core/README.md).
 
-   [Loader]
-   Exe=MyGame.exe
-   Dll=SteamShim.dll
-   ```
+## Configuration and local data
 
-3. Double-click `SteamShim.Loader.exe` (or run
-   `SteamShim.Loader.exe MyGame.exe` from the command line). The loader starts
-   the game, injects the DLL and stays out of the way.
+`SteamShim.ini` has separate ownership by consumer:
 
-## Architecture highlights
+- `[Main]`, `[Misc]`, `[Interfaces]`, `[DLC]` and `[Storage]` configure the injected
+  runtime. They set the real and emulated App IDs, language, DLC, interface groups,
+  overlay/cloak behavior and the data directory.
+- `[Loader]` configures launching and injection. Native ignores that section.
 
-- **Dynamic vtables + live slot registry.** For every interface version,
-  `Bootstrap/DynamicTables.cs` builds the vtable slot by slot from the real
-  client's vtable and overlays only registry-verified intercepts. The ABI is
-  read at runtime from the game's own `steam_api` (export thunks + byte
-  patterns), so new Steam client versions work on day one without any
-  per-version maintenance.
-- **x86 thiscall.** The same pass-through thunks exist for 32-bit targets,
-  where the real steamclient serves its vtables with thiscall (`this` in ECX).
-  The x64 loader automatically delegates x86 games to its x86 sibling.
-- **GoldSrc `steam_appid.txt` trap + RemoveSteamAppId.** An existing
-  `steam_appid.txt` makes Steam relaunch the game authentically and silently
-  bypasses the emulation. `[Loader] RemoveSteamAppId=true` moves the file
-  aside for the duration of the run and restores it afterwards, so GoldSrc
-  titles are guaranteed to start through the shim.
-- **Module-initializer bootstrap is the standard.** On DLL load, the module
-  initializer (the managed `DllMain` equivalent) spawns a worker thread that
-  performs the full attach by itself — configuration, hooks, overlay. The
-  loader's explicit `SteamShim_Attach` call remains as an idempotent
-  synchronization barrier for the paths that need it (`x86`, `--attach`,
-  `--debug`, watch mode and custom bootstrap exports). x64 direct launches
-  announce themselves through a readiness event, so the module initializer can
-  bootstrap and cloak the module before the game's first instruction; any
-  plain `LoadLibrary` injection still yields a fully initialized shim.
+See [config/SteamShim.ini](config/SteamShim.ini) for the common keys, defaults and value
+rules. Core also reads optional `[UGC]` workshop titles and `[Main] SteamWebApiKey`; the
+Demo guide documents `[ShimTest] Enable` for tests that write game data. The desktop editor preserves the file's other sections when it changes a profile. A
+launcher-managed start passes the complete runtime INI through a named memory mapping
+instead of writing another file into the game folder.
+
+Game data defaults to `%LOCALAPPDATA%\SteamShim\Games\<RealAppId>`; the
+[Core guide](src/SteamShim.Core/README.md) documents that layout. Library records, their
+recovery backups and settings moves also live under `%LOCALAPPDATA%\SteamShim` and are
+described in the [Launcher guide](src/SteamShim.Launcher/README.md). Desktop window
+settings and the diagnostic log are covered by the
+[Shell guide](src/SteamShim.Shell/README.md).
+Changing `[Storage] DataDirectory` does not move existing saves. Removing a library entry
+does not delete the game folder. Keep local data and profiles in separate locations when
+testing multiple configurations.
 
 ## Build
 
-Run [steam.ps1](steam.ps1) from PowerShell 7 or later. Run
-`./steam.ps1 help` for the available commands and options. The scripts
-[build.ps1](build.ps1), [test.ps1](test.ps1) and [release.ps1](release.ps1)
-can also be called directly and accept the same options.
+Prerequisites are Windows x64, PowerShell 7, the .NET SDK selected by
+[global.json](global.json) (11.0.101), Visual Studio with the MSVC x64/x86 build tools and
+Windows SDK (the scripts locate them through `vswhere` when needed), and Python 3 on
+`PATH`. A system .NET SDK is sufficient; the optional local `.dotnet` directory is also
+honored.
+
+Run commands from the repository root. [steam.ps1](steam.ps1) is the command router;
+`./steam.ps1 help` lists the main commands and common options. The
+[build guide](build/README.md#usage) lists the build, publish and import commands, and
+the [test guide](tests/README.md#test-modes) lists each test mode and its switches.
 
 | Command | Result |
 |---|---|
-| `./release.ps1` | Build and replace `release/` with the finished package. Add `-Zip` for an archive in the same folder or `-SkipGui` to omit both desktop apps. |
-| `./build.ps1` | Update the development distributions and test fixtures in `artifacts/` without changing `release/`. |
-| `./steam.ps1 desktop` | Publish and verify both desktop apps, or select one with `-Application Launcher` or `-Application Configurator`. |
-| `./test.ps1 -Quick` | Run the isolated Launcher and Shell tests and check desktop staging. No desktop publish is required. |
-| `./test.ps1` | Run the full verification pipeline. This includes generation and formatting and can change source files. |
-| `./test.ps1 -Offline` | Run the offline suites without a published desktop app; add `-CheckX86` for the managed and Native x86 suites. |
-| `./test.ps1 -Live` | Run the live shim checks against the demo and a signed-in Steam client. |
-| `./test.ps1 -Stealth` | Run the live stealth checks against the demo and a signed-in Steam client. |
-| `./test.ps1 -Loader` | Run the deterministic Loader option and INI checks. |
-| `./steam.ps1 format -Check` | Check formatting. Omit `-Check` to apply the changes. |
-| `./steam.ps1 generate` | Refresh generated sources and format the project. |
-| `./steam.ps1 import -SdkDirectory <dir> -Label <label>` | Import a local SDK snapshot into the catalog and ABI history, regenerate generated sources, then run the full verification pipeline. Add `-SkipTest` to skip verification or `-DryRun` to inspect the import without writing. |
+| `./build.ps1` | Publish the x64/x86 runtime, loader, overlay, desktop applications and development test fixtures under `artifacts/`. |
+| `./release.ps1` | Build and replace `release/` with the finished package. Supports `-Zip`, `-SkipGui`, `-Clean` and `-Strict`. |
+| `./steam.ps1 desktop` | Publish and verify the Launcher and Configurator; select one with `-Application`. |
+| `./steam.ps1 demo` | Build, sign and verify the x64/x86 Solar Run packages. |
+| `./steam.ps1 generate` | Regenerate Native interface sources from the checked-in metadata and format the tree. |
+| `./steam.ps1 import -SdkDirectory <dir> -Label <label>` | Import a local Steamworks SDK snapshot through catalog, evidence and generation. |
 
-Keep personal files outside `release/`. The default task publishes in Release
-configuration, reuses up-to-date build intermediates and skips the development
-test fixtures. It assembles the package separately and only replaces the
-previous folder once assembly succeeds. The console reports elapsed time,
-unpacked size and per-file changes from the previous release.
-The development distribution and launcher bundle include `MinHook-LICENSE.txt`.
-Both `release/` and the optional ZIP omit this file. When distributing either
-package, include the [MinHook license](dependencies/MinHook/LICENSE.txt) in
-the accompanying documentation.
-The distribution INI is refreshed from `config/SteamShim.ini` on each build.
-Keep local settings outside the generated output directories.
+A development build leaves `release/` alone. A release is assembled beside the current
+one and replaces it only after distribution publishing and PE architecture checks
+complete. The runtime and loaders are required; the desktop apps are included only when
+their publish succeeds. A typical complete release contains:
 
-- `-Clean` compiles into a fresh temporary directory. This leaves the usual
-  compilation cache intact and does not run code generation or the test suite.
-- `-Strict` stops before replacement if any requested component is missing.
-  An explicit `-SkipGui` still excludes both apps. The options can be combined.
-- By default, missing optional x86 libraries produce warnings. A desktop
-  publish failure omits both applications and prints a warning. The separate
-  `steam.ps1 desktop` command always treats a publish failure as an error.
-
-The desktop apps favor executable size and are compressed with the repository's
-[UPX 5.3.1](dependencies/UPX/dependency.json) tool when published.
-The overlay and main library favor execution speed in Release builds.
-
-The Windows builds use the .NET SDK selected by [global.json](global.json)
-and the Visual Studio C++ toolchain for NativeAOT. Generation and verification
-also use Python. Run the full verification task from a Developer PowerShell
-with the compiler and linker on the path.
-
-### Windows Defender false positive
-
-On some Windows 11 installations, Microsoft Defender quarantines the freshly compiled
-intermediate `artifacts/managed/obj/SteamShim.Loader/Release/net11.0/SteamShim.Loader.dll`
-as `Trojan:MSIL/TurtleLoader.AC`. The build then fails in `CreateAppHost` with a missing
-`SteamShim.Loader.dll`. Add a narrowly scoped folder exclusion for the build output or
-test checkout in Windows Security and rerun; do not disable real-time protection.
-`Get-MpThreatDetection` and the Defender operational log identify this case.
-
-## Library and file safety
-
-Local game data defaults to `%LOCALAPPDATA%\SteamShim\Games\<RealAppId>` for each Windows user.
-Only a leading `%LOCALAPPDATA%` path component expands. Relative paths start at the INI directory.
-
-The local data layout is:
-
-```
-%LOCALAPPDATA%\SteamShim\
-├─ library.json, library.json.previous, library.json.lock, library.json.profile-move
-├─ desktop-launcher.json, desktop-configurator.json, desktop.log
-├─ ProfileBackups\
-└─ Games\<RealAppId>\
-   ├─ Artwork\  ( cover.jpg, hero.jpg, icon.jpg and .steamshim-artwork-v1\ )
-   ├─ ShortcutIcons\  ( generated .ico files for desktop shortcuts )
-   ├─ Metadata\  ( <country>.json )
-   ├─ Saves\
-   ├─ Stats\
-   ├─ inventory.json
-   └─ welcome.mark
+```text
+release/
+├─ SteamShim.dll, SteamShim.Overlay.dll, SteamShim.ini
+├─ SteamShim.Loader.exe
+├─ SteamShim.Launcher.exe, SteamShim.Configurator.exe
+└─ x86/SteamShim.dll, SteamShim.Overlay.dll, SteamShim.Loader.exe
 ```
 
-The local save folder has a 100 MiB quota. Instances in the same Windows session coordinate writes to the same folder. The first accepted nonempty stream block replaces the previous contents. An empty stream or a rejected first block leaves the old save intact. Other programs that edit files directly can still change the amount of free space.
+`x86/SteamShim.Loader.exe` is required. The x86 runtime DLLs there are built on a
+best-effort basis and can be absent unless the release was built with `-Strict`.
 
-Use `Ctrl+F` in the launcher to search the library by title, executable name or App ID. Press `Esc` in the search field to clear the filter. Arrow keys move the selection in the list. Missing artwork falls back to a local illustration. See the [artwork cache settings](src/SteamShim.Shell/README.md#library-actions-and-artwork) for details.
+`SteamShim.Launcher.exe` and `SteamShim.Configurator.exe` are omitted when `-SkipGui` is
+used or when their publish fails without `-Strict`. The release and its ZIP do not
+contain `MinHook-LICENSE.txt`; copy [the MinHook license](dependencies/MinHook/LICENSE.txt)
+when redistributing either one.
 
-The library stores a previous version when updating an existing JSON file. The first save has no previous version. Library edits retain unknown JSON fields and reject duplicate folder paths. Reload the library before retrying a conflicting save.
+For a self-contained game-folder setup, copy the runtime DLLs, loader and `x86/` siblings
+into the game folder. Keep a `SteamShim.ini` beside each architecture's `SteamShim.dll`
+(the development x86 distribution includes its own copy; when deploying from `release/`,
+place one in `x86/` as well). Set `[Main] RealAppId` and `[Loader] Exe` (or pass the
+executable on the command line), and run `SteamShim.Loader.exe`. The
+[loader guide](src/SteamShim.Loader/README.md) covers the full configuration. Alternatively,
+start `SteamShim.Launcher.exe` and add the game to the managed library; see the
+[Launcher guide](src/SteamShim.Launcher/README.md).
 
-Removing a library entry leaves the game directory alone.
+The build and packaging scripts, output directories, metadata inputs and release rules are
+described in the [build guide](build/README.md). NativeAOT is required for the native
+runtime, overlay, loader and demo; a direct `dotnet build` is not a substitute for the
+publish scripts when producing runnable packages.
 
-The editor asks whether to save, discard or cancel before switching files or closing a modified document. Validation and write failures leave edits open. The editor preserves the input encoding and line endings, rejects duplicate keys and unknown Boolean values, and reports write conflicts. A file without a byte-order mark is interpreted as UTF-8 if valid, otherwise as Windows-1252.
+MinHook 1.3.4 is statically linked into `SteamShim.dll`; its BSD-2-Clause notice must
+accompany redistribution. UPX 5.3.1 is a build-time compressor only. Version pins, hashes
+and license files are under [dependencies](dependencies).
 
-### Library recovery
+## Test
 
-1. Close all launcher windows. Copy the entire `%LOCALAPPDATA%\SteamShim` directory to a separate backup folder, including any lock files.
-2. If `library.json` is missing or damaged and `library.json.previous` exists, reopen the launcher. Choose **Restore backup**, check the game count and confirm with **Restore**. The launcher validates the backup and retains a damaged primary file under `library.json.damaged-…`. It refuses to overwrite a readable library or one from a newer format. If the backup changes during confirmation, review it again.
-3. If the previous snapshot is unusable, keep the backup and recover from a known good copy of `library.json` with the launcher closed. Keep the existing files under separate names before restoring. Reopen the library and verify the titles and folders.
+| Command | Scope |
+|---|---|
+| `./test.ps1 -Quick` | Launcher and Shell suites plus isolated desktop staging checks; no live services required. |
+| `./test.ps1 -Offline` | Offline suites, demo, desktop graph and packaging checks. Add `-CheckX86` for the managed and native x86 suites. |
+| `./test.ps1` | Full pipeline: generation, formatting, builds, contract checks, NativeAOT publish, native smoke, protocol and x86 runtime checks. It can update generated sources. |
+| `./test.ps1 -Loader` | Deterministic loader option, INI and fixture-launch checks; skips the larger end-to-end harness. |
+| `./test.ps1 -Live` / `-Stealth` | Live shim and detection checks through the published demo; need a signed-in Steam client and built `Build` and `Demo` artifacts. |
 
-## Verification chain
+The [test guide](tests/README.md) maps every suite and its runner, the shared doubles and
+contract snapshots, and the CI workflow. [tests/QUALITY.md](tests/QUALITY.md) holds the
+more detailed coverage and native-test limitations.
 
-- **Offline checks** (`./tests/Check-Offline.ps1`) cover the storage template, Core, demo, both desktop suites and package assembly with disposable test data. Add `-CheckX86` to run the managed Core/Shell and Native x86 suites.
-- **Library and editor checks** (`tests/SteamShim.Launcher.Tests` and `tests/SteamShim.Shell.Tests`) use disposable directories. See [test notes](tests/QUALITY.md).
-- **Core checks** (`tests/SteamShim.Core.Tests`) cover callbacks, inventory, workshop and storage.
-- **Native checks** (`tests/SteamShim.Native.Tests`) cover the native interfaces, configuration and UTF-8 buffers.
-- **Native x86 checks** (`tests/Check-NativeX86.ps1`) run the generated Thiscall adapters and stack-arity variants in a real 32-bit process. The full pipeline and `Check-ManagedX86.ps1` include them.
-- **Overlay checks** (`tests/SteamShim.Overlay.Tests`) run offline with test doubles.
-- **Loader tests** are a separate suite. The offline checks do not run them.
-- **Full pipeline** (`./test.ps1`) runs evidence checks → generation → build → contracts →
-  NativeAOT publish → PE finalization/verification → native smoke, the SDK
-  lifetime probe, the protocol snapshot against the frozen contract and the
-  Native x86 runtime checks.
-- **Live shim checks** (`tests/Check-Shim.ps1`) run the published x64/x86 demo through the
-  loader and the explicitly injected Core/Native checks, covering all nine Core interface
-  groups, the AppTicket ownership-ticket path and an AppTicket-disabled pass-through run. They
-  need the `Build` and `Demo` artifacts plus a running, signed-in Steam client.
-- **Live stealth checks** (`tests/Check-Stealth.ps1`) run the published demo in normal mode
-  with its anti-injection, anti-tamper and anti-debug protection active. They cover every
-  injection method on x64/x86, `HideModule`, overlay, bootstrap, verify, no-wait, parent
-  spoofing, an INI-driven start and the functional `--shim-test`/`--attach`/watch paths.
-  They need the same artifacts and a running, signed-in Steam client.
-- **Exposure diagnostics:** `SteamShim.Demo --shim-test` reports the
-  12 `exposure.*` checks (client signature/publisher, exports, interface origin,
-  mapped image, overlay threads, `LoadLibraryW` /
-  `GetModuleHandleW` consistency, client-path environment, registry redirect, inline hooks,
-  local artifacts, Steam App ID and loader). All twelve are required `shim.checks` entries
-  regardless of `[Misc] HideModule`; a finding fails `shim.passed` and yields exit code 6.
-  Normal demo runs also execute the exposure audit by default without a shim whitelist: the
-  twelve exposure checks plus `detection.environment` and `detection.ini-map` (14 checks) are
-  mandatory and serialized under `integrity.checks`; a finding sets
-  `integrity.failure="exposure"`, `status="integrityFailed"` and exit code 3. There is no
-  separate strict or compatibility flag. Under `HideModule=true`, direct launches let the
-  loader detach after successful injection, so `exposure.loader` is clean by default; a clean
-  stealth deployment (payload and loader outside the game folder, explicit/Map configuration,
-  `DataDirectory` outside `%LOCALAPPDATA%\SteamShim`, no stale local data) keeps
-  `exposure.local-artifacts` clean. The functional live harnesses disable these exposure
-  checks with the test-only `STEAMSHIM_TEST_NO_EXPOSURE_AUDIT=1` switch and print that state;
-  the dedicated clean and hidden-shim audit scenarios run without it. It is not a
-  user-facing compatibility profile.
-- **HideModule and the Launcher test launch:** when a game profile sets
-  `[Misc] HideModule=true`, the Add Game test launch suppresses `SHIM_DEBUG_LOG` /
-  `STEAMSHIM_QUIET` and its temporary shim trace by default. It then checks loader health and
-  target liveness only. Set `STEAMSHIM_PROBE_TRACE=1` to explicitly opt into the trace-based
-  test for a hidden profile; that exposes the diagnostic trace environment to the game.
-- **Live compatibility testing** against third-party games stays OUTSIDE this repository on purpose: the
-  compatibility matrix runs against the local games folder of whoever is
-  testing ( no game assets or machine-specific paths are committed ).
+## Development workflow
 
-Further documentation: [SteamShim.Loader README](src/SteamShim.Loader/README.md)
-(loader, INI, injection methods, stealth) ·
-[SteamShim.Configurator README](src/SteamShim.Configurator/README.md) ·
-[tests/QUALITY.md](tests/QUALITY.md) (overlay and tool test suite).
+Generated Native sources are checked in and derived from [build/metadata](build/metadata)
+and Steamworks headers. Edit the metadata or curated generators, then run
+`./steam.ps1 generate`; do not edit files under `src/SteamShim.Native/Generated` by hand.
+Interface catalog and ABI evidence changes use the import workflow, and PE finalization
+hides contract export names while pinning ordinals. The [tools guide](tools/README.md)
+explains those inputs and commands; the [build guide](build/README.md) puts them in the
+pipeline order.
+
+Live checks and third-party game compatibility runs use a real Steam installation. Keep
+machine-specific paths, logs, packages and test game assets out of version control.

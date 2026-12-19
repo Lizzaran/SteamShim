@@ -1,0 +1,186 @@
+# SteamShim.Launcher
+
+SteamShim.Launcher is the Windows x64 game-library application. It adds games, stores their profiles
+and launch settings, starts them through SteamShim's loader, deploys the standalone runtime and
+caches artwork and metadata. It builds on the shared [SteamShim.Shell](../SteamShim.Shell/README.md)
+library and produces the self-contained NativeAOT executable `SteamShim.Launcher.exe`.
+
+## Role
+
+- **Library and profiles.** Owns `library.json`, its lock, previous snapshot and settings-move
+  journal, per-game settings in either the library or a game-folder `SteamShim.ini`, and the backups
+  around a mode switch.
+- **Games and launches.** Scans folders, runs the add-game wizard, launches through the loader,
+  records play history, deploys or removes standalone runtime files and creates desktop shortcuts.
+- **Desktop integration and caches.** One window per user session, `--play` callbacks, window
+  activation, and public artwork, metadata and shortcut-icon caches.
+
+The launcher does not implement the editor: it hosts the [Shell](../SteamShim.Shell/README.md)
+profile window for the selected record and supplies its save callback. The loader, shim and overlay
+are separate products that it starts or, for standalone mode, copies.
+
+## Architecture
+
+| Area | Code | Responsibility |
+| --- | --- | --- |
+| Library | `Library/GameLibrary.cs`, `GameRecord.cs`, `LibraryImport.cs` | Versioned `library.json`, write coordination, validation and recovery snapshots. |
+| Settings | `Library/GameProfiles.cs`, `GameProfiles.Move.cs`, `ProfileIndex.cs` | Managed and standalone profiles, the move journal and indexed INI reads for library cards. |
+| Add game | `Library/GameScanner.cs`, `GameAutoConfig.cs`, `SteamCatalog.cs`; `ViewModels/AddGameViewModel.cs` | Executable candidates, automatic plans, App ID and DLC lookups, the add-game wizard. |
+| Launch | `Library/GameLauncher.cs`, `GameRunner.cs`, `GameWindowActivator.cs`; `LauncherCommand.cs`, `LauncherInstance.cs`, `LauncherPlayListener.cs` | Mode resolution, loader starts, runtime deployment, window activation, single-instance and `--play` handling. |
+| Caches and shortcuts | `Library/CoverStore.cs`, `GameInfoStore.cs`, `DesktopShortcut.cs`, `FileOwnership.cs`; `Views/GameIcon.cs` | Artwork, metadata and icon caches, `.lnk` creation and ownership receipts. |
+| UI | `Views/MainWindow`, `GameDetails`, `QuickSettings`, `AddGameWindow`; `ViewModels/LauncherViewModel*.cs`, `LibrarySession.cs`, `GameCardViewModel.cs`, `GameAbout.cs` | Library window, details, quick edits, add-game window and their state. |
+
+### Library and settings
+
+`GameLibrary` is the only writer of `library.json` under `%LOCALAPPDATA%\SteamShim`. The version 1
+document holds an ID counter, game records and a DLC index; records carry identity, paths,
+executable, timestamps, mode, GUI preferences, embedded INI and hash receipts. Loads keep a byte
+snapshot and return detached copies; each change takes `library.json.lock`, re-reads the bytes and
+rejects the change with a reload message unless they still match its snapshot (it does not merge
+concurrent edits), validates and replaces the file atomically while rotating the old bytes into
+`library.json.previous`. Unknown JSON members are kept; unsupported versions or modes are refused
+untouched. While the window is visible, a five-second monitor reloads the library and changed
+profiles; closing cancels queued reads and waits for a started write.
+
+**Restore backup** appears when the library is missing or damaged (reported as `InvalidDataException`)
+and a previous snapshot exists. It shows its game count and asks for confirmation. A damaged
+current file is kept as `library.json.damaged-<guid>`; a library that is readable again is never
+replaced.
+
+Settings have two modes, shown as **Settings location**:
+
+- **In library** (`ProfileMode = Managed`). The profile is part of the record: `GuiSettings` holds
+  typed preferences and `IniText` an embedded INI. Shell saves through
+  `GameLibrary.UpdateDesktopProfile`; no file is written. A launch validates those values and
+  composes the runtime INI from them, filling gaps from the record and embedded text.
+- **In game folder** (`ProfileMode = Standalone`). `SteamShim.ini` beside the game is authoritative;
+  the library keeps the mode, history and receipts. Records without a `ProfileMode` fall back to
+  the legacy `Standalone` flag: `true` selects In game folder and `false` selects In library, the
+  default for newly added games.
+
+Mode switching is confirmed and journalled: a captured INI fingerprint cancels the move if the file
+changes before confirmation. The move backs up any original INI to
+`ProfileBackups\<gameId>-<ticket>.ini` and writes `library.json.profile-move` (game ID, GUID and
+SHA-256 hashes), moves supported settings, and switches the library record and runtime files; other
+edits pause while the journal exists. After an interruption, `GameProfiles.RecoverInterruptedMove`
+completes or rolls back from the library commit and fingerprints. Recovery stops and leaves the
+journal if an INI or backup it must use has changed, or if the journal is unreadable or invalid. Deployment never
+overwrites a destination and records a receipt per file; moving back deletes only matching
+receipts, keeping modified or foreign files.
+
+### Add game and discovery
+
+`GameScanner` finds x64 and x86 executables, prefers plausible games over helpers and setup tools,
+and reads an existing `SteamShim.ini` or `steam_appid.txt`. `GameAutoConfig.Analyze` derives the
+executable, suggested title, engine, App ID and notes; the add-game window shows these, loads any
+existing DLC list, fetches DLC through `SteamCatalog`, and offers **Test launch**: a real loader run
+of up to 25 seconds that saves no library entry and may leave the game open. Adding validates the
+record and uses the same library writer. Dropping folders or pressing `Ctrl+O` selects a game that
+is already present instead of duplicating it. `ProfileIndex` supplies cached, content-checked
+profile details for cards and background searches of standalone INIs.
+
+### Launch and integration
+
+`GameLauncher.Start` recovers pending moves, resolves the current mode and builds the launch record
+with `GameProfiles.ForLaunch`. A managed launch composes the runtime INI from the current values and
+starts `SteamShim.Loader.exe` from the launcher's runtime set with `--exe`, `--dll` and
+`--ini-map=<name>`, waiting for the loader to open that mapping. No INI is written into the game
+folder, and the DLL is chosen by target architecture. A standalone launch runs the loader in the
+game folder with its own `SteamShim.ini`; the launcher may correct `[Loader] Exe` only in an
+unchanged, tracked file. Both paths record `LastPlayed`.
+
+The runtime set is `bundle\` beside the launcher when present, otherwise the launcher's own folder.
+The `artifacts/launcher-dist` layout uses `bundle\`; a release places the loader, runtime DLLs and
+their x86 siblings beside the executables. Standalone deployment copies the loader, shim, overlay
+and x86 siblings plus the Configurator when available, from that runtime set.
+
+A desktop shortcut runs the launcher with `--play=<gameId>`. A listening window receives the request
+over a per-user, per-session named pipe and resolves it against the current mode; with no window,
+the process opens the library and launches the game without showing UI. Normal second launches
+signal the existing window through a per-user/session mutex. Shortcut files are never overwritten,
+and a duplicate gets a numbered name; recreate a shortcut after moving the launcher or removing and
+re-adding a game.
+
+### Artwork and metadata
+
+`CoverStore` fetches community icons, covers and banners from Steam's public CDN. A tile prefers the
+community icon, the executable icon, the cover and the game initial. Images are cached in memory (96
+entries, 24 MiB) and as `cover.jpg`, `hero.jpg` and `icon.jpg` under `Games\<AppID>\Artwork`, with
+SHA-256 receipts in `.steamshim-artwork-v1`; the 192 MiB disk budget evicts oldest downloads.
+`GameInfoStore` keeps up to 256 descriptions and tag lists in memory and in
+`Games\<AppID>\Metadata\<country>.json`. It returns fresh cached data for seven days without
+contacting the store, then keeps the stale data visible while refreshing.
+**Refresh metadata** bypasses the caches; failures keep the last usable data.
+
+## Usage
+
+- **Add a game.** **Add game** or `Ctrl+O` picks a folder and opens the wizard; fetch DLC,
+  optionally run **Test launch**, then add. Dropping folders adds them directly after analysis.
+- **Find and arrange games.** `Ctrl+F` searches titles, folders, executable names and App IDs. The
+  funnel and location filters select **All locations**, **In library** or **In game folder**; the
+  star limits the list to favourites and the sort menu chooses title, last-played or recently-added
+  order.
+- **Edit.** **Game settings** opens the full editor; **Quick settings** edits common values inline.
+  **Open profile** opens any INI or JSON file without adding or changing a library record. `F2`
+  renames the entry; use **Change folder…** in the menu to relink a moved game. `Delete` asks
+  before removing it and leaves game files untouched.
+- **Play and shortcuts.** **Play** resolves and starts the current mode. **Create desktop shortcut**
+  is in the game's menu; the shortcut follows later mode switches and records play history.
+  **Refresh metadata** requests fresh artwork and tags.
+- **Recover.** Warnings identify a missing folder, missing INI, unreadable file or invalid profile
+  and offer the matching action; `F5` reloads after a repair. A damaged library can be restored from
+  `library.json.previous`. An interrupted mode move is resolved on the next refresh or launch, or
+  reports the pending journal.
+
+### Command line
+
+| Argument | Behaviour |
+| --- | --- |
+| `--play=<id>`, `--play <id>` | Launches library record `id`. With a listening launcher, the request goes through its named pipe and this process exits; otherwise it starts the game through the loader without opening a window. Invalid IDs are not treated as a play request. |
+| `--ui-check` | Hidden self-check used by the publisher and tests: temporary library, build identity, window and dialog layout, and no diagnostic log. |
+| `--ui-check-instance <GUID>` | Test-only variant with isolated instance-mutex and activation-event names; it does not open a play pipe. `<GUID>` must be 32 hex digits (`N` format). The first process waits for activation; a second with the same GUID exits with code 12. |
+
+## Dependencies
+
+- [SteamShim.Shell](../SteamShim.Shell/README.md) for the editor, dialogs, window chrome and public
+  store client; it brings [SteamShim.Common](../SteamShim.Common/README.md) for INI files, atomic
+  writes and path helpers.
+- Avalonia through [Desktop.props](../../build/Desktop.props) with Win32, Skia and HarfBuzz; the
+  executable is self-contained NativeAOT for `win-x64`. Windows also provides the named mutex and
+  pipe, shell-link, message-box and foreground-window APIs.
+- The loader and shim are runtime inputs, not project references: managed launches need the runtime
+  set beside the launcher, standalone launches need it in the game folder. See
+  [SteamShim.Loader](../SteamShim.Loader/README.md) for loader arguments and the runtime INI.
+
+## Build and test
+
+Run from the repository root with the SDK selected by [global.json](../../global.json):
+
+```powershell
+./steam.ps1 desktop -Application Launcher
+./steam.ps1 desktop
+./steam.ps1 test -Quick
+pwsh -File tests/Check-Desktop.ps1
+```
+
+The first command stages the executable, runs the hidden window and build-identity checks, and
+installs it at `artifacts/managed/bin/SteamShim.Launcher/Release/net11.0/SteamShim.Launcher.exe`.
+Without `-Application`, `desktop` publishes both applications. Shared publish settings, single-file
+NativeAOT output and staging are described in the [Shell guide](../SteamShim.Shell/README.md); the
+[build guide](../../build/README.md) covers packaging and the release layout. A release contains
+both desktop EXEs and the loader/runtime set when their publishes succeed; `-SkipGui` or a failed
+publish without `-Strict` omits both. The development bundle keeps the loader and DLLs in
+`bundle\`.
+
+`test -Quick` runs the desktop staging checks and the Shell and Launcher suites (`dotnet test
+tests/Desktop.slnf -c Release` runs the suites directly). After publishing, the full
+`tests/Check-Desktop.ps1` also checks each executable in isolation, rejects a mismatched build ID
+and verifies the launcher's single-instance handoff. The [test guide](../../tests/README.md) maps
+the suites.
+
+## Related documentation
+
+- [Solution overview](../../README.md)
+- [SteamShim.Shell](../SteamShim.Shell/README.md) – shared editor, dialog, window and store services
+- [SteamShim.Configurator](../SteamShim.Configurator/README.md) – standalone profile editor
+- [SteamShim.Loader](../SteamShim.Loader/README.md) – loader arguments and the runtime INI

@@ -1,518 +1,210 @@
-# Solar Run
+# SteamShim.Demo
 
-Solar Run is a small C# game for Windows x86 and x64. Fly your ship through all the crystals
-as fast as you can. The timer starts when you first move. The game pauses when you open the
-Steam Overlay or switch to another window.
+Solar Run is a small standalone game for Windows x64 and x86 and the reference test application for SteamShim. Fly a ship through every crystal on a course as fast as possible. Published builds are NativeAOT, call Valve's Steamworks API directly through its native library, and include package integrity checks, runtime protection and an exposure audit. The demo runs without SteamShim; its optional shim test checks a loaded `SteamShim.dll`.
+
+## Role
+
+- **Playable game.** A Raylib flight game with two courses, a crystal-collecting goal, a timer that starts on the first move, and pause while the Steam Overlay is open or the window loses focus. Controls are listed under [Controls](#controls).
+- **Independent Steamworks application.** It uses the flat Steam API to check App and DLC licenses, track overlay state and open the friends overlay; the game draws its own diagnostics. It does not need SteamShim, its loader or its overlay to run.
+- **Integrity and audit fixture.** The same executable verifies its package, checks its own runtime state and audits observable shim exposure. The live harnesses use it because it exercises a real game and Steam session, and its checks distinguish a clean package, deliberate injection and tampering. Published NativeAOT normal runs reject injected modules; `--shim-test` is the opt-in mode that expects one.
+
+## Architecture
+
+`Program` parses the options, applies Windows mitigations, verifies the package and starts runtime protection before Steam or graphics load. It then starts a Steam session, runs either the normal-run exposure audit or the `--shim-test` suite, and opens the game window unless Steam requested a restart, provided rendering is still possible and either integrity checks passed or the only package failure is the Steam API. License or Steam failures are drawn in the locked window when that window opens. Every report and probe is a `Snapshot` serialized as JSON.
+
+### Integrity and runtime protection
+
+The executable is checked against its `.exe.sha256` and the detached ECDSA P-256 `.exe.sig` made at publish with the public key embedded in the executable. `steam_api64.dll`/`steam_api.dll` and `raylib.dll` must match pinned SHA-256 hashes. Verified files are held open without write or delete sharing. Executable PE sections of the main module, the Steam API library and raylib are also compared with the files on disk, with relocations applied, so changes confined to memory are detected.
+
+The process restricts DLL search to the application directory and System32, blocks remote and low-integrity images, prefers System32 and disables legacy extension points. Published builds require Control Flow Guard. The demo reads the effective policies back and blocks play when a required restriction is missing. These settings affect only the demo process.
+
+Protection is refreshed before Steam starts, after initialization and about once a second during play. Fields report `clear` or `valid` on success and `detected`, `invalid` or `unavailable` otherwise; an unavailable check blocks play as well. `protectionFinding` summarizes findings.
+
+| Report field | What is checked |
+| --- | --- |
+| `nativeDebugger`, `managedDebuggerAttached` | The managed debugger plus `IsDebuggerPresent`, `CheckRemoteDebuggerPresent`, PEB `BeingDebugged`/`NtGlobalFlag`, `NtQueryInformationProcess` debug port/object/flags, and hardware breakpoint registers. |
+| `hooking` | Import address table entries against export addresses resolved independently from the original files, including API sets and forwarded exports. For security-sensitive `kernel32.dll`, `ntdll.dll` and `bcrypt.dll` exports, the first 32 bytes are compared with a clean on-disk copy. |
+| `codeIntegrity` | Executable PE sections of the main module and the Steam API/raylib images as they load, against disk. |
+| `dllInjection` | Loaded-module audit: unexpected modules in the application folder, unsigned third-party modules, unsigned modules in non-system Windows subdirectories, copies of the Steam API or raylib outside the package, and modules loaded from `%TEMP%`. |
+| `steamApiSignature`, `emulator` | WinVerifyTrust on the Steam API library, its pinned hash, and whether the loaded library is the expected one. |
+
+These protections run in user mode. They cannot prevent kernel, hypervisor or hardware attacks, replacement of the whole build or targeted changes to the verifier, and the demo provides no server-side validation of game state and no anti-cheat service. It never uploads executables, reports or game data. Security software that installs inline hooks in `ntdll.dll` or `KernelBase.dll` can legitimately trip `hooking` and block play. The Steam DRM wrapper is not applied; `steamDrmWrapper` remains `notApplied`.
+
+### Exposure audit
+
+Normal runs, meaning runs without `--shim-test`, perform a mandatory audit after the Steam session starts if the earlier checks passed. Its results are stored in `integrity.checks`: `exposure.client-signature`, `exposure.interface-origin`, `exposure.client-exports`, `exposure.client-handle`, `exposure.client-path-env`, `exposure.registry-redirect`, `exposure.hidden-image`, `exposure.hooks`, `exposure.overlay-thread`, `exposure.local-artifacts`, `exposure.steam-app-id`, `exposure.loader`, `detection.environment` and `detection.ini-map`. If the earlier checks already failed, the audit records one failed `audit.not-run` check instead.
+
+These are structural and observable exposure checks, not only PEB membership checks. They ask whether the Steam client modules are Valve-signed, whether live interface vtables and methods resolve to Valve code, whether a shim image or shim-owned threads can be found by memory scans, whether the loader has exited, and which local artifacts or environment markers are present. `HideModule` hides the module from the loader lists but not the mapped image, interface provenance or shim-owned threads; a normal run with the hidden shim therefore fails the audit (`integrity.failure="exposure"`, exit code 3) and blocks play. `exposure.hooks` attributes hooks installed by Valve's own overlay or client, but fails the shim's hooks, other detours and unbacked targets.
+
+### Shim test
+
+`--shim-test` runs a live suite against a loaded `SteamShim.dll` after Steam starts instead of the normal-run audit. Results are stored under `shim`: `module`, `dataDirectory`, `checks` (each with `category`, `name`, `status`, `detail`), `passed`, `passedCount`, `failedCount`. The suite checks the module's exports and vtable, calls Core and native functions through the loaded APIs, and checks the data directory, hooks and interface wrapping. It adds the detection and exposure checks as required entries. Without the module `setup.module` fails; `--wait-shim` waits for it and `--start-delay` delays startup. Some checks write achievements, statistics or inventory, so the live harness enables `[ShimTest] Enable=true` and uses an isolated data directory.
+
+The functional harnesses set the test-only environment variable `STEAMSHIM_TEST_NO_EXPOSURE_AUDIT=1` for scenarios that exercise injection or startup; this skips the exposure checks and prints that the audit was skipped. The clean and hidden-shim audit scenarios run without it. `SHIM_TEST_LOG=<file>` records startup and check traces. These are test-only variables, not user-facing options.
+
+## Dependencies
+
+- Windows x64 or x86, and a GPU/driver that exposes OpenGL 3.3 for the game window.
+- To build and publish: the .NET SDK selected by [global.json](../../global.json), the Visual Studio C++ build tools (NativeAOT linker), and PowerShell 7 for the scripts. Published builds are self-contained and need no .NET runtime.
+- `Raylib-cs` 7.0.2 supplies `raylib.dll`; `Facepunch.Steamworks.Native` 1.65.1 supplies `steam_api64.dll` on x64 and `steam_api.dll` on x86. Package versions are locked in `packages.lock.json` for x64 and `packages.win-x86.lock.json` for x86; [Integrity.cs](Integrity.cs) pins the binary hashes.
+- A running, signed-in Steam client that licenses the configured app. The default is Valve's sample app Spacewar (480) with test DLC 110902.
+
+## Usage
+
+### Controls
+
+The timer starts when the ship first moves and stops on the last crystal. A run is paused while the Steam Overlay is open or the window is not focused.
 
 | Control | Action |
 | --- | --- |
 | WASD or arrow keys | Fly |
-| R | Restart the course |
-| Tab | Switch between Sunset Ridge (8 crystals) and Aurora Pass (12 crystals, requires DLC) |
-| F2 or **Open friends** | Open the Steam friends list in the overlay |
-| F3 or **Windows details** | Cycle through diagnostics, Windows security settings and, after a shim test, the test results |
-| Shift + Tab | Toggle the Steam Overlay using the default shortcut |
+| R | Restart the current course |
+| Tab | Switch between Sunset Ridge (8 crystals) and Aurora Pass (12 crystals, requires the DLC) |
+| F2 or the on-screen friends button | Open the friends list in the Steam Overlay |
+| F3 or the on-screen diagnostics button | Cycle diagnostics, Windows security details and, after `--shim-test`, the shim test results |
+| Shift+Tab | Toggle the Steam Overlay with Steam's default shortcut |
 | Esc | Quit |
 
-## Run locally
+### Running
 
-To build the demo, install the .NET SDK specified in `global.json` and the Visual Studio C++
-build tools. To play, sign in to Steam and use a graphics card with OpenGL 3.3 support.
-Run the commands below from the repository root in PowerShell 7 on Windows.
+Run from the repository root in PowerShell 7:
 
 ```powershell
 ./steam.ps1 demo
-./artifacts/demo/SteamShim.Demo.exe          # x64
-./artifacts/demo-x86/SteamShim.Demo.exe      # x86
+./artifacts/demo/SteamShim.Demo.exe        # x64
+./artifacts/demo-x86/SteamShim.Demo.exe    # x86
 ```
 
-The build creates x64 and x86 packages for App ID 480. It verifies the files and signatures
-in both packages, even when it reuses existing executables. Steam can stay closed during the
-build. The `release/` directory remains unchanged.
+The command builds, signs and verifies both packages and does not need Steam. Each package contains six files that must stay together: `SteamShim.Demo.exe`, `SteamShim.Demo.exe.sha256`, `SteamShim.Demo.exe.sig`, `raylib.dll`, the architecture's Steam API library and `steam_appid.txt` for App 480. See [Build and test](#build-and-test) for the options.
 
-| Option | Effect |
-| --- | --- |
-| `Demo -Check` | Also runs the game's offline tests. |
-| `Demo -Clean` | Rebuilds both architectures with fresh intermediate files and new key pairs. |
-| `Demo -Zip` | Archives the six game files for each architecture in `artifacts/SteamShim.Demo-win-x64.zip` and `artifacts/SteamShim.Demo-win-x86.zip`. |
+### Licensing and the DLC course
 
-You can combine these options. To decide whether to reuse the packages, the build compares
-SHA-256 hashes of the project files, build settings, public keys for both architectures and
-package contents. It also checks the SDK version and Git revision. If anything changes, the
-build publishes and verifies both packages in temporary directories before replacing the
-existing copies. Use `Demo -Clean` after changing the local C++ toolchain.
+By default the demo uses Valve's sample app Spacewar (480) and the public test DLC 110902. Steam may display Spacewar in your activity. The test IDs provide no proof of ownership of a commercial game.
 
-Release builds optimize for size and omit the PDB and import library. Keep the executable,
-`.exe.sha256`, `.exe.sig`, `raylib.dll` and the matching Steam library together. App 480 also
-needs `steam_appid.txt`. The package includes everything needed to run without a separate
-.NET installation.
+- For App 480 the local `steam_appid.txt` must contain exactly the bytes `480`, optionally followed by LF or CRLF. Spaces, a byte order mark, UTF-16 and extra bytes are rejected. The file makes `SteamAPI_RestartAppIfNecessary` skip the Steam relaunch, so the demo can run from its package. For a custom App ID the file must be absent; `--probe` skips the restart request for a custom app.
+- After `SteamAPI_InitFlat`, the running App ID must match the game, and both `BIsSubscribed()` and `BIsSubscribedApp(appId)` must be true. The player and license owner must be individual accounts in the same Steam universe; the owner must match unless Steam confirms Family Sharing. A timed trial expires at its reported limit; an offline license confirmed by Steam is accepted. An account change or an IPC failure ends the session (`accountChanged`, `steamIpcFailure`) and requires a restart.
+- **Aurora Pass** is the built-in second course. It requires `BIsSubscribedApp(dlcId)` and `BIsDlcInstalled(dlcId)`. The demo checks about once per second and on license/DLC events, maps the result to `dlcUnlocked`, and resets the run when access is lost. It never purchases, installs or activates DLC.
 
-For development, `dotnet build` and `dotnet run` use a separate managed build with its own
-runtime. They default to x64. Use `-r win-x86` for x86. The EXE checksum and signature checks
-both report `development` in these builds. The `native-build` directory holds intermediate
-files only.
+The demo initializes Steam before OpenGL and uses Manual Dispatch to process overlay callbacks every frame. `F2` or the friends button calls `ActivateGameOverlay("Friends")` when Steam reports the overlay enabled. `--open-overlay` makes the same request once after the window opens.
 
-The demo runs independently of SteamShim, its loader and its overlay. The optional shim test
-uses an externally loaded DLL. The demo calls Valve's flat Steamworks API directly through
-the native library from `Facepunch.Steamworks.Native`. The library is `steam_api64.dll` on
-x64 and `steam_api.dll` on x86. Use PowerShell to check the signatures.
-
-```powershell
-Get-AuthenticodeSignature ./artifacts/demo/steam_api64.dll |
-    Format-List Status, SignerCertificate
-Get-AuthenticodeSignature ./artifacts/demo-x86/steam_api.dll |
-    Format-List Status, SignerCertificate
-```
-
-## Licenses and DLC
-
-By default, the demo uses Valve's sample app Spacewar (480) and test DLC ID 110902.
-Steam may display Spacewar in your activity. The public test ID provides no proof of
-ownership of a commercial game. Aurora Pass is a built-in second course with its own
-color palette and crystal layout. Steam must confirm that you own the DLC and have
-installed it. The demo never purchases, installs or activates DLC.
-
-- On interactive startup, the demo calls `SteamAPI_RestartAppIfNecessary`. For App 480,
-  the local `steam_appid.txt` suppresses the restart as described in
-  [Valve's documentation](https://partner.steamgames.com/doc/sdk/api#SteamAPI_RestartAppIfNecessary).
-  The file must contain exactly the ASCII digits `480`, optionally followed by LF or CRLF.
-  The demo rejects extra spaces, a byte order mark and UTF-16.
-- After `SteamAPI_InitFlat`, the running App ID must match the game and both
-  `BIsSubscribed()` and `BIsSubscribedApp(gameId)` must return true. Steam must confirm the
-  player and the license owner. Both SteamIDs must represent individual accounts in the
-  same Steam universe. A different [license owner](https://partner.steamgames.com/doc/api/ISteamApps#GetAppOwner)
-  is valid when Steam confirms Family Sharing. The demo discards the other account's SteamID.
-  A [timed trial](https://partner.steamgames.com/doc/api/ISteamApps#BIsTimedTrial) expires as
-  soon as reported playtime reaches the limit. The demo accepts a license confirmed by
-  the client in offline mode.
-- Aurora Pass also requires `BIsSubscribedApp(dlcId)` and
-  [`BIsDlcInstalled(dlcId)`](https://partner.steamgames.com/doc/api/ISteamApps#BIsDlcInstalled).
-  The demo checks once per second and whenever it receives a
-  [license update](https://partner.steamgames.com/doc/api/ISteamUser#LicensesUpdated_t)
-  or [DLC installation event](https://partner.steamgames.com/doc/api/ISteamApps#DlcInstalled_t).
-  The demo combines events from the same frame into one query. Its result determines
-  access. Losing access resets the affected run.
-- The first valid game license ties the run to the signed-in account. If the account changes
-  or [communication with the local Steam client fails](https://partner.steamgames.com/doc/api/ISteamUser#IPCFailure_t),
-  the game discards the license data and requires a restart. Steam's regular offline mode
-  remains available.
-- The demo initializes the Steam API before OpenGL and uses Manual Dispatch to process
-  [overlay events](https://partner.steamgames.com/doc/features/overlay) every frame.
-
-For your own Steamworks app, set both IDs when publishing and use a fresh output directory.
-With a custom App ID, the demo refuses to start if a leftover `steam_appid.txt` is present.
-These commands create local files only.
-
-```powershell
-dotnet publish src/SteamShim.Demo -c Release -r win-x64 -o artifacts/demo-partner `
-    -p:SteamAppId=$myAppId -p:SteamDlcId=$myDlcId
-dotnet publish src/SteamShim.Demo -c Release -r win-x86 -o artifacts/demo-partner-x86 `
-    -p:SteamAppId=$myAppId -p:SteamDlcId=$myDlcId
-```
-
-## Automated tests
-
-Offline tests run without Steam or a window. Each test uses its own temporary directory.
-MSTest, the console runner and the Windows workflow run the same cases. They cover license
-changes, trial expiration, both courses, pausing, command-line options, JSON reports and
-file signatures.
-
-```powershell
-# Run all tests or one named test
-dotnet test tests/SteamShim.Demo.Tests -c Release
-dotnet test tests/SteamShim.Demo.Tests -c Release --filter Name=TrialExpiresExactlyAtTheLimit
-
-# Write machine-readable results with one entry per test
-dotnet test tests/SteamShim.Demo.Tests -c Release --logger "trx;LogFileName=demo.trx"
-
-# Run the same cases in the console and print the check count
-dotnet run --project tests/SteamShim.Demo.Tests -c Release
-
-# Check the offline tests and the NativeAOT packages together
-./steam.ps1 demo -Check
-
-# Check existing packages only (x64 by default)
-./tests/SteamShim.Demo.Tests/Check-Publish.ps1
-./tests/SteamShim.Demo.Tests/Check-Publish.ps1 -PublishDir artifacts/demo-x86 -Architecture x86
-
-# The remaining commands require a running Steam client.
-# Query the Steam client without opening a game window
-$demo = './artifacts/demo/SteamShim.Demo.exe'
-$state = & $demo --probe --report artifacts/demo-state.json | ConvertFrom-Json
-$state.architecture
-$state.status
-$state.steam.appLicensed
-$state.steam.ownLicense
-$state.steam.trial
-$state.steam.dlcStatus
-$state.dlcUnlocked
-$state.integrity.signature
-$state.integrity.failure
-$state.integrity.windows
-$state.licenseChecks
-$state.licenseEvents
-
-# Repeat the query with the x86 package
-$demo86 = './artifacts/demo-x86/SteamShim.Demo.exe'
-$state86 = & $demo86 --probe --report artifacts/demo-state-x86.json | ConvertFrom-Json
-$state86.architecture
-
-# Open the game window, request the overlay and write a local report
-& $demo --seconds 8 --open-overlay --report artifacts/demo-window.json | Out-Null
-
-# Verify the license, DLC status, overlay event and PNG capture
-./tests/SteamShim.Demo.Tests/Check-Publish.ps1 -LiveOverlay
-./tests/SteamShim.Demo.Tests/Check-Publish.ps1 -PublishDir artifacts/demo-x86 -Architecture x86 -LiveOverlay
-```
-
-The package test runs temporary copies of the executable with missing or invalid files.
-It compares the exit code with the JSON status, checks that stdout matches the report
-and verifies the initial runtime protection results. With `-LiveOverlay`, it then runs
-the published game for eight seconds. The checks must continue to pass while the window
-renders. The test removes its report and PNG capture during cleanup.
-
-### Command-line options
+### Command line
 
 | Option | Behavior |
 | --- | --- |
-| `--probe` | Prints a JSON object to stdout without opening a window. For a custom app, the probe skips the Steam restart request. The Steam library may write messages to stderr. |
-| `--report FILE.json` | Replaces the local file about twice a second during play and writes a final snapshot on exit. Relative paths start in the caller's working directory. |
-| `--seconds 1..3600` | Limits how long the game window stays open. |
+| `--probe` | Prints the JSON snapshot to stdout without opening a window. It still initializes Steam and runs the package, protection and audit checks (or the shim test suite with `--shim-test`). |
+| `--report FILE.json` | Writes the snapshot about twice a second during play and a final snapshot on exit. |
+| `--seconds 1..3600` | Closes the game window after this many seconds. |
 | `--capture FILE.png` | Saves one screenshot of the game window. |
-| `--open-overlay` | Requests the friends list once when the overlay becomes ready. |
-| `--shim-test` | Runs live checks against a loaded SteamShim module after Steam starts and records the results under `shim`. It adds all twelve exposure checks as required entries. The option also works with `--probe`. |
-| `--wait-shim 1..60000` | Sets the maximum wait for the module in milliseconds. Requires `--shim-test`. |
-| `--start-delay 0..60000` | Delays startup by the specified number of milliseconds. Requires `--shim-test`. |
+| `--open-overlay` | Requests the friends list once when the overlay is ready. |
+| `--shim-test` | Runs the live shim checks after Steam starts and records them under `shim`; adds the exposure and detection checks as required entries. Also works with `--probe`. |
+| `--wait-shim 1..60000` | Maximum wait for the SteamShim module in milliseconds. Requires `--shim-test`. |
+| `--start-delay 0..60000` | Delays startup by this many milliseconds. Requires `--shim-test`. |
 
-Normal runs (without `--shim-test`) always execute the exposure audit by default: all twelve
-exposure checks plus `detection.environment` and `detection.ini-map` are mandatory and
-require no shim whitelist. There is no separate strict or compatibility profile or flag.
-
-The `--seconds`, `--capture` and `--open-overlay` options require a window. Checking overlay
-availability reliably also requires a rendered window.
-
-**Privacy** — Reports and screenshots may contain the player's name and SteamID.
-The demo keeps these files local.
-
-### JSON report
-
-The report uses `schemaVersion: 1` and records `architecture` as `x64` or `x86`.
-SteamIDs are strings to preserve the exact digits.
-
-- `steam` is `null` if the query failed. Check `dlcUnlocked` separately for access to
-  the bonus course. After a successful query, `steam.dlcStatus` reports `baseGameLocked`,
-  `notLicensed`, `notInstalled` or `ready`.
-- `licenseChecks` counts license queries. `licenseEvents` counts incoming license and DLC
-  notifications. Multiple notifications in a frame trigger a single query.
-- `overlayRequested` records a request, `overlayEvents` counts actual state changes and
-  `overlayActive` shows the current state.
-- `shim` is `null` unless a shim test ran. Its fields are `module`, `dataDirectory`,
-  `checks`, `passed`, `passedCount` and `failedCount`. Each check records its `category`,
-  `name`, `status` and `detail`. All twelve exposure checks are required entries in `checks`.
-- `integrity.checks` lists the 14 default exposure-audit checks for normal runs: all twelve
-  exposure checks plus `detection.environment` and `detection.ini-map`. A failed audit check
-  sets `integrity.passed` to `false` and `integrity.failure` to `exposure`. If the regular
-  integrity check already failed, the audit records a failed `audit.not-run` check with the
-  earlier failure as detail. `--shim-test` reports its exposure checks under `shim` instead of
-  the normal-run audit.
-- Within `integrity`, the fields `nativeDebugger`, `hooking`, `dllInjection`,
-  `codeIntegrity` and `emulator` report `clear`, `detected` or `unavailable`.
-  `steamApiSignature` reports `valid`, `invalid` or `unavailable`.
-  `protectionFinding` summarizes any findings and is otherwise `null`.
-- `integrity.failure` is `null` on success. On failure it gives the first reason the game
-  blocked play. Possible values are `buildType`, `executable`, `signature`, `dllRestrictions`,
-  `controlFlowGuard`, `raylib`, `steamApi`, `debugger`, `hooking`, `dllInjection`,
-  `codeIntegrity`, `steamApiSignature`, `emulator` and `exposure`.
-
-| Exit code | Meaning |
-| --- | --- |
-| 0 | Base game available |
-| 1 | Runtime or file error |
-| 2 | Steam, a required interface or the App ID file is unavailable or invalid, including `steamIpcFailure` |
-| 3 | Package, runtime, Windows protection or the default exposure audit failed |
-| 4 | `wrongApp`, `noLicense`, `invalidAccount`, `accountChanged`, `ownerMismatch` or `trialExpired` |
-| 5 | Restart through Steam requested |
-| 6 | The game reported `ready`, but at least one check in `--shim-test` did not report `passed` |
-| 64 | Invalid arguments |
-
-## Live SteamShim checks
-
-`tests/Check-Shim.ps1` exercises the signed x64 and x86 demo packages through
-`SteamShim.Loader.exe`. The suite covers the explicit Core and Native checks, both loader
-architectures, cross-architecture delegation and different startup modes. It also checks
-that a normal probe still rejects an injected DLL. A successful test run must pass all
-expected checks, report the correct architecture and write its fixture files to the
-isolated data directory.
-
-The `x64-loadlib-map`, `x64-loadlib-map-hidden`, `x86-delegate-map` and
-`x86-delegate-map-hidden` cases exercise the managed-launch transport: the complete runtime
-INI arrives through `--ini-map` and no `SteamShim.ini` is written into the game folder.
-`--shim-test` also adds `detection.environment`, which checks that the loader's
-`STEAMSHIM_READY_EVENT`/`STEAMSHIM_EARLY_CLOAK` handshake and any `SteamShim`-named events
-are no longer visible in the game process (and, with `HideModule`, that
-`STEAMSHIM_INI_MAP` is absent).
-With `[Misc] HideModule=false`, `--shim-test` adds `detection.ini-map`, which verifies that
-the game can see `STEAMSHIM_INI_MAP` and the named section in the session's
-`BaseNamedObjects`. With `HideModule=true`, the loader removes the environment entry and
-uses an opaque mapping derived from the target PID; the shim opens it and the loader
-releases it after initialization. The check then requires that neither an environment entry
-nor a product-named section nor a mapping under the PID-derived name is visible. This is an
-exposure test of the implemented transport, not a guarantee against anti-cheat software
-that enumerates every named object or reverse-engineers the PID-derived name.
-
-The demo also records twelve **exposure audits**:
-client signature/publisher, interface vtable/method provenance,
-client exports, `LoadLibraryW` vs. `GetModuleHandleW`, client-path environment, registry
-redirect, mapped/private image scan, inline hooks, shim-owned thread scan, local artifacts,
-Steam App ID and loader processes. `--shim-test` registers all twelve as required
-`shim.checks` regardless of `[Misc] HideModule`; a finding fails `shim.passed` and yields
-exit code 6. The `exposure.registry-redirect` check distinguishes an absent key from an
-access or query error: an absent key is the documented clean result, while an access-denied
-open, an unreadable value or an API/direct disagreement fails the check.
-
-The exposure checks report structural and observable exposure, not only PEB membership.
-With `HideModule=true`, `exposure.hidden-image` still finds the mapped `SteamShim.dll` or
-overlay image through `VirtualQuery`/`GetMappedFileNameW`, `exposure.interface-origin`
-still traces interface vtables/methods outside the Valve client, and
-`exposure.overlay-thread` still finds shim-owned thread starts. A shimmed normal run
-therefore reports these exposures and blocks with `integrity.failure="exposure"`;
-`HideModule` hides loader lists, not the mapped image or code provenance. The
-`exposure.loader` check is clean under HideModule because a direct launch lets the loader
-detach after successful injection. `exposure.local-artifacts` is clean in a deployment that
-keeps the payload, loader and configuration outside the game folder, uses `--ini-map` or an
-external INI, configures `[Storage] DataDirectory` outside `%LOCALAPPDATA%\SteamShim` and
-leaves no stale local data behind (HideModule suppresses the welcome marker).
-
-The functional live harnesses (`Check-Shim.ps1`, `Check-Stealth.ps1`) and the packaging
-checks (`Check-Publish.ps1`) set the test-only environment variable
-`STEAMSHIM_TEST_NO_EXPOSURE_AUDIT=1` for scenarios that exercise injection or startup
-behavior. It suppresses the normal-run exposure audit and the exposure checks inside
-`--shim-test`; every suppression prints `exposure audit: skipped (...)` in the harness
-output. It is not a user-facing option; default demo runs never set it. `Check-Stealth.ps1`
-also runs scenarios without the switch: `x64-clean-audit` launches the clean package
-directly and requires every `integrity.checks` entry to pass except pre-existing host
-`%LOCALAPPDATA%\SteamShim` Library data, while `x64-exposure-audit` and
-`x86-exposure-audit` inject the hidden shim and require the audit to report
-`integrity.failure="exposure"`, including failed `exposure.hidden-image`,
-`exposure.interface-origin` and `exposure.overlay-thread` checks, and block with exit
-code 3. Other checks may also fail in a shimmed normal run. The clean scenario records the
-host directory and welcome markers before the run; only those exact tokens may be
-classified as pre-existing, and all other entries (including `exposure.hidden-image`,
-`exposure.interface-origin` and `exposure.overlay-thread`) must pass.
-
-`exposure.hooks` audits the LoadLibrary/registry hook set used during bootstrap; a passing
-result does not mean the process is hook-free. A mismatch is attributed to Steam when the
-prologue jumps into a loaded, Valve-signed `gameoverlayrenderer` or `steamclient` module
-(Steam's overlay/client installs its own LoadLibrary/registry hooks); the shim's hooks,
-private trampolines, other detours and unbacked targets still fail the check. With
-`HideModule=true`, a targeted inline hook on `steamclient64.dll!CreateInterface` remains
-after the client hand-off and is outside the demo's hook audit.
-The hook audit decodes near and short jumps, absolute `mov reg, imm; jmp reg` sequences,
-and x86 absolute `FF 25` slots as well as x64 RIP-relative `FF 25` slots in both process
-architectures. It follows bounded relay stubs in readable unbacked memory, including
-Steam's x64 `FF 25 00 00 00 00` form with the pointer stored immediately after the stub,
-before requiring a loaded, Valve-signed `gameoverlayrenderer` or `steamclient` target.
-Every prologue, slot and relay target is read through bounded `ReadProcessMemory` calls
-with full-length checks; unreadable, execute-only, unmapped or page-crossing targets end
-the jump chain and remain findings instead of faulting the audit process.
-
-A failed audit check sets
-`integrity.failure` to `exposure`, `status` to `integrityFailed` and the exit code to 3.
-With `HideModule=true`, `exposure.loader` and a clean-deployment
-`exposure.local-artifacts` pass; the mapped image, interface provenance and shim-owned
-threads remain findings. The clean external deployment applies to normal runs
-without `--shim-test`; the `--shim-test` profile's `setup.module` check still expects the shim
-in the application folder. Functional and stealth harness scenarios use the internal
-`STEAMSHIM_TEST_NO_EXPOSURE_AUDIT=1` test switch described above and print the skipped
-state. A failed audit check is serialized under `integrity.checks`.
-
-The suite covers all nine `[Interfaces]` groups — Apps, User, Utils, Storage, UserStats,
-Friends, UGC, Inventory and AppTicket. The ticket check uses
-`ISteamAppTicket001::GetAppOwnershipTicketData` through the exported `CreateInterface`
-interface because the flat API has no getter for it. The tests compare the configured
-`FakeAppId` behavior with the original interface in the `x64-appticket-off` and
-`x86-appticket-off` cases.
+`--seconds`, `--capture` and `--open-overlay` require a window and are rejected with `--probe`. `--wait-shim` and `--start-delay` require `--shim-test`. A report path must end in `.json` and a capture path in `.png`; relative paths resolve from the caller's working directory. Steam's native library may write messages to stderr while the probe prints JSON to stdout.
 
 ```powershell
-./build.ps1
-./steam.ps1 demo
-pwsh -File tests/Check-Shim.ps1
+# Query Steam and the protection state without a window
+$state = & ./artifacts/demo/SteamShim.Demo.exe --probe --report artifacts/demo-state.json | ConvertFrom-Json
+$state.status; $state.integrity.failure
 
-# x64 only
-pwsh -File tests/Check-Shim.ps1 -SkipX86
+# Open the window, request the overlay and run for eight seconds
+./artifacts/demo/SteamShim.Demo.exe --seconds 8 --open-overlay --report artifacts/demo-window.json
 ```
 
-Live tests require a running, signed-in Steam client and the `Build` and `Demo` artifacts.
-`-KeepWork` retains temporary reports and traces. `-SkipX86` omits the x86 cases.
-For non-hidden scenarios the script sets `SHIM_TEST_LOG=<file>` automatically to record
-timestamped startup stages and individual checks. Hidden-map scenarios intentionally omit
-this instrumentation. On failure, the script prints the end of the log.
+### Report
 
-The script generates the reference configuration, `schema.json`, `inventory.json` and
-Workshop content. Use an isolated test configuration because the shim test writes stats,
-achievements and inventory to the configured `DataDirectory`. The Core checks that write
-data require `[ShimTest] Enable=true`. The test suite also covers differences in startup
-timing between the x64 and x86 loaders, including delayed initialization.
+`--report` and `--probe` emit the same object. It uses `schemaVersion: 1`, camelCase property names, a UTC `capturedUtc`, an `architecture` of `x64` or `x86`, and `exitCode` matching the process exit code. SteamIDs are strings. Top-level fields include `status`, `launch`, `error`, `steam`, `integrity`, `shim`, `overlayRequested`, `overlayActive`, `overlayEvents`, `playable`, `dlcUnlocked`, `course`, `collected`, `total`, `seconds`, `finished`, `paused`, `licenseChecks`, `licenseEvents`, `expectedAppId` and `dlcAppId`.
 
-### Runtime detection tests
+- `status` is `ready` when the base game is playable. Other values include `restartRequested`, the license failures `wrongApp`, `noLicense`, `invalidAccount`, `accountChanged`, `ownerMismatch` and `trialExpired`, plus `steamUnavailable`, `invalidAppFile`, `steamIpcFailure`, `steamShutdown` and `integrityFailed`. `steam` is null before the first license read and after the session stops; use `dlcUnlocked` for Aurora Pass access (it is false when `steam` is null). `steam.dlcStatus` is present only with a license snapshot and is `baseGameLocked`, `notLicensed`, `notInstalled` or `ready`.
+- `integrity` holds `passed`, `failure`, the protection fields above, the effective `windows` policies and, in normal runs, the audit `checks`. `integrity.failure` names the blocking category, one of `buildType`, `executable`, `signature`, `dllRestrictions`, `controlFlowGuard`, `raylib`, `steamApi`, `debugger`, `hooking`, `dllInjection`, `codeIntegrity`, `steamApiSignature`, `emulator` and `exposure`.
+- `shim` is null unless `--shim-test` ran; otherwise it holds `module`, `dataDirectory`, `checks`, `passed`, `passedCount` and `failedCount`.
+- `overlayRequested` records a request, `overlayEvents` counts `GameOverlayActivated_t` callbacks, and `overlayActive` is the current state. `licenseChecks` counts license queries; `licenseEvents` counts incoming license and DLC notifications; several notifications in one frame trigger a single query.
 
-`tests/Check-Stealth.ps1` covers the detection side of live testing. The normal probe
-keeps module, import table, hook, code integrity and debugger checks active. The suite
-examines playability, the overall integrity result, individual findings and the Steam API
-signature. It includes a negative control to verify that the demo can still detect
-an injected module. It also runs scenarios without the audit suppression switch:
-`x64-clean-audit` requires the mandatory audit to pass on a clean package (pre-existing host
-`%LOCALAPPDATA%\SteamShim` data may be classified separately, with every shim-specific
-check still required to pass), while `x64-exposure-audit` and `x86-exposure-audit` require
-the audit to detect the injected hidden shim's mapped image, interface provenance and
-shim-owned threads and block with `integrity.failure="exposure"`. The remaining PEB,
-functional and watch scenarios suppress the audit and print `exposure audit: skipped (...)`.
+Reports and screenshots may contain the player's name and SteamID. The demo keeps these files local.
 
-Coverage includes x64 and x86, the available loader methods, overlay settings, verification
-and startup options, cross-architecture delegation and configuration-file launches. The
-additional functional cases cover both architectures, attachment to a running process and
-watch mode. The loader suite separately tests the debug loop and `RemoveSteamAppId`
-with its own targets. The demo requires its local `steam_appid.txt`, and the debugger
-check detects the debug loop.
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Base game available; with `--shim-test`, all checks passed. |
+| 1 | Runtime or file error. |
+| 2 | Steam, a required interface or the App ID file is unavailable or invalid, including `steamIpcFailure`. |
+| 3 | Package, runtime protection, Windows policy or the default exposure audit failed. |
+| 4 | `wrongApp`, `noLicense`, `invalidAccount`, `accountChanged`, `ownerMismatch` or `trialExpired`. |
+| 5 | Restart through Steam requested. |
+| 6 | The game reached `ready` but at least one `--shim-test` check failed. |
+| 64 | Invalid arguments. |
+
+## Build and test
+
+### Build and package
 
 ```powershell
-./build.ps1
 ./steam.ps1 demo
-pwsh -File tests/Check-Stealth.ps1
-
-# x64 only, excluding the additional functional tests
-pwsh -File tests/Check-Stealth.ps1 -SkipX86 -SkipFunctional
 ```
 
-This script also requires a running, signed-in Steam client and the `Build` and `Demo`
-artifacts. `-KeepWork` retains reports and traces. `-SkipFunctional` omits the additional
-shim-test, attach and watch cases; the clean and hidden-shim audit scenarios still run.
-Each run writes its report to a separate temporary directory and leaves the game packages
-unchanged.
+The command publishes, signs and verifies both packages into `artifacts\demo` (x64) and `artifacts\demo-x86` (x86). Steam may stay closed; `release/` is not changed. Release publishing optimizes for size and omits the PDB and import library.
 
-## Local integrity checks
-
-Each direct `dotnet publish` creates a fresh ECDSA P-256 key pair in memory. The build
-embeds the public key in the executable, signs the finished executable with the private key
-using SHA-256 and discards the private key. A repeat build with `steam.ps1 demo`
-can reuse the complete signed package without storing a private key. The detached
-`.exe.sig` signature verifies the local package. Windows Authenticode uses a separate
-certificate system.
-
-The demo checks the signature and the checksum in `.exe.sha256` independently. Both must
-pass, so recalculating the checksum alone cannot validate a modified executable.
-The DLLs must match the pinned SHA-256 hashes for their NuGet versions. While running,
-the demo locks the verified files against ordinary writes and deletion. It loads the Steam
-API by absolute path and compares executable PE sections in memory with the files on disk,
-accounting for base relocations. This also detects changes confined to memory.
-
-Replacing the entire executable can also replace its self-check. For that reason,
-`Check-Publish.ps1` verifies the signature before launch with a separately stored public
-key. The default Release key files depend on the target architecture.
-
-| Architecture | Public key |
+| Option | Effect |
 | --- | --- |
-| x64 | `artifacts/managed/obj/SteamShim.Demo/native-build/Release/net11.0-windows/win-x64/DemoSigningKey.pub` |
-| x86 | `artifacts/managed/obj/SteamShim.Demo/native-build/Release/net11.0-windows/win-x86/DemoSigningKey.pub` |
+| `-Check` | Also run the demo's offline tests. |
+| `-Clean` | Rebuild both architectures with fresh intermediate files and new signing keys. |
+| `-Zip` | Also write `artifacts/SteamShim.Demo-win-x64.zip` and `artifacts/SteamShim.Demo-win-x86.zip`. |
 
-Publishing again replaces these files. When archiving a build, keep the corresponding
-public key separately and pass it to the test with `-PublicKeyFile`.
+Options can be combined. The script fingerprints the project inputs, settings, SDK version, Git revision, public keys and package contents, and reuses packages only when everything matches. Changed packages are published and verified in temporary directories before replacing the existing copies. Use `-Clean` after changing the local C++ toolchain.
 
-## Windows protection and limitations
+For a different Steamworks app, set both IDs and publish to a fresh output directory:
 
-The demo restricts the [DLL search path](https://learn.microsoft.com/windows/win32/dlls/dynamic-link-library-security)
-to the application directory and System32. It requests Windows policies that block
-[remote DLLs and low-integrity images](https://learn.microsoft.com/windows/win32/api/winnt/ns-winnt-process_mitigation_image_load_policy),
-prefer System32 and disable
-[legacy extension points](https://learn.microsoft.com/defender-endpoint/exploit-protection-reference#disable-extension-points).
-These settings apply only to the demo process. The demo reads the effective policies back
-and blocks play if any required restriction is missing. Both published NativeAOT builds
-require [Control Flow Guard](https://learn.microsoft.com/windows/win32/secbp/control-flow-guard).
-Press **F3** to view the process status.
+```powershell
+dotnet publish src\SteamShim.Demo -c Release -r win-x64 -o artifacts\demo-partner `
+    -p:SteamAppId=$myAppId -p:SteamDlcId=$myDlcId
+dotnet publish src\SteamShim.Demo -c Release -r win-x86 -o artifacts\demo-partner-x86 `
+    -p:SteamAppId=$myAppId -p:SteamDlcId=$myDlcId
+```
 
-An invalid executable, a bad signature, a missing Windows policy or an unexpected graphics
-library stops startup before Steam or the graphics library loads. Interactive launches
-show a Windows message in these cases. If only the Steam library differs, the in-game
-diagnostics remain visible.
+The IDs must be distinct positive integers. A custom-App package omits `steam_appid.txt`, and the demo refuses to start if one is present.
 
-### Debugger detection
+### Signing and package checks
 
-`managedDebuggerAttached` reports `Debugger.IsAttached`. The independent `nativeDebugger`
-check covers `IsDebuggerPresent`, `CheckRemoteDebuggerPresent`, the `BeingDebugged` and
-`NtGlobalFlag` fields of the PEB, and the `ProcessDebugPort`, `ProcessDebugObjectHandle`
-and `ProcessDebugFlags` queries through `NtQueryInformationProcess`. It also checks the
-current thread's hardware breakpoint registers through `GetThreadContext`. A debugger
-produces `detected`. A failed or unsupported check produces `unavailable`. Either result
-blocks play.
+Each direct `dotnet publish` creates a fresh ECDSA P-256 key pair in memory, embeds the public key in the executable, signs the executable with SHA-256 and discards the private key. The detached `.exe.sig` verifies the local package; Windows Authenticode is a separate certificate system. The public key is written to the intermediate `DemoSigningKey.pub`:
 
-### Hook and tamper detection
+`artifacts\managed\obj\SteamShim.Demo\native-build\Release\net11.0-windows\win-x64\DemoSigningKey.pub` (or `win-x86`)
 
-The `hooking` check compares the main module's import address table with export addresses
-resolved from the original files and loaded modules. This includes API sets and forwarded
-exports. The check resolves the expected addresses independently of `GetProcAddress`.
-For security-sensitive exports in `kernel32.dll`, `ntdll.dll` and `bcrypt.dll`, it also
-compares the first 32 bytes at the expected address with a clean copy of the file. The
-check detects redirected imports, inline hooks at entry points and substituted modules
-for API set exports.
+Publishing again replaces it. Keep the public key with an archived build: replacing the executable can replace its self-check. `Check-Publish.ps1` verifies the signature against the separately stored key before it runs the package; pass `-PublicKeyFile` for an archived key. A repeated `./steam.ps1 demo` reuses the signed package without storing a private key.
 
-The `codeIntegrity` check compares all executable PE sections of the main module with their
-on-disk contents, byte for byte. It also checks `steam_api64.dll` on x64, `steam_api.dll`
-on x86 and `raylib.dll` as they load. It applies base relocations in the same way as the
-Windows loader for both PE32 and PE32+. This detects in-memory patches even when the
-executable signature and file hashes are valid.
+### Development builds
 
-### Module and license checks
+`dotnet build src\SteamShim.Demo -c Release` and `dotnet run --project src\SteamShim.Demo -c Release` use a separate managed, self-contained build under `artifacts\managed\bin\SteamShim.Demo\`. They default to x64; pass `-r win-x86` for x86. Executable hash and signature report `development`, and NativeAOT/Control Flow Guard are not required. `native-build` directories hold publish intermediates only.
 
-In addition to the Windows image load policies, the demo checks loaded modules about once
-a second. Files directly in `%WINDIR%\System32` or `%WINDIR%\SysWOW64`, and modules under
-the servicing-owned `%WINDIR%\WinSxS` component store, are treated as system modules.
-Subdirectories of System32/SysWOW64, including writable ones such as
-`System32\spool\drivers\color` and `System32\Tasks`, need a valid Authenticode signature
-like external modules; the same applies to other Windows subdirectories such as
-`%WINDIR%\Temp`. An unsigned module there, including a renamed system module copy, is
-reported as `untrustedWindowsModule`, while a validly signed vendor module is allowed. In
-the application directory, the published NativeAOT build expects only `SteamShim.Demo.exe`,
-`raylib.dll` and the architecture-specific Steam library. Development builds also allow
-additional runtime modules there. Other modules need a valid Authenticode signing
-certificate and must come from outside the temporary directory.
+### Tests
 
-The `dllInjection` field reports `detected` for unexpected DLLs in the application directory,
-unsigned third-party modules, unsigned modules in non-system Windows subdirectories, copies
-of the Steam API or `raylib.dll` outside the package and modules loaded from `%TEMP%`.
+Offline tests need neither Steam nor a window; each case uses its own temporary directory.
 
-The Steam Overlay works with its Valve-signed DLL loaded from the Steam directory.
-Previous tests of the published NativeAOT packages opened the friends list with
-`gameoverlayrenderer64.dll` on x64 and `GameOverlayRenderer.dll` on x86. Steam loaded
-additional Valve-signed modules and hooked OpenGL, DirectInput and XInput. The protection
-checks remained `clear` or `valid`, and `overlayEnabled`, `overlayRequested` and
-`overlayActive` were all `true`.
+```powershell
+dotnet test tests\SteamShim.Demo.Tests -c Release
+dotnet run --project tests\SteamShim.Demo.Tests -c Release
+./steam.ps1 demo -Check
+```
 
-License checks run independently. The matching Steam API library must have the pinned
-SHA-256 hash and a valid Authenticode signature. The demo checks the signature with
-`WinVerifyTrust` and reports the result in `steamApiSignature`. The `steamApi` and
-`emulator` fields identify a mismatched or substituted library. Game and DLC access
-depend on local Steam API responses, refreshed periodically and on license events.
+They cover license and DLC transitions, trial expiry, both courses and pause state, command-line validation, report serialization, package and signature handling, runtime protection and the exposure checks. `pwsh -File tests\SteamShim.Demo.Tests\Check-Publish.ps1` verifies an existing package against its trusted public key before launching it, then runs temporary copies with missing or modified files and compares exit codes with reports. With `-LiveOverlay` it also runs the published game for eight seconds and checks the license, DLC, overlay and capture results. Its options are `-PublishDir`, `-Architecture x64|x86`, `-PublicKeyFile` and `-LiveOverlay`; `-LiveOverlay` needs Steam.
 
-### Protection limits
+The live harnesses need a running, signed-in Steam client and artifacts from `./build.ps1` and `./steam.ps1 demo`:
 
-The demo runs these checks before Steam starts, after initialization and about once a
-second during play. Every required check must report `clear` or `valid`. An unavailable
-check also blocks play. A runtime failure ends the license session immediately with
-`integrityFailed` and exit code 3. The checks look for changes independently of the tool
-that made them.
+- `tests\Check-Shim.ps1` injects the signed demo through `SteamShim.Loader.exe` and checks functional startup and injection paths.
+- `tests\Check-Stealth.ps1` checks detection and the mandatory exposure audit, including clean and hidden-shim audit scenarios.
 
-These protections run in user mode. They cannot prevent attacks at the kernel, hypervisor
-or hardware level, replacement of the entire build or targeted changes to the verifier.
-Inline hooks that security software installs in `ntdll.dll` or `KernelBase.dll` can trigger
-`hooking` and block play. The demo provides no server-side validation of game state or
-anti-cheat service. It never uploads the executable, reports or game data.
+Both accept `-SkipX86` and `-KeepWork`; `Check-Stealth.ps1` also accepts `-SkipFunctional`. [tests/README.md](../../tests/README.md) describes the harness matrix, requirements and switches. The demo is not used for the loader's `--debug` or `RemoveSteamAppId` tests: its debugger check detects the debug loop and it needs its local `steam_appid.txt`.
 
-The demo leaves the [Steam DRM wrapper](https://partner.steamgames.com/doc/features/drm)
-unapplied because Valve documents no .NET support or separate NativeAOT approval.
-The `steamDrmWrapper` field therefore remains `notApplied`.
+## Related documentation
 
-Offline tests cover status precedence, debugger signals, module policies and PE checks
-using synthetic relocated images for x86 and x64. They also cover all mandatory exposure
-checks, the registry fail-closed error paths and a mapped, PEB-hidden image fixture that the
-native memory scan must report. `Check-Publish.ps1` also verifies the runtime protection
-fields and architecture of each published package.
+- [SteamShim](../../README.md) — project map, quick start and build commands.
+- [SteamShim.Loader](../SteamShim.Loader/README.md) — injection, bootstrap, configuration and live-check entry points.
+- [SteamShim.Native](../SteamShim.Native/README.md) — the shim runtime and the interfaces the shim test exercises.
+- [SteamShim.Overlay](../SteamShim.Overlay/README.md) — the overlay host behind the friends overlay.
+- [SteamShim.Configurator](../SteamShim.Configurator/README.md) — desktop editor for `SteamShim.ini`.
+- [SteamShim.Launcher](../SteamShim.Launcher/README.md) — desktop library manager and launcher-managed starts.
+- [SteamShim.Shell](../SteamShim.Shell/README.md) — shared desktop controls, dialogs and profile handling.
+- [tests/README.md](../../tests/README.md) — test suites and live harnesses.
+- [build/README.md](../../build/README.md) — build pipeline and `Publish-Demo.ps1` details.
+- [tools/README.md](../../tools/README.md) — generators, PE finalization and ABI tooling.
+- [config/SteamShim.ini](../../config/SteamShim.ini) — shim configuration reference.
