@@ -8,12 +8,14 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $taskRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'BuildSupport.ps1')
+. (Join-Path $PSScriptRoot 'Artifacts.ps1')
 if (!$ArtifactsDirectory) { $ArtifactsDirectory = Join-Path $taskRoot 'artifacts' }
-$ArtifactsDirectory = [IO.Path]::GetFullPath($ArtifactsDirectory)
+$layout = Get-ArtifactsLayout -RepositoryRoot $taskRoot -Root $ArtifactsDirectory
+$ArtifactsDirectory = $layout.Root
 $localDotNet = Join-Path $taskRoot '.dotnet\dotnet.exe'
 if ($DotNetExecutable -eq 'dotnet' -and (Test-Path -LiteralPath $localDotNet)) { $DotNetExecutable = $localDotNet }
-$reportDirectory = Join-Path $ArtifactsDirectory 'reports\generation'
-$cachePath = Join-Path $ArtifactsDirectory 'work\generation-cache.json'
+$reportDirectory = $layout.GenerationReports
+$cachePath = $layout.GenerationCache
 $null = New-Item -ItemType Directory -Force $reportDirectory,(Split-Path -Parent $cachePath)
 $savedReports = $env:STEAMSHIM_GENERATION_REPORTS
 $savedPythonCache = $env:PYTHONDONTWRITEBYTECODE

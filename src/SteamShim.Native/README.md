@@ -212,7 +212,7 @@ The generated sources under `Generated/` are checked in and come from the genera
 
 ```powershell
 ./steam.ps1 generate    # regenerate C# from metadata, then format
-./steam.ps1 build       # publish development distributions in artifacts\
+./steam.ps1 build       # publish development distributions in artifacts\dist\
 ./test.ps1              # full verification pipeline
 ```
 

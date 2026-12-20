@@ -9,6 +9,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $taskRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'BuildSupport.ps1')
+. (Join-Path $PSScriptRoot 'Artifacts.ps1')
+$layout = Get-ArtifactsLayout -RepositoryRoot $taskRoot
 $savedPythonCache = $env:PYTHONDONTWRITEBYTECODE
 $env:PYTHONDONTWRITEBYTECODE = '1'
 Push-Location $taskRoot
@@ -62,10 +64,10 @@ try {
         (Join-Path $taskRoot 'build/metadata/abi-history.json'),
         (Join-Path $taskRoot 'build/metadata/sdk-sources.json')
     )
-    $cacheRoot = Join-Path $taskRoot 'artifacts/sdk-headers'
+    $cacheRoot = $layout.SdkHeaders
     $cacheTarget = Join-Path $cacheRoot $label
     $generatedRoot = Join-Path $taskRoot 'src/SteamShim.Native/Generated'
-    $generationCache = Join-Path $taskRoot 'artifacts/work/generation-cache.json'
+    $generationCache = $layout.GenerationCache
     $backupRoot = Join-Path ([IO.Path]::GetTempPath()) ("SteamShim import backup " + [guid]::NewGuid().ToString('N'))
     try {
         $null = New-Item -ItemType Directory -Path $backupRoot

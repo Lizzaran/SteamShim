@@ -19,10 +19,10 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3.0
 
 $repo = Split-Path -Parent $PSScriptRoot
-if (!$DemoX64) { $DemoX64 = Join-Path $repo 'artifacts/demo' }
-if (!$DemoX86) { $DemoX86 = Join-Path $repo 'artifacts/demo-x86' }
-if (!$LoaderDir) { $LoaderDir = Join-Path $repo 'artifacts/loader-dist' }
-if (!$ShimDir) { $ShimDir = Join-Path $repo 'artifacts/steamshim-dist' }
+if (!$DemoX64) { $DemoX64 = Join-Path $repo 'artifacts/dist/demo/x64' }
+if (!$DemoX86) { $DemoX86 = Join-Path $repo 'artifacts/dist/demo/x86' }
+if (!$LoaderDir) { $LoaderDir = Join-Path $repo 'artifacts/dist/loader' }
+if (!$ShimDir) { $ShimDir = Join-Path $repo 'artifacts/dist/runtime' }
 $DemoX64 = (Resolve-Path -LiteralPath $DemoX64).Path
 if (!$SkipX86) { $DemoX86 = (Resolve-Path -LiteralPath $DemoX86).Path }
 $LoaderDir = (Resolve-Path -LiteralPath $LoaderDir).Path

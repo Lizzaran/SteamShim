@@ -4,19 +4,20 @@ param([switch] $Clean, [switch] $Check, [switch] $Zip)
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'BuildSupport.ps1')
+. (Join-Path $PSScriptRoot 'Artifacts.ps1')
 $repo = Split-Path -Parent $PSScriptRoot
 $project = Join-Path $repo 'src/SteamShim.Demo'
 $tests = Join-Path $repo 'tests/SteamShim.Demo.Tests'
-$artifacts = Join-Path $repo 'artifacts'
+$layout = Get-ArtifactsLayout -RepositoryRoot $repo
 $targets = @(
     [pscustomobject]@{
         Architecture = 'x64'
         Rid = 'win-x64'
-        Dest = Join-Path $artifacts 'demo'
-        State = Join-Path $artifacts 'managed/obj/SteamShim.Demo/native-build/Release/net11.0-windows/win-x64'
+        Dest = $layout.DemoX64
+        State = Join-Path $layout.Obj 'SteamShim.Demo/native-build/Release/net11.0-windows/win-x64'
         Names = @('SteamShim.Demo.exe', 'SteamShim.Demo.exe.sha256', 'SteamShim.Demo.exe.sig',
             'steam_api64.dll', 'raylib.dll', 'steam_appid.txt')
-        Archive = 'SteamShim.Demo-win-x64.zip'
+        Archive = Join-Path $layout.Demo 'SteamShim.Demo-win-x64.zip'
         Key = $null
         Stamp = $null
         Files = @()
@@ -24,11 +25,11 @@ $targets = @(
     [pscustomobject]@{
         Architecture = 'x86'
         Rid = 'win-x86'
-        Dest = Join-Path $artifacts 'demo-x86'
-        State = Join-Path $artifacts 'managed/obj/SteamShim.Demo/native-build/Release/net11.0-windows/win-x86'
+        Dest = $layout.DemoX86
+        State = Join-Path $layout.Obj 'SteamShim.Demo/native-build/Release/net11.0-windows/win-x86'
         Names = @('SteamShim.Demo.exe', 'SteamShim.Demo.exe.sha256', 'SteamShim.Demo.exe.sig',
             'steam_api.dll', 'raylib.dll', 'steam_appid.txt')
-        Archive = 'SteamShim.Demo-win-x86.zip'
+        Archive = Join-Path $layout.Demo 'SteamShim.Demo-win-x86.zip'
         Key = $null
         Stamp = $null
         Files = @()
@@ -123,7 +124,7 @@ try {
         Invoke-Checked dotnet @('run', '--project', $tests, '-c', 'Release')
     }
     if (!$reuse -or $Zip) {
-        $work = (New-Item -ItemType Directory -Path (Join-Path $artifacts ".demo-$([guid]::NewGuid().ToString('N'))")).FullName
+        $work = (New-Item -ItemType Directory -Path (Join-Path $layout.Work ".demo-$([guid]::NewGuid().ToString('N'))")).FullName
     }
     if ($reuse) {
         Write-Host 'Unchanged demo. Verifying the signed x64 and x86 packages.'
@@ -138,7 +139,7 @@ try {
             $options = @('publish', $project, '-c', 'Release', '-r', $target.Rid, '-o', $stage,
                 '-p:SteamAppId=480', '-p:SteamDlcId=110902',
                 "-p:DemoPublicKeyFile=$stageKey")
-            if ($Clean) { $options += "-p:ArtifactsRoot=$work/managed" }
+            if ($Clean) { $options += "-p:ArtifactsRoot=$work" }
             Invoke-Checked dotnet $options
             if (Compare-Object $target.Names @((Get-ChildItem -LiteralPath $stage -Force).Name)) {
                 throw "Unexpected files in the $($target.Architecture) demo package."
@@ -179,7 +180,7 @@ try {
     }
     if ($Zip) {
         foreach ($target in $targets) {
-            $archive = Join-Path $artifacts $target.Archive
+            $archive = $target.Archive
             $candidate = Join-Path $work "package-$($target.Rid).zip"
             Compress-Archive -LiteralPath $target.Files -DestinationPath $candidate
             [IO.File]::Move($candidate, $archive, $true)
@@ -193,7 +194,7 @@ try {
     if ($lock) { $lock.Dispose() }
     if ($work -and (Test-Path -LiteralPath $work)) {
         $temp = Get-Item -LiteralPath $work -Force
-        if ($temp.Parent.FullName -eq $artifacts -and $temp.Name -match '^\.demo-[a-f0-9]{32}$' -and
+        if ($temp.Parent.FullName -eq $layout.Work -and $temp.Name -match '^\.demo-[a-f0-9]{32}$' -and
             !($temp.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
             Remove-Item -LiteralPath $temp.FullName -Recurse -Force
         }

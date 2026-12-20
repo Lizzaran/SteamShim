@@ -182,7 +182,7 @@ try
     var bundle = Path.Combine(AppContext.BaseDirectory, "bundle");
     if (!Directory.Exists(bundle))
     {
-        bundle = Path.Combine(repoRoot, "artifacts", "launcher-dist", "bundle");
+        bundle = Path.Combine(repoRoot, "artifacts", "dist", "launcher", "bundle");
     }
 
     var scratchGame = new GameRecord
@@ -346,7 +346,7 @@ if (neutralPlans.Count > 0)
 // --- Live probe through the real loader ( --probe ) ---
 if (flags.Contains("--probe") && probePlan is not null)
 {
-    var bundle = Path.Combine(repoRoot, "artifacts", "launcher-dist", "bundle");
+    var bundle = Path.Combine(repoRoot, "artifacts", "dist", "launcher", "bundle");
     var bundleIni = Path.Combine(bundle, "SteamShim.ini");
     var iniExisted = File.Exists(bundleIni);
     var iniBefore = iniExisted ? File.ReadAllBytes(bundleIni) : null;

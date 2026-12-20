@@ -1,7 +1,7 @@
 #requires -Version 7.0
 [CmdletBinding()]
 param(
-    [string] $PublishDir = (Join-Path $PSScriptRoot '../../artifacts/demo'),
+    [string] $PublishDir = (Join-Path $PSScriptRoot '../../artifacts/dist/demo/x64'),
     [string] $PublicKeyFile = '',
     [ValidateSet('x64', 'x86')][string] $Architecture = 'x64',
     [switch] $LiveOverlay
@@ -14,7 +14,7 @@ Set-StrictMode -Version 3.0
 Write-Output 'exposure audit: skipped (packaging check; STEAMSHIM_TEST_NO_EXPOSURE_AUDIT=1)'
 $rid = if ($Architecture -eq 'x86') { 'win-x86' } else { 'win-x64' }
 if (!$PublicKeyFile) {
-    $PublicKeyFile = Join-Path $PSScriptRoot "../../artifacts/managed/obj/SteamShim.Demo/native-build/Release/net11.0-windows/$rid/DemoSigningKey.pub"
+    $PublicKeyFile = Join-Path $PSScriptRoot "../../artifacts/obj/SteamShim.Demo/native-build/Release/net11.0-windows/$rid/DemoSigningKey.pub"
 }
 $apiName = if ($Architecture -eq 'x86') { 'steam_api.dll' } else { 'steam_api64.dll' }
 $root = (Resolve-Path -LiteralPath $PublishDir).Path

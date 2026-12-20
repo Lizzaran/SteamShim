@@ -10,20 +10,21 @@ The root wrappers [build.ps1](../build.ps1), [release.ps1](../release.ps1), [tes
 | --- | --- |
 | [Publish-Distribution.ps1](Publish-Distribution.ps1) | Publish the NativeAOT runtime, overlay and loader; finalize the x64 images; assemble the development distributions and test fixtures. `-ForRelease` suppresses fixtures and desktop publishing. |
 | [New-Release.ps1](New-Release.ps1) | Run the distribution and desktop publishes, assemble the package and replace `release/` only after checks pass. |
-| [Verify.ps1](Verify.ps1) | Run the full verification pipeline and produce the canonical images and build report under `artifacts/publish` and `artifacts/reports`. |
+| [Verify.ps1](Verify.ps1) | Run the full verification pipeline and produce the canonical images and build report under `artifacts/verify/win-x64` and `artifacts/reports`. |
 | [Generate.ps1](Generate.ps1), [Format.ps1](Format.ps1) | Regenerate the checked-in Native sources with a cache, or format or check the tree with CSharpier. |
 | [Import.ps1](Import.ps1) | Run the SDK catalog, snapshot, ABI-evidence and regeneration chain with rollback. |
 | [Publish-Desktop.ps1](Publish-Desktop.ps1), [Publish-Demo.ps1](Publish-Demo.ps1) | Stage, verify and install the desktop applications and the signed Solar Run packages. |
 | [BuildSupport.ps1](BuildSupport.ps1), [DesktopStage.ps1](DesktopStage.ps1), [DesktopSupport.ps1](DesktopSupport.ps1) | Shared MSBuild, NativeAOT, fingerprint, PE and desktop staging helpers. |
+| [Artifacts.ps1](Artifacts.ps1) | Single definition of the artifacts tree: `Get-ArtifactsLayout` resolves every output path used by the publishing, verification and release scripts. |
 | [Desktop.props](Desktop.props), [Desktop.targets](Desktop.targets) | NativeAOT, size and UPX settings plus the source and build-ID fingerprint for Launcher and Configurator. |
 
-The [metadata](metadata) directory holds the checked-in generator inputs. [Directory.Build.props](../Directory.Build.props) sets the shared framework, warnings-as-errors, deterministic builds and the `artifacts/managed` output root; [global.json](../global.json) selects the .NET SDK; [config/SteamShim.ini](../config/SteamShim.ini) is the distribution template.
+The [metadata](metadata) directory holds the checked-in generator inputs. [Directory.Build.props](../Directory.Build.props) sets the shared framework, warnings-as-errors, deterministic builds and the `artifacts` output root; [global.json](../global.json) selects the .NET SDK; [config/SteamShim.ini](../config/SteamShim.ini) is the distribution template.
 
 ## Architecture
 
 ### Generation and metadata
 
-[Generate.ps1](Generate.ps1) fingerprints its script and metadata inputs, the SDK version and the expected generated outputs. On a cache miss it calls `Invoke-SourceGeneration` in [BuildSupport.ps1](BuildSupport.ps1), which runs `generate.py` (catalog adapters and routing), `generate_legacy.py` (raw legacy vtable tables) and `generate_flat_registry.py --emit-cs` over every `metadata/flat-registry-*.json` (the merged flat-slot registry). A cache hit skips the generators. Generation always runs [Format.ps1](Format.ps1), then checks that every output exists and writes `artifacts/work/generation-cache.json`.
+[Generate.ps1](Generate.ps1) fingerprints its script and metadata inputs, the SDK version and the expected generated outputs. On a cache miss it calls `Invoke-SourceGeneration` in [BuildSupport.ps1](BuildSupport.ps1), which runs `generate.py` (catalog adapters and routing), `generate_legacy.py` (raw legacy vtable tables) and `generate_flat_registry.py --emit-cs` over every `metadata/flat-registry-*.json` (the merged flat-slot registry). A cache hit skips the generators. Generation always runs [Format.ps1](Format.ps1), then checks that every output exists and writes `artifacts/cache/generation-cache.json`.
 
 Generated C# is checked in under `src/SteamShim.Native/Generated/`; do not edit it by hand. Reports go to `artifacts/reports/generation/`: `implementation-coverage.json`, `msvc-overload-corrections.json`, `abi-gates.json` and `legacy-coverage.json`. Format.ps1 restores the pinned CSharpier tool unless `-NoRestore`, then formats or checks `src`, `tests`, `tools`, `Directory.Build.props` and the desktop props and targets with `--include-generated`.
 
@@ -44,7 +45,7 @@ Input schemas and evidence rules are described in [tools/README.md](../tools/REA
 
 [Publish-Distribution.ps1](Publish-Distribution.ps1) initializes the NativeAOT toolchain, then publishes the x64 Native and Overlay, both loaders and the optional x86 runtime with `dotnet publish -c <Configuration> -r <RID>`. With no `vswhere.exe`, or with the classic VC.Tools component, it uses the current environment; otherwise it finds the newest MSVC and Windows SDK and sets `PATH`, `LIB` and `INCLUDE`. [Verify.ps1](Verify.ps1) also accepts `-PortableToolchainRoot`.
 
-Raw images and publish folders live under `artifacts/managed/bin/<Project>/<Configuration>/<TFM>/<RID>/`. Most projects use `net11.0`; Overlay uses `net11.0-windows`. Distribution publishing reads the raw NativeAOT image from the `native\` folder beside the publish folder. Verify finalizes its raw Native publish output under `artifacts/work\SteamShim.Native`; for Overlay it prefers the managed `native\SteamShim.Overlay.dll` and falls back to `artifacts/work\SteamShim.Overlay`. Neither reads a finalized file as input. Before assembly the script removes old files from the distribution roots; a running game holding a DLL aborts that clean.
+Raw images and publish folders live under `artifacts/bin/<Project>/<Configuration>/<TFM>/<RID>/`. Most projects use `net11.0`; Overlay uses `net11.0-windows`. Distribution publishing reads the raw NativeAOT image from the `native\` folder beside the publish folder. Verify finalizes its raw Native publish output under `artifacts/work\SteamShim.Native`; for Overlay it prefers the raw `artifacts\bin\SteamShim.Overlay\<Configuration>\net11.0-windows\win-x64\native\SteamShim.Overlay.dll` and falls back to `artifacts/work\SteamShim.Overlay`. Neither reads a finalized file as input. Before assembly the script removes old files from the distribution roots; a running game holding a DLL aborts that clean.
 
 The x64 Native, x64 Overlay and both loaders are mandatory. After publishing, the x64 Native image and the x64/x86 Overlay images are finalized into `artifacts/work/dist-final` and copied to the distributions. The x86 Native and Overlay publishes and x86 copies are best effort unless `-SkipX86`; x86 Native stays unfinalized. Development builds (not `-ForRelease`) also publish test fixtures and, unless `-SkipGui`, the desktop apps. A failed desktop publish warns and omits both apps; `-ForRelease` is used by New-Release and suppresses fixtures and GUI publishing.
 
@@ -52,13 +53,13 @@ The x64 Native, x64 Overlay and both loaders are mandatory. After publishing, th
 
 [finalize_pe.py](../tools/internal/finalize_pe.py) produces the finalized x64 shim image from the raw one: it restores original export ordinals and forwarders, hides the shim contract export names, pins their ordinals and wraps the PE entry point to start the bootstrap worker on process attach. It writes `<name>.abi.json` beside the output. Run it only on a raw NativeAOT image and only to a separate destination; never finalize in place or feed an already-finalized image back in. The generated ABI glue is x64-only, so x86 Native images ship raw by design.
 
-[finalize_overlay.py](../tools/internal/finalize_overlay.py) runs for both overlay architectures with the build configuration, hides the seven host export names and pins ordinals 1..7; Release images must not contain the debugger marker. After finalization, [BuildSupport.ps1](BuildSupport.ps1) runs the independent [verify_overlay_exports.py](../tests/SteamShim.Overlay.Tests/verify_overlay_exports.py) check. Verify.ps1 uses the same raw-to-final split and writes the canonical images to `artifacts/publish/win-x64`.
+[finalize_overlay.py](../tools/internal/finalize_overlay.py) runs for both overlay architectures with the build configuration, hides the seven host export names and pins ordinals 1..7; Release images must not contain the debugger marker. After finalization, [BuildSupport.ps1](BuildSupport.ps1) runs the independent [verify_overlay_exports.py](../tests/SteamShim.Overlay.Tests/verify_overlay_exports.py) check. Verify.ps1 uses the same raw-to-final split and writes the canonical images to `artifacts/verify/win-x64`.
 
 ### Desktop and demo packages
 
 [Publish-Desktop.ps1](Publish-Desktop.ps1) resolves each app's `DesktopReleaseDirectory` through MSBuild, publishes into a `.desktop-<id>` staging folder next to the target and holds a `.owner` lease. It runs the staged executable with the hidden `--ui-check` harness and compares its embedded build ID with the current sources; only then does it replace the installed executable. Abandoned stages are cleaned by marker after a crash. `-Application Launcher|Configurator|Both`, `-Configuration`, `-NoRestore` and `-PassThru` are available. `build.ps1` calls the publisher once for development; New-Release calls it itself so a release builds each app once.
 
-[Publish-Demo.ps1](Publish-Demo.ps1) publishes and signs the x64/x86 demo packages to `artifacts/demo` and `artifacts/demo-x86`. A fingerprint of sources, settings, SDK, revision and package files allows unchanged packages to be reused after re-verifying them. `-Check` runs the demo tests first, `-Clean` uses fresh intermediates and keys, and `-Zip` writes the two archives under `artifacts`. Only files owned by the publisher are replaced; the install step rolls back its replacements if it fails.
+[Publish-Demo.ps1](Publish-Demo.ps1) publishes and signs the x64/x86 demo packages to `artifacts/dist/demo/x64` and `artifacts/dist/demo/x86`. A fingerprint of sources, settings, SDK, revision and package files allows unchanged packages to be reused after re-verifying them. `-Check` runs the demo tests first, `-Clean` uses fresh intermediates and keys, and `-Zip` writes the two archives under `artifacts/dist/demo`. Only files owned by the publisher are replaced; the install step rolls back its replacements if it fails.
 
 ### Release assembly
 
@@ -79,7 +80,7 @@ The x64 Native, x64 Overlay and both loaders are mandatory. After publishing, th
 3. ABI evidence: `derive_abi_history.py --download-only` fetches or verifies the archive headers, followed by the catalog-import, struct-layout, snapshot-register and generator-evidence Python checks.
 4. The solution build and the Native, Core, Shell, Launcher and Overlay managed suites.
 5. API snapshots: the ContractVerifier self-test and a read-only `--verify` comparison against `tests/Shared/Contracts`.
-6. Native and Overlay NativeAOT publishes, finalization, packaging into `artifacts/publish/win-x64` and the independent `verify_pe.py` check against the raw image.
+6. Native and Overlay NativeAOT publishes, finalization, packaging into `artifacts/verify/win-x64` and the independent `verify_pe.py` check against the raw image.
 7. Native runtime checks unless `-SkipNativeSmoke`: the SDK lifetime probe, native smoke and protocol snapshots, and the overlay native checks.
 8. Native x86 runtime checks last, because restoring for win-x86 rewrites the Native project's assets.
 
@@ -87,24 +88,38 @@ The run records configuration, step timings and output hashes in `artifacts/repo
 
 ## Outputs
 
+[Artifacts.ps1](Artifacts.ps1) is the shared path helper: its `Get-ArtifactsLayout` function resolves every path below for the build, verification and release scripts, and its header comment mirrors this layout. `artifacts/` is the default `ArtifactsRoot`, so `bin/` and `obj/` sit directly under it:
+
+```text
+artifacts/
+├─ bin/, obj/   MSBuild and dotnet output (ArtifactsRoot defaults to artifacts/)
+├─ dist/        ready-to-use runtime, loader, launcher and demo distributions
+├─ verify/      canonical verified runtime images
+├─ reports/     generation, native, overlay and test reports
+├─ cache/       reusable inputs and fingerprints (SDK headers, generator cache, Vulkan headers)
+├─ work/        transient publish intermediates and scratch directories
+└─ matrix/      game-matrix.ps1 logs, data, results and saved INIs
+```
+
 | Path | Written by | Contents |
 | --- | --- | --- |
-| `artifacts/managed/` | MSBuild and dotnet | `bin/`, `obj/`, publish folders and raw NativeAOT intermediates; the default `ArtifactsRoot`. |
-| `artifacts/steamshim-dist/` | build or release setup | x64 `SteamShim.dll`, `SteamShim.Overlay.dll`, `SteamShim.ini` and `MinHook-LICENSE.txt`; `x86/` has the raw Native image, finalized overlay and INI. |
-| `artifacts/loader-dist/` | build or release setup | `SteamShim.Loader.exe`, `SteamShim.Loader.x86.exe`, and development `tests/` fixtures. |
-| `artifacts/launcher-dist/` | development desktop publish | `SteamShim.Launcher.exe` and `bundle/` with the loader, runtime, `SteamShim.Configurator.exe`, license, x86 files and a default INI only when none exists. |
-| `artifacts/demo/`, `artifacts/demo-x86/` | `steam.ps1 demo` | The signed x64 and x86 Solar Run packages; `-Zip` adds archives under `artifacts/`. |
-| `artifacts/publish/win-x64/` | full verification | Canonical finalized runtime images, `SteamShim.Overlay.h`, license, INI and ABI report. |
-| `artifacts/work/` | scripts | `dist-final/`, the generation cache, raw publish output and test scratch directories. |
-| `artifacts/reports/` | scripts | `generation/` reports, native smoke reports and `build.json`. |
-| `artifacts/sdk-headers/<label>/` | abi-history, Import or register-snapshot | Verified SDK header cache for archive and local snapshots, with provenance. |
+| `artifacts/bin/`, `artifacts/obj/` | MSBuild and dotnet | `bin/<Project>/<Configuration>/<TFM>/<RID>/` holds build and publish output, including raw NativeAOT intermediates; `obj/<Project>/` holds intermediates, including the demo's `native-build` state and `DemoSigningKey.pub`. |
+| `artifacts/dist/runtime/` | build or release setup | x64 `SteamShim.dll`, `SteamShim.Overlay.dll`, `SteamShim.ini` and `MinHook-LICENSE.txt`; `x86/` has the raw Native image, finalized overlay and INI. |
+| `artifacts/dist/loader/` | build or release setup | `SteamShim.Loader.exe`, `SteamShim.Loader.x86.exe`, and development `tests/` fixtures. |
+| `artifacts/dist/launcher/` | development desktop publish | `SteamShim.Launcher.exe` and `bundle/` with the loader, runtime, `SteamShim.Configurator.exe`, license, x86 files and a default INI only when none exists. |
+| `artifacts/dist/demo/` | `steam.ps1 demo` | `x64/` and `x86/` signed Solar Run packages; `-Zip` adds `SteamShim.Demo-win-x64.zip` and `SteamShim.Demo-win-x86.zip`. |
+| `artifacts/verify/win-x64/` | full verification | Canonical finalized runtime images, `SteamShim.Overlay.h`, license, INI and ABI report. |
+| `artifacts/reports/` | scripts and tests | `build.json`, `native.json`, `native-extra.json` and `protocol.json`; `generation/`, `overlay/` and `overlay-symbols/` reports; `test-results/<Project>/`. |
+| `artifacts/cache/` | abi-history, Import, register-snapshot, Generate, Build-Overlay.ps1 | `sdk-headers/<label>/` verified SDK header cache with provenance, `generation-cache.json` generator fingerprint and `vulkan-headers/` pinned Vulkan headers. |
+| `artifacts/work/` | scripts and tests | Transient publish intermediates and scratch: `dist-final/`, `SteamShim.Native/`, `SteamShim.Overlay/`, `tests/`, `smoke/`, `sdk-lifetime/`, `protocol-<guid>/`, `overlay-checks/`, `overlay-publish/`, `overlay-symbols/` and `.demo-<guid>/`. |
+| `artifacts/matrix/` | `game-matrix.ps1` | `game-matrix.log`, `summary.json`, `data/`, `results/`, `logs/` and `saved-ini/`. |
 | `release/` | `release.ps1` | The distribution package and optional ZIP; layout in the [solution README](../README.md#build). |
 
 ## Dependencies
 
 Windows x64, PowerShell 7, the .NET SDK 11.0.101 selected by [global.json](../global.json), Visual Studio's MSVC x64/x86 build tools with the Windows SDK for NativeAOT, and Python 3.10 or later on `PATH` are required. The Python tools use only the standard library. Native publishes can use the current Developer PowerShell environment, tools found through `vswhere.exe`, or a local tree passed with `Verify.ps1 -PortableToolchainRoot`.
 
-Managed projects target `net11.0`, with `net11.0-windows` for Overlay and Demo. CSharpier 1.4.2 comes from [.config/dotnet-tools.json](../.config/dotnet-tools.json). MinHook 1.3.4 is linked statically into the shim; UPX 5.3.1 compresses the desktop executables at build time. Pins, hashes and licenses are in [dependencies](../dependencies). Verification downloads the archive SDK headers named in `sdk-sources.json` into `artifacts/sdk-headers`; once cached, the evidence checks reuse them.
+Managed projects target `net11.0`, with `net11.0-windows` for Overlay and Demo. CSharpier 1.4.2 comes from [.config/dotnet-tools.json](../.config/dotnet-tools.json). MinHook 1.3.4 is linked statically into the shim; UPX 5.3.1 compresses the desktop executables at build time. Pins, hashes and licenses are in [dependencies](../dependencies). Verification downloads the archive SDK headers named in `sdk-sources.json` into `artifacts/cache/sdk-headers`; once cached, the evidence checks reuse them.
 
 ## Usage
 

@@ -377,7 +377,7 @@ def test_checked_in_history():
 def test_cached_headers():
     manifest_path = ROOT / "build/metadata/sdk-sources.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8-sig"))
-    cached = ROOT / "artifacts/sdk-headers/1.65a"
+    cached = ROOT / "artifacts/cache/sdk-headers/1.65a"
     if not all((cached / name).exists() for name in manifest["headers"]):
         return
     warnings = []

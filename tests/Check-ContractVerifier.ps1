@@ -22,7 +22,7 @@ try {
     if (!$Verifier) {
         $project = Join-Path $root 'tools/ContractVerifier/ContractVerifier.csproj'
         $output = Join-Path $work 'out'
-        & $DotNetExecutable build $project -c Release --nologo -o $output "-p:ArtifactsRoot=$work/managed"
+        & $DotNetExecutable build $project -c Release --nologo -o $output "-p:ArtifactsRoot=$work/build"
         if ($LASTEXITCODE) { throw 'ContractVerifier build failed.' }
         $Verifier = Join-Path $output 'ContractVerifier.dll'
     }

@@ -5,9 +5,11 @@ param([switch] $SkipGui, [switch] $Zip, [switch] $Clean, [switch] $Strict)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $destination = Join-Path $repo 'release'
-$distFix = Join-Path $repo 'artifacts\steamshim-dist'
-$distLoader = Join-Path $repo 'artifacts\loader-dist'
+. (Join-Path $PSScriptRoot 'Artifacts.ps1')
 . (Join-Path $PSScriptRoot 'BuildSupport.ps1')
+$layout = Get-ArtifactsLayout -RepositoryRoot $repo
+$distFix = $layout.Runtime
+$distLoader = $layout.Loader
 
 function Copy-Release(
     [string] $Source,

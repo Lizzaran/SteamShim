@@ -49,6 +49,7 @@ try {
     }
     Copy-Item -LiteralPath (Join-Path $root 'build/New-Release.ps1') -Destination $build
     Copy-Item -LiteralPath (Join-Path $root 'build/BuildSupport.ps1') -Destination $build
+    Copy-Item -LiteralPath (Join-Path $root 'build/Artifacts.ps1') -Destination $build
     @'
 [CmdletBinding()]
 param([switch] $SkipGui, [switch] $ForRelease, [switch] $SkipX86, [string] $Configuration)
@@ -74,20 +75,20 @@ if (Test-Path 'expect-clean') {
     Set-Content -LiteralPath (Join-Path $env:ArtifactsRoot 'compiled') -Value 'fixture'
 }
 if (Test-Path 'fail-build') { throw 'Simulated build failure' }
-foreach ($name in 'steamshim-dist/MinHook-LICENSE.txt','steamshim-dist/SteamShim.dll',
-    'steamshim-dist/SteamShim.Overlay.dll','steamshim-dist/SteamShim.ini',
-    'steamshim-dist/x86/SteamShim.dll','steamshim-dist/x86/SteamShim.Overlay.dll',
-    'loader-dist/SteamShim.Loader.exe','loader-dist/SteamShim.Loader.x86.exe') {
+foreach ($name in 'dist/runtime/MinHook-LICENSE.txt','dist/runtime/SteamShim.dll',
+    'dist/runtime/SteamShim.Overlay.dll','dist/runtime/SteamShim.ini',
+    'dist/runtime/x86/SteamShim.dll','dist/runtime/x86/SteamShim.Overlay.dll',
+    'dist/loader/SteamShim.Loader.exe','dist/loader/SteamShim.Loader.x86.exe') {
     if ($name -match '\.(exe|dll)$') {
         $arch = if ($name -match '(^|/)x86/' -or $name -like '*x86.exe') { 'x86' } else { 'x64' }
-        if ((Test-Path 'wrong-arch') -and $name -eq 'steamshim-dist/x86/SteamShim.dll') { $arch = 'x64' }
+        if ((Test-Path 'wrong-arch') -and $name -eq 'dist/runtime/x86/SteamShim.dll') { $arch = 'x64' }
         $null = New-PeFixture "artifacts/$name" $arch
     } else {
         $null = New-Item -ItemType File -Path "artifacts/$name" -Value 'fixture' -Force
     }
 }
-if (Test-Path 'incomplete') { Remove-Item -LiteralPath 'artifacts/steamshim-dist/SteamShim.ini' }
-if (Test-Path 'missing-optional') { Remove-Item -LiteralPath 'artifacts/steamshim-dist/x86/SteamShim.Overlay.dll' }
+if (Test-Path 'incomplete') { Remove-Item -LiteralPath 'artifacts/dist/runtime/SteamShim.ini' }
+if (Test-Path 'missing-optional') { Remove-Item -LiteralPath 'artifacts/dist/runtime/x86/SteamShim.Overlay.dll' }
 '@ | Set-Content -LiteralPath (Join-Path $build 'Publish-Distribution.ps1')
 @'
 [CmdletBinding()]
@@ -156,13 +157,14 @@ if (!$SdkDirectory -or !$Label -or !$SkipTest -or !$DryRun -or $Configuration -n
     $importBuild = New-Item -ItemType Directory -Path (Join-Path $importRoot 'build')
     $importMetadata = New-Item -ItemType Directory -Path (Join-Path $importRoot 'build/metadata')
     $importTools = New-Item -ItemType Directory -Path (Join-Path $importRoot 'tools/internal')
-    $importCache = New-Item -ItemType Directory -Path (Join-Path $importRoot 'artifacts/sdk-headers/1.66')
+    $importCache = New-Item -ItemType Directory -Path (Join-Path $importRoot 'artifacts/cache/sdk-headers/1.66')
     $importGenerated = New-Item -ItemType Directory -Path (Join-Path $importRoot 'src/SteamShim.Native/Generated')
-    $importWork = New-Item -ItemType Directory -Path (Join-Path $importRoot 'artifacts/work')
-    $importGenerationCache = Join-Path $importWork 'generation-cache.json'
+    $importCacheRoot = New-Item -ItemType Directory -Force -Path (Join-Path $importRoot 'artifacts/cache')
+    $importGenerationCache = Join-Path $importCacheRoot 'generation-cache.json'
     $importSdk = New-Item -ItemType Directory -Path (Join-Path $importRoot 'sdk')
     Copy-Item -LiteralPath (Join-Path $root 'build/Import.ps1') -Destination $importBuild
     Copy-Item -LiteralPath (Join-Path $root 'build/BuildSupport.ps1') -Destination $importBuild
+    Copy-Item -LiteralPath (Join-Path $root 'build/Artifacts.ps1') -Destination $importBuild
     Set-Content -LiteralPath (Join-Path $importSdk 'isteamnew.h') -Value '// sdk fixture'
     $oldManifest = '{"schema":"steamshim.sdk-sources/1","headers":["isteamold.h"],"snapshots":[]}' + "`n"
     Set-Content -LiteralPath (Join-Path $importMetadata 'sdk-sources.json') -Value $oldManifest -NoNewline
@@ -184,7 +186,7 @@ manifest_path = metadata / "sdk-sources.json"
 manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
 manifest["snapshots"].append({"label": label, "local": True})
 manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-cache = root / "artifacts/sdk-headers" / label
+cache = root / "artifacts/cache/sdk-headers" / label
 if cache.exists():
     shutil.rmtree(cache)
 cache.mkdir(parents=True)
@@ -204,7 +206,7 @@ root = pathlib.Path(__file__).resolve().parents[2]
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $generated = Join-Path $root 'src/SteamShim.Native/Generated'
-$cache = Join-Path $root 'artifacts/work/generation-cache.json'
+$cache = Join-Path $root 'artifacts/cache/generation-cache.json'
 $null = New-Item -ItemType Directory -Force -Path $generated,(Split-Path -Parent $cache)
 Set-Content -LiteralPath (Join-Path $generated 'ISteamExisting.g.cs') -Value 'generated-new' -NoNewline
 Set-Content -LiteralPath (Join-Path $generated 'ISteamFake.g.cs') -Value 'generated-fake' -NoNewline
@@ -262,7 +264,7 @@ throw 'Simulated verify failure'
     } catch {
         if ($_.Exception.Message -notlike '*Simulated generate failure*') { throw }
     }
-    Assert-Build (!(Test-Path -LiteralPath (Join-Path $importRoot 'artifacts/sdk-headers/1.67'))) 'Import failure left a newly created cache directory.'
+    Assert-Build (!(Test-Path -LiteralPath (Join-Path $importRoot 'artifacts/cache/sdk-headers/1.67'))) 'Import failure left a newly created cache directory.'
     Assert-Build ((Get-Content -LiteralPath (Join-Path $importMetadata 'imported-methods.json') -Raw) -eq 'old-imported') 'Import failure changed imported-methods.json after a new cache failure.'
     Assert-Build ((Get-Content -LiteralPath (Join-Path $importMetadata 'abi-history.json') -Raw) -eq 'old-history') 'Import failure changed abi-history.json after a new cache failure.'
     Assert-Build (!(Test-Path -LiteralPath $importGenerated)) 'Import failure left a generated source directory that did not exist before.'
@@ -272,7 +274,7 @@ throw 'Simulated verify failure'
     & $importScript -SdkDirectory $importSdk -Label '1.66' -SkipTest
     Assert-Build (((Get-Content -LiteralPath (Join-Path $importMetadata 'imported-methods.json') -Raw).Trim()) -eq 'new-imported') 'Successful import did not keep imported-methods.json.'
     Assert-Build (((Get-Content -LiteralPath (Join-Path $importMetadata 'abi-history.json') -Raw).Trim()) -eq 'new-history') 'Successful import did not keep abi-history.json.'
-    Assert-Build (Test-Path -LiteralPath (Join-Path $importRoot 'artifacts/sdk-headers/1.66/isteamnew.h')) 'Successful import did not keep the new cache.'
+    Assert-Build (Test-Path -LiteralPath (Join-Path $importRoot 'artifacts/cache/sdk-headers/1.66/isteamnew.h')) 'Successful import did not keep the new cache.'
     Assert-Build (Test-Path -LiteralPath (Join-Path $importGenerated 'ISteamFake.g.cs')) 'Successful import did not keep generated sources.'
     Assert-Build ((Get-Content -LiteralPath (Join-Path $importGenerated 'ISteamExisting.g.cs') -Raw) -eq 'generated-new') 'Successful import did not keep the regenerated source.'
     Assert-Build ((Get-Content -LiteralPath $importGenerationCache -Raw) -eq 'cache-new') 'Successful import did not keep the generation cache.'
@@ -291,6 +293,7 @@ throw 'Simulated verify failure'
     $verifyOverlayWork = New-Item -ItemType Directory -Path (Join-Path $verifyRepo 'artifacts/work/SteamShim.Overlay')
     Copy-Item -LiteralPath (Join-Path $root 'build/Verify.ps1') -Destination $verifyBuild
     Copy-Item -LiteralPath (Join-Path $root 'build/BuildSupport.ps1') -Destination $verifyBuild
+    Copy-Item -LiteralPath (Join-Path $root 'build/Artifacts.ps1') -Destination $verifyBuild
     Set-Content -LiteralPath (Join-Path $verifyRepo 'Directory.Build.props') -Value '<Project><PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup></Project>'
     Set-Content -LiteralPath (Join-Path $verifyMinHook 'dependency.json') -Value '{"version":"1.3.4"}'
     Set-Content -LiteralPath (Join-Path $verifyConfig 'SteamShim.ini') -Value "[Misc]`nHideModule=false"
@@ -352,7 +355,7 @@ if (($tool -eq 'finalize_pe.py' -or $tool -eq 'finalize_overlay.py') -and $argum
     Assert-Build ($env:ArtifactsRoot -eq $initialArtifacts) 'Clean publish leaked a path into the caller.'
     $calls = Join-Path $scratch 'desktop.calls'
     Assert-Build ((Get-Content -LiteralPath $calls -Raw).Trim() -eq 'Both') 'Expected exactly one desktop publish.'
-    $iniHash = (Get-FileHash -LiteralPath (Join-Path $scratch 'artifacts/steamshim-dist/SteamShim.ini')).Hash
+    $iniHash = (Get-FileHash -LiteralPath (Join-Path $scratch 'artifacts/dist/runtime/SteamShim.ini')).Hash
     Assert-Build ((Get-FileHash -LiteralPath (Join-Path $release 'SteamShim.ini')).Hash -eq $iniHash) 'Release INI changed.'
     $looseNotice = Join-Path $release 'MinHook-LICENSE.txt'
     Assert-Build (!(Test-Path -LiteralPath $looseNotice)) 'Zip left a loose notice in release/.'

@@ -1,8 +1,8 @@
 # End-to-end checks for SteamShim.Loader.
-# Publishes the loader (x64/x86) plus test targets, assembles artifacts/loader-dist
+# Publishes the loader (x64/x86) plus test targets, assembles artifacts/dist/loader
 # and runs injection scenarios. Exit code 0 = all scenarios passed.
 # Run this suite NON-ELEVATED: an elevated loader correctly refuses the
-# user-writable artifacts/loader-dist fixtures. The elevated scenarios
+# user-writable artifacts/dist/loader fixtures. The elevated scenarios
 # simulate an elevated token through STEAMSHIM_LOADER_TEST_ELEVATED=1 instead.
 # The shim-sidecar scenarios also set STEAMSHIM_LOADER_TEST_TRUSTED_USER=1 so
 # a private user-owned fixture directory can stand in for an
@@ -19,10 +19,10 @@ param(
 
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$binMan = Join-Path $repo "artifacts\managed\bin"
+$binMan = Join-Path $repo "artifacts\bin"
 . (Join-Path $repo 'build\BuildSupport.ps1')
 . (Join-Path $repo 'tests\Shared\IniMapTestSupport.ps1')
-$dist = Join-Path $repo "artifacts\loader-dist"
+$dist = Join-Path $repo "artifacts\dist\loader"
 $distTests64 = Join-Path $dist "tests\x64"
 $distTests86 = Join-Path $dist "tests\x86"
 $distTestsIni = Join-Path $dist "tests\ini"

@@ -1,7 +1,7 @@
 """SDK snapshot manifest, header hashes, history binding and atomic cache helpers.
 
 The evidence tools share the manifest schema in build/metadata/sdk-sources.json
-and the header cache under artifacts/sdk-headers. A snapshot entry records the
+and the header cache under artifacts/cache/sdk-headers. A snapshot entry records the
 header names it contains and the SHA-256 of each header's parsed UTF-8 text.
 A cache directory also carries a small provenance record so a changed manifest
 commit or a replaced header set cannot silently reuse stale files.

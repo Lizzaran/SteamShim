@@ -124,6 +124,13 @@ Run commands from the repository root. [steam.ps1](steam.ps1) is the command rou
 [build guide](build/README.md#usage) lists the build, publish and import commands, and
 the [test guide](tests/README.md#test-modes) lists each test mode and its switches.
 
+Build output is organized by purpose under `artifacts/`: `dist/` holds ready-to-use
+runtime, loader, launcher and demo packages; `bin/` and `obj/` hold MSBuild compiler
+output; `verify/` holds canonical verified images; `reports/`, `cache/` and `work/`
+hold diagnostics, reusable caches and scratch files; and `matrix/` holds
+`game-matrix.ps1` output. The [Outputs section](build/README.md#outputs) of the build
+guide lists every path.
+
 | Command | Result |
 |---|---|
 | `./build.ps1` | Publish the x64/x86 runtime, loader, overlay, desktop applications and development test fixtures under `artifacts/`. |

@@ -1,7 +1,7 @@
 <Project>
     <PropertyGroup>
         <ArtifactsRoot Condition="'$(ArtifactsRoot)' == ''"
-            >$(MSBuildThisFileDirectory)artifacts/managed</ArtifactsRoot>
+            >$(MSBuildThisFileDirectory)artifacts</ArtifactsRoot>
         <BaseOutputPath>$(ArtifactsRoot)/bin/$(MSBuildProjectName)/</BaseOutputPath>
         <BaseIntermediateOutputPath>$(ArtifactsRoot)/obj/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
         <TargetFramework>net11.0</TargetFramework>

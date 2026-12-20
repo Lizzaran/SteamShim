@@ -33,7 +33,7 @@ import steam_sources  # noqa: E402
 
 MANIFEST = ROOT / "build/metadata/sdk-sources.json"
 OUTPUT = ROOT / "build/metadata/abi-history.json"
-CACHE = ROOT / "artifacts/sdk-headers"
+CACHE = ROOT / "artifacts/cache/sdk-headers"
 STRUCT_TARGETS = ROOT / "build/metadata/struct-targets.json"
 SCHEMA = "steamshim.abi-history/2"
 RERUN_HISTORY = (

@@ -21,7 +21,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$binMan = Join-Path $repo 'artifacts\managed\bin'
+$binMan = Join-Path $repo 'artifacts\bin'
 . (Join-Path $repo 'build\BuildSupport.ps1')
 . (Join-Path $repo 'tests\Shared\IniMapTestSupport.ps1')
 

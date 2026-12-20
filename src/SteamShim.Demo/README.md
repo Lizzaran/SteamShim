@@ -71,8 +71,8 @@ Run from the repository root in PowerShell 7:
 
 ```powershell
 ./steam.ps1 demo
-./artifacts/demo/SteamShim.Demo.exe        # x64
-./artifacts/demo-x86/SteamShim.Demo.exe    # x86
+./artifacts/dist/demo/x64/SteamShim.Demo.exe        # x64
+./artifacts/dist/demo/x86/SteamShim.Demo.exe        # x86
 ```
 
 The command builds, signs and verifies both packages and does not need Steam. Each package contains six files that must stay together: `SteamShim.Demo.exe`, `SteamShim.Demo.exe.sha256`, `SteamShim.Demo.exe.sig`, `raylib.dll`, the architecture's Steam API library and `steam_appid.txt` for App 480. See [Build and test](#build-and-test) for the options.
@@ -104,11 +104,11 @@ The demo initializes Steam before OpenGL and uses Manual Dispatch to process ove
 
 ```powershell
 # Query Steam and the protection state without a window
-$state = & ./artifacts/demo/SteamShim.Demo.exe --probe --report artifacts/demo-state.json | ConvertFrom-Json
+$state = & ./artifacts/dist/demo/x64/SteamShim.Demo.exe --probe --report artifacts/reports/demo-state.json | ConvertFrom-Json
 $state.status; $state.integrity.failure
 
 # Open the window, request the overlay and run for eight seconds
-./artifacts/demo/SteamShim.Demo.exe --seconds 8 --open-overlay --report artifacts/demo-window.json
+./artifacts/dist/demo/x64/SteamShim.Demo.exe --seconds 8 --open-overlay --report artifacts/reports/demo-window.json
 ```
 
 ### Report
@@ -143,22 +143,22 @@ Reports and screenshots may contain the player's name and SteamID. The demo keep
 ./steam.ps1 demo
 ```
 
-The command publishes, signs and verifies both packages into `artifacts\demo` (x64) and `artifacts\demo-x86` (x86). Steam may stay closed; `release/` is not changed. Release publishing optimizes for size and omits the PDB and import library.
+The command publishes, signs and verifies both packages into `artifacts\dist\demo\x64` (x64) and `artifacts\dist\demo\x86` (x86). Steam may stay closed; `release/` is not changed. Release publishing optimizes for size and omits the PDB and import library.
 
 | Option | Effect |
 | --- | --- |
 | `-Check` | Also run the demo's offline tests. |
 | `-Clean` | Rebuild both architectures with fresh intermediate files and new signing keys. |
-| `-Zip` | Also write `artifacts/SteamShim.Demo-win-x64.zip` and `artifacts/SteamShim.Demo-win-x86.zip`. |
+| `-Zip` | Also write `artifacts/dist/demo/SteamShim.Demo-win-x64.zip` and `artifacts/dist/demo/SteamShim.Demo-win-x86.zip`. |
 
 Options can be combined. The script fingerprints the project inputs, settings, SDK version, Git revision, public keys and package contents, and reuses packages only when everything matches. Changed packages are published and verified in temporary directories before replacing the existing copies. Use `-Clean` after changing the local C++ toolchain.
 
 For a different Steamworks app, set both IDs and publish to a fresh output directory:
 
 ```powershell
-dotnet publish src\SteamShim.Demo -c Release -r win-x64 -o artifacts\demo-partner `
+dotnet publish src\SteamShim.Demo -c Release -r win-x64 -o artifacts\dist\demo-partner\x64 `
     -p:SteamAppId=$myAppId -p:SteamDlcId=$myDlcId
-dotnet publish src\SteamShim.Demo -c Release -r win-x86 -o artifacts\demo-partner-x86 `
+dotnet publish src\SteamShim.Demo -c Release -r win-x86 -o artifacts\dist\demo-partner\x86 `
     -p:SteamAppId=$myAppId -p:SteamDlcId=$myDlcId
 ```
 
@@ -168,13 +168,13 @@ The IDs must be distinct positive integers. A custom-App package omits `steam_ap
 
 Each direct `dotnet publish` creates a fresh ECDSA P-256 key pair in memory, embeds the public key in the executable, signs the executable with SHA-256 and discards the private key. The detached `.exe.sig` verifies the local package; Windows Authenticode is a separate certificate system. The public key is written to the intermediate `DemoSigningKey.pub`:
 
-`artifacts\managed\obj\SteamShim.Demo\native-build\Release\net11.0-windows\win-x64\DemoSigningKey.pub` (or `win-x86`)
+`artifacts\obj\SteamShim.Demo\native-build\Release\net11.0-windows\win-x64\DemoSigningKey.pub` (or `win-x86`)
 
 Publishing again replaces it. Keep the public key with an archived build: replacing the executable can replace its self-check. `Check-Publish.ps1` verifies the signature against the separately stored key before it runs the package; pass `-PublicKeyFile` for an archived key. A repeated `./steam.ps1 demo` reuses the signed package without storing a private key.
 
 ### Development builds
 
-`dotnet build src\SteamShim.Demo -c Release` and `dotnet run --project src\SteamShim.Demo -c Release` use a separate managed, self-contained build under `artifacts\managed\bin\SteamShim.Demo\`. They default to x64; pass `-r win-x86` for x86. Executable hash and signature report `development`, and NativeAOT/Control Flow Guard are not required. `native-build` directories hold publish intermediates only.
+`dotnet build src\SteamShim.Demo -c Release` and `dotnet run --project src\SteamShim.Demo -c Release` use a separate managed, self-contained build under `artifacts\bin\SteamShim.Demo\`. They default to x64; pass `-r win-x86` for x86. Executable hash and signature report `development`, and NativeAOT/Control Flow Guard are not required. `native-build` directories hold publish intermediates only.
 
 ### Tests
 

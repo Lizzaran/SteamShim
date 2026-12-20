@@ -186,12 +186,12 @@ dotnet publish src\SteamShim.Loader -c Release -r win-x64
 dotnet publish src\SteamShim.Loader -c Release -r win-x86
 ```
 
-Output: `artifacts\managed\bin\SteamShim.Loader\Release\net11.0\win-<rid>\publish\SteamShim.Loader.exe`. `./build.ps1` publishes both architectures into `artifacts\loader-dist`, the x64 image as `SteamShim.Loader.exe` and the x86 image as `SteamShim.Loader.x86.exe`. Ship both, because the x64 loader delegates x86 targets to its sibling. The .NET SDK pinned by [global.json](../../global.json) and the Visual Studio C++ build tools are required.
+Output: `artifacts\bin\SteamShim.Loader\Release\net11.0\win-<rid>\publish\SteamShim.Loader.exe`. `./build.ps1` publishes both architectures into `artifacts\dist\loader`, the x64 image as `SteamShim.Loader.exe` and the x86 image as `SteamShim.Loader.x86.exe`. Ship both, because the x64 loader delegates x86 targets to its sibling. The .NET SDK pinned by [global.json](../../global.json) and the Visual Studio C++ build tools are required.
 
 Tests:
 
 - `./steam.ps1 test -Loader` runs the deterministic loader option and INI checks without Steam.
-- `pwsh -File tests\SteamShim.Loader.Tests\run-loader-checks.ps1` publishes the loader and its fixture targets, assembles `artifacts\loader-dist` and runs the end-to-end injection scenarios. Run it non-elevated; the trust policy correctly refuses the user-writable test fixtures when it is elevated. The suite covers option/INI handling, injection fallbacks, watch and debug paths, cross-bitness delegation and simulated-elevation cases with fixture DLLs. `--debug` and `RemoveSteamAppId` are tested here rather than against the demo.
+- `pwsh -File tests\SteamShim.Loader.Tests\run-loader-checks.ps1` publishes the loader and its fixture targets, assembles `artifacts\dist\loader` and runs the end-to-end injection scenarios. Run it non-elevated; the trust policy correctly refuses the user-writable test fixtures when it is elevated. The suite covers option/INI handling, injection fallbacks, watch and debug paths, cross-bitness delegation and simulated-elevation cases with fixture DLLs. `--debug` and `RemoveSteamAppId` are tested here rather than against the demo.
 - `pwsh -File tests\Check-Shim.ps1` and `pwsh -File tests\Check-Stealth.ps1` are the live harnesses that drive the signed Solar Run demo through the loader. Both need a running, signed-in Steam client and the `Build` and `Demo` artifacts. [tests/README.md](../../tests/README.md) describes the harnesses and their switches. The demo requires its own `steam_appid.txt` for App 480, so it is not used for `--debug` or `RemoveSteamAppId`.
 
 ## Related documentation

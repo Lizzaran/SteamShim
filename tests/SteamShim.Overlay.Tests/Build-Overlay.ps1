@@ -11,11 +11,18 @@ param(
 )
 $ErrorActionPreference='Stop'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-if (!$ArtifactsDirectory) { $ArtifactsDirectory = Join-Path $root 'artifacts\overlay' }
-$ArtifactsDirectory = [IO.Path]::GetFullPath($ArtifactsDirectory)
-$managed = Join-Path $ArtifactsDirectory $(if ($WithSymbols) {'managed-symbols'} else {'managed'})
-$native = Join-Path $ArtifactsDirectory 'work\overlay-checks'
-$reports = Join-Path $ArtifactsDirectory 'reports'
+. (Join-Path $root 'build\Artifacts.ps1')
+if (!$ArtifactsDirectory) { $ArtifactsDirectory = Join-Path $root 'artifacts' }
+$layout = Get-ArtifactsLayout -RepositoryRoot $root -Root $ArtifactsDirectory
+$ArtifactsDirectory = $layout.Root
+# -WithSymbols is a separate diagnostic build: it gets its own bin/obj root,
+# report directory and raw publish directory so it cannot replace the normal
+# overlay output.
+$managed = if ($WithSymbols) { $layout.OverlaySymbols } else { $layout.BuildRoot }
+$native = $layout.OverlayChecks
+$reports = if ($WithSymbols) { $layout.OverlaySymbolReports } else { $layout.OverlayReports }
+$publish = if ($WithSymbols) { Join-Path $layout.Work 'overlay-symbols-publish' } else { $layout.OverlayPublish }
+$vulkan = $layout.VulkanHeaders
 $null=New-Item -ItemType Directory -Force -Path $native,$reports
 if (!$DotNetExecutable) {
     $DotNetExecutable = Join-Path $root '.dotnet\dotnet.exe'
@@ -66,12 +73,11 @@ try {
     if (!$OfflineOnly) {
         if ($PortableToolchainRoot) { Set-PortableCppToolchain ([IO.Path]::GetFullPath($PortableToolchainRoot)) }
         $null=Get-Command cl.exe,link.exe -ErrorAction Stop
-        $publish=Join-Path $ArtifactsDirectory $(if ($WithSymbols) {'publish-symbols'} else {'publish'})
         Invoke-Checked $dotnet (@('publish',(Join-Path $source 'SteamShim.Overlay.csproj'),'-c','Release','--no-restore','--nologo','-o',$publish) + $props)
         $lib=Join-Path $managed 'bin\SteamShim.Overlay\Release\net11.0-windows\win-x64\native\SteamShim.Overlay.lib'
         $extra=@()
         if ($WithVulkan) {
-            $include=New-Item -ItemType Directory -Force -Path (Join-Path $ArtifactsDirectory 'vulkan')
+            $include=New-Item -ItemType Directory -Force -Path $vulkan
             $hashes=@{
                 'vk_platform.h'='DFCA6A95C7B511FDCF731D09C30FC145EF1801BEF53799F4BCFDBE00A936CD48'
                 'vulkan_core.h'='B2E7E3BE29A4CCB12FF169C8EBB4850EE9295CC1904F74D795CAB5DD64BA1060'

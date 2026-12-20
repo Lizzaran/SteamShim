@@ -319,7 +319,7 @@ def main():
             ROOT / "build/metadata/sdk-sources.json"
         )
         entry = steam_sources.find_snapshot(manifest, "1.65a")
-        cached = ROOT / "artifacts/sdk-headers/1.65a"
+        cached = ROOT / "artifacts/cache/sdk-headers/1.65a"
         if entry is None or not cached.is_dir():
             raise AssertionError(
                 "archive headers for snapshot 1.65a are missing from "

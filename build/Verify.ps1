@@ -10,12 +10,14 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $taskRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'BuildSupport.ps1')
+. (Join-Path $PSScriptRoot 'Artifacts.ps1')
 if (!$ArtifactsDirectory) { $ArtifactsDirectory = Join-Path $taskRoot 'artifacts' }
-$ArtifactsDirectory = [IO.Path]::GetFullPath($ArtifactsDirectory)
-$managedRoot = Join-Path $ArtifactsDirectory 'managed'
-$workRoot = Join-Path $ArtifactsDirectory 'work'
-$outputRoot = Join-Path $ArtifactsDirectory 'publish\win-x64'
-$reportsRoot = Join-Path $ArtifactsDirectory 'reports'
+$layout = Get-ArtifactsLayout -RepositoryRoot $taskRoot -Root $ArtifactsDirectory
+$ArtifactsDirectory = $layout.Root
+$managedRoot = $layout.BuildRoot
+$workRoot = $layout.Work
+$outputRoot = $layout.VerifiedX64
+$reportsRoot = $layout.Reports
 $localDotNet = Join-Path $taskRoot '.dotnet\dotnet.exe'
 if ($DotNetExecutable -eq 'dotnet' -and (Test-Path -LiteralPath $localDotNet)) { $DotNetExecutable = $localDotNet }
 $DotNetExecutable = (Get-Command $DotNetExecutable -ErrorAction Stop).Source

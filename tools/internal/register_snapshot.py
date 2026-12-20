@@ -22,7 +22,7 @@ import steam_sources
 
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / "build/metadata/sdk-sources.json"
-CACHE = ROOT / "artifacts/sdk-headers"
+CACHE = ROOT / "artifacts/cache/sdk-headers"
 SCHEMA = steam_sources.SCHEMA
 LABEL_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 

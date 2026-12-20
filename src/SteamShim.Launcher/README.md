@@ -90,7 +90,7 @@ game folder with its own `SteamShim.ini`; the launcher may correct `[Loader] Exe
 unchanged, tracked file. Both paths record `LastPlayed`.
 
 The runtime set is `bundle\` beside the launcher when present, otherwise the launcher's own folder.
-The `artifacts/launcher-dist` layout uses `bundle\`; a release places the loader, runtime DLLs and
+The `artifacts/dist/launcher` layout uses `bundle\`; a release places the loader, runtime DLLs and
 their x86 siblings beside the executables. Standalone deployment copies the loader, shim, overlay
 and x86 siblings plus the Configurator when available, from that runtime set.
 
@@ -164,7 +164,7 @@ pwsh -File tests/Check-Desktop.ps1
 ```
 
 The first command stages the executable, runs the hidden window and build-identity checks, and
-installs it at `artifacts/managed/bin/SteamShim.Launcher/Release/net11.0/SteamShim.Launcher.exe`.
+installs it at `artifacts/bin/SteamShim.Launcher/Release/net11.0/SteamShim.Launcher.exe`.
 Without `-Application`, `desktop` publishes both applications. Shared publish settings, single-file
 NativeAOT output and staging are described in the [Shell guide](../SteamShim.Shell/README.md); the
 [build guide](../../build/README.md) covers packaging and the release layout. A release contains

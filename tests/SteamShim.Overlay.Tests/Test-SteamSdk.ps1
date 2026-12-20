@@ -28,10 +28,7 @@ if (-not [Environment]::Is64BitProcess -or $env:SteamAppId -or $env:SteamGameId)
 }
 $root=Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 if (!$ArtifactsDirectory) {
-    $ArtifactsDirectory=Join-Path $root 'artifacts\overlay'
-    if (!(Test-Path -LiteralPath "$ArtifactsDirectory\work\overlay-checks\NativeSdkCheck.exe")) {
-        $ArtifactsDirectory=Join-Path $root 'artifacts'
-    }
+    $ArtifactsDirectory=Join-Path $root 'artifacts'
 }
 if ($PSCmdlet.ParameterSetName -eq 'Directory') {
     $ApiPath=@(Get-ChildItem -LiteralPath $SdkDirectory -File -Recurse -Filter steam_api64.dll | Sort-Object FullName | ForEach-Object {$_.FullName})
@@ -44,7 +41,7 @@ $sample=Join-Path $PSScriptRoot 'Sample'
 if ((Get-Content -Raw -LiteralPath (Join-Path $sample 'steam_appid.txt')).Trim() -ne '480') {
     throw 'Expected an unmodified Steamworks sample directory.'
 }
-if (!$ReportDirectory) { $ReportDirectory=Join-Path $ArtifactsDirectory 'reports' }
+if (!$ReportDirectory) { $ReportDirectory=Join-Path $ArtifactsDirectory 'reports\overlay' }
 $reports=New-Item -Path $ReportDirectory -ItemType Directory -Force
 $rows=[Collections.Generic.List[object]]::new()
 $reason=@{

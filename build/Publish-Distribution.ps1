@@ -11,14 +11,15 @@ param(
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'BuildSupport.ps1')
-$managed = if ($env:ArtifactsRoot) { $env:ArtifactsRoot } else { Join-Path $repo 'artifacts/managed' }
-$binMan = Join-Path $managed 'bin'
-$distFix = Join-Path $repo "artifacts\steamshim-dist"
+. (Join-Path $PSScriptRoot 'Artifacts.ps1')
+$layout = Get-ArtifactsLayout -RepositoryRoot $repo -BuildRoot $env:ArtifactsRoot
+$binMan = $layout.Bin
+$distFix = $layout.Runtime
 $distFix86 = Join-Path $distFix "x86"
-$distLoader = Join-Path $repo "artifacts\loader-dist"
-$distLauncherApp = Join-Path $repo "artifacts\launcher-dist"
+$distLoader = $layout.Loader
+$distLauncherApp = $layout.Launcher
 $distLauncherBundle = Join-Path $distLauncherApp "bundle"
-$finalStage = Join-Path $repo "artifacts\work\dist-final"
+$finalStage = $layout.DistFinal
 
 # NativeAOT link environment: if vswhere reports the classic VC.Tools component,
 # publish plainly; otherwise MSVC and the Windows SDK are wired up manually.
@@ -221,7 +222,7 @@ try {
     $overlay64Final = Join-Path $finalStage 'win-x64\SteamShim.Overlay.dll'
     Invoke-OverlayFinalization $repo $overlay64Raw $overlay64Final -Configuration $Configuration
 
-    # --- Bundle artifacts\steamshim-dist ---
+    # --- Bundle artifacts\dist\runtime ---
     Copy-Artifact $native64Final $distFix
     Copy-Artifact $overlay64Final $distFix
     # MinHook is linked statically: its BSD-2-Clause notice must accompany
@@ -235,7 +236,7 @@ try {
         throw 'Distribution INI does not match the template.'
     }
 
-    # --- Bundle artifacts\loader-dist ---
+    # --- Bundle artifacts\dist\loader ---
     Copy-Artifact (Join-Path $pubLoader64 'SteamShim.Loader.exe') $distLoader
     Copy-Artifact (Join-Path $pubLoader86 'SteamShim.Loader.exe') $distLoader -DestinationName 'SteamShim.Loader.x86.exe'
     if (!$ForRelease) { Publish-TestTargets }
@@ -351,13 +352,13 @@ Verify=true
     }
 
     if (!$ForRelease) {
-        Show-DistSummary $distFix "artifacts\steamshim-dist"
-        Show-DistSummary $distLoader "artifacts\loader-dist"
-        if ($launcherExe) { Show-DistSummary $distLauncherApp "artifacts\launcher-dist" }
+        Show-DistSummary $distFix "artifacts\dist\runtime"
+        Show-DistSummary $distLoader "artifacts\dist\loader"
+        if ($launcherExe) { Show-DistSummary $distLauncherApp "artifacts\dist\launcher" }
     }
 }
 finally {
     $env:PATH, $env:LIB, $env:INCLUDE = $savedPath, $savedLib, $savedInclude
 }
 
-Write-Host "Distributions ready in artifacts\." -ForegroundColor Green
+Write-Host "Distributions ready in artifacts\dist\." -ForegroundColor Green

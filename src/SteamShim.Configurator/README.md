@@ -63,7 +63,7 @@ pwsh -File tests/Check-Desktop.ps1
 
 The publish command stages the executable, runs the hidden window and build-identity checks, and
 installs the verified file at
-`artifacts/managed/bin/SteamShim.Configurator/Release/net11.0/SteamShim.Configurator.exe`; the
+`artifacts/bin/SteamShim.Configurator/Release/net11.0/SteamShim.Configurator.exe`; the
 complete release places it with the other desktop application. Shared publish settings and staging are
 described in the [Shell guide](../SteamShim.Shell/README.md).
 
