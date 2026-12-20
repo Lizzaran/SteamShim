@@ -224,7 +224,6 @@ the Overlay suite. `./steam.ps1 test -X86` runs only the x86 managed and native 
 
 Builds use the .NET SDK selected by `global.json`, the MSVC C++ toolchain and Windows
 SDK for NativeAOT linking, and Python for generation, finalization and PE verification.
-MinHook is BSD-2-Clause; include its license in redistributed packages.
 
 ## Related documentation
 

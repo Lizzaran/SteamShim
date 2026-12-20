@@ -110,7 +110,6 @@ try {
         }
         Invoke-OverlayFinalization $taskRoot $overlayRaw $overlayDll -Configuration $Configuration
         # MinHook is linked statically into SteamShim.dll - no hook DLL ships.
-        Copy-Item -LiteralPath (Join-Path $workRoot 'SteamShim.Native\MinHook-LICENSE.txt') -Destination $outputRoot -Force
         Copy-Item -LiteralPath (Join-Path $taskRoot 'src\SteamShim.Overlay\SteamShim.Overlay.h') -Destination $outputRoot -Force
         if (!(Test-Path -LiteralPath (Join-Path $outputRoot 'SteamShim.ini'))) {
             Copy-Item -LiteralPath (Join-Path $taskRoot 'config\SteamShim.ini') -Destination $outputRoot

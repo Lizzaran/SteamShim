@@ -145,10 +145,9 @@ if (!$SkipX86 -and !$loaderX86) {
 
 $shimX64 = Join-Path $ShimDir 'SteamShim.dll'
 $overlayX64 = Join-Path $ShimDir 'SteamShim.Overlay.dll'
-$license = Join-Path $ShimDir 'MinHook-LICENSE.txt'
 $shimX86 = Join-Path $ShimDir 'x86/SteamShim.dll'
 $overlayX86 = Join-Path $ShimDir 'x86/SteamShim.Overlay.dll'
-foreach ($file in @($shimX64, $overlayX64, $license)) {
+foreach ($file in @($shimX64, $overlayX64)) {
     if (!(Test-Path -LiteralPath $file -PathType Leaf)) {
         throw "Missing SteamShim file: $file. Run ./build.ps1 first."
     }
@@ -324,7 +323,7 @@ try {
     foreach ($name in $demoX64Files) {
         Copy-Item -LiteralPath (Join-Path $DemoX64 $name) -Destination $gameX64 -Force
     }
-    foreach ($file in @($shimX64, $overlayX64, $license)) {
+    foreach ($file in @($shimX64, $overlayX64)) {
         Copy-Item -LiteralPath $file -Destination $gameX64 -Force
     }
     if (!$SkipX86) {
@@ -332,7 +331,7 @@ try {
         foreach ($name in $demoX86Files) {
             Copy-Item -LiteralPath (Join-Path $DemoX86 $name) -Destination $gameX86 -Force
         }
-        foreach ($file in @($shimX86, $overlayX86, $license)) {
+        foreach ($file in @($shimX86, $overlayX86)) {
             Copy-Item -LiteralPath $file -Destination $gameX86 -Force
         }
     }

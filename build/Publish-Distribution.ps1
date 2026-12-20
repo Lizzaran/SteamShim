@@ -225,9 +225,6 @@ try {
     # --- Bundle artifacts\dist\runtime ---
     Copy-Artifact $native64Final $distFix
     Copy-Artifact $overlay64Final $distFix
-    # MinHook is linked statically: its BSD-2-Clause notice must accompany
-    # every binary distribution.
-    Copy-Artifact (Join-Path $repo 'dependencies\MinHook\LICENSE.txt') $distFix -DestinationName 'MinHook-LICENSE.txt'
     # Use one version-controlled template even when a stale publish folder contains an INI.
     $template = Join-Path $repo 'config\SteamShim.ini'
     Copy-Artifact $template $distFix
@@ -298,7 +295,6 @@ try {
     }
     if ($launcherExe) {
         Copy-Artifact $launcherExe $distLauncherApp
-        Copy-Artifact (Join-Path $distFix 'MinHook-LICENSE.txt') $distLauncherBundle
         Copy-Artifact (Join-Path $pubLoader64 'SteamShim.Loader.exe') $distLauncherBundle
         Copy-Artifact (Join-Path $pubLoader86 'SteamShim.Loader.exe') $distLauncherBundle -DestinationName 'SteamShim.Loader.x86.exe'
         Copy-Artifact (Join-Path $distFix 'SteamShim.dll') $distLauncherBundle

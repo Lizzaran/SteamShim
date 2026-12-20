@@ -64,12 +64,6 @@
             Condition="'$(RuntimeIdentifier)' == 'win-x86'"
             Include="$(MinHookDirectory)/MinHook.x86s.lib"
         />
-        <None
-            Include="$(MinHookDirectory)/LICENSE.txt"
-            Link="MinHook-LICENSE.txt"
-            CopyToOutputDirectory="PreserveNewest"
-            CopyToPublishDirectory="PreserveNewest"
-        />
     </ItemGroup>
     <Target Name="VerifyOfficialMinHook" BeforeTargets="PrepareForBuild">
         <GetFileHash Files="$(MinHookDirectory)/MinHook.x64s.lib" Algorithm="SHA256">

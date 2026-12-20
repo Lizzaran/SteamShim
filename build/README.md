@@ -69,7 +69,6 @@ The x64 Native, x64 Overlay and both loaders are mandatory. After publishing, th
 - `-Strict` also turns a failed desktop publish into an error. Without it, a desktop publish failure omits both apps with a warning; `-SkipGui` always excludes them. No app from an older build is carried over.
 - `-Clean` publishes with a temporary `ArtifactsRoot` so bin and obj are fresh; it restores the caller's environment and removes that tree. It does not run generation or tests and leaves the regular compilation cache intact.
 - The previous `release/` is moved aside only after assembly succeeds and is restored if the move fails. Earlier failures leave it untouched and remove temporary folders. The ZIP is `release/SteamShim-<yyyyMMdd-HHmm>.zip` and contains the unpacked package.
-- The release and its ZIP omit `MinHook-LICENSE.txt`; the development distributions and the launcher bundle include it. Include [the MinHook license](../dependencies/MinHook/LICENSE.txt) when redistributing.
 
 ### Full verification
 
@@ -104,11 +103,11 @@ artifacts/
 | Path | Written by | Contents |
 | --- | --- | --- |
 | `artifacts/bin/`, `artifacts/obj/` | MSBuild and dotnet | `bin/<Project>/<Configuration>/<TFM>/<RID>/` holds build and publish output, including raw NativeAOT intermediates; `obj/<Project>/` holds intermediates, including the demo's `native-build` state and `DemoSigningKey.pub`. |
-| `artifacts/dist/runtime/` | build or release setup | x64 `SteamShim.dll`, `SteamShim.Overlay.dll`, `SteamShim.ini` and `MinHook-LICENSE.txt`; `x86/` has the raw Native image, finalized overlay and INI. |
+| `artifacts/dist/runtime/` | build or release setup | x64 `SteamShim.dll`, `SteamShim.Overlay.dll` and `SteamShim.ini`; `x86/` has the raw Native image, finalized overlay and INI. |
 | `artifacts/dist/loader/` | build or release setup | `SteamShim.Loader.exe`, `SteamShim.Loader.x86.exe`, and development `tests/` fixtures. |
-| `artifacts/dist/launcher/` | development desktop publish | `SteamShim.Launcher.exe` and `bundle/` with the loader, runtime, `SteamShim.Configurator.exe`, license, x86 files and a default INI only when none exists. |
+| `artifacts/dist/launcher/` | development desktop publish | `SteamShim.Launcher.exe` and `bundle/` with the loader, runtime, `SteamShim.Configurator.exe`, x86 files and a default INI only when none exists. |
 | `artifacts/dist/demo/` | `steam.ps1 demo` | `x64/` and `x86/` signed Solar Run packages; `-Zip` adds `SteamShim.Demo-win-x64.zip` and `SteamShim.Demo-win-x86.zip`. |
-| `artifacts/verify/win-x64/` | full verification | Canonical finalized runtime images, `SteamShim.Overlay.h`, license, INI and ABI report. |
+| `artifacts/verify/win-x64/` | full verification | Canonical finalized runtime images, `SteamShim.Overlay.h`, INI and ABI report. |
 | `artifacts/reports/` | scripts and tests | `build.json`, `native.json`, `native-extra.json` and `protocol.json`; `generation/`, `overlay/` and `overlay-symbols/` reports; `test-results/<Project>/`. |
 | `artifacts/cache/` | abi-history, Import, register-snapshot, Generate, Build-Overlay.ps1 | `sdk-headers/<label>/` verified SDK header cache with provenance, `generation-cache.json` generator fingerprint and `vulkan-headers/` pinned Vulkan headers. |
 | `artifacts/work/` | scripts and tests | Transient publish intermediates and scratch: `dist-final/`, `SteamShim.Native/`, `SteamShim.Overlay/`, `tests/`, `smoke/`, `sdk-lifetime/`, `protocol-<guid>/`, `overlay-checks/`, `overlay-publish/`, `overlay-symbols/` and `.demo-<guid>/`. |
@@ -119,7 +118,7 @@ artifacts/
 
 Windows x64, PowerShell 7, the .NET SDK 11.0.101 selected by [global.json](../global.json), Visual Studio's MSVC x64/x86 build tools with the Windows SDK for NativeAOT, and Python 3.10 or later on `PATH` are required. The Python tools use only the standard library. Native publishes can use the current Developer PowerShell environment, tools found through `vswhere.exe`, or a local tree passed with `Verify.ps1 -PortableToolchainRoot`.
 
-Managed projects target `net11.0`, with `net11.0-windows` for Overlay and Demo. CSharpier 1.4.2 comes from [.config/dotnet-tools.json](../.config/dotnet-tools.json). MinHook 1.3.4 is linked statically into the shim; UPX 5.3.1 compresses the desktop executables at build time. Pins, hashes and licenses are in [dependencies](../dependencies). Verification downloads the archive SDK headers named in `sdk-sources.json` into `artifacts/cache/sdk-headers`; once cached, the evidence checks reuse them.
+Managed projects target `net11.0`, with `net11.0-windows` for Overlay and Demo. CSharpier 1.4.2 comes from [.config/dotnet-tools.json](../.config/dotnet-tools.json). MinHook 1.3.4 is linked statically into the shim; UPX 5.3.1 compresses the desktop executables at build time. Pins and hashes are in [dependencies](../dependencies). Verification downloads the archive SDK headers named in `sdk-sources.json` into `artifacts/cache/sdk-headers`; once cached, the evidence checks reuse them.
 
 ## Usage
 

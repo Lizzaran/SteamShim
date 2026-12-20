@@ -59,7 +59,7 @@ Supporting directories:
 | [tools](tools/README.md) | Generator, ABI/SDK import utilities, PE finalizers, API contract verifier and manual diagnostics. |
 | [build](build/README.md) | Publishing, packaging, release and verification scripts plus generation metadata. |
 | [config](config/SteamShim.ini) | Commented default template and reference for common runtime and loader settings. The Core guide documents optional `[UGC]` titles; the Demo guide documents the test-only `[ShimTest] Enable` switch. |
-| [dependencies](dependencies) | Pinned MinHook and UPX binaries, provenance and licenses. MinHook is linked statically into the shim. |
+| [dependencies](dependencies) | Pinned MinHook and UPX binaries and provenance. MinHook is linked statically into the shim. |
 | [assets/icons](assets/icons) | Application icon sources and generated ICO/PNG files. |
 
 The product projects are in [SteamShim.sln](SteamShim.sln). [tests/Quality.slnx](tests/Quality.slnx)
@@ -157,9 +157,7 @@ release/
 best-effort basis and can be absent unless the release was built with `-Strict`.
 
 `SteamShim.Launcher.exe` and `SteamShim.Configurator.exe` are omitted when `-SkipGui` is
-used or when their publish fails without `-Strict`. The release and its ZIP do not
-contain `MinHook-LICENSE.txt`; copy [the MinHook license](dependencies/MinHook/LICENSE.txt)
-when redistributing either one.
+used or when their publish fails without `-Strict`.
 
 For a self-contained game-folder setup, copy the runtime DLLs, loader and `x86/` siblings
 into the game folder. Keep a `SteamShim.ini` beside each architecture's `SteamShim.dll`
@@ -175,9 +173,8 @@ described in the [build guide](build/README.md). NativeAOT is required for the n
 runtime, overlay, loader and demo; a direct `dotnet build` is not a substitute for the
 publish scripts when producing runnable packages.
 
-MinHook 1.3.4 is statically linked into `SteamShim.dll`; its BSD-2-Clause notice must
-accompany redistribution. UPX 5.3.1 is a build-time compressor only. Version pins, hashes
-and license files are under [dependencies](dependencies).
+MinHook 1.3.4 is statically linked into `SteamShim.dll`. UPX 5.3.1 is a build-time
+compressor only. Version pins and hashes are under [dependencies](dependencies).
 
 ## Test
 

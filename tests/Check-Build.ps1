@@ -75,7 +75,7 @@ if (Test-Path 'expect-clean') {
     Set-Content -LiteralPath (Join-Path $env:ArtifactsRoot 'compiled') -Value 'fixture'
 }
 if (Test-Path 'fail-build') { throw 'Simulated build failure' }
-foreach ($name in 'dist/runtime/MinHook-LICENSE.txt','dist/runtime/SteamShim.dll',
+foreach ($name in 'dist/runtime/SteamShim.dll',
     'dist/runtime/SteamShim.Overlay.dll','dist/runtime/SteamShim.ini',
     'dist/runtime/x86/SteamShim.dll','dist/runtime/x86/SteamShim.Overlay.dll',
     'dist/loader/SteamShim.Loader.exe','dist/loader/SteamShim.Loader.x86.exe') {
@@ -299,7 +299,6 @@ throw 'Simulated verify failure'
     Set-Content -LiteralPath (Join-Path $verifyConfig 'SteamShim.ini') -Value "[Misc]`nHideModule=false"
     Set-Content -LiteralPath (Join-Path $verifyOverlaySource 'SteamShim.Overlay.h') -Value '// overlay header fixture'
     Set-Content -LiteralPath (Join-Path $verifyNativeWork 'SteamShim.dll') -Value 'raw-native'
-    Set-Content -LiteralPath (Join-Path $verifyNativeWork 'MinHook-LICENSE.txt') -Value 'license'
     Set-Content -LiteralPath (Join-Path $verifyOverlayWork 'SteamShim.Overlay.dll') -Value 'raw-overlay'
     @'
 [CmdletBinding()]
@@ -357,15 +356,12 @@ if (($tool -eq 'finalize_pe.py' -or $tool -eq 'finalize_overlay.py') -and $argum
     Assert-Build ((Get-Content -LiteralPath $calls -Raw).Trim() -eq 'Both') 'Expected exactly one desktop publish.'
     $iniHash = (Get-FileHash -LiteralPath (Join-Path $scratch 'artifacts/dist/runtime/SteamShim.ini')).Hash
     Assert-Build ((Get-FileHash -LiteralPath (Join-Path $release 'SteamShim.ini')).Hash -eq $iniHash) 'Release INI changed.'
-    $looseNotice = Join-Path $release 'MinHook-LICENSE.txt'
-    Assert-Build (!(Test-Path -LiteralPath $looseNotice)) 'Zip left a loose notice in release/.'
     $zip = Get-ChildItem -LiteralPath $release -Filter '*.zip'
     $archive = [IO.Compression.ZipFile]::OpenRead($zip.FullName)
     try {
         foreach ($file in 'Launcher.exe','Configurator.exe','SteamShim.ini') {
             Assert-Build ($null -ne $archive.GetEntry($file)) "Missing $file in the archive."
         }
-        Assert-Build ($archive.Entries.Name -notcontains 'MinHook-LICENSE.txt') 'Unexpected MinHook notice in the ZIP.'
         $stream = $archive.GetEntry('SteamShim.ini').Open()
         try { Assert-Build ((Get-FileHash -InputStream $stream).Hash -eq $iniHash) 'Archived INI changed.' }
         finally { $stream.Dispose() }
@@ -408,9 +404,10 @@ if (($tool -eq 'finalize_pe.py' -or $tool -eq 'finalize_overlay.py') -and $argum
     Assert-Build ((Get-DirectoryFingerprint $release) -eq $beforeRelease) 'Wrong-architecture release replaced the previous release.'
     Remove-Item -LiteralPath $wrongArch -Force
 
-    Set-Content -LiteralPath $looseNotice -Value 'previous build'
+    $staleFile = Join-Path $release 'stale-from-previous-release.txt'
+    Set-Content -LiteralPath $staleFile -Value 'previous build'
     & $releaseEntry -SkipGui -Strict
-    Assert-Build (!(Test-Path -LiteralPath $looseNotice)) 'An unpacked release retained a loose notice.'
+    Assert-Build (!(Test-Path -LiteralPath $staleFile)) 'An unpacked release retained a stale file.'
     Assert-Build ((Get-Content -LiteralPath $calls -Raw).Trim() -eq 'Both') '-SkipGui published desktop applications.'
     Assert-Build (!(Test-Path -LiteralPath $zip.FullName)) 'A previous archive survived the release.'
     Assert-Build (!(Test-Path -LiteralPath (Join-Path $release 'Launcher.exe'))) '-SkipGui left an old desktop app.'

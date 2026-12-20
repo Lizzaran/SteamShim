@@ -19,7 +19,6 @@ public sealed partial class LauncherTests
                 Path.Combine("x86", "SteamShim.dll"),
                 Path.Combine("x86", "SteamShim.Overlay.dll"),
                 "SteamShim.Configurator.exe",
-                "MinHook-LICENSE.txt",
             }
         )
         {
@@ -30,7 +29,6 @@ public sealed partial class LauncherTests
         if (!configurator)
         {
             File.Delete(Path.Combine(bundle, "SteamShim.Configurator.exe"));
-            File.Delete(Path.Combine(bundle, "MinHook-LICENSE.txt"));
         }
         return bundle;
     }
@@ -201,7 +199,7 @@ public sealed partial class LauncherTests
     }
 
     [TestMethod]
-    public void CheckStandaloneDeploysConfiguratorWithoutLicense()
+    public void CheckStandaloneDeploysConfigurator()
     {
         var bundle = CreateRuntimeBundle("standalone-configurator-bundle");
         var folder = root.CreateSubdirectory("standalone-configurator-game").FullName;
@@ -215,21 +213,15 @@ public sealed partial class LauncherTests
 
         GameRunner.DeployStandalone(game, bundle);
         var configurator = Path.Combine(folder, "SteamShim.Configurator.exe");
-        var notice = Path.Combine(folder, "MinHook-LICENSE.txt");
+        Check(File.Exists(configurator), "standalone copies the configurator");
         Check(
-            File.Exists(configurator) && !File.Exists(notice),
-            "standalone copies the configurator but not the MinHook license"
-        );
-        Check(
-            game.FileHashes!.ContainsKey(Path.GetFullPath(configurator))
-                && !game.FileHashes.ContainsKey(Path.GetFullPath(notice)),
-            "only the copied configurator receives an ownership receipt"
+            game.FileHashes!.ContainsKey(Path.GetFullPath(configurator)),
+            "the copied configurator receives an ownership receipt"
         );
 
         GameRunner.RevertStandalone(game);
         Check(
             !File.Exists(configurator)
-                && !File.Exists(notice)
                 && !Directory.Exists(Path.Combine(folder, "x86"))
                 && game.FileHashes == null,
             "revert removes the complete runtime set including empty x86 folders"
