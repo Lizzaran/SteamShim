@@ -2,12 +2,13 @@
 
 # The published single-file executables and the SDK apphosts use separate paths.
 function Get-DesktopProject(
-    [ValidateSet('Launcher', 'Configurator', 'Both')][string] $Application = 'Both',
+    [ValidateSet('Launcher', 'Configurator', 'Updater', 'Both', 'All')][string] $Application = 'All',
     [ValidateSet('Debug', 'Release')][string] $Configuration = 'Release'
 ) {
     $root = Split-Path -Parent $PSScriptRoot
-    foreach ($app in 'Launcher', 'Configurator') {
-        if ($Application -notin 'Both', $app) { continue }
+    foreach ($app in 'Launcher', 'Configurator', 'Updater') {
+        if ($Application -eq 'Both' -and $app -eq 'Updater') { continue }
+        if ($Application -notin 'All', 'Both', $app) { continue }
         $name = "SteamShim.$app"
         $project = Join-Path $root "src/$name/$name.csproj"
         $directory = dotnet msbuild $project -nologo -p:Configuration=$Configuration -getProperty:DesktopReleaseDirectory
@@ -22,7 +23,7 @@ function Get-DesktopProject(
     }
 }
 
-# The same isolated check gates publishing and verifies copies of both release files.
+# The same isolated check gates publishing and verifies copies of the release files.
 function Invoke-DesktopWindowCheck(
     [string] $Project,
     [string] $Executable,

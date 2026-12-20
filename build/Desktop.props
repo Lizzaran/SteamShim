@@ -39,7 +39,7 @@
         <PackageReference Include="Avalonia.HarfBuzz" Version="$(AvaloniaVersion)" />
         <PackageReference Include="2ndLAB.SkiaSharp.Static" Version="3.119.0-10.0.26100.0-1.1c7d845" />
     </ItemGroup>
-    <!-- Skia and HarfBuzz stay embedded. Both apps use Windows OpenGL with a software fallback. -->
+    <!-- Skia and HarfBuzz stay embedded. All apps use Windows OpenGL with a software fallback. -->
     <ItemGroup Condition="'$(RuntimeIdentifier)' == 'win-x64'">
         <LinkerArg Include="/LTCG" />
         <DirectPInvoke Include="libHarfBuzzSharp;libSkiaSharp" />

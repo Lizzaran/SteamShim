@@ -9,6 +9,8 @@
         <Project Path="../src/SteamShim.Native/SteamShim.Native.csproj" />
         <Project Path="../src/SteamShim.Overlay/SteamShim.Overlay.csproj" />
         <Project Path="../src/SteamShim.Shell/SteamShim.Shell.csproj" />
+        <Project Path="../src/SteamShim.Updater/SteamShim.Updater.csproj" />
+        <Project Path="../src/SteamShim.Updates/SteamShim.Updates.csproj" />
     </Folder>
     <Folder Name="/tests/">
         <File Path="Check-Build.ps1" />

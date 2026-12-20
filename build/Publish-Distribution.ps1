@@ -281,7 +281,7 @@ try {
         Write-Host "x86 best-effort steps disabled via -SkipX86."
     }
 
-    # A release build publishes the applications itself so it can exclude a failed pair.
+    # A release build publishes the applications itself so it can exclude a failed set.
     $launcherExe = $null
     $configuratorExe = $null
     if (!$ForRelease -and !$SkipGui) {
@@ -289,12 +289,14 @@ try {
             $apps = & (Join-Path $PSScriptRoot 'Publish-Desktop.ps1') -Configuration $Configuration -PassThru
             $launcherExe = ($apps | Where-Object Application -eq 'Launcher').Executable
             $configuratorExe = ($apps | Where-Object Application -eq 'Configurator').Executable
+            $updaterExe = ($apps | Where-Object Application -eq 'Updater').Executable
         } catch {
             Write-Warning "Skipping the GUI applications. $($_.Exception.Message)"
         }
     }
     if ($launcherExe) {
         Copy-Artifact $launcherExe $distLauncherApp
+        Copy-Artifact $updaterExe $distLauncherApp
         Copy-Artifact (Join-Path $pubLoader64 'SteamShim.Loader.exe') $distLauncherBundle
         Copy-Artifact (Join-Path $pubLoader86 'SteamShim.Loader.exe') $distLauncherBundle -DestinationName 'SteamShim.Loader.x86.exe'
         Copy-Artifact (Join-Path $distFix 'SteamShim.dll') $distLauncherBundle

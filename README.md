@@ -9,6 +9,7 @@
 **[Download](https://github.com/Lizzaran/SteamShim/releases/latest)** ·
 [Configuration](#configuration-and-local-data) ·
 [Launcher](src/SteamShim.Launcher/README.md) ·
+[Updater](src/SteamShim.Updater/README.md) ·
 [Configurator](src/SteamShim.Configurator/README.md) ·
 [Demo](src/SteamShim.Demo/README.md) ·
 [Changelog](CHANGELOG.md) ·
@@ -28,13 +29,55 @@ needs live testing against that game and the installed Steam client.
 
 ## Desktop apps
 
-| [Launcher](src/SteamShim.Launcher/README.md) | [Configurator](src/SteamShim.Configurator/README.md) |
-|---|---|
-| [![Solar Run selected in the Launcher library][library]][library] | [![Configurator showing an unsaved change to the launch settings][editor]][editor] |
-| Launch games and manage their configurations. | Edit an INI or JSON profile outside the library. |
+| [Launcher](src/SteamShim.Launcher/README.md) | [Configurator](src/SteamShim.Configurator/README.md) | [Updater](src/SteamShim.Updater/README.md) |
+|---|---|---|
+| [![Solar Run selected in the Launcher library][library]][library] | [![Configurator showing an unsaved change to the launch settings][editor]][editor] | [![Updater showing an example release][updater]][updater] |
+| Launch games and manage their configurations. | Edit an INI or JSON profile outside the library. | Review, update and repair an installation. |
 
 [library]: assets/screenshots/launcher-library.png
 [editor]: assets/screenshots/configurator-launch.png
+[updater]: assets/screenshots/updater.png
+
+The Launcher checks for stable releases in the background. Choose **Update**, **Later** or
+**Skip this version**. The **Updates** menu also offers a manual check and a startup toggle.
+Run [SteamShim.Updater.exe](src/SteamShim.Updater/README.md) directly to read release notes or
+repair a signed portable installation. Downloads always require your approval.
+
+For games set to **In game folder**, an amber warning marks a pending SteamShim update.
+Select the game and choose **Update files…** to refresh just that folder from your local
+installation. [See the per-game update screen](src/SteamShim.Launcher/README.md#update-one-game-folder).
+
+## Release notes
+
+<details open>
+<summary><strong>SteamShim 1.2.0</strong> · 20 December 2026 · Desktop updates and repair</summary>
+
+The desktop-only ZIP contains the Launcher, Configurator and Updater for Windows x64.
+It does not include a game runtime or support in-place installation through the Updater.
+
+- Review GitHub release notes and verify or repair a signed installation in the new Updater.
+- Decide when to download an update in the Launcher, or skip a version.
+- Refresh a single game folder without changing its settings or other games.
+- Get an App ID suggestion when there is one game result or one exact title match.
+- Find the same title bar controls in all three desktop apps.
+
+[Updater guide](src/SteamShim.Updater/README.md) · [Full changelog](CHANGELOG.md)
+
+</details>
+
+<details>
+<summary><strong>SteamShim 1.1.0</strong> · 20 December 2026 · Compatibility and SDK tooling</summary>
+
+- Added 91 historical interface versions. The catalog now covers 101 versions and 3,928 methods.
+- Added tools for checking and importing the 66 partner SDK archives, with rollback if an import fails.
+- Tightened interface compatibility checks and corrected the handling of a renamed connection method.
+- Centralized the product version across the assemblies and desktop apps.
+
+[Detailed changelog](CHANGELOG.md#110---2026-12-20) ·
+[Original GitHub release](https://github.com/Lizzaran/SteamShim/releases/tag/v1.1.0) ·
+[All changes](CHANGELOG.md)
+
+</details>
 
 ## Architecture
 
@@ -48,9 +91,10 @@ Game process
 
 SteamShim.Loader.exe ── starts and injects ──▶ Game process
 
-SteamShim.Launcher.exe ─────┐
-                            ├─ SteamShim.Shell ─ SteamShim.Common
-SteamShim.Configurator.exe ─┘
+SteamShim.Launcher.exe ─────┬─ SteamShim.Updates
+SteamShim.Updater.exe ──────┘
+
+All three desktop apps ─────── SteamShim.Shell ─ SteamShim.Common
 ```
 
 The loader and the native shim are separate components. The loader starts the target,
@@ -59,8 +103,8 @@ loaded into the game. `SteamShim.dll` owns the in-process hooks, interface wrapp
 bootstrap. It loads the overlay library when `[Misc] Overlay` is enabled and calls the
 overlay through its C ABI. Core contains no UI, hooking or native Steam exports; it is
 also used by tests and includes Windows-specific storage file-safety checks with portable
-fallbacks. Shell is a library shared by the two desktop entry points and has no reference
-back to either application.
+fallbacks. Shell is a library shared by the three desktop entry points and has no reference
+back to the applications.
 
 ## Projects
 
@@ -73,6 +117,8 @@ back to either application.
 | [SteamShim.Overlay](src/SteamShim.Overlay/README.md) | `SteamShim.Overlay.dll` | Host-driven bridge that starts Valve's overlay renderer and attaches it to a game-owned or overlay-owned Steam session. |
 | [SteamShim.Shell](src/SteamShim.Shell/README.md) | Library | Shared Avalonia views, profile editor and format handling, store search, dialogs and window/theme services. |
 | [SteamShim.Launcher](src/SteamShim.Launcher/README.md) | `SteamShim.Launcher.exe` | Library storage, profile integration and move/recovery, game scanning, launches, shortcuts, artwork and metadata. |
+| [SteamShim.Updater](src/SteamShim.Updater/README.md) | `SteamShim.Updater.exe` | Standalone Avalonia release browser, updater and repair tool. |
+| [SteamShim.Updates](src/SteamShim.Updates) | Library | GitHub release discovery, launcher approval, package verification and installation recovery. |
 | [SteamShim.Configurator](src/SteamShim.Configurator/README.md) | `SteamShim.Configurator.exe` | Standalone profile editor built on Shell. |
 | [SteamShim.Demo](src/SteamShim.Demo/README.md) | Solar Run packages (x64/x86) | Standalone Steamworks game and a probing, integrity-auditing fixture for live shim tests. |
 
@@ -160,7 +206,7 @@ guide lists every path.
 |---|---|
 | `./build.ps1` | Publish the x64/x86 runtime, loader, overlay, desktop applications and development test fixtures under `artifacts/`. |
 | `./release.ps1` | Build and replace `release/` with the finished package. Supports `-Zip`, `-SkipGui`, `-Clean` and `-Strict`. |
-| `./steam.ps1 desktop` | Publish and verify the Launcher and Configurator; select one with `-Application`. |
+| `./steam.ps1 desktop` | Publish and verify Launcher, Configurator and Updater. Select one with `-Application`. |
 | `./steam.ps1 demo` | Build, sign and verify the x64/x86 Solar Run packages. |
 | `./steam.ps1 generate` | Regenerate Native interface sources from the checked-in metadata and format the tree. |
 | `./steam.ps1 import -SdkDirectory <dir> -Label <label>` | Import a local Steamworks SDK snapshot through catalog, evidence and generation. |
@@ -175,15 +221,16 @@ their publish succeeds. A typical complete release contains:
 release/
 ├─ SteamShim.dll, SteamShim.Overlay.dll, SteamShim.ini
 ├─ SteamShim.Loader.exe
-├─ SteamShim.Launcher.exe, SteamShim.Configurator.exe
+├─ SteamShim.Launcher.exe, SteamShim.Configurator.exe, SteamShim.Updater.exe
 └─ x86/SteamShim.dll, SteamShim.Overlay.dll, SteamShim.Loader.exe
 ```
 
 `x86/SteamShim.Loader.exe` is required. The x86 runtime DLLs there are built on a
 best-effort basis and can be absent unless the release was built with `-Strict`.
 
-`SteamShim.Launcher.exe` and `SteamShim.Configurator.exe` are omitted when `-SkipGui` is
-used or when their publish fails without `-Strict`.
+All three desktop applications are omitted when `-SkipGui` is used or their publish fails
+without `-Strict`. See [signing a release](src/SteamShim.Updater/README.md#publishing-updates)
+before publishing update assets.
 
 For a self-contained game-folder setup, copy the runtime DLLs, loader and `x86/` siblings
 into the game folder. Keep a `SteamShim.ini` beside each architecture's `SteamShim.dll`

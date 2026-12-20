@@ -82,6 +82,13 @@ public static class GameRunner
     private static IEnumerable<string> RuntimeTargets() =>
         RuntimeSet.Select(file => file.Target).Append("SteamShim.ini");
 
+    internal static IEnumerable<(string Source, string Name)> RuntimeFiles(string bundleFolder)
+    {
+        foreach (var (source, target, required) in RuntimeSet)
+            if (ResolveRuntimeSource(bundleFolder, source, required) is { } resolved)
+                yield return (resolved, target);
+    }
+
     /// <summary>
     /// Copies the runtime files ( everything except SteamShim.ini ) into the game
     /// folder and records a hash receipt for each created file. The caller owns
@@ -89,12 +96,9 @@ public static class GameRunner
     /// </summary>
     internal static void DeployRuntime(GameRecord game, string bundleFolder)
     {
-        var files = new List<(string Source, string Target)>();
-        foreach (var (source, target, required) in RuntimeSet)
-        {
-            if (ResolveRuntimeSource(bundleFolder, source, required) is { } resolved)
-                files.Add((resolved, Path.Combine(game.Folder, target)));
-        }
+        var files = RuntimeFiles(bundleFolder)
+            .Select(file => (file.Source, Target: Path.Combine(game.Folder, file.Name)))
+            .ToArray();
 
         // A conflicting destination cancels the entire operation before any write.
         foreach (var (_, target) in files)

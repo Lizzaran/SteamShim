@@ -7,8 +7,9 @@ NativeAOT executable `SteamShim.Configurator.exe`.
 
 ![Configurator editing Solar Run’s SteamShim.ini with Show console window switched on](../../assets/screenshots/configurator-launch.png)
 
-The amber dot beside **Launch** marks a tab with unsaved edits. Here, the editor highlights
-**Show console window** because its value changed. The bottom bar shows which file **Save**
+The title bar shows the active profile and an amber dot when edits are unsaved. Hover over
+a shortened name to see the full name. A matching dot beside **Launch** marks the changed tab.
+Here, **Show console window** is the edited setting. The bottom bar shows which file **Save**
 will update.
 
 ## Role

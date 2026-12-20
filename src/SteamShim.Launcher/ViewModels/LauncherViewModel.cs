@@ -160,9 +160,8 @@ public sealed partial class LauncherViewModel : ObservableObject
         try
         {
             var toStandalone = mode == "Standalone";
-            var bundleFolder = GameRunner.DefaultBundleFolder();
             var applyMove = await ReadAsync(() =>
-                GameProfiles.PrepareMove(library, card.Record, toStandalone, bundleFolder)
+                GameProfiles.PrepareMove(library, card.Record, toStandalone, session.BundleFolder)
             );
             var details = toStandalone
                 ? "The profile will move from library.json to SteamShim.ini in the game folder. The SteamShim runtime files (loader, shim, overlay and configurator) will be copied there as well. Any existing INI will be backed up and replaced."

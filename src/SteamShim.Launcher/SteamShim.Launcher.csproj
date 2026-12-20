@@ -8,6 +8,7 @@
     <ItemGroup>
         <ProjectReference Include="../SteamShim.Common/SteamShim.Common.csproj" />
         <ProjectReference Include="../SteamShim.Shell/SteamShim.Shell.csproj" />
+        <ProjectReference Include="../SteamShim.Updates/SteamShim.Updates.csproj" />
         <AvaloniaResource Include="../../assets/icons/Launcher.png" Link="Icons/Launcher.png" />
         <InternalsVisibleTo Include="SteamShim.Launcher.Tests" />
     </ItemGroup>

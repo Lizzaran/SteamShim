@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using SteamShim.Launcher.Library;
+using SteamShim.Shell.Store;
 using SteamShim.Shell.ViewModels;
 
 namespace SteamShim.Launcher.ViewModels;
@@ -14,6 +15,8 @@ public sealed class AddGameViewModel : ObservableObject, IDisposable
 {
     private readonly SteamCatalog catalog;
     private readonly CancellationTokenSource lifetime = new();
+    private CancellationTokenSource? appLookup;
+    private bool suggestedAppId;
     private string folder = "";
     private string title = "";
     private string appIdText = "";
@@ -35,6 +38,7 @@ public sealed class AddGameViewModel : ObservableObject, IDisposable
 
     public bool HasAnalysis => Plan is not null;
     public bool HasProbeEvidence => ProbeEvidence.Count > 0;
+    public bool IsWorking => Busy || appLookup != null;
     public bool CanScan => !Busy && !string.IsNullOrWhiteSpace(Folder);
     public bool CanAdd => !Busy && Plan is not null && SelectedExe is not null && AppIdError == null;
     public bool CanFetchDlc => !Busy && TryParseAppId(out _);
@@ -82,6 +86,7 @@ public sealed class AddGameViewModel : ObservableObject, IDisposable
         get => title;
         set => Set(ref title, value ?? "", () =>
             {
+                CancelAppLookup();
                 Raise(nameof(TitleChanged));
                 Raise(nameof(GameLabel));
             });
@@ -95,6 +100,8 @@ public sealed class AddGameViewModel : ObservableObject, IDisposable
             TryParseAppId(out var before);
             if (!Set(ref appIdText, value ?? ""))
                 return;
+            CancelAppLookup();
+            suggestedAppId = false;
             TryParseAppId(out var after);
             if (before != after)
             {
@@ -120,7 +127,7 @@ public sealed class AddGameViewModel : ObservableObject, IDisposable
 
     public string Status
     {
-        get => status;
+        get => appLookup != null ? "Looking up the Steam App ID…" : status;
         private set => Set(ref status, value);
     }
 
@@ -131,6 +138,7 @@ public sealed class AddGameViewModel : ObservableObject, IDisposable
         {
             if (Set(ref selectedExe, value, () =>
                 {
+                    CancelAppLookup();
                     Raise(nameof(CanAdd));
                     Raise(nameof(CanTest));
                 }))
@@ -148,6 +156,9 @@ public sealed class AddGameViewModel : ObservableObject, IDisposable
         {
             if (Set(ref busy, value, () =>
                 {
+                    if (value)
+                        CancelAppLookup();
+                    Raise(nameof(IsWorking));
                     Raise(nameof(CanScan));
                     Raise(nameof(CanAdd));
                     Raise(nameof(CanTest));
@@ -183,6 +194,66 @@ public sealed class AddGameViewModel : ObservableObject, IDisposable
         ScanCommand = RelayCommand.Async(() => ScanAsync());
         FetchDlcCommand = RelayCommand.Async(FetchDlcAsync);
         TestLaunchCommand = RelayCommand.Async(TestLaunchAsync);
+    }
+
+    // The local scan always wins. The optional store lookup leaves the form usable.
+    internal async Task OpenFolderAsync(string folder, StoreSearch store)
+    {
+        if (Busy || disposed)
+            return;
+        await ScanAsync(folder);
+        var query = Title.Trim();
+        if (disposed || Plan == null || query.Length == 0 || AppIdText.Length != 0)
+            return;
+
+        using var lookup = new CancellationTokenSource();
+        appLookup = lookup;
+        Raise(nameof(IsWorking));
+        Raise(nameof(Status));
+        StoreItem? match;
+        try
+        {
+            var games = await store.SearchGamesAsync(query, lookup.Token);
+            if (lookup.IsCancellationRequested)
+                return;
+            match = UniqueGame(games, query);
+        }
+        catch (Exception error) when (StoreSearch.IsLookupError(error))
+        {
+            if (!lookup.IsCancellationRequested)
+                Status = "Steam Store unavailable. Enter an App ID or try Find App ID.";
+            return;
+        }
+        finally
+        {
+            if (appLookup == lookup)
+            {
+                appLookup = null;
+                Raise(nameof(IsWorking));
+                Raise(nameof(Status));
+            }
+        }
+
+        if (match == null)
+        {
+            Status = "No unique Steam match. Use Find App ID or enter the ID manually.";
+            return;
+        }
+        AppIdText = match.IdText;
+        suggestedAppId = true;
+        Status =
+            $"Steam Store suggested {match.Name} (App ID {match.IdText}). Check the match before adding.";
+        AutoNotes.Add(Status);
+    }
+
+    internal void CancelAppLookup() => appLookup?.Cancel();
+
+    private static StoreItem? UniqueGame(IReadOnlyList<StoreItem> games, string query)
+    {
+        if (games is [var only])
+            return only;
+        var exact = games.Where(game => game.Name.Equals(query, StringComparison.OrdinalIgnoreCase));
+        return exact.Take(2).ToArray() is [var match] ? match : null;
     }
 
     public async Task ScanAsync(string? folderOverride = null)
@@ -472,7 +543,7 @@ public sealed class AddGameViewModel : ObservableObject, IDisposable
         var preserveTitle = keepForm && previous is not null && Title != previous.Record.Title;
         var previousAppId =
             previous is not null && previous.Record.AppId > 0 ? previous.Record.AppId.ToString() : "";
-        var preserveAppId = keepForm && previous is not null && AppIdText != previousAppId;
+        var preserveAppId = keepForm && previous is not null && !suggestedAppId && AppIdText != previousAppId;
         if (!preserveTitle)
             Title = plan.Record.Title;
         if (!preserveAppId)
@@ -541,6 +612,7 @@ public sealed class AddGameViewModel : ObservableObject, IDisposable
         if (disposed)
             return;
         disposed = true;
+        CancelAppLookup();
         lifetime.Cancel();
         catalog.Dispose();
         lifetime.Dispose();

@@ -16,9 +16,6 @@
         <SolidColorBrush x:Key="SubText">#A5A8BF</SolidColorBrush>
         <SolidColorBrush x:Key="AccentText">#BAB3FF</SolidColorBrush>
         <SolidColorBrush x:Key="SelectedBrush">#302B4C</SolidColorBrush>
-        <StreamGeometry x:Key="MarkIcon">
-            M14,0 L28,7.5 14,15 0,7.5 Z M0,12.5 L4,10.4 14,15.9 24,10.4 28,12.5 14,20 Z M0,18 L4,15.9 14,21.4 24,15.9 28,18 14,25.5 Z
-        </StreamGeometry>
         <StreamGeometry x:Key="FolderIcon">
             M2,4 L9,4 11,6 22,6 22,20 2,20 Z M4,6 L4,9 20,9 20,8 10,8 8,6 Z M4,11 L4,18 20,18 20,11 Z
         </StreamGeometry>
@@ -62,6 +59,7 @@
     </Style>
     <Style Selector="shell|WindowHeader">
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="MinHeight" Value="70" />
         <Setter Property="Padding" Value="24,16,16,16" />
         <Setter Property="Template">
             <ControlTemplate>
@@ -72,14 +70,23 @@
                     chrome:WindowDecorationProperties.ElementRole="TitleBar"
                 >
                     <Grid ColumnDefinitions="*,Auto">
-                        <ContentPresenter
-                            Name="PART_ContentPresenter"
-                            Content="{TemplateBinding Content}"
-                            ContentTemplate="{TemplateBinding ContentTemplate}"
-                            Margin="{TemplateBinding Padding}"
-                            HorizontalContentAlignment="Stretch"
-                            VerticalContentAlignment="Center"
-                        />
+                        <DockPanel Margin="{TemplateBinding Padding}">
+                            <TextBlock
+                                Name="DialogTitle"
+                                Text="{Binding $parent[Window].Title}"
+                                TextTrimming="CharacterEllipsis"
+                                FontSize="15"
+                                FontWeight="SemiBold"
+                                VerticalAlignment="Center"
+                            />
+                            <ContentPresenter
+                                Name="PART_ContentPresenter"
+                                Content="{TemplateBinding Content}"
+                                ContentTemplate="{TemplateBinding ContentTemplate}"
+                                HorizontalContentAlignment="Stretch"
+                                VerticalContentAlignment="Center"
+                            />
+                        </DockPanel>
                         <StackPanel
                             Grid.Column="1"
                             Name="Controls"
@@ -139,10 +146,14 @@
     <Style Selector="shell|WindowHeader.integrated /template/ StackPanel#Controls">
         <Setter Property="IsVisible" Value="True" />
     </Style>
-    <Style Selector="shell|WindowHeader.compact">
-        <Setter Property="Padding" Value="18,13,6,13" />
+    <Style Selector="shell|WindowHeader.dialog">
+        <Setter Property="MinHeight" Value="50" />
+        <Setter Property="Padding" Value="18,10,6,10" />
     </Style>
-    <Style Selector="shell|WindowHeader.closeOnly /template/ Border#Divider, shell|WindowHeader.closeOnly /template/ Button#Minimize, shell|WindowHeader.closeOnly /template/ Button#Maximize">
+    <Style Selector="shell|WindowHeader:not(.dialog) /template/ TextBlock#DialogTitle">
+        <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="shell|WindowHeader.dialog /template/ Border#Divider, shell|WindowHeader.dialog /template/ Button#Minimize, shell|WindowHeader.dialog /template/ Button#Maximize">
         <Setter Property="IsVisible" Value="False" />
     </Style>
     <Style Selector="Border.panel">
@@ -176,13 +187,6 @@
         <Setter Property="Width" Value="15" />
         <Setter Property="Height" Value="15" />
         <Setter Property="VerticalAlignment" Value="Center" />
-    </Style>
-    <Style Selector="PathIcon.mark">
-        <Setter Property="Width" Value="30" />
-        <Setter Property="Height" Value="28" />
-        <Setter Property="VerticalAlignment" Value="Center" />
-        <Setter Property="Data" Value="{DynamicResource MarkIcon}" />
-        <Setter Property="Foreground" Value="{DynamicResource AccentText}" />
     </Style>
     <Style Selector="HyperlinkButton.external">
         <Setter Property="FontSize" Value="13" />

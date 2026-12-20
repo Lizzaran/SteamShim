@@ -1,0 +1,58 @@
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="title">
+  <title id="title">SteamShim Updater</title>
+  <defs>
+    <linearGradient id="surface" x1="23%" y1="0%" x2="73%" y2="100%">
+      <stop offset="0%" stop-color="#E1FFF3"/>
+      <stop offset="33%" stop-color="#A4FBD6"/>
+      <stop offset="73%" stop-color="#5DE7B6"/>
+      <stop offset="100%" stop-color="#29C795"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="0%" x2="100%">
+      <stop offset="0%" stop-color="#7BEEBD"/>
+      <stop offset="42%" stop-color="#30C899"/>
+      <stop offset="50%" stop-color="#10A783"/>
+      <stop offset="59%" stop-color="#046A5B"/>
+      <stop offset="100%" stop-color="#07876B"/>
+    </linearGradient>
+    <linearGradient id="middle" x1="3%" y1="0%" x2="95%" y2="75%">
+      <stop offset="0%" stop-color="#92FAD1"/>
+      <stop offset="34%" stop-color="#48E1A3"/>
+      <stop offset="65%" stop-color="#13C491"/>
+      <stop offset="100%" stop-color="#0EAD89"/>
+    </linearGradient>
+    <linearGradient id="base" x1="2%" y1="5%" x2="95%" y2="70%">
+      <stop offset="0%" stop-color="#50DEAB"/>
+      <stop offset="34%" stop-color="#20C490"/>
+      <stop offset="65%" stop-color="#0BA67B"/>
+      <stop offset="100%" stop-color="#07836B"/>
+    </linearGradient>
+    <linearGradient id="ink" x1="0%" y1="0%" x2="15%" y2="100%">
+      <stop offset="0%" stop-color="#11584A"/>
+      <stop offset="100%" stop-color="#062D33"/>
+    </linearGradient>
+    <linearGradient id="light" x1="0%" y1="0%" x2="20%" y2="100%">
+      <stop stop-color="#fff" stop-opacity=".85"/>
+      <stop offset="100%" stop-color="#fff" stop-opacity=".2"/>
+    </linearGradient>
+    <path id="wall" d="M8 78 L111 139 Q128 149 145 139 L248 78 V89 Q248 95 239 100 L145 156 Q128 166 111 156 L17 100 Q8 95 8 89 Z"/>
+    <path id="lip" d="M17 67 L111 123 Q128 133 145 123 L239 67 Q257 78 239 89 L145 145 Q128 155 111 145 L17 89 Q-1 78 17 67 Z"/>
+    <path id="face" d="M111 11 Q128 1 145 11 L239 67 Q257 78 239 89 L145 145 Q128 155 111 145 L17 89 Q-1 78 17 67 Z"/>
+    <path id="symbol" d="M78 64 C90 36 137 26 163 50 L173 40 Q178 35 178 43 L178 70 Q178 75 173 75 L145 75 Q138 75 143 70 L151 62 C134 48 104 54 94 72 A9 9 0 0 1 78 64 Z M178 94 C166 122 119 132 93 108 L83 118 Q78 123 78 115 L78 88 Q78 83 83 83 L111 83 Q118 83 113 88 L105 96 C122 110 152 104 162 86 A9 9 0 0 1 178 94 Z"/>
+  </defs>
+  <g transform="translate(0 3)">
+    <g transform="translate(0 84)">
+      <use xlink:href="#wall" fill="url(#edge)"/>
+      <use xlink:href="#wall" fill="#171033" opacity=".32"/>
+      <use xlink:href="#lip" fill="url(#base)" stroke="url(#light)" stroke-width="1.5"/>
+    </g>
+    <g transform="translate(0 42)">
+      <use xlink:href="#wall" fill="url(#edge)"/>
+      <use xlink:href="#wall" fill="#171033" opacity=".15"/>
+      <use xlink:href="#lip" fill="url(#middle)" stroke="url(#light)" stroke-width="1.5"/>
+    </g>
+    <use xlink:href="#wall" fill="url(#edge)"/>
+    <use xlink:href="#face" fill="url(#surface)" stroke="url(#light)" stroke-width="2"/>
+    <use xlink:href="#symbol" y="2" fill="#fff" opacity=".44"/>
+    <use xlink:href="#symbol" fill="url(#ink)"/>
+  </g>
+</svg>

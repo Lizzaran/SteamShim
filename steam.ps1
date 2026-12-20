@@ -36,7 +36,7 @@ Usage: .\steam.ps1 <command> [options]
   build        Build the development distributions in artifacts\   (build.ps1)
   test         Run the verification suites                      (test.ps1)
   release      Build and replace release\                       (release.ps1)
-  desktop      Publish the desktop applications                 (-Application Launcher|Configurator|Both)
+  desktop      Publish the desktop applications                 (-Application Launcher|Configurator|Updater|All)
   demo         Build and verify the standalone demo             (-Clean -Check -Zip)
   format       Format the sources                              (-Check checks only)
   generate     Regenerate generated sources and format the project

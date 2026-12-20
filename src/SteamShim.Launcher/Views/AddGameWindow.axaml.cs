@@ -46,7 +46,7 @@ public partial class AddGameWindow : Window
             return;
         opened = true;
         if (initialFolder is not null)
-            _ = viewModel.ScanAsync(initialFolder);
+            _ = viewModel.OpenFolderAsync(initialFolder, StoreSearch.Default);
     }
 
     protected override async void OnKeyDown(KeyEventArgs e)
@@ -97,6 +97,7 @@ public partial class AddGameWindow : Window
 
     private async void OnFindApp(object? sender, RoutedEventArgs e)
     {
+        viewModel.CancelAppLookup();
         var picker = new StorePicker();
         picker.Query.Text = string.IsNullOrWhiteSpace(viewModel.Title)
             ? viewModel.AppIdText
@@ -125,7 +126,7 @@ public partial class AddGameWindow : Window
             if (folders[0].TryGetLocalPath() is { } path)
             {
                 Sections.SelectedIndex = 0;
-                await viewModel.ScanAsync(path);
+                await viewModel.OpenFolderAsync(path, StoreSearch.Default);
             }
         }
         catch (Exception error)

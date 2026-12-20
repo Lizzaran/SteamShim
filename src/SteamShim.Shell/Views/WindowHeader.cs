@@ -158,17 +158,7 @@ public sealed class WindowHeader : ContentControl
             return;
         }
         window.Content = null;
-        var header = new WindowHeader
-        {
-            Classes = { "compact", "closeOnly" },
-            Content = new TextBlock
-            {
-                Text = window.Title,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-                FontWeight = FontWeight.SemiBold,
-                VerticalAlignment = VerticalAlignment.Center,
-            },
-        };
+        var header = new WindowHeader { Classes = { "dialog" } };
         DockPanel.SetDock(header, Dock.Top);
         window.Content = new DockPanel { Children = { header, contents } };
     }

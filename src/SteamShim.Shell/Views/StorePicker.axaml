@@ -16,12 +16,7 @@
     Title="Steam Store"
 >
     <Grid RowDefinitions="Auto,*,Auto">
-        <views:WindowHeader>
-            <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                <PathIcon Classes="mark" />
-                <TextBlock Name="Heading" Classes="heading" />
-            </StackPanel>
-        </views:WindowHeader>
+        <views:WindowHeader Classes="dialog" />
         <Grid Grid.Row="1" Margin="24,20" RowDefinitions="Auto,Auto,Auto,*" RowSpacing="12">
             <Grid Name="SearchBar" ColumnDefinitions="*,Auto" ColumnSpacing="10">
                 <Grid>

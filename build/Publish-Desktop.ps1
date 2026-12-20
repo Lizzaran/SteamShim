@@ -1,7 +1,7 @@
 #requires -Version 7.0
 [CmdletBinding()]
 param(
-    [ValidateSet('Launcher', 'Configurator', 'Both')][string] $Application = 'Both',
+    [ValidateSet('Launcher', 'Configurator', 'Updater', 'Both', 'All')][string] $Application = 'All',
     [ValidateSet('Debug', 'Release')][string] $Configuration = 'Release',
     [switch] $NoRestore,
     [switch] $PassThru

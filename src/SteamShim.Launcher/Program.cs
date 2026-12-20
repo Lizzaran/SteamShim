@@ -6,6 +6,7 @@ using SteamShim.Launcher.Library;
 using SteamShim.Launcher.ViewModels;
 using SteamShim.Launcher.Views;
 using SteamShim.Shell.Desktop;
+using SteamShim.Updates;
 
 namespace SteamShim.Launcher;
 
@@ -14,6 +15,14 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        if (new Installation(AppContext.BaseDirectory).Interrupted)
+        {
+            LauncherCommand.ShowLaunchError(
+                "An update is in progress or was interrupted. Finish it in SteamShim.Updater.exe before launching.",
+                "SteamShim update"
+            );
+            return 1;
+        }
         if (LauncherCommand.TryParsePlay(args, out var requestedGame))
             return RunPlayRequest(requestedGame);
 
@@ -75,6 +84,7 @@ internal static class Program
         if (temporary == null && !instanceCheck && instance is { IsPrimary: true })
         {
             var model = (LauncherViewModel)main.DataContext!;
+            main.EnableUpdates(model.InitialLoad);
             var listener = LauncherPlayListener.TryStart(id =>
                 Dispatcher.UIThread.Post(() => model.RequestPlay(id))
             );

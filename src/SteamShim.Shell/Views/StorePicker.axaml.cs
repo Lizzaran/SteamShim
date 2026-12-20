@@ -41,7 +41,7 @@ public partial class StorePicker : Window
         this.target = target;
         existing = IsDlc && editor != null ? editor.AddOns.ExistingIds() : [];
         this.store = store;
-        Heading.Text = Title = IsDlc ? "Find DLC" : $"Find {AppIdLabel}";
+        Title = IsDlc ? "Find DLC" : $"Find {AppIdLabel}";
         Query.PlaceholderText = IsDlc ? "DLC or game title, game App ID or DLC ID" : "Game name or App ID";
         Query.Text = target == StoreTarget.FakeAppId ? editor?.FakeAppId : editor?.AppId;
         StartView();

@@ -76,12 +76,12 @@ try {
         Write-Host '[2/3] Publishing desktop applications' -ForegroundColor Cyan
         try {
             $apps = @(& (Join-Path $PSScriptRoot 'Publish-Desktop.ps1') -PassThru)
-            if ($apps.Count -ne 2) { throw 'Expected two verified desktop applications.' }
+            if ($apps.Count -ne 3) { throw 'Expected three verified desktop applications.' }
         } catch {
             if ($Strict) { throw }
-            # Never fall back to files from a previous build or a partially published pair.
+            # Never fall back to files from a previous build or a partially published set.
             $apps = @()
-            Write-Warning "Omitting both desktop applications. $($_.Exception.Message)"
+            Write-Warning "Omitting all desktop applications. $($_.Exception.Message)"
         }
     }
 
@@ -105,9 +105,22 @@ try {
     Assert-ReleaseArchitectures $release
 
     if ($Zip) {
-        $archive = Join-Path $release "SteamShim-$(Get-Date -Format 'yyyyMMdd-HHmm').zip"
+        $version = ([xml](Get-Content -LiteralPath (Join-Path $repo 'Directory.Build.props') -Raw)).Project.PropertyGroup.Version
+        if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Expected a stable release version X.Y.Z.' }
+        $archive = Join-Path $release "SteamShim-$version-win.zip"
         $contents = Get-ChildItem -LiteralPath $release
         Compress-Archive -LiteralPath $contents.FullName -DestinationPath $archive
+        if ($apps.Count -eq 3) {
+            $key = $env:STEAMSHIM_UPDATE_KEY
+            if (!$key) { $key = Join-Path $env:LOCALAPPDATA 'SteamShim-Release/update-signing.pem' }
+            if ((Test-Path -LiteralPath (Join-Path $PSScriptRoot 'UpdateSigning.pub')) -and (Test-Path -LiteralPath $key -PathType Leaf)) {
+                & (Join-Path $PSScriptRoot 'Write-UpdateManifest.ps1') -Archive $archive -Version $version -KeyPath $key
+            } elseif ($env:STEAMSHIM_UPDATE_KEY) {
+                throw 'Missing update signing key or build/UpdateSigning.pub.'
+            } else {
+                Write-Warning 'Unsigned ZIP for manual installation only. Configure update signing before publishing.'
+            }
+        }
     }
 
     if (Test-Path -LiteralPath $destination) {

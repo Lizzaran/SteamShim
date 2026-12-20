@@ -19,11 +19,15 @@ internal sealed class LibrarySession : IDisposable
     internal CancellationToken Token { get; }
     internal bool Stopping => Token.IsCancellationRequested;
     internal ProfileIndex Index { get; } = new();
+    internal string BundleFolder { get; }
 
     internal LibrarySession(Window owner, GameLibrary library)
     {
         this.owner = owner;
         this.library = library;
+        BundleFolder = DesktopSession.IsCheck
+            ? Path.Combine(Path.GetDirectoryName(library.LibraryPath)!, "bundle")
+            : GameRunner.DefaultBundleFolder();
         Token = stop.Token;
         owner.Closing += BeforeClosing;
     }
@@ -93,12 +97,27 @@ internal sealed class LibrarySession : IDisposable
             {
                 var records = library.LoadGames(digest => loaded = (true, digest));
                 var cards = new GameCardViewModel[records.Count];
+                RuntimeBundle? bundle = null;
+                if (records.Any(RuntimeBundle.IsDeployed))
+                {
+                    try
+                    {
+                        bundle = new RuntimeBundle(BundleFolder);
+                    }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                    {
+                        // Missing central files must not prevent the user opening the library.
+                        DesktopInfo.Record("runtime-check", e);
+                    }
+                }
                 for (int i = 0; i < cards.Length; i++)
                 {
                     Token.ThrowIfCancellationRequested();
                     var game = records[i];
-                    var card = new GameCardViewModel(game);
-                    cards[i] = card;
+                    cards[i] = new GameCardViewModel(game)
+                    {
+                        RuntimeUpdateAvailable = bundle?.NeedsUpdate(game) == true,
+                    };
                 }
                 return cards;
             });

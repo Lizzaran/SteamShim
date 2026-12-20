@@ -129,6 +129,6 @@ internal static class LauncherCommand
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int MessageBoxW(nint window, string text, string title, uint type);
 
-    internal static void ShowLaunchError(string message) =>
-        _ = MessageBoxW(0, message, "Cannot launch game", 0x10);
+    internal static void ShowLaunchError(string message, string title = "Cannot launch game") =>
+        _ = MessageBoxW(0, message, title, 0x10);
 }

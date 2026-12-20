@@ -2,6 +2,7 @@
   "solution": {
     "path": "Quality.slnx",
     "projects": [
+      "..\\src\\SteamShim.Updater\\SteamShim.Updater.csproj",
       "SteamShim.Core.Tests\\SteamShim.Core.Tests.csproj",
       "SteamShim.Demo.Tests\\SteamShim.Demo.Tests.csproj",
       "SteamShim.Launcher.Tests\\SteamShim.Launcher.Tests.csproj",

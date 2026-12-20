@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <DesktopApp>Updater</DesktopApp>
+        <Description>Check, update and repair a portable SteamShim installation.</Description>
+    </PropertyGroup>
+    <Import Project="../../build/Desktop.props" />
+    <ItemGroup>
+        <ProjectReference Include="../SteamShim.Shell/SteamShim.Shell.csproj" />
+        <ProjectReference Include="../SteamShim.Updates/SteamShim.Updates.csproj" />
+        <AvaloniaResource Include="../../assets/icons/Updater.png" Link="Icons/Updater.png" />
+    </ItemGroup>
+    <Import Project="../../build/Desktop.targets" />
+</Project>

@@ -3,7 +3,7 @@
 param([string] $Inkscape = 'inkscape')
 
 $ErrorActionPreference = 'Stop'
-$names = 'Launcher', 'Configurator', 'Loader'
+$names = 'Launcher', 'Configurator', 'Loader', 'Updater'
 $sizes = 16, 20, 24, 28, 32, 36, 40, 44, 48, 60, 64, 72, 80, 96, 128, 256
 $work = [IO.Directory]::CreateTempSubdirectory('SteamShim-Icons-')
 Push-Location -LiteralPath $work.FullName

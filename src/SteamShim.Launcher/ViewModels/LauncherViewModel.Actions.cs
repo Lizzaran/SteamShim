@@ -9,6 +9,69 @@ public sealed partial class LauncherViewModel
 {
     private bool creatingShortcut;
 
+    internal async Task UpdateRuntimeAsync(GameCardViewModel card)
+    {
+        if (confirming || IsLoading || !card.IsStandalone || !Games.Contains(card))
+            return;
+        confirming = true;
+        try
+        {
+            var game = card.Record;
+            if (!RuntimeBundle.IsDeployed(game))
+            {
+                await dialogs.ShowMessage(
+                    "No tracked SteamShim files",
+                    "The launcher has no record of installing SteamShim in this folder. Existing files were left untouched."
+                );
+                return;
+            }
+            var (bundle, changes) = await ReadAsync(() =>
+            {
+                var available = new RuntimeBundle(session.BundleFolder);
+                return (available, available.Check(game));
+            });
+            var pending = changes.Length;
+            if (pending == 0)
+            {
+                if (card.RuntimeUpdateAvailable)
+                    await ReloadAsync(game.Id);
+                Success("SteamShim files are up to date");
+                return;
+            }
+            if (
+                !await dialogs.Confirm(
+                    "Update SteamShim files",
+                    $"Update {pending} SteamShim {(pending == 1 ? "file" : "files")} for “{card.Title}” from this installation?\n\n{game.Folder}\n\nClose the game first. Your SteamShim.ini and game files will be preserved.",
+                    "Update files",
+                    "Cancel"
+                )
+            )
+                return;
+            var count = await WriteAsync(() => bundle.Update(library, game, changes));
+            await ReloadAsync(game.Id);
+            Success(
+                count == 0
+                    ? "SteamShim files are up to date"
+                    : $"Updated {count} SteamShim {(count == 1 ? "file" : "files")} for {card.Title}"
+            );
+        }
+        catch (Exception error)
+        {
+            await ReloadAsync(card.Record.Id);
+            await DesktopInfo.ReportAsync(
+                dialogs,
+                "runtime-update",
+                "Could not update SteamShim files",
+                error,
+                session.Token
+            );
+        }
+        finally
+        {
+            confirming = false;
+        }
+    }
+
     internal async Task CreateShortcutAsync(GameCardViewModel card)
     {
         if (confirming || IsLoading || creatingShortcut || !Games.Contains(card))

@@ -26,19 +26,24 @@
     <Grid Background="{DynamicResource CanvasBrush}" RowDefinitions="Auto,*,Auto">
         <shell:WindowHeader>
             <Grid ColumnDefinitions="Auto,*,Auto,Auto" IsEnabled="{Binding !IsLoading}">
-                <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                    <Image
-                        x:Name="AppIcon"
-                        Width="30"
-                        Height="30"
-                        Source="/Icons/Launcher.png"
-                        RenderOptions.BitmapInterpolationMode="HighQuality"
-                    />
-                    <TextBlock Text="SteamShim" Classes="heading" FontWeight="Bold" />
-                    <Border Background="#404154" Width="1" Height="21" Margin="4,0" />
-                    <TextBlock Text="Launcher" Classes="subtle" FontSize="15" />
-                    <desktop:AboutButton />
-                </StackPanel>
+                <desktop:AppTitle x:Name="Brand" AppName="Launcher" Logo="/Icons/Launcher.png" />
+                <Button
+                    x:Name="UpdatesButton"
+                    Grid.Column="1"
+                    Classes="flat"
+                    Padding="10,8"
+                    Margin="0,0,6,0"
+                    HorizontalAlignment="Right"
+                    ToolTip.Tip="Updates and startup preferences"
+                >
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <PathIcon
+                            Classes="small"
+                            Data="M11,2 H13 V13 L17,9 18.5,10.5 12,17 5.5,10.5 7,9 11,13 Z M3,15 H5 V20 H19 V15 H21 V22 H3 Z"
+                        />
+                        <TextBlock Name="UpdateLabel" Text="Updates" />
+                    </StackPanel>
+                </Button>
                 <Button Grid.Column="2" Classes="flat" Command="{Binding OpenEditorCommand}">
                     <StackPanel Orientation="Horizontal" Spacing="9">
                         <PathIcon Classes="small" Data="{DynamicResource FolderIcon}" />

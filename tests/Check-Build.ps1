@@ -4,6 +4,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $start = $PWD.Path
 $initialArtifacts = $env:ArtifactsRoot
+$initialUpdateKey = $env:STEAMSHIM_UPDATE_KEY
 $scratch = Join-Path ([IO.Path]::GetTempPath()) "SteamShim build $([guid]::NewGuid().ToString('N'))"
 $null = New-Item -ItemType Directory -Path $scratch
 
@@ -44,10 +45,16 @@ try {
     $entry = Join-Path $scratch 'steam.ps1'
     $releaseEntry = Join-Path $scratch 'release.ps1'
     $release = Join-Path $scratch 'release'
-    foreach ($name in 'steam.ps1', 'build.ps1', 'test.ps1', 'release.ps1') {
+    foreach ($name in 'steam.ps1', 'build.ps1', 'test.ps1', 'release.ps1', 'Directory.Build.props') {
         Copy-Item -LiteralPath (Join-Path $root $name) -Destination $scratch
     }
     Copy-Item -LiteralPath (Join-Path $root 'build/New-Release.ps1') -Destination $build
+    Copy-Item -LiteralPath (Join-Path $root 'build/Write-UpdateManifest.ps1') -Destination $build
+    $env:STEAMSHIM_UPDATE_KEY = Join-Path $scratch 'test-private.pem'
+    $publisher = New-Item -ItemType Directory -Force -Path (Join-Path $scratch 'publisher/build')
+    Copy-Item -LiteralPath (Join-Path $root 'build/New-UpdateSigningKey.ps1') -Destination $publisher
+    & (Join-Path $publisher 'New-UpdateSigningKey.ps1') -KeyPath $env:STEAMSHIM_UPDATE_KEY
+    Copy-Item -LiteralPath (Join-Path $publisher 'UpdateSigning.pub') -Destination $build
     Copy-Item -LiteralPath (Join-Path $root 'build/BuildSupport.ps1') -Destination $build
     Copy-Item -LiteralPath (Join-Path $root 'build/Artifacts.ps1') -Destination $build
     @'
@@ -92,7 +99,7 @@ if (Test-Path 'missing-optional') { Remove-Item -LiteralPath 'artifacts/dist/run
 '@ | Set-Content -LiteralPath (Join-Path $build 'Publish-Distribution.ps1')
 @'
 [CmdletBinding()]
-param([switch] $PassThru, [string] $Application = 'Both')
+param([switch] $PassThru, [string] $Application = 'All')
 function New-PeFixture([string]$Path, [string]$Architecture) {
     $full = [IO.Path]::GetFullPath($Path, $PWD.ProviderPath)
     $directory = Split-Path -Parent $full
@@ -112,9 +119,9 @@ if ((Test-Path 'expect-clean') -and !(Test-Path -LiteralPath (Join-Path $env:Art
     throw 'Desktop publish did not use the isolated build directory.'
 }
 Add-Content -LiteralPath 'desktop.calls' -Value $Application
-foreach ($app in 'Launcher','Configurator') {
+foreach ($app in 'Launcher','Configurator','Updater') {
     if ($app -eq 'Configurator' -and (Test-Path 'fail-desktop')) { throw 'Simulated desktop failure' }
-    $file = New-PeFixture "apps/$app.exe" 'x64'
+    $file = New-PeFixture "apps/SteamShim.$app.exe" 'x64'
     if ($PassThru) { [pscustomobject]@{ Executable = $file.FullName } }
 }
 '@ | Set-Content -LiteralPath (Join-Path $build 'Publish-Desktop.ps1')
@@ -353,14 +360,31 @@ if (($tool -eq 'finalize_pe.py' -or $tool -eq 'finalize_overlay.py') -and $argum
     & $releaseEntry -Zip -Strict -Clean
     Assert-Build ($env:ArtifactsRoot -eq $initialArtifacts) 'Clean publish leaked a path into the caller.'
     $calls = Join-Path $scratch 'desktop.calls'
-    Assert-Build ((Get-Content -LiteralPath $calls -Raw).Trim() -eq 'Both') 'Expected exactly one desktop publish.'
+    Assert-Build ((Get-Content -LiteralPath $calls -Raw).Trim() -eq 'All') 'Expected exactly one desktop publish.'
     $iniHash = (Get-FileHash -LiteralPath (Join-Path $scratch 'artifacts/dist/runtime/SteamShim.ini')).Hash
     Assert-Build ((Get-FileHash -LiteralPath (Join-Path $release 'SteamShim.ini')).Hash -eq $iniHash) 'Release INI changed.'
     $zip = Get-ChildItem -LiteralPath $release -Filter '*.zip'
+    $manifestPath = [IO.Path]::ChangeExtension($zip.FullName, '.json')
+    $signed = [IO.File]::ReadAllBytes($manifestPath)
+    $signature = [IO.File]::ReadAllBytes("$manifestPath.sig")
+    $fixtureKey = [Security.Cryptography.ECDsa]::Create()
+    try {
+        $fixtureKey.ImportFromPem([IO.File]::ReadAllText((Join-Path $build 'UpdateSigning.pub')))
+        Assert-Build ($fixtureKey.VerifyData($signed, $signature, [Security.Cryptography.HashAlgorithmName]::SHA256)) 'Invalid update signature.'
+    } finally { $fixtureKey.Dispose() }
+    $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+    Assert-Build ($zip.Name -eq "SteamShim-$($manifest.Version)-win.zip" -and $manifest.Size -eq $zip.Length -and
+        $manifest.Sha256 -eq (Get-FileHash -LiteralPath $zip.FullName).Hash) 'Incorrect release manifest.'
     $archive = [IO.Compression.ZipFile]::OpenRead($zip.FullName)
     try {
-        foreach ($file in 'Launcher.exe','Configurator.exe','SteamShim.ini') {
+        foreach ($file in 'SteamShim.Launcher.exe','SteamShim.Configurator.exe','SteamShim.Updater.exe','SteamShim.ini') {
             Assert-Build ($null -ne $archive.GetEntry($file)) "Missing $file in the archive."
+        }
+        foreach ($entry in $archive.Entries) {
+            $stream = $entry.Open()
+            try {
+                Assert-Build ((Get-FileHash -InputStream $stream).Hash -eq $manifest.Files.($entry.FullName)) 'Incorrect file digest.'
+            } finally { $stream.Dispose() }
         }
         $stream = $archive.GetEntry('SteamShim.ini').Open()
         try { Assert-Build ((Get-FileHash -InputStream $stream).Hash -eq $iniHash) 'Archived INI changed.' }
@@ -408,9 +432,9 @@ if (($tool -eq 'finalize_pe.py' -or $tool -eq 'finalize_overlay.py') -and $argum
     Set-Content -LiteralPath $staleFile -Value 'previous build'
     & $releaseEntry -SkipGui -Strict
     Assert-Build (!(Test-Path -LiteralPath $staleFile)) 'An unpacked release retained a stale file.'
-    Assert-Build ((Get-Content -LiteralPath $calls -Raw).Trim() -eq 'Both') '-SkipGui published desktop applications.'
+    Assert-Build ((Get-Content -LiteralPath $calls -Raw).Trim() -eq 'All') '-SkipGui published desktop applications.'
     Assert-Build (!(Test-Path -LiteralPath $zip.FullName)) 'A previous archive survived the release.'
-    Assert-Build (!(Test-Path -LiteralPath (Join-Path $release 'Launcher.exe'))) '-SkipGui left an old desktop app.'
+    Assert-Build (!(Test-Path -LiteralPath (Join-Path $release 'SteamShim.Launcher.exe'))) '-SkipGui left an old desktop app.'
 
     $null = New-Item -ItemType File -Path (Join-Path $scratch 'fail-desktop')
     $marker = Join-Path $release 'previous.txt'
@@ -421,7 +445,7 @@ if (($tool -eq 'finalize_pe.py' -or $tool -eq 'finalize_overlay.py') -and $argum
     Assert-Build (Test-Path -LiteralPath $marker) 'Strict desktop failure deleted the previous release.'
     & $releaseEntry -WarningVariable warnings -WarningAction SilentlyContinue
     Assert-Build ("$warnings" -match 'Simulated desktop failure') 'Missing desktop warning.'
-    foreach ($file in 'Launcher.exe','Configurator.exe') {
+    foreach ($file in 'SteamShim.Launcher.exe','SteamShim.Configurator.exe','SteamShim.Updater.exe') {
         Assert-Build (!(Test-Path -LiteralPath (Join-Path $release $file))) "Partial or stale $file in release/."
     }
     $leftovers = Get-ChildItem -LiteralPath $scratch -Force -Directory | Where-Object Name -Match '^\.(release|previous|clean)-'
@@ -429,6 +453,7 @@ if (($tool -eq 'finalize_pe.py' -or $tool -eq 'finalize_overlay.py') -and $argum
     Assert-Build ($start -eq $PWD.Path) 'The build changed the working directory.'
     Write-Output 'Build entry point and release checks passed.'
 } finally {
+    $env:STEAMSHIM_UPDATE_KEY = $initialUpdateKey
     $resolved = (Resolve-Path -LiteralPath $scratch).ProviderPath
     if ($resolved -eq $scratch -and (Split-Path -Leaf $resolved) -match '^SteamShim build [a-f0-9]{32}$') {
         Remove-Item -LiteralPath $resolved -Recurse -Force

@@ -14,12 +14,35 @@ namespace SteamShim.Launcher;
 
 internal static class WindowChecks
 {
+    private static async Task<bool> CheckUpdatePromptAsync(Window main, bool canInstall)
+    {
+        var closed = MainWindow.AskUpdateAsync(main, new Version(99, 0, 0), canInstall);
+        if (main.OwnedWindows.SingleOrDefault() is not Window dialog)
+            return false;
+        try
+        {
+            if (!await DesktopSession.CheckDialogLayoutAsync(dialog, new Size(480, 250), new Size(480, 380)))
+                return false;
+            var buttons = dialog.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible);
+            return buttons.Any(b => b.Content is "Update") == canInstall
+                && buttons.Any(b => b.Content is "Later")
+                && buttons.Any(b => b.Content is "Skip this version");
+        }
+        finally
+        {
+            dialog.Close();
+            await closed;
+        }
+    }
+
     // Called only for a hidden --ui-check window with its own disposable library.
     internal static async Task<bool> VerifyAsync(Window main, LauncherViewModel model, GameLibrary temporary)
     {
         var root = Path.GetDirectoryName(temporary.LibraryPath)!;
         if (
             !await DesktopSession.CheckLayoutAsync(main, new Size(880, 580), new Size(1440, 960))
+            || !await CheckUpdatePromptAsync(main, canInstall: true)
+            || !await CheckUpdatePromptAsync(main, canInstall: false)
             || !await DesktopSession.CheckDialogAsync(
                 main,
                 RenameDialog.Ask(main, "Test"),
@@ -179,7 +202,90 @@ internal static class WindowChecks
         return !model.LoadFailed
             && model.Selected?.Record.Folder == folder
             && await CheckGameIconsAsync(folder)
-            && await CheckGameDetailsAsync((MainWindow)main, model, temporary, folder);
+            && await CheckGameDetailsAsync((MainWindow)main, model, temporary, folder)
+            && await CheckRuntimeUpdateAsync(launcher, model, temporary, root);
+    }
+
+    private static async Task<bool> CheckRuntimeUpdateAsync(
+        MainWindow main,
+        LauncherViewModel model,
+        GameLibrary library,
+        string root
+    )
+    {
+        var bundle = Path.Combine(root, "bundle");
+        Directory.CreateDirectory(Path.Combine(bundle, "x86"));
+        foreach (
+            var name in new[]
+            {
+                "SteamShim.Loader.exe",
+                "SteamShim.Loader.x86.exe",
+                "SteamShim.dll",
+                "SteamShim.Overlay.dll",
+                "x86/SteamShim.dll",
+                "x86/SteamShim.Overlay.dll",
+                "SteamShim.Configurator.exe",
+            }
+        )
+            File.WriteAllText(Path.Combine(bundle, name), "old");
+        var game = new GameRecord
+        {
+            Title = "Solar Run",
+            Folder = Directory.CreateDirectory(Path.Combine(root, "Solar Run")).FullName,
+            Exe = "Game.exe",
+            AppId = 70,
+            IniText = "[Main]\nRealAppId=70\n[Loader]\nExe=Game.exe\n",
+        };
+        library.Insert(game);
+        GameProfiles.MoveSettings(library, game, true, bundle);
+        File.WriteAllText(Path.Combine(bundle, "SteamShim.dll"), "updated");
+        var target = Path.Combine(game.Folder, "SteamShim.dll");
+        await model.ReloadAsync(game.Id);
+        await model.RefreshDetailsAsync(default);
+        await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(
+            main.UpdateLayout,
+            Avalonia.Threading.DispatcherPriority.Background
+        );
+        if (
+            model.Selected is not { RuntimeUpdateAvailable: true, Issue: null }
+            || !main.WarningButton.IsEffectivelyVisible
+            || main.WarningButton.Content as string != "Update files…"
+            || !main
+                .GameList.GetVisualDescendants()
+                .OfType<PathIcon>()
+                .Any(icon =>
+                    icon.Name == "EntryWarning"
+                    && icon.IsEffectivelyVisible
+                    && icon.DataContext == model.Selected
+                )
+        )
+            return false;
+        foreach (var choice in new[] { "Cancel", "Update files" })
+        {
+            main.WarningButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            for (var i = 0; i < 200 && main.OwnedWindows.Count == 0; i++)
+                await Task.Delay(20);
+            if (main.OwnedWindows.SingleOrDefault() is not Window { Title: "Update SteamShim files" } prompt)
+                return false;
+            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(
+                prompt.UpdateLayout,
+                Avalonia.Threading.DispatcherPriority.Background
+            );
+            var button = prompt
+                .GetVisualDescendants()
+                .OfType<Button>()
+                .Single(b => b.Content as string == choice);
+            button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            await Task.Delay(50);
+            if (choice == "Cancel" && File.ReadAllText(target) != "old")
+                return false;
+        }
+        for (var i = 0; i < 200 && (model.IsLoading || model.Selected?.RuntimeUpdateAvailable != false); i++)
+            await Task.Delay(20);
+        return model.Selected?.Record.Id == game.Id
+            && !model.Selected.HasWarning
+            && !main.WarningButton.IsEffectivelyVisible
+            && File.ReadAllText(target) == "updated";
     }
 
     private static async Task<bool> CheckSidebarFiltersAsync(MainWindow main, LauncherViewModel model)
@@ -465,17 +571,7 @@ internal static class WindowChecks
             );
             if (dialog.DlcRows.ItemCount != 5 || model.Dlc.Visible[1].Chosen)
                 return false;
-            if (!await DesktopSession.CheckLimitsAsync(dialog, new Size(800, 660), new Size(1280, 960)))
-                return false;
-            var captionButtons = dialog
-                .GetVisualDescendants()
-                .OfType<Button>()
-                .Where(button => button.IsEffectivelyVisible && button.Classes.Contains("caption"))
-                .ToArray();
-            if (
-                OperatingSystem.IsWindows()
-                && captionButtons is not [{ Name: "CloseWindow", IsEffectivelyEnabled: true }]
-            )
+            if (!await DesktopSession.CheckDialogLayoutAsync(dialog, new Size(800, 660), new Size(1280, 960)))
                 return false;
             dialog.DlcFilter.Text = "Sound";
             await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(

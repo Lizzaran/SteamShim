@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <IsAotCompatible>true</IsAotCompatible>
+        <Description>SteamShim release discovery, authentication and transactional installation.</Description>
+    </PropertyGroup>
+    <ItemGroup>
+        <ProjectReference Include="../SteamShim.Common/SteamShim.Common.csproj" />
+        <InternalsVisibleTo Include="SteamShim.Launcher" />
+        <InternalsVisibleTo Include="SteamShim.Updater" />
+        <InternalsVisibleTo Include="SteamShim.Launcher.Tests" />
+        <EmbeddedResource
+            Include="../../build/UpdateSigning.pub"
+            LogicalName="SteamShim.UpdateSigning.pub"
+            Condition="Exists('../../build/UpdateSigning.pub')"
+        />
+    </ItemGroup>
+</Project>

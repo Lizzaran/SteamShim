@@ -33,6 +33,8 @@ internal static class DesktopSession
 
     internal static async Task<bool> CheckEditorLayoutAsync(Window editor) =>
         await CheckLayoutAsync(editor, new Size(880, 600), new Size(1280, 960))
+        && editor.FindControl<AppTitle>("Brand") is { AppName: "Configurator", Logo: not null }
+        && editor.FindControl<TextBlock>("ActiveProfile") is { Bounds.Width: > 0, Text: not null }
         && editor.GetVisualDescendants().OfType<TabControl>().SingleOrDefault()?.Items.Count == 6;
 
     internal static async Task<bool> CheckLayoutAsync(Window main, Size min, Size max) =>
@@ -40,7 +42,7 @@ internal static class DesktopSession
         && main.GetVisualDescendants().OfType<Image>().Any(image => image.Source != null)
         && await CheckLimitsAsync(main, min, max);
 
-    internal static async Task<bool> CheckLimitsAsync(Window window, Size min, Size max)
+    private static async Task<bool> CheckLimitsAsync(Window window, Size min, Size max)
     {
         var resizable = min.Width < max.Width;
         await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Background);
@@ -85,13 +87,37 @@ internal static class DesktopSession
         return true;
     }
 
+    internal static async Task<bool> CheckDialogLayoutAsync(Window dialog, Size min, Size max)
+    {
+        if (!await CheckLimitsAsync(dialog, min, max))
+            return false;
+        if (!OperatingSystem.IsWindows())
+            return true;
+        var header = dialog.GetVisualDescendants().OfType<WindowHeader>().Single();
+        var controls = header.GetVisualDescendants().ToArray();
+        var captions = controls
+            .OfType<Button>()
+            .Where(b => b.IsEffectivelyVisible && b.Classes.Contains("caption"))
+            .ToArray();
+        return header.Classes.Contains("dialog")
+            && captions is [{ Name: "CloseWindow", IsEffectivelyEnabled: true }]
+            && controls
+                .OfType<TextBlock>()
+                .Any(t =>
+                    t.Name == "DialogTitle"
+                    && t.IsEffectivelyVisible
+                    && t.Bounds.Width > 0
+                    && t.Text == dialog.Title
+                );
+    }
+
     internal static async Task<bool> CheckDialogAsync(Window owner, Task closed, Size min, Size max)
     {
         if (owner.OwnedWindows.SingleOrDefault() is not Window dialog)
             return false;
         try
         {
-            return await CheckLimitsAsync(dialog, min, max);
+            return await CheckDialogLayoutAsync(dialog, min, max);
         }
         finally
         {
@@ -133,10 +159,11 @@ internal static class DesktopSession
     private static async Task<bool> CheckAboutAsync(Window owner)
     {
         var dialog = DesktopWindow.CreateAbout(owner);
+        var brand = owner.FindControl<AppTitle>("Brand");
         var closed = dialog.ShowDialog(owner);
         try
         {
-            if (!await CheckLimitsAsync(dialog, new Size(420, 200), new Size(420, 320)))
+            if (!await CheckDialogLayoutAsync(dialog, new Size(420, 200), new Size(420, 320)))
                 return false;
             var controls = dialog.GetVisualDescendants().ToArray();
             var visible = controls.OfType<Button>().Where(b => b.IsEffectivelyVisible);
@@ -148,7 +175,9 @@ internal static class DesktopSession
                 && buttons is [{ Name: "CloseWindow", IsEffectivelyEnabled: true }]
                 && links is [{ IsEffectivelyEnabled: true, Content: "View on GitHub" } link]
                 && link.NavigateUri?.AbsoluteUri == "https://github.com/Lizzaran/SteamShim"
-                && controls.OfType<Image>().Any(image => image.Source != null)
+                && brand?.Logo != null
+                && controls.OfType<Image>().Any(image => image.Source == brand.Logo)
+                && controls.OfType<TextBlock>().Any(label => label.Text == $"SteamShim {brand.AppName}")
                 && controls
                     .OfType<TextBlock>()
                     .Any(t => t.Text?.StartsWith(DesktopInfo.Version, StringComparison.Ordinal) == true);
@@ -174,8 +203,18 @@ internal static class DesktopSession
             Dispatcher.UIThread.Post(
                 async () =>
                 {
-                    bool ok = main.GetVisualDescendants().OfType<TextBox>().Any();
-                    ok &= await verify();
+                    // The updater materializes its release notes only after loading a release.
+                    var ok = await verify();
+                    var brand = main.FindControl<AppTitle>("Brand");
+                    ok &=
+                        brand is { Logo: not null, AppName: not null }
+                        && main.Title?.StartsWith("SteamShim " + brand.AppName, StringComparison.Ordinal)
+                            == true
+                        && (
+                            brand.AppName == "Updater"
+                                ? main.GetVisualDescendants().OfType<SelectableTextBlock>().Any()
+                                : main.GetVisualDescendants().OfType<TextBox>().Any()
+                        );
                     if (OperatingSystem.IsWindows())
                     {
                         ok &=

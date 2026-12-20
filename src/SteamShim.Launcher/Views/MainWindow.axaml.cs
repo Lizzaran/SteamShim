@@ -204,6 +204,9 @@ public partial class MainWindow : Window
             return;
         switch (card.Issue)
         {
+            case null when card.RuntimeUpdateAvailable:
+                await model.UpdateRuntimeAsync(card);
+                break;
             case ProfileIssue.FolderUnavailable:
                 await model.EditEntryAsync(card, true);
                 break;
@@ -279,6 +282,12 @@ public partial class MainWindow : Window
             return model.EditCommand.ExecuteAsync();
         });
         Item(card.FavoriteAction, () => model.ToggleFavoriteAsync(card));
+        if (card.IsStandalone)
+            Item(
+                "Update SteamShim files…",
+                () => model.UpdateRuntimeAsync(card),
+                hint: "Check this game folder against the installed SteamShim files."
+            );
         Item(
             "Create desktop shortcut",
             () => model.CreateShortcutAsync(card),

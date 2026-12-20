@@ -50,8 +50,9 @@ internal static class WindowChecks
         model.ResetCommand.Execute("Executable");
         ok &= !model.IsDirty && model.InvalidEditedPath == null;
         model.Language = "german";
-        ok &= model.IsDirty;
+        ok &= model.IsDirty && main is ProfileEditorWindow { Modified.IsVisible: true };
         model.Language = "english";
+        ok &= main is ProfileEditorWindow { Modified.IsVisible: false };
         model.BuildId = "bad";
         model.AppId = "-2";
         ok &= model.BuildError != null && model.AppError != null && model.EmulationDirty;

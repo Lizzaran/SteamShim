@@ -263,7 +263,7 @@ internal sealed class DesktopWindow
 
     internal static Window CreateAbout(Window owner)
     {
-        var editor = owner is ProfileEditorWindow;
+        var brand = owner.FindControl<AppTitle>("Brand");
         var dialog = new Window
         {
             Title = "About SteamShim",
@@ -306,7 +306,7 @@ internal sealed class DesktopWindow
                         {
                             Width = 46,
                             Height = 46,
-                            Source = owner.FindControl<Image>("AppIcon")?.Source,
+                            Source = brand?.Logo,
                         },
                         new StackPanel
                         {
@@ -316,7 +316,7 @@ internal sealed class DesktopWindow
                             {
                                 new TextBlock
                                 {
-                                    Text = editor ? "SteamShim Configurator" : "SteamShim Launcher",
+                                    Text = $"SteamShim {brand?.AppName}",
                                     FontSize = 21,
                                     FontWeight = FontWeight.Bold,
                                 },
@@ -327,9 +327,14 @@ internal sealed class DesktopWindow
                 },
                 new TextBlock
                 {
-                    Text = editor
-                        ? "Edit settings for individual games and save your profiles as INI or JSON files."
-                        : "Organize your game library, browse game details, and edit each game's profile.",
+                    Text = brand?.AppName switch
+                    {
+                        "Updater" =>
+                            "Check for releases, update SteamShim and repair missing or damaged files.",
+                        "Configurator" =>
+                            "Edit settings for individual games and save your profiles as INI or JSON files.",
+                        _ => "Organize your game library, browse game details, and edit each game's profile.",
+                    },
                     LineHeight = 21,
                     TextWrapping = TextWrapping.Wrap,
                 },

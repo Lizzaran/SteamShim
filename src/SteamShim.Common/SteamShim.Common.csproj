@@ -8,6 +8,7 @@
         <InternalsVisibleTo Include="SteamShim.Core" />
         <InternalsVisibleTo Include="SteamShim.Loader" />
         <InternalsVisibleTo Include="SteamShim.Shell" />
+        <InternalsVisibleTo Include="SteamShim.Updates" />
         <InternalsVisibleTo Include="SteamShim.Launcher" />
         <InternalsVisibleTo Include="SteamShim.Launcher.Tests" />
         <InternalsVisibleTo Include="SteamShim.Shell.Tests" />

@@ -2,6 +2,31 @@
 
 All notable changes to SteamShim are documented in this file.
 
+## [1.2.0] - 2026-12-20
+
+The desktop-only package contains the three Windows x64 apps. It can check for
+releases. Installation and repair require a signed, complete distribution.
+
+### Added
+
+- The standalone Updater displays GitHub release notes, installed and available
+  versions, and the download size. It verifies signed packages, repairs missing or
+  damaged program files, and can restore an interrupted installation.
+- The Launcher checks for stable releases on startup. Choose **Update**, **Later**
+  or **Skip this version**, or disable startup checks. Downloads require approval.
+- An amber warning identifies outdated SteamShim files in a game folder. **Update
+  files…** refreshes just the selected game and preserves its settings.
+- **Add game** suggests an App ID when the Steam Store returns a single game or
+  exactly one case-insensitive title match. Local IDs and manual edits take priority.
+
+### Changed
+
+- Launcher, Configurator and Updater share a title bar layout. Dialogs use a
+  simpler header, and the Updater has its own icon.
+- Release checks link to GitHub for manual installation when a signed update is
+  unavailable. Per-game updates check for newer or edited files and require a new
+  review if the file selection changes during confirmation.
+
 ## [1.1.0] - 2026-12-20
 
 ### Added

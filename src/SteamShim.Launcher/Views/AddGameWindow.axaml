@@ -30,23 +30,19 @@
         </Style>
     </Window.Styles>
     <Grid Background="{DynamicResource CanvasBrush}" RowDefinitions="Auto,*,Auto">
-        <shell:WindowHeader Classes="closeOnly">
-            <Grid ColumnDefinitions="Auto,*,Auto">
-                <Image
-                    Width="30"
-                    Height="30"
-                    Source="/Icons/Launcher.png"
-                    RenderOptions.BitmapInterpolationMode="HighQuality"
+        <shell:WindowHeader Classes="dialog">
+            <Grid ColumnDefinitions="*,Auto" Margin="16,0">
+                <TextBlock
+                    Text="{Binding GameLabel}"
+                    Classes="subtle"
+                    TextTrimming="CharacterEllipsis"
+                    ToolTip.Tip="{Binding GameLabel}"
                 />
-                <StackPanel Grid.Column="1" Margin="14,0" Spacing="4" VerticalAlignment="Center">
-                    <TextBlock Text="Add game" Classes="heading" FontWeight="Bold" />
-                    <TextBlock Text="{Binding GameLabel}" Classes="subtle" TextTrimming="CharacterEllipsis" />
-                </StackPanel>
                 <ProgressBar
-                    Grid.Column="2"
+                    Grid.Column="1"
                     Width="116"
                     IsIndeterminate="True"
-                    IsVisible="{Binding Busy}"
+                    IsVisible="{Binding IsWorking}"
                     VerticalAlignment="Center"
                     Height="4"
                 />

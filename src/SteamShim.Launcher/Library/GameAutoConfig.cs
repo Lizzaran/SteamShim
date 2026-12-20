@@ -172,7 +172,7 @@ public static class GameAutoConfig
 
         if (appId <= 0)
         {
-            notes.Add("No AppID found - use the store search or enter it manually.");
+            notes.Add("No Steam App ID found in local files.");
         }
 
         // Engine-specific loader key. GoldSrc relaunches itself through Steam

@@ -126,6 +126,12 @@ Choose **Add game** or press `Ctrl+O` and select the game folder. In **Game deta
 the detected executable and Steam App ID. You can change **Library title** without renaming
 the folder or executable.
 
+If local files provide no ID, opening a folder in **Add game** sends the suggested title
+and your region to the public Steam Store search used by **Find App ID**. The wizard fills
+in the ID for a single game result or a single exact title match ignoring case. Review
+the suggested game in the status bar before adding it. For ambiguous results, use
+**Find App ID** or enter the ID yourself. Editing the title or ID cancels the lookup.
+
 ![Add game wizard showing SteamShim.Demo.exe, the edited library title Solar Run and Steam App ID 480](../../assets/screenshots/launcher-add-game.png)
 
 You can fetch add-ons under **DLC** or run **Test launch** under **Scan results** before
@@ -148,6 +154,41 @@ them directly after scanning.
   and offer the matching action; `F5` reloads after a repair. A damaged library can be restored from
   `library.json.previous`. An interrupted mode move is resolved on the next refresh or launch, or
   reports the pending journal.
+
+### Updates
+
+The primary release window checks GitHub in the background after the library loads, at most
+once per 12 hours after a successful check. Startup failures are silent. No checks run for
+shortcuts, secondary instances, development bundles or hidden window tests.
+
+Choose **Update** to authorize the displayed version. The [Updater](../SteamShim.Updater/README.md)
+downloads and verifies it before asking the launcher to close normally. **Later** keeps the
+header indicator. **Skip this version** suppresses automatic prompts for that release.
+If the release lacks a signed manifest or the build lacks a verification key, the
+notification links to GitHub for manual installation and hides the **Update** button.
+The **Updates** menu opens the updater, checks manually even for skipped versions, or toggles
+startup checks. Preferences live in `%LOCALAPPDATA%\SteamShim\updates.json`.
+
+### Update one game folder
+
+Games set to **In library** use the installed SteamShim files directly. For **In game folder**
+games, the Launcher compares its local files with the versions it previously copied into
+each folder. An amber **Update available** warning appears in the library. Press `F5` to
+refresh after changing files outside the Launcher.
+
+![Solar Run selected with an update warning and the Update files button](../../assets/screenshots/launcher-game-update.png)
+
+Close the game, select it and choose **Update files…**. You can also right-click the game
+or open **…** and choose **Update SteamShim files…**. Check the folder and file count,
+then confirm. This copies the installed loader, shim, overlay and Configurator components
+that need updating, including the 32-bit files. It can restore a missing tracked file.
+
+The Launcher leaves `SteamShim.ini`, game data and other games alone. It never copies the
+Launcher or Updater into a game folder. It skips untracked files and stops if a tracked
+file has been edited or is newer than the installed version. A manual copy that already
+matches the installed file is left in place. If the set of files changes while the
+confirmation is open, review the update again. If a file is locked, close the program
+using it and try again.
 
 ### Command line
 
@@ -182,11 +223,11 @@ pwsh -File tests/Check-Desktop.ps1
 
 The first command stages the executable, runs the hidden window and build-identity checks, and
 installs it at `artifacts/bin/SteamShim.Launcher/Release/net11.0/SteamShim.Launcher.exe`.
-Without `-Application`, `desktop` publishes both applications. Shared publish settings, single-file
+Without `-Application`, `desktop` publishes all three applications. Shared publish settings, single-file
 NativeAOT output and staging are described in the [Shell guide](../SteamShim.Shell/README.md); the
 [build guide](../../build/README.md) covers packaging and the release layout. A release contains
-both desktop EXEs and the loader/runtime set when their publishes succeed; `-SkipGui` or a failed
-publish without `-Strict` omits both. The development bundle keeps the loader and DLLs in
+all three desktop EXEs and the loader/runtime set when their publishes succeed. `-SkipGui` or a failed
+publish without `-Strict` omits all three. The development bundle keeps the loader and DLLs in
 `bundle\`.
 
 `test -Quick` runs the desktop staging checks and the Shell and Launcher suites (`dotnet test

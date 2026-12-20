@@ -17,7 +17,7 @@ The root wrappers [build.ps1](../build.ps1), [release.ps1](../release.ps1), [tes
 | [Publish-Desktop.ps1](Publish-Desktop.ps1), [Publish-Demo.ps1](Publish-Demo.ps1) | Stage, verify and install the desktop applications and the signed Solar Run packages. |
 | [BuildSupport.ps1](BuildSupport.ps1), [DesktopStage.ps1](DesktopStage.ps1), [DesktopSupport.ps1](DesktopSupport.ps1) | Shared MSBuild, NativeAOT, fingerprint, PE and desktop staging helpers. |
 | [Artifacts.ps1](Artifacts.ps1) | Single definition of the artifacts tree: `Get-ArtifactsLayout` resolves every output path used by the publishing, verification and release scripts. |
-| [Desktop.props](Desktop.props), [Desktop.targets](Desktop.targets) | NativeAOT, size and UPX settings plus the source and build-ID fingerprint for Launcher and Configurator. |
+| [Desktop.props](Desktop.props), [Desktop.targets](Desktop.targets) | NativeAOT, size and UPX settings plus the source and build-ID fingerprint for all three desktop applications. |
 
 The [metadata](metadata) directory holds the checked-in generator inputs. [Directory.Build.props](../Directory.Build.props) sets the shared framework, warnings-as-errors, deterministic builds and the `artifacts` output root; [global.json](../global.json) selects the .NET SDK; [config/SteamShim.ini](../config/SteamShim.ini) is the distribution template.
 
@@ -49,7 +49,7 @@ Input schemas and evidence rules are described in [tools/README.md](../tools/REA
 
 Raw images and publish folders live under `artifacts/bin/<Project>/<Configuration>/<TFM>/<RID>/`. Most projects use `net11.0`; Overlay uses `net11.0-windows`. Distribution publishing reads the raw NativeAOT image from the `native\` folder beside the publish folder. Verify finalizes its raw Native publish output under `artifacts/work\SteamShim.Native`; for Overlay it prefers the raw `artifacts\bin\SteamShim.Overlay\<Configuration>\net11.0-windows\win-x64\native\SteamShim.Overlay.dll` and falls back to `artifacts/work\SteamShim.Overlay`. Neither reads a finalized file as input. Before assembly the script removes old files from the distribution roots; a running game holding a DLL aborts that clean.
 
-The x64 Native, x64 Overlay and both loaders are mandatory. After publishing, the x64 Native image and the x64/x86 Overlay images are finalized into `artifacts/work/dist-final` and copied to the distributions. The x86 Native and Overlay publishes and x86 copies are best effort unless `-SkipX86`; x86 Native stays unfinalized. Development builds (not `-ForRelease`) also publish test fixtures and, unless `-SkipGui`, the desktop apps. A failed desktop publish warns and omits both apps; `-ForRelease` is used by New-Release and suppresses fixtures and GUI publishing.
+The x64 Native, x64 Overlay and both loaders are mandatory. After publishing, the x64 Native image and the x64/x86 Overlay images are finalized into `artifacts/work/dist-final` and copied to the distributions. The x86 Native and Overlay publishes and x86 copies are best effort unless `-SkipX86`; x86 Native stays unfinalized. Development builds (not `-ForRelease`) also publish test fixtures and, unless `-SkipGui`, the desktop apps. A failed desktop publish warns and omits all three apps; `-ForRelease` is used by New-Release and suppresses fixtures and GUI publishing.
 
 ### PE finalization
 
@@ -59,7 +59,7 @@ The x64 Native, x64 Overlay and both loaders are mandatory. After publishing, th
 
 ### Desktop and demo packages
 
-[Publish-Desktop.ps1](Publish-Desktop.ps1) resolves each app's `DesktopReleaseDirectory` through MSBuild, publishes into a `.desktop-<id>` staging folder next to the target and holds a `.owner` lease. It runs the staged executable with the hidden `--ui-check` harness and compares its embedded build ID with the current sources; only then does it replace the installed executable. Abandoned stages are cleaned by marker after a crash. `-Application Launcher|Configurator|Both`, `-Configuration`, `-NoRestore` and `-PassThru` are available. `build.ps1` calls the publisher once for development; New-Release calls it itself so a release builds each app once.
+[Publish-Desktop.ps1](Publish-Desktop.ps1) resolves each app's `DesktopReleaseDirectory` through MSBuild, publishes into a `.desktop-<id>` staging folder next to the target and holds a `.owner` lease. It runs the staged executable with the hidden `--ui-check` harness and compares its embedded build ID with the current sources; only then does it replace the installed executable. Abandoned stages are cleaned by marker after a crash. `-Application Launcher|Configurator|Updater|All`, `-Configuration`, `-NoRestore` and `-PassThru` are available. `build.ps1` calls the publisher once for development; New-Release calls it itself so a release builds each app once.
 
 [Publish-Demo.ps1](Publish-Demo.ps1) publishes and signs the x64/x86 demo packages to `artifacts/dist/demo/x64` and `artifacts/dist/demo/x86`. A fingerprint of sources, settings, SDK, revision and package files allows unchanged packages to be reused after re-verifying them. `-Check` runs the demo tests first, `-Clean` uses fresh intermediates and keys, and `-Zip` writes the two archives under `artifacts/dist/demo`. Only files owned by the publisher are replaced; the install step rolls back its replacements if it fails.
 
@@ -68,9 +68,9 @@ The x64 Native, x64 Overlay and both loaders are mandatory. After publishing, th
 [New-Release.ps1](New-Release.ps1) runs three phases: `Publish-Distribution.ps1 -ForRelease`, `Publish-Desktop.ps1` (unless `-SkipGui`), then assembly. It builds in `.release-<id>` and checks every `.exe` and `.dll`: files under `x86/` must be x86 and all others x64. It writes the optional ZIP before replacing the destination.
 
 - The package copies the x64 loader, runtime DLLs, INI and optional apps to the root. The x86 loader becomes `x86/SteamShim.Loader.exe`. Both loaders are required; missing x86 runtime DLLs are optional unless `-Strict`.
-- `-Strict` also turns a failed desktop publish into an error. Without it, a desktop publish failure omits both apps with a warning; `-SkipGui` always excludes them. No app from an older build is carried over.
+- `-Strict` also turns a failed desktop publish into an error. Without it, a desktop publish failure omits all three apps with a warning; `-SkipGui` always excludes them. No app from an older build is carried over.
 - `-Clean` publishes with a temporary `ArtifactsRoot` so bin and obj are fresh; it restores the caller's environment and removes that tree. It does not run generation or tests and leaves the regular compilation cache intact.
-- The previous `release/` is moved aside only after assembly succeeds and is restored if the move fails. Earlier failures leave it untouched and remove temporary folders. The ZIP is `release/SteamShim-<yyyyMMdd-HHmm>.zip` and contains the unpacked package.
+- The previous `release/` is moved aside only after assembly succeeds and is restored if the move fails. Earlier failures leave it untouched and remove temporary folders. The ZIP is `release/SteamShim-<version>-win.zip`. [Configure update signing](../src/SteamShim.Updater/README.md#publishing-updates) to also produce the signed JSON manifest and detached signature.
 
 ### Full verification
 
@@ -107,7 +107,7 @@ artifacts/
 | `artifacts/bin/`, `artifacts/obj/` | MSBuild and dotnet | `bin/<Project>/<Configuration>/<TFM>/<RID>/` holds build and publish output, including raw NativeAOT intermediates; `obj/<Project>/` holds intermediates, including the demo's `native-build` state and `DemoSigningKey.pub`. |
 | `artifacts/dist/runtime/` | build or release setup | x64 `SteamShim.dll`, `SteamShim.Overlay.dll` and `SteamShim.ini`; `x86/` has the raw Native image, finalized overlay and INI. |
 | `artifacts/dist/loader/` | build or release setup | `SteamShim.Loader.exe`, `SteamShim.Loader.x86.exe`, and development `tests/` fixtures. |
-| `artifacts/dist/launcher/` | development desktop publish | `SteamShim.Launcher.exe` and `bundle/` with the loader, runtime, `SteamShim.Configurator.exe`, x86 files and a default INI only when none exists. |
+| `artifacts/dist/launcher/` | development desktop publish | `SteamShim.Launcher.exe`, `SteamShim.Updater.exe` and `bundle/` with the loader, runtime, `SteamShim.Configurator.exe`, x86 files and a default INI only when none exists. |
 | `artifacts/dist/demo/` | `steam.ps1 demo` | `x64/` and `x86/` signed Solar Run packages; `-Zip` adds `SteamShim.Demo-win-x64.zip` and `SteamShim.Demo-win-x86.zip`. |
 | `artifacts/verify/win-x64/` | full verification | Canonical finalized runtime images, `SteamShim.Overlay.h`, INI and ABI report. |
 | `artifacts/reports/` | scripts and tests | `build.json`, `native.json`, `native-extra.json` and `protocol.json`; `generation/`, `overlay/` and `overlay-symbols/` reports; `test-results/<Project>/`. |
@@ -129,7 +129,7 @@ Run these commands from the repository root. Bracketed options are optional.
 ```powershell
 ./build.ps1 [-Configuration Debug|Release] [-SkipX86] [-SkipGui]
 ./release.ps1 [-SkipGui] [-Zip] [-Clean] [-Strict]
-./steam.ps1 desktop [-Application Launcher|Configurator|Both] [-Configuration Debug|Release] [-NoRestore]
+./steam.ps1 desktop [-Application Launcher|Configurator|Updater|All] [-Configuration Debug|Release] [-NoRestore]
 ./steam.ps1 demo [-Clean] [-Check] [-Zip]
 ./steam.ps1 format [-Check] [-NoRestore]
 ./steam.ps1 generate

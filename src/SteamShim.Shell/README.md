@@ -3,18 +3,22 @@
 SteamShim.Shell is the shared Avalonia library behind SteamShim's Windows x64 desktop applications.
 It supplies the profile editor, the profile file model, dialogs, window chrome and placement,
 diagnostic logging and keyless Steam store search. It builds no executable:
-[SteamShim.Launcher](../SteamShim.Launcher/README.md) and
-[SteamShim.Configurator](../SteamShim.Configurator/README.md) own the entry points and host the
+[SteamShim.Launcher](../SteamShim.Launcher/README.md),
+[SteamShim.Configurator](../SteamShim.Configurator/README.md) and
+[SteamShim.Updater](../SteamShim.Updater/README.md) own the entry points and host the
 library.
 
 ## Role
 
-- **Profile editing.** One editor view model and window for both applications, including validation,
+- **Profile editing.** One editor view model and window for Launcher and Configurator, including validation,
   reset controls, settings search, App ID lookup and DLC editing.
 - **Profile files.** Typed preferences over the shared INI reader, with lossless INI round-trips,
   JSON preference files, encoding preservation and changed-file detection.
 - **Desktop behaviour.** Application startup, shared window chrome and styles, window placement,
   file and folder pickers, confirmations, the unsaved-changes prompt and the diagnostic log.
+  The three apps use `AppTitle` inside `WindowHeader`. Dialogs use `WindowHeader` with the
+  `dialog` class, which shows the window title and a close button. Native file pickers keep
+  the Windows title bar.
 - **Store lookups.** Public Steam store search for game titles, App IDs and DLC lists. No key,
   cookie or Steam account is used.
 - **Build verification support.** A hidden self-check that the desktop publisher runs to verify a
@@ -118,8 +122,8 @@ local profile data; it does not install content, edit licenses or launch anythin
 - Avalonia 12.2.2 with the Fluent theme. The host applications add Avalonia.Win32, Skia and HarfBuzz
   through [Desktop.props](../../build/Desktop.props); Skia and HarfBuzz are statically linked into
   each published executable.
-- No project reference to Launcher or Configurator. Both reference Shell, and Shell's internals are
-  visible to Launcher, Configurator, SteamShim.Launcher.Tests and SteamShim.Shell.Tests. Shell is a
+- All three desktop applications reference Shell. Shell's internals are
+  visible to Launcher, Configurator, Updater, SteamShim.Launcher.Tests and SteamShim.Shell.Tests. Shell is a
   shared implementation for these hosts, not a published API; a new host needs an explicit reference
   and the same access to internals.
 
@@ -149,12 +153,13 @@ library window that opens the same editor.
 ## Build and test
 
 Shell has no publish command or executable of its own. Building it directly is only a compile step;
-the supported build publishes both hosts:
+the supported build publishes all three hosts:
 
 ```powershell
 ./steam.ps1 desktop
 ./steam.ps1 desktop -Application Launcher
 ./steam.ps1 desktop -Application Configurator
+./steam.ps1 desktop -Application Updater
 ```
 
 [Publish-Desktop.ps1](../../build/Publish-Desktop.ps1) stages a single-file output, then calls

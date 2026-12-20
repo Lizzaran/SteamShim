@@ -1,0 +1,195 @@
+<Window
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:shell="clr-namespace:SteamShim.Shell.Views;assembly=SteamShim.Shell"
+    xmlns:desktop="clr-namespace:SteamShim.Shell.Desktop;assembly=SteamShim.Shell"
+    x:Class="SteamShim.Updater.MainWindow"
+    Title="SteamShim Updater"
+    Icon="/Icons/Updater.png"
+    Width="672"
+    Height="636"
+    MinWidth="580"
+    MinHeight="540"
+    MaxWidth="920"
+    MaxHeight="840"
+    CanMaximize="False"
+    WindowStartupLocation="CenterScreen"
+>
+    <Window.Resources>
+        <StreamGeometry x:Key="RefreshIcon">
+            M3,10 A9.2,9.2 0 0 1 19,5.8 L22,2.8 V10 H14.8 L17.5,7.3 A7.1,7.1 0 0 0 5.2,10 Z
+            M21,14 A9.2,9.2 0 0 1 5,18.2 L2,21.2 V14 H9.2 L6.5,16.7 A7.1,7.1 0 0 0 18.8,14 Z
+        </StreamGeometry>
+        <StreamGeometry x:Key="DownloadIcon">
+            M11,2 H13 V13 L17,9 18.5,10.5 12,17 5.5,10.5 7,9 11,13 Z M3,15 H5 V20 H19 V15 H21 V22 H3 Z
+        </StreamGeometry>
+        <StreamGeometry x:Key="SuccessIcon"
+            >M2,12 L4.2,9.8 9.5,15.1 20.2,4.4 22.4,6.6 9.5,19.5 Z</StreamGeometry>
+    </Window.Resources>
+    <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource CanvasBrush}">
+        <shell:WindowHeader>
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <desktop:AppTitle x:Name="Brand" AppName="Updater" Logo="/Icons/Updater.png" />
+                <Button
+                    Grid.Column="2"
+                    Name="Refresh"
+                    Classes="flat"
+                    IsEnabled="False"
+                    Padding="10,8"
+                    ToolTip.Tip="Check GitHub for a new release"
+                >
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <PathIcon Classes="small" Data="{StaticResource RefreshIcon}" />
+                        <TextBlock Text="Check again" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+        </shell:WindowHeader>
+        <Grid Grid.Row="1" RowDefinitions="Auto,*,Auto" Margin="24,22,24,12">
+            <StackPanel Name="Overview" VerticalAlignment="Center" Spacing="16">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+                    <Border
+                        x:Name="StateTile"
+                        CornerRadius="15"
+                        Width="52"
+                        Height="52"
+                        Background="{DynamicResource SelectedBrush}"
+                    >
+                        <PathIcon
+                            x:Name="StateIcon"
+                            Width="24"
+                            Height="24"
+                            Foreground="{DynamicResource AccentText}"
+                            Data="{StaticResource RefreshIcon}"
+                        />
+                    </Border>
+                    <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                        <TextBlock
+                            x:Name="Heading"
+                            Text="Checking for updates…"
+                            FontSize="23"
+                            FontWeight="Bold"
+                            TextWrapping="Wrap"
+                        />
+                        <TextBlock
+                            x:Name="Status"
+                            TextWrapping="Wrap"
+                            LineHeight="19"
+                            MaxLines="4"
+                            TextTrimming="CharacterEllipsis"
+                            Classes="subtle"
+                        />
+                    </StackPanel>
+                </Grid>
+                <ProgressBar
+                    Name="Progress"
+                    MinHeight="0"
+                    Height="5"
+                    Minimum="0"
+                    Maximum="100"
+                    IsIndeterminate="True"
+                />
+            </StackPanel>
+            <Grid
+                x:Name="Details"
+                Grid.Row="1"
+                RowDefinitions="Auto,Auto,*"
+                Margin="0,20,0,0"
+                IsVisible="False"
+            >
+                <Border Background="{DynamicResource CardBrush}" CornerRadius="12" Padding="20,14">
+                    <Grid ColumnDefinitions="*,Auto,*,Auto,*" ColumnSpacing="20">
+                        <StackPanel Spacing="4">
+                            <TextBlock Classes="subtle" Text="Installed" />
+                            <TextBlock x:Name="Installed" Classes="heading" Text="—" />
+                        </StackPanel>
+                        <Border Grid.Column="1" Width="1" Background="{DynamicResource EdgeBrush}" />
+                        <StackPanel Grid.Column="2" Spacing="4">
+                            <TextBlock Classes="subtle" Text="Latest stable" />
+                            <TextBlock x:Name="Latest" Classes="heading" Text="—" />
+                        </StackPanel>
+                        <Border Grid.Column="3" Width="1" Background="{DynamicResource EdgeBrush}" />
+                        <StackPanel Grid.Column="4" Spacing="4">
+                            <TextBlock Classes="subtle" Text="Package size" />
+                            <TextBlock x:Name="SizeLabel" Classes="heading" Text="—" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+                <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="0,14,0,8">
+                    <TextBlock
+                        Text="Release notes"
+                        FontSize="16"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
+                    <HyperlinkButton
+                        Grid.Column="1"
+                        x:Name="ReleaseLink"
+                        Classes="external"
+                        Content="View on GitHub"
+                    />
+                </Grid>
+                <Border
+                    Grid.Row="2"
+                    Background="{DynamicResource PaneBrush}"
+                    BorderBrush="{DynamicResource EdgeBrush}"
+                    BorderThickness="1"
+                    CornerRadius="12"
+                    ClipToBounds="True"
+                >
+                    <ScrollViewer x:Name="NotesScroll" HorizontalScrollBarVisibility="Disabled">
+                        <SelectableTextBlock
+                            x:Name="Notes"
+                            TextWrapping="Wrap"
+                            Foreground="#CFD1E2"
+                            LineHeight="22"
+                            Margin="18,14,22,16"
+                        />
+                    </ScrollViewer>
+                </Border>
+            </Grid>
+            <Grid Grid.Row="2" ColumnDefinitions="Auto,*" ColumnSpacing="6" Margin="0,9,0,0">
+                <Button
+                    x:Name="OpenFolder"
+                    Classes="flat"
+                    MinHeight="28"
+                    Padding="5,4"
+                    ToolTip.Tip="Open installation folder"
+                    AutomationProperties.Name="Open installation folder"
+                >
+                    <PathIcon Classes="small" Data="{DynamicResource FolderIcon}" />
+                </Button>
+                <TextBlock
+                    Grid.Column="1"
+                    x:Name="Location"
+                    Classes="subtle"
+                    TextTrimming="CharacterEllipsis"
+                />
+            </Grid>
+        </Grid>
+        <Border
+            Grid.Row="2"
+            Padding="24,16"
+            Background="{DynamicResource PaneBrush}"
+            BorderThickness="0,1,0,0"
+            BorderBrush="{DynamicResource EdgeBrush}"
+        >
+            <Grid ColumnDefinitions="*,Auto,Auto">
+                <CheckBox
+                    x:Name="Restart"
+                    Content="Launch SteamShim when finished"
+                    IsVisible="False"
+                    IsChecked="True"
+                />
+                <Button Grid.Column="1" Name="Dismiss" Content="Close" MinWidth="82" />
+                <Button
+                    Grid.Column="2"
+                    Name="ActionButton"
+                    Margin="10,0,0,0"
+                    Classes="primary"
+                    IsVisible="False"
+                />
+            </Grid>
+        </Border>
+    </Grid>
+</Window>
