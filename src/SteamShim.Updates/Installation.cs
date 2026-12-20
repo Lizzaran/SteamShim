@@ -96,10 +96,7 @@ internal sealed class Installation(string folder)
         using var lease = Lock();
         if (Interrupted)
             throw new IOException("Recover the interrupted update first.");
-        if (
-            Version.Parse(package.Manifest.Version) < InstalledVersion(installed)
-            || Version.Parse(package.Manifest.Version) < installed
-        )
+        if (package.Version < InstalledVersion(installed) || package.Version < installed)
             throw new InvalidDataException("Cannot install an older release.");
 
         var changes = new List<Change>();
@@ -112,7 +109,7 @@ internal sealed class Installation(string folder)
             try
             {
                 before = Fingerprint(path);
-                if (before == package.Manifest.Files[name])
+                if (before == package.Hashes[name])
                     continue;
                 if (before != null)
                 {
@@ -123,7 +120,7 @@ internal sealed class Installation(string folder)
             {
                 throw new IOException($"Close SteamShim and any running games. Cannot access {name}.", error);
             }
-            changes.Add(new(name, before, package.Manifest.Files[name]));
+            changes.Add(new(name, before, package.Hashes[name]));
         }
         if (changes.Count == 0)
             return 0;

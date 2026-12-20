@@ -41,7 +41,7 @@ needs live testing against that game and the installed Steam client.
 The Launcher checks for stable releases in the background. Choose **Update**, **Later** or
 **Skip this version**. The **Updates** menu also offers a manual check and a startup toggle.
 Run [SteamShim.Updater.exe](src/SteamShim.Updater/README.md) directly to read release notes or
-repair a signed portable installation. Downloads always require your approval.
+repair a portable installation. Downloads always require your approval.
 
 For games set to **In game folder**, an amber warning marks a pending SteamShim update.
 Select the game and choose **Update files…** to refresh just that folder from your local
@@ -52,10 +52,11 @@ installation. [See the per-game update screen](src/SteamShim.Launcher/README.md#
 <details open>
 <summary><strong>SteamShim 1.2.0</strong> · 20 December 2026 · Desktop updates and repair</summary>
 
-The desktop-only ZIP contains the Launcher, Configurator and Updater for Windows x64.
-It does not include a game runtime or support in-place installation through the Updater.
+The release ZIP contains the x64/x86 runtime, loaders, default INI and the Launcher,
+Configurator and Updater for Windows x64. The Updater downloads that release ZIP from
+GitHub to install or repair its files.
 
-- Review GitHub release notes and verify or repair a signed installation in the new Updater.
+- Review GitHub release notes and update or repair your installation in the new Updater.
 - Decide when to download an update in the Launcher, or skip a version.
 - Refresh a single game folder without changing its settings or other games.
 - Get an App ID suggestion when there is one game result or one exact title match.
@@ -229,8 +230,8 @@ release/
 best-effort basis and can be absent unless the release was built with `-Strict`.
 
 All three desktop applications are omitted when `-SkipGui` is used or their publish fails
-without `-Strict`. See [signing a release](src/SteamShim.Updater/README.md#publishing-updates)
-before publishing update assets.
+without `-Strict`. See [publishing updates](src/SteamShim.Updater/README.md#publishing-updates)
+for the GitHub release assets the Updater expects.
 
 For a self-contained game-folder setup, copy the runtime DLLs, loader and `x86/` siblings
 into the game folder. Keep a `SteamShim.ini` beside each architecture's `SteamShim.dll`

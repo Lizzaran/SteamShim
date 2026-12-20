@@ -8,10 +8,5 @@
         <InternalsVisibleTo Include="SteamShim.Launcher" />
         <InternalsVisibleTo Include="SteamShim.Updater" />
         <InternalsVisibleTo Include="SteamShim.Launcher.Tests" />
-        <EmbeddedResource
-            Include="../../build/UpdateSigning.pub"
-            LogicalName="SteamShim.UpdateSigning.pub"
-            Condition="Exists('../../build/UpdateSigning.pub')"
-        />
     </ItemGroup>
 </Project>

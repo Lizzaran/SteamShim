@@ -8,7 +8,6 @@ internal sealed record UpdatePreferences
     public bool CheckOnStartup { get; init; } = true;
     public string? Skipped { get; init; }
     public string? Available { get; init; }
-    public bool HasManifest { get; init; }
     public DateTimeOffset LastCheck { get; init; }
 
     internal bool Due(DateTimeOffset now) =>

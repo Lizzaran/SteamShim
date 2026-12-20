@@ -13,10 +13,6 @@
                 Include="../SteamShim.Updates/SteamShim.Updates.csproj;../SteamShim.Updates/*.cs"
             />
             <_DesktopInput
-                Include="../../build/UpdateSigning.pub"
-                Condition="'$(AssemblyName)' != 'SteamShim.Configurator' And Exists('../../build/UpdateSigning.pub')"
-            />
-            <_DesktopInput
                 Include="../SteamShim.Shell/SteamShim.Shell.csproj;../SteamShim.Shell/**/*.cs;../SteamShim.Shell/**/*.axaml;../SteamShim.Common/SteamShim.Common.csproj;../SteamShim.Common/**/*.cs"
                 Exclude="../SteamShim.Shell/obj/**;../SteamShim.Shell/bin/**;../SteamShim.Common/obj/**;../SteamShim.Common/bin/**"
             />

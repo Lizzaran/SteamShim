@@ -132,7 +132,6 @@ public partial class MainWindow
             {
                 LastCheck = DateTimeOffset.UtcNow,
                 Available = newer ? latest.Version.ToString() : null,
-                HasManifest = newer && latest.HasManifest,
             };
             SavePreferences();
             Indicate(preferences.ShouldPrompt(Installed, latest.Version, false) ? latest.Version : null);
@@ -171,11 +170,7 @@ public partial class MainWindow
 
     private async Task ReviewAsync(Version version)
     {
-        var canInstall =
-            preferences.HasManifest
-            && UpdatePackage.PublicKey != null
-            && !installation.IsDevelopment
-            && File.Exists(installation.Updater);
+        var canInstall = !installation.IsDevelopment && File.Exists(installation.Updater);
         var choice = await AskUpdateAsync(this, version, canInstall);
         if (choice == UpdateChoice.Skip)
         {

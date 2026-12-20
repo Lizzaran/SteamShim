@@ -1,19 +1,7 @@
 using System.IO.Compression;
 using System.Security.Cryptography;
-using System.Text.Json;
-using System.Text.Json.Serialization;
 
 namespace SteamShim.Updates;
-
-internal sealed record UpdateManifest(
-    string Version,
-    long Size,
-    string Sha256,
-    Dictionary<string, string> Files
-);
-
-[JsonSerializable(typeof(UpdateManifest))]
-internal sealed partial class ManifestContext : JsonSerializerContext;
 
 internal sealed class UpdatePackage
 {
@@ -36,61 +24,30 @@ internal sealed class UpdatePackage
         Launcher,
     ];
 
-    internal static string? PublicKey { get; } = LoadPublicKey();
-    internal UpdateManifest Manifest { get; }
+    internal Version Version { get; }
+    internal IReadOnlyDictionary<string, string> Hashes { get; }
     internal IReadOnlyDictionary<string, byte[]> Files { get; }
 
-    private UpdatePackage(UpdateManifest manifest, Dictionary<string, byte[]> files)
-    {
-        Manifest = manifest;
-        Files = files;
-    }
-
-    private static string? LoadPublicKey()
-    {
-        using var stream = typeof(UpdatePackage).Assembly.GetManifestResourceStream(
-            "SteamShim.UpdateSigning.pub"
-        );
-        if (stream == null)
-            return null;
-        using var reader = new StreamReader(stream);
-        return reader.ReadToEnd();
-    }
-
-    internal static UpdateManifest Authenticate(
-        Release release,
-        byte[] json,
-        byte[] signature,
-        string? publicKey
+    private UpdatePackage(
+        Version version,
+        Dictionary<string, string> hashes,
+        Dictionary<string, byte[]> files
     )
     {
-        if (publicKey == null)
-            throw new InvalidDataException("This build has no release verification key.");
-        using var verifier = ECDsa.Create();
-        verifier.ImportFromPem(publicKey);
-        if (!verifier.VerifyData(json, signature, HashAlgorithmName.SHA256))
-            throw new InvalidDataException("The update signature is invalid.");
-        var manifest = JsonSerializer.Deserialize(json, ManifestContext.Default.UpdateManifest);
-        if (
-            manifest == null
-            || manifest.Version != release.Version.ToString()
-            || manifest.Size != release.Size
-            || manifest.Files == null
-            || manifest.Files.Count != Names.Length
-            || !Names.All(manifest.Files.ContainsKey)
-        )
-            throw new InvalidDataException("The signed manifest does not match this release.");
-        return manifest;
+        Version = version;
+        Hashes = hashes;
+        Files = files;
     }
 
     internal static string Hash(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
 
-    internal static UpdatePackage Verify(UpdateManifest manifest, byte[] archive)
+    internal static UpdatePackage Load(Release release, byte[] archive)
     {
-        if (archive.LongLength != manifest.Size || Hash(archive) != manifest.Sha256)
-            throw new InvalidDataException("The release ZIP failed verification.");
+        if (archive.LongLength != release.Size)
+            throw new InvalidDataException("The release ZIP has an unexpected size.");
         using var zip = new ZipArchive(new MemoryStream(archive, writable: false), ZipArchiveMode.Read);
         var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        var hashes = new Dictionary<string, string>(StringComparer.Ordinal);
         long total = 0;
         foreach (var entry in zip.Entries)
         {
@@ -105,12 +62,13 @@ internal sealed class UpdatePackage
             var bytes = new byte[(int)entry.Length];
             using var stream = entry.Open();
             stream.ReadExactly(bytes);
-            if (stream.ReadByte() != -1 || Hash(bytes) != manifest.Files[name])
+            if (stream.ReadByte() != -1)
                 throw new InvalidDataException($"Verification failed for {name}.");
             files.Add(name, bytes);
+            hashes.Add(name, Hash(bytes));
         }
         if (files.Count != Names.Length)
             throw new InvalidDataException("The update ZIP is incomplete.");
-        return new(manifest, files);
+        return new(release.Version, hashes, files);
     }
 }

@@ -4,13 +4,14 @@ All notable changes to SteamShim are documented in this file.
 
 ## [1.2.0] - 2026-12-20
 
-The desktop-only package contains the three Windows x64 apps. It can check for
-releases. Installation and repair require a signed, complete distribution.
+The release package contains the x64/x86 runtime, loaders, default INI and all three
+Windows x64 desktop apps. The Updater can download, install and repair releases from
+GitHub.
 
 ### Added
 
 - The standalone Updater displays GitHub release notes, installed and available
-  versions, and the download size. It verifies signed packages, repairs missing or
+  versions, and the download size. It verifies downloaded packages, repairs missing or
   damaged program files, and can restore an interrupted installation.
 - The Launcher checks for stable releases on startup. Choose **Update**, **Later**
   or **Skip this version**, or disable startup checks. Downloads require approval.
@@ -23,7 +24,7 @@ releases. Installation and repair require a signed, complete distribution.
 
 - Launcher, Configurator and Updater share a title bar layout. Dialogs use a
   simpler header, and the Updater has its own icon.
-- Release checks link to GitHub for manual installation when a signed update is
+- Release checks link to GitHub for manual installation when the Updater is
   unavailable. Per-game updates check for newer or edited files and require a new
   review if the file selection changes during confirmation.
 

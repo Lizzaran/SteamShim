@@ -110,17 +110,6 @@ try {
         $archive = Join-Path $release "SteamShim-$version-win.zip"
         $contents = Get-ChildItem -LiteralPath $release
         Compress-Archive -LiteralPath $contents.FullName -DestinationPath $archive
-        if ($apps.Count -eq 3) {
-            $key = $env:STEAMSHIM_UPDATE_KEY
-            if (!$key) { $key = Join-Path $env:LOCALAPPDATA 'SteamShim-Release/update-signing.pem' }
-            if ((Test-Path -LiteralPath (Join-Path $PSScriptRoot 'UpdateSigning.pub')) -and (Test-Path -LiteralPath $key -PathType Leaf)) {
-                & (Join-Path $PSScriptRoot 'Write-UpdateManifest.ps1') -Archive $archive -Version $version -KeyPath $key
-            } elseif ($env:STEAMSHIM_UPDATE_KEY) {
-                throw 'Missing update signing key or build/UpdateSigning.pub.'
-            } else {
-                Write-Warning 'Unsigned ZIP for manual installation only. Configure update signing before publishing.'
-            }
-        }
     }
 
     if (Test-Path -LiteralPath $destination) {

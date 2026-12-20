@@ -10,7 +10,7 @@ finished** to leave the launcher closed.
 
 The screenshot uses an example release. **Check again** refreshes the release details.
 The folder button opens the installation shown below the notes. When a release cannot be
-verified, the window explains why and hides the install controls.
+used, the window explains why and hides the install controls.
 
 ## Release notes
 
@@ -23,13 +23,12 @@ Choose **View on GitHub** to open that release with its original formatting and 
 
 - Read release notes, compare versions and check download sizes before updating.
 - Approve a download, postpone it or skip the release from the Launcher.
-- Verify signed packages, repair missing files and restore an interrupted update.
+- Verify downloaded packages, repair missing files and restore an interrupted update.
 - Refresh a single game folder from the Launcher while preserving its settings.
 - Get automatic App ID suggestions for unambiguous Steam Store results.
 
-SteamShim 1.1.0 predates the Updater. The 1.2.0 desktop-only ZIP can check releases
-and show their notes. Installing updates and repairing files require a complete
-installation with a verification key and a signed release.
+SteamShim 1.1.0 predates the Updater; the first upgrade is manual. After that, the
+Updater can install new releases and repair a complete installation.
 
 [Full changelog](../../CHANGELOG.md#120---2026-12-20)
 
@@ -89,31 +88,22 @@ template, and leaves other files alone. Managed games use that central runtime. 
 a standalone game, use [Update files… in the Launcher](../SteamShim.Launcher/README.md#update-one-game-folder)
 after updating the central installation.
 
-The updater checks a detached ECDSA P-256 signature over the exact manifest bytes before
-fetching the ZIP. It checks the archive length, SHA-256 digest, exact file set, sizes and
-individual SHA-256 hashes before installing anything. Files are replaced individually
-with same-volume backups. A failed operation rolls back. After an interruption, open the
-updater and choose **Restore files**. Recovery stops if a file no longer matches either
-recorded hash. Keep the hidden journal and backups until recovery succeeds.
+The updater downloads the release ZIP from GitHub and checks its size, exact file set and
+file sizes. It computes a SHA-256 hash for every file before installing anything. Files
+are replaced individually with same-volume backups. A failed operation rolls back. After
+an interruption, open the updater and choose **Restore files**. Recovery stops if a file
+no longer matches either recorded hash. Keep the hidden journal and backups until recovery
+succeeds. Updates do not require a signed package or a signing key.
 
 ## Publishing updates
 
-1. Before building the first updatable release, run `./build/New-UpdateSigningKey.ps1`
-   **once** on the publisher machine. Commit only the generated `build/UpdateSigning.pub`.
-   Restrict access to the private PEM at
-   `%LOCALAPPDATA%\SteamShim-Release\update-signing.pem` and back it up securely.
-   To use another location, supply `-KeyPath` and set `STEAMSHIM_UPDATE_KEY` to that absolute
-   path when packaging. Future releases need the same private key.
-2. Set `Version` in `Directory.Build.props` to a new stable `X.Y.Z`. Run
-   `./release.ps1 -Zip -Strict`. The desktop build embeds the public key. An unconfigured
-   build can make a ZIP for manual installation only. A key mismatch fails packaging.
-3. Create a GitHub release tagged `vX.Y.Z`. Upload all three files from `release/` before
-   marking it latest. They are `SteamShim-X.Y.Z-win.zip`, `SteamShim-X.Y.Z-win.json` and
-   `SteamShim-X.Y.Z-win.json.sig`. Keep the JSON bytes unchanged. The release description
-   supplies the notes shown in the updater.
+1. Set `Version` in `Directory.Build.props` to a new stable `X.Y.Z`. Run
+   `./release.ps1 -Zip -Strict`. This produces `release/SteamShim-X.Y.Z-win.zip`; no
+   signing key or manifest is needed.
+2. Create a GitHub release tagged `vX.Y.Z`, upload `SteamShim-X.Y.Z-win.zip`, and mark it
+   latest. The release description supplies the notes shown in the updater.
 
-Users of releases predating the updater need to extract the first signed version manually.
-An unsigned release or a build without a pinned public key supports checking only.
+Users of releases predating the Updater need to extract the first new release manually.
 
 ## Development
 
@@ -123,4 +113,4 @@ update or 2 for a check failure. `--ui-check` runs the offline window checks.
 The development `bundle\` layout and SDK apphost directories cannot be updated in place.
 
 Run `./test.ps1 -Quick` for the desktop suites, `./tests/Check-Build.ps1` for package assembly
-and signing, and `./tests/Check-Desktop.ps1 -SkipBenchmarks` after publishing all three apps.
+and `./tests/Check-Desktop.ps1 -SkipBenchmarks` after publishing all three apps.

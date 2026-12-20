@@ -70,7 +70,7 @@ The x64 Native, x64 Overlay and both loaders are mandatory. After publishing, th
 - The package copies the x64 loader, runtime DLLs, INI and optional apps to the root. The x86 loader becomes `x86/SteamShim.Loader.exe`. Both loaders are required; missing x86 runtime DLLs are optional unless `-Strict`.
 - `-Strict` also turns a failed desktop publish into an error. Without it, a desktop publish failure omits all three apps with a warning; `-SkipGui` always excludes them. No app from an older build is carried over.
 - `-Clean` publishes with a temporary `ArtifactsRoot` so bin and obj are fresh; it restores the caller's environment and removes that tree. It does not run generation or tests and leaves the regular compilation cache intact.
-- The previous `release/` is moved aside only after assembly succeeds and is restored if the move fails. Earlier failures leave it untouched and remove temporary folders. The ZIP is `release/SteamShim-<version>-win.zip`. [Configure update signing](../src/SteamShim.Updater/README.md#publishing-updates) to also produce the signed JSON manifest and detached signature.
+- The previous `release/` is moved aside only after assembly succeeds and is restored if the move fails. Earlier failures leave it untouched and remove temporary folders. The ZIP is `release/SteamShim-<version>-win.zip`; it is the only update asset required. [Publishing updates](../src/SteamShim.Updater/README.md#publishing-updates) covers the GitHub release.
 
 ### Full verification
 

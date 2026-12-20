@@ -164,8 +164,8 @@ shortcuts, secondary instances, development bundles or hidden window tests.
 Choose **Update** to authorize the displayed version. The [Updater](../SteamShim.Updater/README.md)
 downloads and verifies it before asking the launcher to close normally. **Later** keeps the
 header indicator. **Skip this version** suppresses automatic prompts for that release.
-If the release lacks a signed manifest or the build lacks a verification key, the
-notification links to GitHub for manual installation and hides the **Update** button.
+If the Updater is missing, the notification links to GitHub for manual installation and
+hides the **Update** button.
 The **Updates** menu opens the updater, checks manually even for skipped versions, or toggles
 startup checks. Preferences live in `%LOCALAPPDATA%\SteamShim\updates.json`.
 

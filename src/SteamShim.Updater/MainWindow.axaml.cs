@@ -134,10 +134,6 @@ public partial class MainWindow : Window
             var reason =
                 installation.IsDevelopment ? "Updates are disabled in development folders."
                 : latest.Version < installed ? "Your installation is newer than the latest stable release."
-                : !latest.HasManifest
-                    ? "This release has no signed package. Update and repair are unavailable."
-                : UpdatePackage.PublicKey == null
-                    ? "This build can check releases only. It has no verification key."
                 : null;
             if (reason != null)
                 SetStatus(reason);
@@ -237,7 +233,7 @@ public partial class MainWindow : Window
         {
             if (downloaded == null)
             {
-                Busy("Downloading and verifying…", "Checking the release signature…");
+                Busy("Downloading and verifying…", "Preparing the release package…");
                 Progress.Value = 0;
                 var progress = new Progress<double>(value =>
                 {
@@ -317,9 +313,7 @@ public partial class MainWindow : Window
 
     internal async Task<bool> VerifyWindowAsync()
     {
-        ShowRelease(
-            new(new Version(99, 0, 0), "### Highlights\n- **New** release for `Windows`.", 1048576, true)
-        );
+        ShowRelease(new(new Version(99, 0, 0), "### Highlights\n- **New** release for `Windows`.", 1048576));
         Ready(true);
         await Dispatcher.UIThread.InvokeAsync(UpdateLayout, DispatcherPriority.Background);
         var ok =
@@ -332,7 +326,7 @@ public partial class MainWindow : Window
             && Notes.Inlines.OfType<Run>().Any(r => r.Text == "Windows")
             && NotesScroll.Bounds.Height > 0
             && await DesktopSession.CheckLayoutAsync(this, new Size(580, 540), new Size(920, 840));
-        ShowRelease(new(installed, "Test repair", 1048576, true));
+        ShowRelease(new(installed, "Test repair", 1048576));
         ok &=
             (string?)ActionButton.Content == "Verify & repair"
             && !Progress.IsVisible

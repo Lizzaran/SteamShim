@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace SteamShim.Updates;
 
-internal sealed record Release(Version Version, string Notes, long Size, bool HasManifest)
+internal sealed record Release(Version Version, string Notes, long Size)
 {
     internal string Asset => $"SteamShim-{Version}-win";
 
@@ -50,12 +50,7 @@ internal sealed class GitHubReleases(HttpMessageHandler? handler = null) : IDisp
         var name = $"SteamShim-{version}-win";
         if (!assets.TryGetValue(name + ".zip", out var size) || size is <= 0 or > MaxArchive)
             throw new InvalidDataException($"The release has no supported {name}.zip package.");
-        return new(
-            version,
-            notes?.Trim() ?? "",
-            size,
-            assets.ContainsKey(name + ".json") && assets.ContainsKey(name + ".json.sig")
-        );
+        return new(version, notes?.Trim() ?? "", size);
     }
 
     internal async Task<UpdatePackage> DownloadAsync(
@@ -64,19 +59,14 @@ internal sealed class GitHubReleases(HttpMessageHandler? handler = null) : IDisp
         CancellationToken token
     )
     {
-        // Never follow a download URL supplied in release notes, a manifest or a launcher argument.
-        if (!release.HasManifest)
-            throw new InvalidDataException("This release has no signed update manifest.");
+        // Never follow a download URL supplied in release notes or a launcher argument.
         var url =
             $"https://github.com/Lizzaran/SteamShim/releases/download/v{release.Version}/{release.Asset}";
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
         limit.CancelAfter(TimeSpan.FromMinutes(10));
-        var json = await ReadAsync(url + ".json", 32 * 1024, limit.Token).ConfigureAwait(false);
-        var signature = await ReadAsync(url + ".json.sig", 256, limit.Token).ConfigureAwait(false);
-        var manifest = UpdatePackage.Authenticate(release, json, signature, UpdatePackage.PublicKey);
         var zip = await ReadAsync(url + ".zip", (int)release.Size, limit.Token, progress)
             .ConfigureAwait(false);
-        return UpdatePackage.Verify(manifest, zip);
+        return UpdatePackage.Load(release, zip);
     }
 
     private async Task<byte[]> ReadAsync(

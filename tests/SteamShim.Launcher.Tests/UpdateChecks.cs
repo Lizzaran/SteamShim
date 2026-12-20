@@ -1,7 +1,6 @@
 using System.IO.Compression;
 using System.IO.Pipes;
 using System.Net;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -24,8 +23,7 @@ public sealed partial class LauncherTests
                 {"tag_name":"{{tag}}","draft":false,"prerelease":{{(
                     preview ? "true" : "false"
                 )}},"body":"Changes",
-                "assets":[{"name":"unrelated.zip","size":10},{"name":"SteamShim-1.10.0-win.zip","size":500},
-                {"name":"SteamShim-1.10.0-win.json","size":120},{"name":"SteamShim-1.10.0-win.json.sig","size":64}]}
+                "assets":[{"name":"unrelated.zip","size":10},{"name":"SteamShim-1.10.0-win.zip","size":500}]}
                 """;
             return Task.FromResult(
                 new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json) }
@@ -45,10 +43,7 @@ public sealed partial class LauncherTests
             "discovery only requests the GitHub metadata"
         );
         Check(
-            release.Version > new Version(1, 9, 0)
-                && release.Notes == "Changes"
-                && release.Size == 500
-                && release.HasManifest,
+            release.Version > new Version(1, 9, 0) && release.Notes == "Changes" && release.Size == 500,
             "select the exact portable release asset with numeric version comparison"
         );
         foreach (
@@ -108,14 +103,13 @@ public sealed partial class LauncherTests
                 && !settings.ShouldPrompt(newer, installed, true),
             "no downgrade prompt"
         );
-        settings = settings with { LastCheck = now, Available = newer.ToString(), HasManifest = true };
+        settings = settings with { LastCheck = now, Available = newer.ToString() };
         settings.Save(path);
         settings = UpdatePreferences.Load(path);
         Check(
             !settings.Due(now.AddHours(11))
                 && settings.Due(now.AddHours(12))
-                && settings.Available == "1.2.0"
-                && settings.HasManifest,
+                && settings.Available == "1.2.0",
             "later retains the indicator and throttles startup checks"
         );
         (settings with { Skipped = "1.2.0" }).Save(path);
@@ -130,16 +124,16 @@ public sealed partial class LauncherTests
         Check(!UpdatePreferences.Load(path).Due(now.AddDays(1)), "disabled checks stay disabled");
     }
 
-    private static (UpdateManifest Manifest, byte[] Zip) CreateUpdate(string? extra = null)
+    private static byte[] CreateZip(string? extra = null, string? omit = null)
     {
-        var hashes = new Dictionary<string, string>();
         using var stream = new MemoryStream();
         using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
         {
             foreach (var name in UpdatePackage.Names)
             {
+                if (name == omit)
+                    continue;
                 var content = Encoding.UTF8.GetBytes("updated " + name);
-                hashes.Add(name, UpdatePackage.Hash(content));
                 using var output = zip.CreateEntry(name).Open();
                 output.Write(content);
             }
@@ -149,51 +143,90 @@ public sealed partial class LauncherTests
                 output.WriteByte(1);
             }
         }
-        var bytes = stream.ToArray();
-        return (new("1.2.0", bytes.Length, UpdatePackage.Hash(bytes), hashes), bytes);
+        return stream.ToArray();
     }
 
+    private static Release ReleaseFor(byte[] zip, string version = "1.2.0") =>
+        new(Version.Parse(version), "", zip.Length);
+
     [TestMethod]
-    public void SignedReleaseRejectsTamperingAndForeignFiles()
+    public void UpdatePackageRejectsTamperingAndForeignFiles()
     {
-        var (manifest, zip) = CreateUpdate();
-        var release = new Release(new Version(1, 2, 0), "", zip.Length, true);
-        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var pin = key.ExportSubjectPublicKeyInfoPem();
-        var json = JsonSerializer.SerializeToUtf8Bytes(manifest, ManifestContext.Default.UpdateManifest);
-        var sig = key.SignData(json, HashAlgorithmName.SHA256);
-        var verified = UpdatePackage.Authenticate(release, json, sig, pin);
-        Check(UpdatePackage.Verify(verified, zip).Files.Count == 10, "full signed package");
-        Throws<InvalidDataException>(
-            () => UpdatePackage.Authenticate(release, json, sig, null),
-            "missing trust key"
+        var zip = CreateZip();
+        var release = ReleaseFor(zip);
+        var package = UpdatePackage.Load(release, zip);
+        Check(
+            package.Version == release.Version && package.Files.Count == UpdatePackage.Names.Length,
+            "full package"
         );
         Throws<InvalidDataException>(
-            () => UpdatePackage.Authenticate(release with { Version = new Version(1, 2, 1) }, json, sig, pin),
-            "version substitution"
+            () => UpdatePackage.Load(release with { Size = zip.Length + 1 }, zip),
+            "wrong archive size"
         );
-        sig[0] ^= 1;
+        var truncated = zip[..^2];
         Throws<InvalidDataException>(
-            () => UpdatePackage.Authenticate(release, json, sig, pin),
-            "altered signature"
+            () => UpdatePackage.Load(ReleaseFor(truncated), truncated),
+            "truncated ZIP"
         );
-        zip[^1] ^= 1;
-        Throws<InvalidDataException>(() => UpdatePackage.Verify(manifest, zip), "altered ZIP");
+        var incomplete = CreateZip(omit: UpdatePackage.Launcher);
+        Throws<InvalidDataException>(
+            () => UpdatePackage.Load(ReleaseFor(incomplete), incomplete),
+            "incomplete ZIP"
+        );
         foreach (var extra in new[] { "../bad.exe", "game.ini", UpdatePackage.Launcher })
         {
-            var bad = CreateUpdate(extra);
+            var bad = CreateZip(extra);
             Throws<InvalidDataException>(
-                () => UpdatePackage.Verify(bad.Manifest, bad.Zip),
+                () => UpdatePackage.Load(ReleaseFor(bad), bad),
                 "unexpected or duplicate path"
             );
         }
     }
 
+    private sealed class AssetHandler(byte[] zip) : HttpMessageHandler
+    {
+        internal readonly List<Uri> Requests = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken token
+        )
+        {
+            Requests.Add(request.RequestUri!);
+            return Task.FromResult(
+                new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(zip) }
+            );
+        }
+    }
+
+    [TestMethod]
+    public async Task ReleaseDownloadNeedsOnlyTheZipAsset()
+    {
+        var zip = CreateZip();
+        var release = ReleaseFor(zip);
+        var handler = new AssetHandler(zip);
+        using var github = new GitHubReleases(handler);
+        var package = await github.DownloadAsync(release, new Progress<double>(), default);
+        Check(
+            package.Version == release.Version && package.Files.Count == UpdatePackage.Names.Length,
+            "download a complete package without a manifest or signature"
+        );
+        Check(
+            handler.Requests
+                is [
+                    {
+                        AbsoluteUri: "https://github.com/Lizzaran/SteamShim/releases/download/v1.2.0/SteamShim-1.2.0-win.zip"
+                    },
+                ],
+            "only the release ZIP is downloaded"
+        );
+    }
+
     [TestMethod]
     public void UpdatePreservesUserFilesAndRepairsProgramFiles()
     {
-        var (manifest, zip) = CreateUpdate();
-        var package = UpdatePackage.Verify(manifest, zip);
+        var zip = CreateZip();
+        var package = UpdatePackage.Load(ReleaseFor(zip), zip);
         var install = new Installation(root.FullName);
         var ini = Path.Combine(root.FullName, UpdatePackage.Ini);
         var foreign = Path.Combine(root.FullName, "another.exe");
@@ -231,8 +264,8 @@ public sealed partial class LauncherTests
     [TestMethod]
     public void UpdateRollsBackWhenAWriteFailsAfterReplacingFiles()
     {
-        var (manifest, zip) = CreateUpdate();
-        var package = UpdatePackage.Verify(manifest, zip);
+        var zip = CreateZip();
+        var package = UpdatePackage.Load(ReleaseFor(zip), zip);
         var install = new Installation(root.FullName);
         var loader = Path.Combine(root.FullName, "SteamShim.Loader.exe");
         var obstruction = Path.Combine(root.FullName, "x86");
@@ -252,13 +285,13 @@ public sealed partial class LauncherTests
     [TestMethod]
     public void UpdateCannotOverwriteDevelopmentBundles()
     {
-        var (manifest, zip) = CreateUpdate();
+        var zip = CreateZip();
         var install = new Installation(root.FullName);
         var bundle = root.CreateSubdirectory("bundle");
         File.WriteAllText(Path.Combine(bundle.FullName, "SteamShim.Loader.exe"), "dev");
         Check(install.IsDevelopment, "recognize development layout");
         Throws<IOException>(
-            () => install.Install(UpdatePackage.Verify(manifest, zip), new Version(1, 1, 0)),
+            () => install.Install(UpdatePackage.Load(ReleaseFor(zip), zip), new Version(1, 1, 0)),
             "no flat install over development build"
         );
         Check(!File.Exists(install.Launcher) && !install.Interrupted, "no development files changed");
