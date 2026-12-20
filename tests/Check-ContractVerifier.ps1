@@ -79,6 +79,9 @@ try {
         Invoke-VerifierCheck @('--verify', $other, $sample, $work) 1 'Demo.Methods\[0\]'
     }
     if (Get-ChildItem -LiteralPath $work -Filter '.edit-*' -Force) { throw 'Temporary files were left behind.' }
+    # The negative checks above intentionally leave a non-zero native exit code.
+    # Clear it so the successful script isn't reported as a failed CI step.
+    $global:LASTEXITCODE = 0
     Write-Output 'ContractVerifier checks passed.'
 } finally {
     $env:STEAMSHIM_CAPTURE_CONTRACTS = $previous
