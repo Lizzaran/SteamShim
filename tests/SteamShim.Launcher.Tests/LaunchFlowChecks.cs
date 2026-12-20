@@ -560,7 +560,7 @@ public sealed partial class LauncherTests
         // A child that writes far more than an OS pipe holds must still
         // finish while its output is captured: the asynchronous pump keeps
         // the pipe from filling up and blocking the child - the probe's
-        // 25-second window depends on this for chatty loaders.
+        // window depends on this for chatty loaders.
         var start = new ProcessStartInfo
         {
             FileName = Path.Combine(Environment.SystemDirectory, "cmd.exe"),

@@ -436,7 +436,7 @@
                                     TextWrapping="Wrap"
                                 />
                                 <Button
-                                    Content="Test launch (25 s)"
+                                    Content="{Binding TestLaunchLabel}"
                                     Command="{Binding TestLaunchCommand}"
                                     IsEnabled="{Binding CanTest}"
                                 />

@@ -12,7 +12,6 @@ namespace SteamShim.Launcher.ViewModels;
 /// </summary>
 public sealed class AddGameViewModel : ObservableObject, IDisposable
 {
-    private const int ProbeSeconds = 25;
     private readonly SteamCatalog catalog;
     private readonly CancellationTokenSource lifetime = new();
     private string folder = "";
@@ -54,6 +53,7 @@ public sealed class AddGameViewModel : ObservableObject, IDisposable
     public string DlcSource =>
         TryParseAppId(out var id) ? $"Steam App ID {id}" : "Enter an App ID in Game details.";
     public bool CanTest => CanAdd;
+    public string TestLaunchLabel => $"Test launch ({GameAutoConfig.DefaultProbeSeconds} s)";
     public string EngineName => engineName;
     public string EngineLabel =>
         EngineName switch
@@ -364,14 +364,14 @@ public sealed class AddGameViewModel : ObservableObject, IDisposable
 
         Busy = true;
         ProbeEvidence.Clear();
-        Status = "Test launch running (up to 25 s). The game may remain open.";
+        Status =
+            $"Test launch running (up to {GameAutoConfig.DefaultProbeSeconds} s). The game may remain open.";
         try
         {
             var result = await GameAutoConfig.TestLaunchAsync(
                 record,
                 GameRunner.DefaultBundleFolder(),
-                ProbeSeconds,
-                lifetime.Token
+                cancel: lifetime.Token
             );
             if (disposed)
                 return;

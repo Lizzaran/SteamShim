@@ -351,11 +351,10 @@ if (flags.Contains("--probe") && probePlan is not null)
     var iniExisted = File.Exists(bundleIni);
     var iniBefore = iniExisted ? File.ReadAllBytes(bundleIni) : null;
     Console.WriteLine();
-    Console.WriteLine($"Live probe: {probePlan.Record.Title} via SteamShim.Loader ( 25 s ) …");
-    var probe = GameAutoConfig
-        .TestLaunchAsync(probePlan.Record, bundle, seconds: 25)
-        .GetAwaiter()
-        .GetResult();
+    Console.WriteLine(
+        $"Live probe: {probePlan.Record.Title} via SteamShim.Loader ( {GameAutoConfig.DefaultProbeSeconds} s ) …"
+    );
+    var probe = GameAutoConfig.TestLaunchAsync(probePlan.Record, bundle).GetAwaiter().GetResult();
     foreach (var line in probe.Evidence)
     {
         Console.WriteLine($"      - {line}");

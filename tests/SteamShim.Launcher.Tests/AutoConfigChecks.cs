@@ -309,6 +309,16 @@ public sealed partial class LauncherTests
     }
 
     [TestMethod]
+    public void AutoConfigProbeUsesThirtySecondBudget()
+    {
+        using var wizard = new AddGameViewModel();
+        Check(
+            GameAutoConfig.DefaultProbeSeconds == 30 && wizard.TestLaunchLabel == "Test launch (30 s)",
+            "the live probe budget and wizard button both show 30 seconds"
+        );
+    }
+
+    [TestMethod]
     public void AutoConfigSuppressedTraceFallsBackToLoaderAndLiveness()
     {
         var running = GameAutoConfig.EvaluateSuppressedTrace(true, false, 0, "Game");

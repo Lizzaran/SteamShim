@@ -74,7 +74,7 @@ receipts, keeping modified or foreign files.
 and reads an existing `SteamShim.ini` or `steam_appid.txt`. `GameAutoConfig.Analyze` derives the
 executable, suggested title, engine, App ID and notes; the add-game window shows these, loads any
 existing DLC list, fetches DLC through `SteamCatalog`, and offers **Test launch**: a real loader run
-of up to 25 seconds that saves no library entry and may leave the game open. Adding validates the
+of up to 30 seconds that saves no library entry and may leave the game open. Adding validates the
 record and uses the same library writer. Dropping folders or pressing `Ctrl+O` selects a game that
 is already present instead of duplicating it. `ProfileIndex` supplies cached, content-checked
 profile details for cards and background searches of standalone INIs.

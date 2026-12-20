@@ -37,7 +37,11 @@ public sealed record ProbeResult(bool Passed, IReadOnlyList<string> Evidence)
 /// </summary>
 public static class GameAutoConfig
 {
-    private const int DefaultProbeSeconds = 25;
+    /// <summary>
+    /// Maximum duration of the live test launch. The wizard displays this same
+    /// budget so the displayed value and the actual wait cannot drift apart.
+    /// </summary>
+    public const int DefaultProbeSeconds = 30;
 
     public static AutoConfigPlan Analyze(string folder, string? preferredExe = null) =>
         Analyze(folder, preferredExe, null);
