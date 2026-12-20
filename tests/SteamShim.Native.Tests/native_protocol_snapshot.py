@@ -77,7 +77,10 @@ types = {
     "float": c.c_float,
 }
 operations = []
-for method in generate.METHODS:
+# The protocol snapshot pins the current audited Inventory003/UGC021 surface.
+# Historical catalog versions share slot numbers with different signatures and
+# must not be invoked against these instances.
+for method in generate.BASE_METHODS:
     domain = (
         "Inventory"
         if method["interface"].startswith("ISteamInventory")

@@ -61,9 +61,10 @@ client:
 cl /nologo /std:c++17 /Zs /I"<SDK>\public\steam" tests\SteamShim.Native.Tests\callback_layout.cpp
 ```
 
-`generator_evidence_checks.py` and the import, snapshot, struct-layout and ABI-history
-checks run in the full pipeline. They validate generated catalog evidence against the
-current SDK manifest and catalog data; see the [tools guide](../tools/README.md#abi-evidence-and-sdk-import).
+`generator_evidence_checks.py`, `partner_sdk_checks.py`, and the import, snapshot,
+struct-layout and ABI-history checks run in the full pipeline. They validate generated
+catalog evidence against the current SDK manifest and catalog data, and the partner cache
+tooling against offline archive fixtures; see the [tools guide](../tools/README.md#abi-evidence-and-sdk-import).
 They do not replace runtime tests with a live client.
 
 Native tests have deliberate limits. The inventory result-ID check does not verify the

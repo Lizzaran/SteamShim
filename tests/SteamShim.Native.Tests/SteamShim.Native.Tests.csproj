@@ -10,5 +10,10 @@
             Link="interface-tables.json"
             CopyToOutputDirectory="PreserveNewest"
         />
+        <Content
+            Include="../../build/metadata/imported-methods.json"
+            Link="imported-methods.json"
+            CopyToOutputDirectory="PreserveNewest"
+        />
     </ItemGroup>
 </Project>

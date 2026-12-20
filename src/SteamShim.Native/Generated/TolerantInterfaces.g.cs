@@ -24,6 +24,80 @@ public static unsafe partial class Native
             ("ISteamUser023", 3) => true,
             ("ISteamUser023", 10) => true,
             ("ISteamUtils011", 33) => true,
+            ("ISteamApps006", 20) => true,
+            ("ISteamApps007", 20) => true,
+            ("ISteamApps008", 20) => true,
+            ("ISteamFriends003", 4) => true,
+            ("ISteamFriends003", 13) => true,
+            ("ISteamFriends003", 16) => true,
+            ("ISteamFriends004", 4) => true,
+            ("ISteamFriends004", 13) => true,
+            ("ISteamFriends004", 16) => true,
+            ("ISteamFriends005", 4) => true,
+            ("ISteamFriends005", 13) => true,
+            ("ISteamFriends005", 16) => true,
+            ("ISteamFriends006", 4) => true,
+            ("ISteamFriends006", 13) => true,
+            ("ISteamFriends006", 17) => true,
+            ("ISteamFriends007", 4) => true,
+            ("ISteamFriends007", 12) => true,
+            ("ISteamFriends007", 16) => true,
+            ("ISteamFriends008", 4) => true,
+            ("ISteamFriends008", 12) => true,
+            ("ISteamFriends008", 16) => true,
+            ("ISteamFriends008", 30) => true,
+            ("ISteamFriends008", 32) => true,
+            ("ISteamFriends009", 4) => true,
+            ("ISteamFriends009", 12) => true,
+            ("ISteamFriends009", 16) => true,
+            ("ISteamFriends009", 30) => true,
+            ("ISteamFriends009", 32) => true,
+            ("ISteamFriends009", 41) => true,
+            ("ISteamFriends011", 4) => true,
+            ("ISteamFriends011", 12) => true,
+            ("ISteamFriends011", 18) => true,
+            ("ISteamFriends011", 32) => true,
+            ("ISteamFriends011", 34) => true,
+            ("ISteamFriends011", 44) => true,
+            ("ISteamFriends011", 50) => true,
+            ("ISteamFriends013", 4) => true,
+            ("ISteamFriends013", 12) => true,
+            ("ISteamFriends013", 18) => true,
+            ("ISteamFriends013", 32) => true,
+            ("ISteamFriends013", 34) => true,
+            ("ISteamFriends013", 44) => true,
+            ("ISteamFriends013", 50) => true,
+            ("ISteamFriends014", 4) => true,
+            ("ISteamFriends014", 13) => true,
+            ("ISteamFriends014", 19) => true,
+            ("ISteamFriends014", 33) => true,
+            ("ISteamFriends014", 35) => true,
+            ("ISteamFriends014", 45) => true,
+            ("ISteamFriends014", 51) => true,
+            ("ISteamFriends015", 4) => true,
+            ("ISteamFriends015", 19) => true,
+            ("ISteamFriends015", 25) => true,
+            ("ISteamFriends015", 39) => true,
+            ("ISteamFriends015", 41) => true,
+            ("ISteamFriends015", 51) => true,
+            ("ISteamFriends015", 57) => true,
+            ("ISteamFriends017", 4) => true,
+            ("ISteamFriends017", 19) => true,
+            ("ISteamFriends017", 25) => true,
+            ("ISteamFriends017", 39) => true,
+            ("ISteamFriends017", 41) => true,
+            ("ISteamFriends017", 51) => true,
+            ("ISteamFriends017", 57) => true,
+            ("ISteamUser016", 10) => true,
+            ("ISteamUser017", 10) => true,
+            ("ISteamUser018", 10) => true,
+            ("ISteamUser019", 10) => true,
+            ("ISteamUser020", 10) => true,
+            ("ISteamUser021", 3) => true,
+            ("ISteamUser021", 10) => true,
+            ("ISteamUser022", 3) => true,
+            ("ISteamUser022", 10) => true,
+            ("ISteamUtils010", 35) => true,
             _ => false,
         };
 
@@ -220,6 +294,1264 @@ public static unsafe partial class Native
                     nint,
                     byte>)
                     &ISteamUtils011_ShowFloatingGamepadTextInput_Tolerant,
+            ("ISteamApps006", 20) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamApps006_GetAppOwner_Tolerant,
+            ("ISteamApps007", 20) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamApps007_GetAppOwner_Tolerant,
+            ("ISteamApps008", 20) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamApps008_GetAppOwner_Tolerant,
+            ("ISteamFriends003", 4) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends003_GetFriendByIndex_Tolerant,
+            ("ISteamFriends003", 13) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends003_GetClanByIndex_Tolerant,
+            ("ISteamFriends003", 16) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends003_GetFriendFromSourceByIndex_Tolerant,
+            ("ISteamFriends004", 4) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends004_GetFriendByIndex_Tolerant,
+            ("ISteamFriends004", 13) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends004_GetClanByIndex_Tolerant,
+            ("ISteamFriends004", 16) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends004_GetFriendFromSourceByIndex_Tolerant,
+            ("ISteamFriends005", 4) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends005_GetFriendByIndex_Tolerant,
+            ("ISteamFriends005", 13) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends005_GetClanByIndex_Tolerant,
+            ("ISteamFriends005", 16) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends005_GetFriendFromSourceByIndex_Tolerant,
+            ("ISteamFriends006", 4) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends006_GetFriendByIndex_Tolerant,
+            ("ISteamFriends006", 13) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends006_GetClanByIndex_Tolerant,
+            ("ISteamFriends006", 17) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends006_GetFriendFromSourceByIndex_Tolerant,
+            ("ISteamFriends007", 4) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends007_GetFriendByIndex_Tolerant,
+            ("ISteamFriends007", 12) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends007_GetClanByIndex_Tolerant,
+            ("ISteamFriends007", 16) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends007_GetFriendFromSourceByIndex_Tolerant,
+            ("ISteamFriends008", 4) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends008_GetFriendByIndex_Tolerant,
+            ("ISteamFriends008", 12) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends008_GetClanByIndex_Tolerant,
+            ("ISteamFriends008", 16) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends008_GetFriendFromSourceByIndex_Tolerant,
+            ("ISteamFriends008", 30) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends008_GetClanOwner_Tolerant,
+            ("ISteamFriends008", 32) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends008_GetClanOfficerByIndex_Tolerant,
+            ("ISteamFriends009", 4) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends009_GetFriendByIndex_Tolerant,
+            ("ISteamFriends009", 12) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends009_GetClanByIndex_Tolerant,
+            ("ISteamFriends009", 16) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends009_GetFriendFromSourceByIndex_Tolerant,
+            ("ISteamFriends009", 30) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends009_GetClanOwner_Tolerant,
+            ("ISteamFriends009", 32) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends009_GetClanOfficerByIndex_Tolerant,
+            ("ISteamFriends009", 41) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends009_GetCoplayFriend_Tolerant,
+            ("ISteamFriends011", 4) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends011_GetFriendByIndex_Tolerant,
+            ("ISteamFriends011", 12) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends011_GetClanByIndex_Tolerant,
+            ("ISteamFriends011", 18) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends011_GetFriendFromSourceByIndex_Tolerant,
+            ("ISteamFriends011", 32) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends011_GetClanOwner_Tolerant,
+            ("ISteamFriends011", 34) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends011_GetClanOfficerByIndex_Tolerant,
+            ("ISteamFriends011", 44) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends011_GetCoplayFriend_Tolerant,
+            ("ISteamFriends011", 50) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends011_GetChatMemberByIndex_Tolerant,
+            ("ISteamFriends013", 4) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends013_GetFriendByIndex_Tolerant,
+            ("ISteamFriends013", 12) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends013_GetClanByIndex_Tolerant,
+            ("ISteamFriends013", 18) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends013_GetFriendFromSourceByIndex_Tolerant,
+            ("ISteamFriends013", 32) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends013_GetClanOwner_Tolerant,
+            ("ISteamFriends013", 34) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends013_GetClanOfficerByIndex_Tolerant,
+            ("ISteamFriends013", 44) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends013_GetCoplayFriend_Tolerant,
+            ("ISteamFriends013", 50) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends013_GetChatMemberByIndex_Tolerant,
+            ("ISteamFriends014", 4) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends014_GetFriendByIndex_Tolerant,
+            ("ISteamFriends014", 13) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends014_GetClanByIndex_Tolerant,
+            ("ISteamFriends014", 19) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends014_GetFriendFromSourceByIndex_Tolerant,
+            ("ISteamFriends014", 33) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends014_GetClanOwner_Tolerant,
+            ("ISteamFriends014", 35) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends014_GetClanOfficerByIndex_Tolerant,
+            ("ISteamFriends014", 45) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends014_GetCoplayFriend_Tolerant,
+            ("ISteamFriends014", 51) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends014_GetChatMemberByIndex_Tolerant,
+            ("ISteamFriends015", 4) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends015_GetFriendByIndex_Tolerant,
+            ("ISteamFriends015", 19) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends015_GetClanByIndex_Tolerant,
+            ("ISteamFriends015", 25) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends015_GetFriendFromSourceByIndex_Tolerant,
+            ("ISteamFriends015", 39) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends015_GetClanOwner_Tolerant,
+            ("ISteamFriends015", 41) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends015_GetClanOfficerByIndex_Tolerant,
+            ("ISteamFriends015", 51) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends015_GetCoplayFriend_Tolerant,
+            ("ISteamFriends015", 57) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends015_GetChatMemberByIndex_Tolerant,
+            ("ISteamFriends017", 4) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends017_GetFriendByIndex_Tolerant,
+            ("ISteamFriends017", 19) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends017_GetClanByIndex_Tolerant,
+            ("ISteamFriends017", 25) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends017_GetFriendFromSourceByIndex_Tolerant,
+            ("ISteamFriends017", 39) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends017_GetClanOwner_Tolerant,
+            ("ISteamFriends017", 41) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends017_GetClanOfficerByIndex_Tolerant,
+            ("ISteamFriends017", 51) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends017_GetCoplayFriend_Tolerant,
+            ("ISteamFriends017", 57) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)
+                    &ISteamFriends017_GetChatMemberByIndex_Tolerant,
+            ("ISteamUser016", 10) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    int>)
+                    &ISteamUser016_GetVoice_Tolerant,
+            ("ISteamUser017", 10) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    int>)
+                    &ISteamUser017_GetVoice_Tolerant,
+            ("ISteamUser018", 10) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    int>)
+                    &ISteamUser018_GetVoice_Tolerant,
+            ("ISteamUser019", 10) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    int>)
+                    &ISteamUser019_GetVoice_Tolerant,
+            ("ISteamUser020", 10) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    int>)
+                    &ISteamUser020_GetVoice_Tolerant,
+            ("ISteamUser021", 3) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    int>)
+                    &ISteamUser021_InitiateGameConnection_DEPRECATED_Tolerant,
+            ("ISteamUser021", 10) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    int>)
+                    &ISteamUser021_GetVoice_Tolerant,
+            ("ISteamUser022", 3) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    int>)
+                    &ISteamUser022_InitiateGameConnection_DEPRECATED_Tolerant,
+            ("ISteamUser022", 10) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    int>)
+                    &ISteamUser022_GetVoice_Tolerant,
+            ("ISteamUtils010", 35) => (nint)
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    byte>)
+                    &ISteamUtils010_ShowFloatingGamepadTextInput_Tolerant,
             _ => 0,
         };
 
@@ -709,6 +2041,3336 @@ public static unsafe partial class Native
                     nint,
                     nint,
                     byte>)GetOriginalMethodMapped(self, 33)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamApps006_GetAppOwner_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamApps006_GetAppOwner_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 20)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamApps007_GetAppOwner_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamApps007_GetAppOwner_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 20)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamApps008_GetAppOwner_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamApps008_GetAppOwner_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 20)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends003_GetFriendByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends003_GetFriendByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 4)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends003_GetClanByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends003_GetClanByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 13)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends003_GetFriendFromSourceByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends003_GetFriendFromSourceByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 16)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends004_GetFriendByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends004_GetFriendByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 4)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends004_GetClanByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends004_GetClanByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 13)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends004_GetFriendFromSourceByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends004_GetFriendFromSourceByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 16)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends005_GetFriendByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends005_GetFriendByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 4)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends005_GetClanByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends005_GetClanByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 13)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends005_GetFriendFromSourceByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends005_GetFriendFromSourceByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 16)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends006_GetFriendByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends006_GetFriendByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 4)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends006_GetClanByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends006_GetClanByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 13)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends006_GetFriendFromSourceByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends006_GetFriendFromSourceByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 17)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends007_GetFriendByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends007_GetFriendByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 4)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends007_GetClanByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends007_GetClanByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 12)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends007_GetFriendFromSourceByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends007_GetFriendFromSourceByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 16)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends008_GetFriendByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends008_GetFriendByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 4)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends008_GetClanByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends008_GetClanByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 12)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends008_GetFriendFromSourceByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends008_GetFriendFromSourceByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 16)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends008_GetClanOwner_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends008_GetClanOwner_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 30)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends008_GetClanOfficerByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends008_GetClanOfficerByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 32)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends009_GetFriendByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends009_GetFriendByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 4)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends009_GetClanByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends009_GetClanByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 12)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends009_GetFriendFromSourceByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends009_GetFriendFromSourceByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 16)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends009_GetClanOwner_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends009_GetClanOwner_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 30)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends009_GetClanOfficerByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends009_GetClanOfficerByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 32)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends009_GetCoplayFriend_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends009_GetCoplayFriend_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 41)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends011_GetFriendByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends011_GetFriendByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 4)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends011_GetClanByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends011_GetClanByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 12)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends011_GetFriendFromSourceByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends011_GetFriendFromSourceByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 18)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends011_GetClanOwner_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends011_GetClanOwner_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 32)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends011_GetClanOfficerByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends011_GetClanOfficerByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 34)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends011_GetCoplayFriend_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends011_GetCoplayFriend_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 44)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends011_GetChatMemberByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends011_GetChatMemberByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 50)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends013_GetFriendByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends013_GetFriendByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 4)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends013_GetClanByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends013_GetClanByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 12)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends013_GetFriendFromSourceByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends013_GetFriendFromSourceByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 18)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends013_GetClanOwner_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends013_GetClanOwner_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 32)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends013_GetClanOfficerByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends013_GetClanOfficerByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 34)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends013_GetCoplayFriend_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends013_GetCoplayFriend_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 44)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends013_GetChatMemberByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends013_GetChatMemberByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 50)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends014_GetFriendByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends014_GetFriendByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 4)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends014_GetClanByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends014_GetClanByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 13)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends014_GetFriendFromSourceByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends014_GetFriendFromSourceByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 19)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends014_GetClanOwner_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends014_GetClanOwner_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 33)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends014_GetClanOfficerByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends014_GetClanOfficerByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 35)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends014_GetCoplayFriend_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends014_GetCoplayFriend_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 45)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends014_GetChatMemberByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends014_GetChatMemberByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 51)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends015_GetFriendByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends015_GetFriendByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 4)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends015_GetClanByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends015_GetClanByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 19)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends015_GetFriendFromSourceByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends015_GetFriendFromSourceByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 25)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends015_GetClanOwner_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends015_GetClanOwner_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 39)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends015_GetClanOfficerByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends015_GetClanOfficerByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 41)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends015_GetCoplayFriend_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends015_GetCoplayFriend_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 51)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends015_GetChatMemberByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends015_GetChatMemberByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 57)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends017_GetFriendByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends017_GetFriendByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 4)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends017_GetClanByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends017_GetClanByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 19)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends017_GetFriendFromSourceByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends017_GetFriendFromSourceByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 25)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends017_GetClanOwner_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends017_GetClanOwner_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 39)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends017_GetClanOfficerByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends017_GetClanOfficerByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 41)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends017_GetCoplayFriend_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends017_GetCoplayFriend_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 51)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint ISteamFriends017_GetChatMemberByIndex_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamFriends017_GetChatMemberByIndex_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint>)GetOriginalMethodMapped(self, 57)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int ISteamUser016_GetVoice_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamUser016_GetVoice_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    int>)GetOriginalMethodMapped(self, 10)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int ISteamUser017_GetVoice_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamUser017_GetVoice_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    int>)GetOriginalMethodMapped(self, 10)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int ISteamUser018_GetVoice_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamUser018_GetVoice_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    int>)GetOriginalMethodMapped(self, 10)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int ISteamUser019_GetVoice_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamUser019_GetVoice_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    int>)GetOriginalMethodMapped(self, 10)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int ISteamUser020_GetVoice_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamUser020_GetVoice_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    int>)GetOriginalMethodMapped(self, 10)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int ISteamUser021_InitiateGameConnection_DEPRECATED_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamUser021_InitiateGameConnection_DEPRECATED_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    int>)GetOriginalMethodMapped(self, 3)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int ISteamUser021_GetVoice_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamUser021_GetVoice_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    int>)GetOriginalMethodMapped(self, 10)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int ISteamUser022_InitiateGameConnection_DEPRECATED_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamUser022_InitiateGameConnection_DEPRECATED_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    int>)GetOriginalMethodMapped(self, 3)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int ISteamUser022_GetVoice_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamUser022_GetVoice_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    int>)GetOriginalMethodMapped(self, 10)
+            )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static byte ISteamUtils010_ShowFloatingGamepadTextInput_Tolerant(
+        nint self,
+        nint a0,
+        nint a1,
+        nint a2,
+        nint a3,
+        nint a4,
+        nint a5,
+        nint a6,
+        nint a7,
+        nint a8,
+        nint a9,
+        nint a10,
+        nint a11
+    )
+    {
+        TraceCall("ISteamUtils010_ShowFloatingGamepadTextInput_Tolerant");
+        try
+        {
+            return (
+                (delegate* unmanaged[Cdecl]<
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    byte>)GetOriginalMethodMapped(self, 35)
             )(GetOriginalInterface(self), a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
         }
         catch (Exception error)

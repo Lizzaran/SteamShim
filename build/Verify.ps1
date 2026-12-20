@@ -59,6 +59,7 @@ try {
         Invoke-Checked python @((Join-Path $taskRoot 'tests\SteamShim.Native.Tests\struct_layout_checks.py'))
         Invoke-Checked python @((Join-Path $taskRoot 'tests\SteamShim.Native.Tests\snapshot_register_checks.py'))
         Invoke-Checked python @((Join-Path $taskRoot 'tests\SteamShim.Native.Tests\generator_evidence_checks.py'))
+        Invoke-Checked python @((Join-Path $taskRoot 'tests\SteamShim.Native.Tests\partner_sdk_checks.py'))
     }
     Invoke-BuildStep 'Solution build and managed checks' {
         Invoke-Checked $DotNetExecutable (@('build',$solution,'-c',$Configuration,'--no-restore','--nologo','-m') + $buildProperties)

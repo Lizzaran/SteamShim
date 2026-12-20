@@ -11,6 +11,7 @@
 [Launcher](src/SteamShim.Launcher/README.md) ·
 [Configurator](src/SteamShim.Configurator/README.md) ·
 [Demo](src/SteamShim.Demo/README.md) ·
+[Changelog](CHANGELOG.md) ·
 [Build](#build) ·
 [Report Issue](https://github.com/Lizzaran/SteamShim/issues/new)
 
@@ -163,6 +164,7 @@ guide lists every path.
 | `./steam.ps1 demo` | Build, sign and verify the x64/x86 Solar Run packages. |
 | `./steam.ps1 generate` | Regenerate Native interface sources from the checked-in metadata and format the tree. |
 | `./steam.ps1 import -SdkDirectory <dir> -Label <label>` | Import a local Steamworks SDK snapshot through catalog, evidence and generation. |
+| `./steam.ps1 partner [-Version <label>...] [-SkipTest]` | Import cached Steamworks partner SDK history into the catalog, ABI evidence and generated tables. |
 
 A development build leaves `release/` alone. A release is assembled beside the current
 one and replaces it only after distribution publishing and PE architecture checks
@@ -223,6 +225,15 @@ Interface catalog and ABI evidence changes use the import workflow, and PE final
 hides contract export names while pinning ordinals. The [tools guide](tools/README.md)
 explains those inputs and commands; the [build guide](build/README.md) puts them in the
 pipeline order.
+
+[partner-releases.json](build/metadata/partner-releases.json) is the archive lockfile for
+the Steamworks SDK releases offered on Valve's partner download page. The
+[partner-sdk tool](tools/README.md#partner-sdk-archives) inventories, verifies, extracts
+and hashes those archives without storing credentials. `imported-methods.json` and the
+historical snapshots in [sdk-sources.json](build/metadata/sdk-sources.json) are generated
+from them. The catalog currently covers every public header version of the ten tracked
+families except the obsolete by-value `ISteamRemoteStorage005` ABI; unknown or future
+versions continue through the runtime's dynamic table path.
 
 Live checks and third-party game compatibility runs use a real Steam installation. Keep
 machine-specific paths, logs, packages and test game assets out of version control.

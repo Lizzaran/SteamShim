@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Import new interface versions from an SDK header directory.
+"""Import interface versions from an SDK header directory.
 
 Vtable slots are derived from the header declaration order ( MSVC reverses
 same-name overload groups ). For every method whose normalized C++ signature
@@ -8,7 +8,11 @@ version ), that handler is reused by stable name and signature. New methods
 without an audited handler are emitted as direct forwarders; they never inherit
 semantics from a merely similar method name. New families are reported but not
 imported by default because the runtime already passes unknown families
-through unchanged.
+through unchanged. ``--include-history`` also admits older, still missing
+interface versions (otherwise covered only by the runtime's dynamic tables),
+so an archived SDK series can fill the historical catalog. Versions whose
+declarations cannot be classified are left to the dynamic tables and reported
+instead of producing an unsafe partial vtable.
 
 The result is written to build/metadata/imported-methods.json, separate from
 the hand-audited base catalog.
@@ -136,6 +140,7 @@ def merge_import(
     parsed,
     label,
     include_new_families=False,
+    include_history=False,
 ):
     """Merge one parsed SDK snapshot into an imported catalog document."""
     base_ids = {method["interface"] for method in base_methods}
@@ -175,7 +180,24 @@ def merge_import(
                 }
             )
             continue
-        if interface_id not in existing_ids and entry["versionNumber"] <= highest_known(family):
+        unclassified = [
+            method for method in entry["methods"] if "parseError" in method
+        ]
+        if unclassified and include_history:
+            observations.append(
+                {
+                    "label": label,
+                    "interface": interface_id,
+                    "reason": "unclassified_methods_not_imported",
+                    "methods": [method["name"] for method in unclassified],
+                }
+            )
+            continue
+        if (
+            not include_history
+            and interface_id not in existing_ids
+            and entry["versionNumber"] <= highest_known(family)
+        ):
             observations.append(
                 {
                     "label": label,
@@ -289,11 +311,34 @@ def main(argv=None):
         action="store_true",
         help="Also emit direct-forwarder catalog entries for previously unknown families",
     )
+    parser.add_argument(
+        "--include-history",
+        action="store_true",
+        help=(
+            "Also emit missing interface versions older than the newest known "
+            "version of a family; versions with unclassified declarations are "
+            "reported and left to the runtime's dynamic tables"
+        ),
+    )
+    parser.add_argument(
+        "--baseline-only",
+        action="store_true",
+        help=(
+            "Parse only headers named by the tracked baseline in "
+            "build/metadata/sdk-sources.json; older SDKs may omit some of them"
+        ),
+    )
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
 
     label = args.label or args.sdk.name
-    headers = discover_headers(args.sdk)
+    if args.baseline_only:
+        manifest = steam_sources.load_manifest(
+            steam_catalog.ROOT / "build/metadata/sdk-sources.json"
+        )
+        headers = steam_sources.present_headers(args.sdk, manifest["headers"])
+    else:
+        headers = discover_headers(args.sdk)
     if not headers:
         raise SystemExit(f"{args.sdk}: no isteam*.h headers found")
 
@@ -311,6 +356,7 @@ def main(argv=None):
         parsed=parsed,
         label=label,
         include_new_families=args.include_new_families,
+        include_history=args.include_history,
     )
     if not args.dry_run:
         args.output.parent.mkdir(parents=True, exist_ok=True)

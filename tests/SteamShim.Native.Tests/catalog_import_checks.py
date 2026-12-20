@@ -140,8 +140,103 @@ def test_vtable_slot_order():
     )
 
 
+def test_legacy_signatures_and_history_import():
+    annotated = (
+        "bool GetResultItems(SteamInventoryResult_t resultHandle, "
+        "OUT_ARRAY_COUNT( punOutItemsArraySize,Output array) "
+        "SteamItemDetails_t *pOutItemsArray, uint32 *punOutItemsArraySize)"
+    )
+    profile, error = steam_abi.abi_profile(annotated, "GetResultItems")
+    require(error is None and profile["arguments"] == ["int", "nint", "nint"], profile)
+    profile, error = steam_abi.abi_profile(
+        "void Callback(uint64_t count, SteamAPI_PostAPIResultInProcess_t fn)",
+        "Callback",
+    )
+    require(error is None and profile["arguments"] == ["ulong", "nint"], profile)
+    require(
+        steam_abi.signature_identity("void Count(uint64_t value)", "Count")
+        == steam_abi.signature_identity("void Count(uint64 value)", "Count"),
+        "C99 and SDK fixed-width integer aliases must have one handler identity",
+    )
+
+    def historical(methods):
+        return {
+            "interfaces": {
+                "ISteamTest000": {
+                    "family": "ISteamTest",
+                    "versionString": "SteamTest000",
+                    "versionNumber": 0,
+                    "methods": methods,
+                }
+            }
+        }
+
+    old_methods = [
+        {"name": "Keep", "signature": "int Keep( const char *pchName )"}
+    ]
+    empty = {"schema": steam_catalog.IMPORTED_SCHEMA, "sources": [], "interfaces": {}}
+    skipped, summary = import_catalog.merge_import(
+        base_methods=BASE,
+        imported_document=empty,
+        parsed=historical(old_methods),
+        label="old-sdk",
+    )
+    require(
+        summary["importedInterfaces"] == 0
+        and skipped["observations"][0]["reason"] == "not_newer_than_known_catalog",
+        (summary, skipped["observations"]),
+    )
+    imported, summary = import_catalog.merge_import(
+        base_methods=BASE,
+        imported_document=empty,
+        parsed=historical(old_methods),
+        label="old-sdk",
+        include_history=True,
+    )
+    require(
+        summary["importedInterfaces"] == 1
+        and summary["handlerReuse"] == 1
+        and "ISteamTest000" in imported["interfaces"],
+        summary,
+    )
+    unclassified, summary = import_catalog.merge_import(
+        base_methods=BASE,
+        imported_document=empty,
+        parsed=historical(
+            [
+                {
+                    "name": "Broken",
+                    "signature": "void Broken( Mystery_t value )",
+                    "parseError": "Unrecognized type: Mystery_t",
+                }
+            ]
+        ),
+        label="broken-sdk",
+        include_history=True,
+    )
+    require(
+        summary["importedInterfaces"] == 0
+        and unclassified["observations"][0]["reason"]
+        == "unclassified_methods_not_imported",
+        (summary, unclassified["observations"]),
+    )
+    frontier = generate.x86_tolerant_interfaces(
+        [
+            {"interface": "ISteamTest001"},
+            {"interface": "ISteamTest002"},
+            {"interface": "ISteamTest004"},
+            {"interface": "ISteamOther002"},
+        ]
+    )
+    require(
+        frontier == {"ISteamTest002", "ISteamTest004", "ISteamOther002"},
+        frontier,
+    )
+
+
 def main():
     test_vtable_slot_order()
+    test_legacy_signatures_and_history_import()
     global TMP
     with tempfile.TemporaryDirectory() as directory:
         TMP = Path(directory)

@@ -793,6 +793,44 @@ def test_snapshot_header_inventories(temp):
         "a rejected full snapshot created a cache directory",
     )
 
+    # Historical releases contribute only the tracked baseline headers. Extra
+    # optional interface families stay out of that snapshot's evidence scope.
+    baseline_manifest = root / "baseline-only-sources.json"
+    write_manifest(baseline_manifest, [])
+    baseline_sdk = root / "baseline-only-sdk"
+    baseline_directory = baseline_sdk / "public" / "steam"
+    baseline_directory.mkdir(parents=True)
+    (baseline_directory / "isteamlocal.h").write_text(HEADER, encoding="utf-8")
+    (baseline_directory / "isteamextra.h").write_text(
+        interface_header("ISteamExtra", "SteamExtra001", "Extra"), encoding="utf-8"
+    )
+    baseline_cache = root / "baseline-only-cache"
+    baseline_summary = register_snapshot.register_snapshot(
+        baseline_sdk,
+        "baseline-local",
+        baseline_manifest,
+        baseline_cache,
+        partial=True,
+        baseline_only=True,
+    )
+    baseline_data = json.loads(baseline_manifest.read_text(encoding="utf-8"))
+    require(
+        baseline_summary["headers"] == 1
+        and baseline_data["snapshots"][0]["headers"] == ["isteamlocal.h"]
+        and not (baseline_cache / "baseline-local" / "isteamextra.h").exists(),
+        (baseline_summary, baseline_data["snapshots"]),
+    )
+    expect_error(
+        lambda: register_snapshot.register_snapshot(
+            baseline_sdk,
+            "baseline-without-partial",
+            baseline_manifest,
+            baseline_cache,
+            baseline_only=True,
+        ),
+        "baseline_only requires partial",
+    )
+
 
 def test_invalid_discovered_headers(temp):
     root = temp / "invalid-headers"

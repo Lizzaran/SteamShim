@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/internal"))
 
 import derive_abi_history  # noqa: E402
+import steam_abi  # noqa: E402
 import steam_sdk  # noqa: E402
 
 
@@ -330,6 +331,31 @@ def test_derived_layout_gate():
     )
 
 
+def test_method_rename_alias():
+    name = "InitiateGameConnection_DEPRECATED"
+    profile, error = steam_abi.abi_profile(
+        "int InitiateGameConnection_DEPRECATED(void *pAuthBlob, int cbMaxAuthBlob, "
+        "CSteamID steamIDGameServer, uint32 unIPServer, uint16 usPortServer, bool bSecure)",
+        name,
+    )
+    require(error is None, error)
+    older = [{"name": "InitiateGameConnection", **profile}]
+    abi_profile = (
+        profile["returns"],
+        tuple(profile["arguments"]),
+        bool(profile["hiddenReturn"]),
+    )
+    require(
+        not derive_abi_history.history_matches(older, name, abi_profile),
+        "the old spelling is not an implicit name match",
+    )
+    aliases = derive_abi_history.METHOD_NAME_ALIASES[("ISteamUser", name)]
+    require(
+        derive_abi_history.history_matches(older, name, abi_profile, aliases),
+        "the explicit rename alias preserves the identical ABI profile",
+    )
+
+
 def test_checked_in_history():
     path = ROOT / "build/metadata/abi-history.json"
     history = json.loads(path.read_text(encoding="utf-8-sig"))
@@ -365,12 +391,20 @@ def test_checked_in_history():
     )
     steam_id = history["catalogGates"]["ISteamUser023"]["2"]
     require(
-        steam_id["layoutIncompatibleVersions"] == []
+        steam_id["layoutIncompatibleVersions"] == [9, 10, 11, 12, 13]
+        and steam_id["derivedMinimumVersion"] == 14
+        and steam_id["layoutBaseline"] == "1.65a"
         and any(
             dependency["name"] == "CSteamID" and dependency["byValue"]
             for dependency in steam_id["structDependencies"]
         ),
         steam_id,
+    )
+    initiate = history["catalogGates"]["ISteamUser023"]["3"]
+    require(
+        initiate["derivedMinimumVersion"] == 14
+        and 21 not in initiate["signatureIncompatibleVersions"],
+        initiate,
     )
 
 
@@ -413,6 +447,7 @@ def main():
     test_function_pointer_and_initialized_members()
     test_dependency_classification()
     test_derived_layout_gate()
+    test_method_rename_alias()
     test_checked_in_history()
     test_cached_headers()
     print("PASS: struct layout extraction, dependency classification, and gate evidence checks")

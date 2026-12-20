@@ -989,6 +989,35 @@ def source_header(*, imports=()):
     ]
 
 
+def effective_abi_minimum(interface, slot):
+    """Merge the curated and header-derived minimum version for one slot."""
+    manual = ABI_MINIMUM_VERSIONS.get((interface, slot), 0)
+    evidence = ABI_HISTORY_GATES.get((interface, slot))
+    derived = evidence.get("derivedMinimumVersion", 0) if evidence else 0
+    return max(manual, derived)
+
+
+def method_abi_minimum(method):
+    """Minimum version for an emitted handler, including imported reuse.
+
+    An auto-imported historical method can borrow a curated handler from a
+    newer interface version. Its own header slot may be old enough to pass the
+    target's gate while the borrowed handler still assumes a newer struct
+    layout. Gate it with the handler source's evidence as well; otherwise the
+    static table would bypass the layout protection that DynamicTables applies.
+    """
+    minimum = effective_abi_minimum(method["interface"], method["slot"])
+    if method.get("imported") and method.get("handlerReuse"):
+        source = method.get("handlerSource") or {}
+        source_interface = source.get("interface")
+        source_slot = source.get("slot")
+        if isinstance(source_interface, str) and isinstance(source_slot, int):
+            minimum = max(
+                minimum, effective_abi_minimum(source_interface, source_slot)
+            )
+    return minimum
+
+
 def write_source(path, lines):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -1251,7 +1280,32 @@ def x86_stack_argument_slots(arguments):
     return sum(2 if argument in {"long", "ulong"} else 1 for argument in arguments)
 
 
-def write_x86_variant_source(path, coverage):
+def x86_tolerant_interfaces(methods):
+    """Catalog versions that can serve an unlisted newer requested version.
+
+    DynamicTables maps an unknown family version to the closest catalog
+    version at or below it. Only the newest catalog version of a family, and
+    catalog versions followed by a version gap, can therefore select
+    newer-version tolerant stubs. Exact historical catalog versions always
+    use their own static table. Restricting the x86 fan-out to this frontier
+    keeps every reachable remount while avoiding eight unused variants for
+    each historical import.
+    """
+    versions = {}
+    for method in methods:
+        match = re.match(r"^(.*?)(\d+)$", method["interface"])
+        if match:
+            versions.setdefault(match[1], set()).add(int(match[2]))
+    frontier = set()
+    for family, numbers in versions.items():
+        ordered = sorted(numbers)
+        for index, number in enumerate(ordered):
+            if index == len(ordered) - 1 or ordered[index + 1] > number + 1:
+                frontier.add(f"{family}{number:03d}")
+    return frontier
+
+
+def write_x86_variant_source(path, coverage, frontier_interfaces=None):
     """Emit x86 stack-cleanup variants for every emulated catalog method.
 
     The game's flat thunk tells us how many argument words the requested
@@ -1271,7 +1325,15 @@ def write_x86_variant_source(path, coverage):
         if entry["implementation"]
         in {"recovered_constant", "recovered_local", "adapted_forward"}
     ]
-    eligible = [entry for entry in emulated if x86_variant_eligible(entry)]
+    eligible = [
+        entry
+        for entry in emulated
+        if x86_variant_eligible(entry)
+        and (
+            frontier_interfaces is None
+            or entry["interface"] in frontier_interfaces
+        )
+    ]
     lines = source_header(
         imports=("System.Runtime.CompilerServices", "System.Runtime.InteropServices")
     )
@@ -1459,7 +1521,7 @@ def main():
                     **method,
                     "implementation": status,
                     "msvc_hidden_return": hidden,
-                    "abi_minimum_version": ABI_MINIMUM_VERSIONS.get((interface, method["slot"])),
+                    "abi_minimum_version": method_abi_minimum(method),
                     "new_version_argument_independent": argument_independent,
                 }
             )
@@ -1480,6 +1542,18 @@ def main():
                     f"table[{method['slot']}] = GetLegacyForwardingThunk({method['slot']});"
                 )
                 continue
+            minimum_version = method_abi_minimum(method)
+            if minimum_version > 0 and minimum_version > int(
+                re.search(r"(\d+)$", interface).group(1)
+            ):
+                # A historical static table still describes the exact vtable
+                # layout, but a handler audited for a later layout must not run
+                # with these older argument/struct shapes. Keep the slot
+                # pass-through; dynamic mounting has the same gate check.
+                lines.append(
+                    f"table[{method['slot']}] = GetLegacyForwardingThunk({method['slot']});"
+                )
+                continue
             returns, arguments, _ = parse(method)
             types = ", ".join(["nint"] + arguments + [returns])
             lines.append(
@@ -1492,7 +1566,9 @@ def main():
         NATIVE_SOURCE / "Generated" / "TolerantInterfaces.g.cs", tolerant_methods
     )
     write_x86_variant_source(
-        NATIVE_SOURCE / "Generated" / "X86TolerantInterfaces.g.cs", coverage
+        NATIVE_SOURCE / "Generated" / "X86TolerantInterfaces.g.cs",
+        coverage,
+        x86_tolerant_interfaces(METHODS),
     )
 
     ABI_MINIMUM_VERSIONS_EFFECTIVE = dict(ABI_MINIMUM_VERSIONS)
@@ -1518,13 +1594,16 @@ def main():
             raise ValueError(
                 f"ABI history flags for {_key} disagree with the catalog signature."
             )
-        if _derived > 0 and _entry["implementation"] in {
+        _effective = 0
+        if _entry["implementation"] in {
             "recovered_constant",
             "recovered_local",
             "adapted_forward",
         }:
-            ABI_MINIMUM_VERSIONS_EFFECTIVE[_key] = max(_manual, _derived)
-        _effective = ABI_MINIMUM_VERSIONS_EFFECTIVE.get(_key)
+            _effective = method_abi_minimum(_entry)
+            if _effective > 0:
+                ABI_MINIMUM_VERSIONS_EFFECTIVE[_key] = _effective
+        _effective = _effective or ABI_MINIMUM_VERSIONS_EFFECTIVE.get(_key)
         _entry["abi_minimum_version"] = _effective
         ABI_GATE_REPORT.append(
             {
@@ -1579,6 +1658,11 @@ def main():
     routing = source_header() + [
         "internal static string? GetInterfaceCategory(string version) => version switch {"
     ]
+    catalog_versions = {
+        version
+        for interface, methods in groups.items()
+        for version in (interface, methods[0]["version_string"])
+    }
     for interface, methods in groups.items():
         category = re.sub(r"^ISteam|\d+$", "", interface).replace("RemoteStorage", "Storage")
         for version in sorted({interface, methods[0]["version_string"]}):
@@ -1597,11 +1681,18 @@ def main():
     # the same family with shifted layouts ( the Friends017/018 case ) or
     # the hand-reconstructed legacy tables ( Client-017/020/021: slot 31
     # mapped to Friends::SetPlayedWith instead of GetISteamGameSearch ).
-    # These four entries are guaranteed to stay - they are the proven paths.
-    routing.append('"SteamFriends017" => 0,')
-    routing.append('"SteamClient017" => 0,')
-    routing.append('"SteamClient020" => 0,')
-    routing.append('"SteamClient021" => 0,')
+    # These entries remain the fallback for builds without the header-derived
+    # historical tables. Once an imported exact table exists it is the stronger
+    # evidence and must not be hidden by an unconditional dynamic pin (which
+    # would also make the generated switch arm unreachable).
+    for pinned_version in (
+        "SteamFriends017",
+        "SteamClient017",
+        "SteamClient020",
+        "SteamClient021",
+    ):
+        if pinned_version not in catalog_versions:
+            routing.append(f'"{pinned_version}" => 0,')
 
     # Dynamic is the default from now on: EVERY version string not in the
     # catalog runs through the real vtable ( Wrap -> ResolveDynamicTable )
@@ -1656,7 +1747,8 @@ def main():
     for alias_version, alias_interface in {
         "SteamFriends017": "ISteamFriends018",
     }.items():
-        index.append(f'"{alias_version}" => "{alias_interface}",')
+        if alias_version not in catalog_versions:
+            index.append(f'"{alias_version}" => "{alias_interface}",')
     index += ["_ => null };"]
 
     family_catalog = []

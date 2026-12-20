@@ -41,6 +41,14 @@ RERUN_HISTORY = (
     "tools/steam-tools.ps1 generate"
 )
 
+# Valve renamed this method in SDK 1.53a without changing its ABI or vtable
+# slot. Treat the old spelling as the same signature, not as an ABI break.
+METHOD_NAME_ALIASES = {
+    ("ISteamUser", "InitiateGameConnection_DEPRECATED"): (
+        "InitiateGameConnection",
+    ),
+}
+
 
 def parse_snapshot(label, directory, header_names, warnings):
     return steam_sdk.parse_headers(label, directory, header_names, warnings)
@@ -365,9 +373,10 @@ def profile_from_catalog(method):
     return (returns, tuple(arguments), bool(hidden))
 
 
-def history_matches(history_methods, name, profile):
+def history_matches(history_methods, name, profile, aliases=()):
+    accepted_names = {name, *aliases}
     for method in history_methods:
-        if method.get("name") != name:
+        if method.get("name") not in accepted_names:
             continue
         if profile_key(method) == profile:
             return True
@@ -397,7 +406,12 @@ def derive_catalog_gates(interfaces, warnings, snapshot_results, struct_dependen
         for interface_id, entry in interfaces.get(family, {}).items():
             if entry["versionNumber"] >= catalog_version:
                 continue
-            if not history_matches(entry["methods"], method["method"], profile):
+            if not history_matches(
+                entry["methods"],
+                method["method"],
+                profile,
+                METHOD_NAME_ALIASES.get((family, method["method"]), ()),
+            ):
                 signature_incompatible.append(entry["versionNumber"])
         signature_incompatible.sort()
         dependencies = struct_dependencies.get((interface, method["slot"]), [])

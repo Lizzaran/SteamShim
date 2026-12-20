@@ -15,6 +15,7 @@ Every low-level command starts at [steam-tools.ps1](steam-tools.ps1), which vali
 | `abi-history` | Derive or verify header and layout evidence | `internal/derive_abi_history.py` | Import, test, manual |
 | `import-catalog` | Derive catalog versions from SDK headers | `internal/import_catalog.py` | Import, manual |
 | `register-snapshot` | Register local SDK headers in the manifest and cache | `internal/register_snapshot.py` | Import, manual |
+| `partner-sdk` | Inventory, verify, extract and hash Steamworks partner SDK archives | `internal/partner_sdk.py` | Manual; `steam.ps1 partner` consumes the cache |
 | `contract-verifier` | Compare or update the public API snapshots | ContractVerifier | Test, CI, manual |
 | `benchmark` | Measure the process-global hooks | HookBench | Manual only |
 | `api-host` | Diagnose the Steam init chain | SteamApiHost | Manual only |
@@ -41,6 +42,8 @@ Run commands from the repository root. `./tools/steam-tools.ps1 help` lists the 
 `steam.ps1 generate` runs Generate.ps1: it reuses verified outputs when the input and output fingerprints match, always formats and caches its fingerprint in `artifacts/cache/generation-cache.json`. When the generators run they write the four reports under `artifacts/reports/generation/`. The low-level `generate` command always runs the three generators, does not format and does not update the cache.
 
 The generators used by `generate` write C# under `src/SteamShim.Native/Generated/`, which is checked in. `generate.py` emits the per-interface adapters, routing, interface index and tolerant stubs. `generate_legacy.py` emits `LegacyInterfaces.g.cs` from `interface-tables.json` and `legacy-forward-slots.json`. `generate_flat_registry.py --emit-cs` merges every `build/metadata/flat-registry-*.json` into `FlatSlotRegistry.g.cs`. Do not edit generated files by hand.
+
+Imported handlers with a `handlerSource` are gated by both the target interface and the source interface's ABI evidence. This prevents a curated handler audited for a newer struct layout from being mounted through an older static table. Exact catalog versions that fail a gate (or have no adapted handler) use the pass-through thunk for that slot. The x86 extra-argument variants are emitted only for the newest catalog version per family and for catalog versions followed by a version-number gap, because only those versions can be selected as the closest lower version for an unlisted newer request.
 
 Generation validates its inputs before writing. It binds ABI history sources and struct evidence to `sdk-sources.json`, `struct-targets.json` and the catalog, checks ABI and tolerance flags, and refuses to emit an imported interface without matching history evidence. Stale or incomplete evidence stops with the command that reruns `abi-history`. Curated gates in `abi-overrides.json` are merged with header-derived lower bounds using `max()`, so imports can tighten a gate but never weaken it. Layout fingerprints are conservative declaration-level evidence, not compiled `sizeof` or `offsetof` measurements; curated RVA and layout gates remain the authority where headers do not prove an older ABI.
 
@@ -104,6 +107,27 @@ ABI history is bound to the manifest's labels, order, commits or local entries a
 
 The complete import workflow is `./steam.ps1 import -SdkDirectory <dir> -Label <label>`. It validates the SDK directory and label, dry-runs registration, backs up `imported-methods.json`, `abi-history.json`, `sdk-sources.json`, the target header cache, the generated sources and the generation cache, then runs `import-catalog`, `register-snapshot`, `abi-history --download` and Verify.ps1. Add `-SkipTest` to run Generate.ps1 instead of full verification, or `-DryRun` to validate without writing. Any failure restores all backed-up files and cache entries and removes outputs that did not exist before, including failures after generation has started.
 
+Use `import-catalog --include-history` to admit missing interface versions older than a family's newest known version. Without it, older versions are reported as `not_newer_than_known_catalog` and remain on the dynamic-table path. With the flag, declarations that cannot be classified (for example Valve's obsolete by-value `RemoteStorageUpdatePublishedFileRequest_t`) are reported as `unclassified_methods_not_imported`; the rest of that SDK still imports. `--baseline-only` on `import-catalog` and `register-snapshot --partial --baseline-only` restrict a historical release to the tracked header families instead of every optional `isteam*.h` it happens to contain. `./steam.ps1 partner` combines these options for the complete cached partner history and also imports the already registered archive snapshots, then refreshes ABI history and generation.
+
+### Partner SDK archives
+
+The partner download list at `https://partner.steamgames.com/downloads/list` requires a signed-in Steamworks account. [partner_sdk.py](internal/partner_sdk.py) keeps credentials out of the repository: pass the session through the `STEAM_PARTNER_COOKIE` environment variable or `--cookie-file` (a raw `Cookie:` header or Netscape cookie jar), or stage archives that were downloaded through the signed-in browser.
+
+```powershell
+# Optional: inspect the signed-in page again (requires STEAM_PARTNER_COOKIE or --cookie-file).
+./tools/steam-tools.ps1 partner-sdk refresh --write-inventory
+# Download missing archives directly with the session, or copy browser downloads into the cache.
+./tools/steam-tools.ps1 partner-sdk download --all
+./tools/steam-tools.ps1 partner-sdk download --all --from-dir "$HOME\Downloads"
+./tools/steam-tools.ps1 partner-sdk extract --all
+./tools/steam-tools.ps1 partner-sdk metadata --all
+./steam.ps1 partner -SkipTest
+```
+
+`build/metadata/partner-releases.json` is a hash-pinned lockfile of the 66 archive links currently offered by the partner page (`1.00` through `1.65`, including lettered variants such as `1.58a`). `refresh` parses only same-origin HTTPS archive links and writes no credentials. HTTP redirects are followed only while they remain on `https://partner.steamgames.com`; a redirect to another origin or to plain HTTP is refused before the session cookie can be forwarded. `download` accepts archive bytes only when the ZIP verifies and, when pinned, matches the recorded size and SHA-256; expired sessions fail because Valve's login page is not a valid archive. `extract` writes only top-level `public/steam/*.h` headers and the Win32/Win64 `steam_api` DLLs into `artifacts/cache/partner-sdk/extracted/<label>`. `metadata` regenerates `artifacts/reports/partner-sdk/releases.json` with archive hashes, header digests, DLL hashes, parsed interface versions and parser warnings. The checked-in SDK manifest and ABI history remain the evidence used by the import chain; the report and raw archives stay ignored under `artifacts/`.
+
+All raw archives, extracted SDKs, cookie files and reports under `artifacts/` are local cache data. Never commit session cookies. The partner page currently offers 66 archives; the manifest has 68 historical snapshots because the existing reviewed archive evidence also includes `1.58` and `1.65a`, which are not separate partner page downloads.
+
 The same steps by hand are below; the manual sequence does not provide Import.ps1's rollback:
 
 ```powershell
@@ -131,7 +155,7 @@ PowerShell 7 and Python 3.10 or later on `PATH` are required for the Python tool
 
 ## Build and test
 
-Full verification, [test.ps1](../test.ps1), runs `tests/Check-Build.ps1` (which includes `tools/internal/pe_finalizer_checks.py`), the ContractVerifier self-test and comparison, the evidence checks `catalog_import_checks.py`, `struct_layout_checks.py`, `snapshot_register_checks.py` and `generator_evidence_checks.py`, and the independent `verify_pe.py` and `verify_overlay_exports.py` checks. `pwsh -File tests/Check-Build.ps1` and `pwsh -File tests/Check-ContractVerifier.ps1` run the build-script and verifier checks on their own; `./test.ps1 -Contract` selects only the ContractVerifier check. The [tests guide](../tests/README.md) owns the suite map and CI details.
+`tests/SteamShim.Native.Tests/partner_sdk_checks.py` covers partner inventory parsing, cookie selection, ZIP verification and safe extraction. Full verification, [test.ps1](../test.ps1), runs `tests/Check-Build.ps1` (which includes `tools/internal/pe_finalizer_checks.py`), the ContractVerifier self-test and comparison, the evidence checks `catalog_import_checks.py`, `struct_layout_checks.py`, `snapshot_register_checks.py`, `generator_evidence_checks.py` and `partner_sdk_checks.py`, and the independent `verify_pe.py` and `verify_overlay_exports.py` checks. `pwsh -File tests/Check-Build.ps1` and `pwsh -File tests/Check-ContractVerifier.ps1` run the build-script and verifier checks on their own; `./test.ps1 -Contract` selects only the ContractVerifier check. The [tests guide](../tests/README.md) owns the suite map and CI details.
 
 ## Related documentation
 

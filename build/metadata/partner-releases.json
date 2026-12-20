@@ -1,0 +1,469 @@
+{
+  "schema": "steamshim.partner-releases/1",
+  "source": "https://partner.steamgames.com/downloads/list",
+  "note": "Archive lockfile generated from the authenticated partner download list; hashes allow a browser-downloaded or cookie-downloaded cache to be verified without checking credentials into the repository.",
+  "releases": [
+    {
+      "label": "1.00",
+      "archive": "steamworks_sdk_100.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_100.zip",
+      "bytes": 5968289,
+      "sha256": "51bab4fabefdfc77999de5bc34bcc612d50cbf5bda3d677b37d59368ef63d709"
+    },
+    {
+      "label": "1.01",
+      "archive": "steamworks_sdk_101.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_101.zip",
+      "bytes": 5994904,
+      "sha256": "57096e5434b580c301d4f30210606ab98ebae7a69483c7d24e04e1df31a55994"
+    },
+    {
+      "label": "1.02",
+      "archive": "steamworks_sdk_102.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_102.zip",
+      "bytes": 6041171,
+      "sha256": "2cb7b448359dbb852be50e6fc74390b53cf8a7a8d4c4c60d2f48eaa26a695419"
+    },
+    {
+      "label": "1.03",
+      "archive": "steamworks_sdk_103.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_103.zip",
+      "bytes": 6051699,
+      "sha256": "74d317423a9843d67af1d14dfea32d17a1fdd57e58fd29a2545c41e6125f3ff4"
+    },
+    {
+      "label": "1.04",
+      "archive": "steamworks_sdk_104.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_104.zip",
+      "bytes": 17964189,
+      "sha256": "9f8c0d759bf937880b4eb7bb83cce349fa0a31bb993761c699a30b80a8c2108b"
+    },
+    {
+      "label": "1.05",
+      "archive": "steamworks_sdk_105.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_105.zip",
+      "bytes": 17911577,
+      "sha256": "df4434182c92c021611d709ed2b3a9390c9c82d48d4cefcde0d8a49fe6b8382b"
+    },
+    {
+      "label": "1.06",
+      "archive": "steamworks_sdk_106.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_106.zip",
+      "bytes": 23079641,
+      "sha256": "39c6ff32402b841b07c90d15d2f9e259e5b80bc97cc37abf076c6c83a1f484e8"
+    },
+    {
+      "label": "1.07",
+      "archive": "steamworks_sdk_107.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_107.zip",
+      "bytes": 23089964,
+      "sha256": "19fddcba0d8232c572091d63ed34bb248a20f6aaf52e492b8e431ea9b2b4ce37"
+    },
+    {
+      "label": "1.08",
+      "archive": "steamworks_sdk_108.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_108.zip",
+      "bytes": 24753421,
+      "sha256": "c9b4a5ed049868e366f5e36ba5527d9e8c8f734237ab5f254280561b9c231125"
+    },
+    {
+      "label": "1.09",
+      "archive": "steamworks_sdk_109.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_109.zip",
+      "bytes": 30525009,
+      "sha256": "473e44e2419b1f5d4b9f708019be97cbe05f9e09a770b1a6e0a7354f8f6bb172"
+    },
+    {
+      "label": "1.10",
+      "archive": "steamworks_sdk_110.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_110.zip",
+      "bytes": 29402082,
+      "sha256": "c5291bca663b80cc767375cc2303f19ea54df0c4d64ed33d41226f415f7a650a"
+    },
+    {
+      "label": "1.11",
+      "archive": "steamworks_sdk_111.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_111.zip",
+      "bytes": 34156691,
+      "sha256": "3ec03aad7a11c60f7adc2cbac05b73ce8f5399e80afec9c9ddf795174e3d938f"
+    },
+    {
+      "label": "1.12",
+      "archive": "steamworks_sdk_112.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_112.zip",
+      "bytes": 32393949,
+      "sha256": "b4ecb20f8950428ceb1bfb29049b8323fb3918bc6842cd39de60a6f53c620e5a"
+    },
+    {
+      "label": "1.13",
+      "archive": "steamworks_sdk_113.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_113.zip",
+      "bytes": 35048407,
+      "sha256": "eabc7c8764460bbe49511b54284a7911553a8c89890c288b48a95b1c45948b38"
+    },
+    {
+      "label": "1.14",
+      "archive": "steamworks_sdk_114.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_114.zip",
+      "bytes": 34993868,
+      "sha256": "51f0907221056054c3ef6e106b58801beea9932b6317463e81f99f2254ce0899"
+    },
+    {
+      "label": "1.15",
+      "archive": "steamworks_sdk_115.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_115.zip",
+      "bytes": 35020917,
+      "sha256": "888ec9ad23b635969d2a298525dd506debe1a8342898354adc37dd7adb9d423f"
+    },
+    {
+      "label": "1.16",
+      "archive": "steamworks_sdk_116.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_116.zip",
+      "bytes": 36376834,
+      "sha256": "34ba1e65052582533db68ae8ce75b03c39b166490dc371ea4fd8026149d7c741"
+    },
+    {
+      "label": "1.17",
+      "archive": "steamworks_sdk_117.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_117.zip",
+      "bytes": 37769046,
+      "sha256": "e279f2c70867da84a387e03e09ba437543df80e6ab85cc24cd4ce102a2134be0"
+    },
+    {
+      "label": "1.18",
+      "archive": "steamworks_sdk_118.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_118.zip",
+      "bytes": 38268721,
+      "sha256": "1a983a28626d4a0d76cb5685712ab50678bf0cc056cf0faac0d027266d8c67ec"
+    },
+    {
+      "label": "1.19",
+      "archive": "steamworks_sdk_119.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_119.zip",
+      "bytes": 38183657,
+      "sha256": "f3bbac7cb3ba8c91476b67c7e696b2d0cb7d3f68f20d607b6a66123a7506a5d8"
+    },
+    {
+      "label": "1.20",
+      "archive": "steamworks_sdk_120.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_120.zip",
+      "bytes": 45412750,
+      "sha256": "67b26e73082b817390b5d296c594d04507ba40f0f67798d757fc1fe32b763d6a"
+    },
+    {
+      "label": "1.21",
+      "archive": "steamworks_sdk_121.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_121.zip",
+      "bytes": 45669887,
+      "sha256": "00e4335ce92aa7b946fe64c73e6573133774320a0a90bd7b9e58aaa9798dc39a"
+    },
+    {
+      "label": "1.22",
+      "archive": "steamworks_sdk_122.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_122.zip",
+      "bytes": 46382345,
+      "sha256": "a2c25d26dc9c414e897de0b1268cace85484b7ac4a150313a2aea9bb6641ad92"
+    },
+    {
+      "label": "1.23a",
+      "archive": "steamworks_sdk_123a.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_123a.zip",
+      "bytes": 48222253,
+      "sha256": "f089fcc237a23cb51805002d1798d7440a16d69d8ecf30b760c85e8e06849dde"
+    },
+    {
+      "label": "1.25",
+      "archive": "steamworks_sdk_125.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_125.zip",
+      "bytes": 54146531,
+      "sha256": "b2daf14216d3c77cdeff9a95793813aa7b9a5386bbc27c9c602708891a062f1f"
+    },
+    {
+      "label": "1.26a",
+      "archive": "steamworks_sdk_126a.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_126a.zip",
+      "bytes": 50866313,
+      "sha256": "d10458f1f0be164238f0a32747d56a0f563101157b019c04a3316b1a3be20caa"
+    },
+    {
+      "label": "1.27",
+      "archive": "steamworks_sdk_127.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_127.zip",
+      "bytes": 50654027,
+      "sha256": "2a9d214a1bef42ba1ae0426810df1461e86600795341a3fcac42163f5185c439"
+    },
+    {
+      "label": "1.28",
+      "archive": "steamworks_sdk_128.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_128.zip",
+      "bytes": 50551527,
+      "sha256": "d7b044c7183901a106007f15fffac8e5c64ee611efb44610e2f51216e052dacd"
+    },
+    {
+      "label": "1.29a",
+      "archive": "steamworks_sdk_129a.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_129a.zip",
+      "bytes": 19804847,
+      "sha256": "dbfa112a2ff4a8aee656a3503ba24086f206635493ec48ade0044826b6ed838b"
+    },
+    {
+      "label": "1.30",
+      "archive": "steamworks_sdk_130.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_130.zip",
+      "bytes": 19881064,
+      "sha256": "a54769f0bbb2c28927dc351c6f1e4b0ab39319aef4d693cb61098e3090d76778"
+    },
+    {
+      "label": "1.31",
+      "archive": "steamworks_sdk_131.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_131.zip",
+      "bytes": 19845765,
+      "sha256": "e430862558f54b9dc83710e24e65030af0325f0fb3744a16d494b49e73a49586"
+    },
+    {
+      "label": "1.32",
+      "archive": "steamworks_sdk_132.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_132.zip",
+      "bytes": 20043769,
+      "sha256": "96e02f82fbc0318be3cd75a0d4aa67a53bbd2b029ae4d52d0c5e286925f8bb5c"
+    },
+    {
+      "label": "1.33b",
+      "archive": "steamworks_sdk_133b.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_133b.zip",
+      "bytes": 20549414,
+      "sha256": "8a97e8757f74cc655c52147d99775b0a8b97a34fbf6f0b9779d565f502c970b1"
+    },
+    {
+      "label": "1.34",
+      "archive": "steamworks_sdk_134.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_134.zip",
+      "bytes": 21687739,
+      "sha256": "68fbc7b8355dc7d51a22d3d2dedfe178e7895861d2707e791d506fb154a0b1f2"
+    },
+    {
+      "label": "1.35",
+      "archive": "steamworks_sdk_135.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_135.zip",
+      "bytes": 21813870,
+      "sha256": "11c4ca2bcadef49830e7d7361e950f2d5c0b41f28b8328dce6e8ad83c03a7e49"
+    },
+    {
+      "label": "1.35a",
+      "archive": "steamworks_sdk_135a.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_135a.zip",
+      "bytes": 21249652,
+      "sha256": "26393878376d8a177cc1b95f3c2f9519813a8a3d196dfd69218f3f9a08f5bf43"
+    },
+    {
+      "label": "1.36",
+      "archive": "steamworks_sdk_136.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_136.zip",
+      "bytes": 21127027,
+      "sha256": "71740e1739b36dc88020523b2d89d75d379deb3550616d1a268794cac22c53d6"
+    },
+    {
+      "label": "1.37",
+      "archive": "steamworks_sdk_137.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_137.zip",
+      "bytes": 21865039,
+      "sha256": "b606bea34cf39fdc9f2a3c8fe21602803bccfa8d3031d93e8da90b8557536f33"
+    },
+    {
+      "label": "1.38a",
+      "archive": "steamworks_sdk_138a.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_138a.zip",
+      "bytes": 21979526,
+      "sha256": "1f0ae8616ad6f557a026f356779e58f11463999de627cad9a2f4a2e50d2526f9"
+    },
+    {
+      "label": "1.39",
+      "archive": "steamworks_sdk_139.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_139.zip",
+      "bytes": 22171731,
+      "sha256": "91160f29cd3b0b7a47d7bb1633d5e2cdacf26f06d65df3dcd34768490e63ed68"
+    },
+    {
+      "label": "1.40",
+      "archive": "steamworks_sdk_140.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_140.zip",
+      "bytes": 22875591,
+      "sha256": "9d8d8e975944cc1e1e908de4e726a1e626062b77da39ce6780a02f5ba604118f"
+    },
+    {
+      "label": "1.41",
+      "archive": "steamworks_sdk_141.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_141.zip",
+      "bytes": 22584960,
+      "sha256": "865c597893004559b9098467a5a7d379dbe4b80344605bba26206d6b65fbc19f"
+    },
+    {
+      "label": "1.42",
+      "archive": "steamworks_sdk_142.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_142.zip",
+      "bytes": 22967920,
+      "sha256": "7695f8e183bef16dc2e663ffbdfad2248ae266bce8ff42066a3e88e1d54f0f42"
+    },
+    {
+      "label": "1.43",
+      "archive": "steamworks_sdk_143.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_143.zip",
+      "bytes": 22637673,
+      "sha256": "600b4e8a098fe4c9f496b39889860b4932253e6a68f3243c408d621ac7f3ebdd"
+    },
+    {
+      "label": "1.44",
+      "archive": "steamworks_sdk_144.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_144.zip",
+      "bytes": 23705179,
+      "sha256": "6f7b85bfe1bf032f1a1d743db30c43d31d04010e127e134e9b5a98b8ebe37372"
+    },
+    {
+      "label": "1.45",
+      "archive": "steamworks_sdk_145.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_145.zip",
+      "bytes": 22408240,
+      "sha256": "53e14c5295f8d7c1b8e1f8cd2dc97f0a440868e0ae61492189724916c1a18341"
+    },
+    {
+      "label": "1.46",
+      "archive": "steamworks_sdk_146.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_146.zip",
+      "bytes": 22114305,
+      "sha256": "8c478cd428f24f5b1d6e028f59ebcdf1af350169fa5093044550cf69a401266e"
+    },
+    {
+      "label": "1.47",
+      "archive": "steamworks_sdk_147.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_147.zip",
+      "bytes": 23347008,
+      "sha256": "e70d8aa44090a7262eeabbab9829229b65fe704289c60b103c3a2a268746570e"
+    },
+    {
+      "label": "1.48a",
+      "archive": "steamworks_sdk_148a.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_148a.zip",
+      "bytes": 23004435,
+      "sha256": "fb24e3d541ba26e769cc5b4fbf6f2a620c9ed1fcdfa2bead4bc1b2a7258eb037"
+    },
+    {
+      "label": "1.49",
+      "archive": "steamworks_sdk_149.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_149.zip",
+      "bytes": 23901957,
+      "sha256": "dffc001f23ab438fa44c2cf5af560e7d8fcacb2e52f87c0d2adb51e12a2ea85a"
+    },
+    {
+      "label": "1.50",
+      "archive": "steamworks_sdk_150.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_150.zip",
+      "bytes": 24200358,
+      "sha256": "5402cb9f93907d3235fd7388e83ef78788e3cad0b19e4687b8b956643495149c"
+    },
+    {
+      "label": "1.51",
+      "archive": "steamworks_sdk_151.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_151.zip",
+      "bytes": 24216947,
+      "sha256": "d255b1039d41a7a2d8f6c977b23941b6f79cce208b74fd72ec45d9b0dad7445b"
+    },
+    {
+      "label": "1.52",
+      "archive": "steamworks_sdk_152.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_152.zip",
+      "bytes": 21458964,
+      "sha256": "fe6a8b1e5f09e6bf5104a245acf0ec4b20acd41223146271c60efd56f1963ad2"
+    },
+    {
+      "label": "1.53a",
+      "archive": "steamworks_sdk_153a.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_153a.zip",
+      "bytes": 21935557,
+      "sha256": "54b92e642f676fe83cc50dd5ecb05da614d96929784c18613921f94b2909cd68"
+    },
+    {
+      "label": "1.54",
+      "archive": "steamworks_sdk_154.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_154.zip",
+      "bytes": 21946205,
+      "sha256": "90b9430447f8692b0294b1d2e3047cd5c4c8d5a3f3cd1db76eff9c264655466d"
+    },
+    {
+      "label": "1.55",
+      "archive": "steamworks_sdk_155.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_155.zip",
+      "bytes": 21966820,
+      "sha256": "3d5ab5d2b5538fdbe49fd81abf3b6bc6c18b91bcc6a0fecd4122f22b243ee704"
+    },
+    {
+      "label": "1.56",
+      "archive": "steamworks_sdk_156.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_156.zip",
+      "bytes": 21836848,
+      "sha256": "e95edd097240a8898c74df51fdc61aa6b70f5cc690199a070e7e91e5c4dc3c77"
+    },
+    {
+      "label": "1.57",
+      "archive": "steamworks_sdk_157.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_157.zip",
+      "bytes": 21837799,
+      "sha256": "9091b508dfc143ddbb201c8ae2b20d0a01a137277e499beb96ff47caa21f0c50"
+    },
+    {
+      "label": "1.58a",
+      "archive": "steamworks_sdk_158a.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_158a.zip",
+      "bytes": 22628500,
+      "sha256": "69679da69158ac3f76e3ad955568e0d70925a092dd9407b88b0ab53160ee8991"
+    },
+    {
+      "label": "1.59",
+      "archive": "steamworks_sdk_159.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_159.zip",
+      "bytes": 22630648,
+      "sha256": "38589f5780029984f5bb618f34e216121af9ebd2847a44709d11f4728885007d"
+    },
+    {
+      "label": "1.60",
+      "archive": "steamworks_sdk_160.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_160.zip",
+      "bytes": 19685649,
+      "sha256": "1ecd028f03751b6ba56c6d8b108e14d039d2d477c3a7f2efb57813ec15c32b2a"
+    },
+    {
+      "label": "1.61",
+      "archive": "steamworks_sdk_161.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_161.zip",
+      "bytes": 19265924,
+      "sha256": "970eb85823fb4bba7bcd2f1cc99b347a2b3f9c985bd1f3a9c73018e277057450"
+    },
+    {
+      "label": "1.62",
+      "archive": "steamworks_sdk_162.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_162.zip",
+      "bytes": 19270550,
+      "sha256": "8ff4d29dddd225718164b9279dcfde5eed1db26fee5dc49dcca4906c7f1f0c1a"
+    },
+    {
+      "label": "1.63",
+      "archive": "steamworks_sdk_163.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_163.zip",
+      "bytes": 20068231,
+      "sha256": "9bd1bb02e696f4b0fa541b9d64baa453d73cf919a629828950b65bb3e566b5f4"
+    },
+    {
+      "label": "1.64",
+      "archive": "steamworks_sdk_164.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_164.zip",
+      "bytes": 20800496,
+      "sha256": "55c525b61de0fc820099b84ebd2cbd3890b9378dd3d12909c0f33d74ea05243c"
+    },
+    {
+      "label": "1.65",
+      "archive": "steamworks_sdk_165.zip",
+      "url": "https://partner.steamgames.com/downloads/steamworks_sdk_165.zip",
+      "bytes": 25023007,
+      "sha256": "8c42792e09100988e31e3dc069de2eb1bc60702a0445bb37298ba0c54067c202"
+    }
+  ]
+}

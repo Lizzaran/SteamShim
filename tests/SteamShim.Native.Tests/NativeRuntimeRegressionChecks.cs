@@ -41,7 +41,7 @@ unsafe partial class Program
     /// loaded into the test host ). The image is process-lifetime scratch,
     /// like every other Native memory allocation.
     /// </summary>
-    static nint AllocateSyntheticSteamApiModule()
+    static nint AllocateSyntheticSteamApiModule(string pinVersion = "SteamUser021")
     {
         const int NtOffset = 0x80;
         const int OptionalHeaderSize = 0xF0;
@@ -76,7 +76,10 @@ unsafe partial class Program
         *(uint*)(module + NamesRva + 4) = FlatNameRva;
         *(ushort*)(module + OrdinalsRva + 2) = 1;
         *(uint*)(module + FunctionsRva + 4) = FlatThunkRva;
-        WriteAscii((nint)module, PinNameRva, "SteamAPI_SteamUser_v021");
+        var pinNumber = pinVersion.StartsWith("SteamUser", StringComparison.Ordinal)
+            ? pinVersion["SteamUser".Length..]
+            : throw new ArgumentException("expected SteamUser pin", nameof(pinVersion));
+        WriteAscii((nint)module, PinNameRva, "SteamAPI_SteamUser_v" + pinNumber);
         WriteAscii((nint)module, FlatNameRva, "SteamAPI_ISteamUser_GetSteamID");
         // x64 flat thunk: mov rax,[rcx]; jmp qword ptr [rax+0x10] -> slot 2.
         byte[] thunk = [0x48, 0x8B, 0x01, 0x48, 0xFF, 0x60, 0x10];
@@ -220,7 +223,9 @@ unsafe partial class Program
         // ( discovered by the REAL scan of a synthetic PE image ), the next
         // Wrap must rescan and rebuild the cached table instead of returning
         // the stale pass-through table forever.
-        var synthetic = AllocateSyntheticSteamApiModule();
+        // Use an unlisted version so this test keeps exercising the dynamic
+        // table path now that header-derived User021 is a static catalog table.
+        var synthetic = AllocateSyntheticSteamApiModule("SteamUser099");
         using var scope = new LiveRegistryTestScope(enableModuleOverride: true, overrideModule: 0);
         var root = NativePrivateField("SynchronizationRoot").GetValue(null)!;
         var probes = new List<string>();
@@ -235,13 +240,13 @@ unsafe partial class Program
             (delegate* unmanaged[Cdecl]<nint, nint, nint>)&OriginalGetSteamId;
         var original = AllocateTestInstance(vtable);
 
-        var firstWrapper = Native.Wrap(original, "SteamUser021");
+        var firstWrapper = Native.Wrap(original, "SteamUser099");
         var firstTable = *(nint**)firstWrapper;
         Check(
             Native.GetLivePinnedVersion("ISteamUser") == null,
             "no live pin is published before the scan finds steam_api"
         );
-        var secondWrapper = Native.Wrap(original, "SteamUser021");
+        var secondWrapper = Native.Wrap(original, "SteamUser099");
         Check(*(nint**)secondWrapper == firstTable, "unchanged missing registry keeps the cached table");
 
         // First table ( no live pin, no flat pin for 021 ): conservative
@@ -262,28 +267,29 @@ unsafe partial class Program
 
             // The game's steam_api appears only now.
             Native.LiveRegistryModuleOverride = synthetic;
-            var thirdWrapper = Native.Wrap(original, "SteamUser021");
+            var thirdWrapper = Native.Wrap(original, "SteamUser099");
             var thirdTable = *(nint**)thirdWrapper;
             Check(
-                Native.GetLivePinnedVersion("ISteamUser") == "SteamUser021"
+                Native.GetLivePinnedVersion("ISteamUser") == "SteamUser099"
                     && probes.Contains("live-registry-scan"),
                 "cache hit still triggers the real live-registry scan"
             );
             Check(thirdTable != firstTable, "the completed scan invalidates the cached conservative table");
 
-            // The rebuilt table mounts the live-slot verified GetSteamID
-            // adapter: the same call now records the Steam ID.
+            // The rebuilt table still needs a catalog anchor before it can
+            // apply a newer-version handler. This fixture has no real client
+            // to create that anchor, so the call must stay conservative.
             steamId = 0;
             Native.Runtime.SteamId = 0;
             var rebuiltGetSteamId = (delegate* unmanaged[Cdecl]<nint, nint, nint>)thirdTable[2];
             Check(
                 rebuiltGetSteamId(thirdWrapper, (nint)(&steamId)) != 0
                     && steamId == 0x1122334455667788
-                    && Native.Runtime.SteamId == 0x1122334455667788,
-                "the retried table mounts the live-registry verified adapter"
+                    && Native.Runtime.SteamId == 0,
+                "the retried table stays conservative without a catalog anchor"
             );
 
-            var fourthWrapper = Native.Wrap(original, "SteamUser021");
+            var fourthWrapper = Native.Wrap(original, "SteamUser099");
             Check(
                 *(nint**)fourthWrapper == thirdTable,
                 "a stable live registry keeps the rebuilt table cached"

@@ -13,6 +13,7 @@ param(
         'abi-history',
         'import-catalog',
         'register-snapshot',
+        'partner-sdk',
         'flat-registry',
         'finalize-pe',
         'finalize-overlay',
@@ -38,6 +39,7 @@ Usage: .\tools\steam-tools.ps1 <command> [options]
   abi-history       Derive ABI and struct-layout evidence from SDK headers.
   import-catalog    Import interface versions from an SDK header directory.
   register-snapshot Persist a local SDK snapshot in the header cache.
+  partner-sdk      Inventory, download, extract and hash partner SDK archives.
   flat-registry     Build an intercept-slot registry from steam_api64.dll.
   finalize-pe       Add ordinals and forwarders to a NativeAOT DLL.
   finalize-overlay  Hide Overlay export names and pin their ordinals.
@@ -66,6 +68,7 @@ switch ($Command.ToLowerInvariant()) {
     'abi-history'       { Invoke-PythonTool 'derive_abi_history.py' }
     'import-catalog'    { Invoke-PythonTool 'import_catalog.py' }
     'register-snapshot' { Invoke-PythonTool 'register_snapshot.py' }
+    'partner-sdk'       { Invoke-PythonTool 'partner_sdk.py' }
     'flat-registry'     { Invoke-PythonTool 'generate_flat_registry.py' }
     'finalize-pe'       { Invoke-PythonTool 'finalize_pe.py' }
     'finalize-overlay'  { Invoke-PythonTool 'finalize_overlay.py' }

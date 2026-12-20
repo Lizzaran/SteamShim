@@ -60,6 +60,18 @@ unsafe partial class Program
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     static byte OriginalUgcResult(nint self, ulong handle, uint index, nint details) => 42;
 
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static int OriginalAppData(nint self, uint appId, nint key, nint value, int capacity)
+    {
+        if (value == 0 || capacity <= 0)
+        {
+            return 0;
+        }
+        byte[] text = "steamshim"u8.ToArray();
+        Marshal.Copy(text, 0, value, text.Length);
+        return 64;
+    }
+
     static nint Utf8(string text) => Marshal.StringToCoTaskMemUTF8(text);
 
     static int Main(string[] args)

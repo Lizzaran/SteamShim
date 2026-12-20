@@ -20,6 +20,1634 @@
   ],
   "snapshots": [
     {
+      "label": "1.00",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "8b64bcb7a82a7b713e76e19057503b0d88b615e59488fe5f417d087292fd2822",
+        "isteamclient.h": "ed27fa98481dc0d4992f71b1f87e3db21c2a36344aeccd43b1c99f94ebc71035",
+        "isteamfriends.h": "30c73b0f732bf683e09628962d7160bc0fb282d6e8c23fb50c90b1e0094afb6e",
+        "isteamuser.h": "a9f84699953e4f0c77eaf595708241afbc368268053dfb15ef5de283adc6a1af",
+        "isteamuserstats.h": "a37cdf693b3546242ecdf41afe67aa4629da75ae8ea7ceb0d3ae0f0d9d84a7b7",
+        "isteamutils.h": "bd6b0d94ee815f21141c7b9c20b3f892927e816220c079d582b1822eea796f85",
+        "steamclientpublic.h": "7687b2254d23bdc79363af93ef8b89b42af20f6dd9c015e9bbfa6e76e3e97921",
+        "steamtypes.h": "f255711fdf8ab4faef63d47b43f2aec3e7e18ac8a95f604339ece62bdb842c25"
+      }
+    },
+    {
+      "label": "1.01",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "bc6dbeda6c5e482b24c0461aba018bd08353b57a0678bfccaad7cd8983d0ed03",
+        "isteamclient.h": "fe16969bc2880f1eaaf09dceeb300e2597812a3505161680f5adf3455106e020",
+        "isteamfriends.h": "bfbb6ba64f50b1a5982eccb916ee145403820edcb97778af7bd0fd277085bbe4",
+        "isteamuser.h": "1b091161dad6e06a6d4bd6495f3f0a44b6ef58bafdd3fa1d06f1f2aeae261893",
+        "isteamuserstats.h": "a37cdf693b3546242ecdf41afe67aa4629da75ae8ea7ceb0d3ae0f0d9d84a7b7",
+        "isteamutils.h": "bd6b0d94ee815f21141c7b9c20b3f892927e816220c079d582b1822eea796f85",
+        "steamclientpublic.h": "272ad202c483441479f46617d31f914eaf69ca165267d6fbc5e9c449cecfbffe",
+        "steamtypes.h": "26dcf1c0d6b5bd1331dcd8310a0df5a52ab775380f2a4f3f96e179155b68a471"
+      }
+    },
+    {
+      "label": "1.02",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "bc6dbeda6c5e482b24c0461aba018bd08353b57a0678bfccaad7cd8983d0ed03",
+        "isteamclient.h": "303a07f1fed680c55cbe58a32142c23200ae806eb2aa731d4821d70e920a7815",
+        "isteamfriends.h": "02271a86df9bb960a636d99a1a3eafbfc53ed0463e67d620923411107dfbc180",
+        "isteamuser.h": "80a0fdcc3a29f97946b805e0ee943610de9cf3ff080575c8e02e17dc02daf791",
+        "isteamuserstats.h": "a37cdf693b3546242ecdf41afe67aa4629da75ae8ea7ceb0d3ae0f0d9d84a7b7",
+        "isteamutils.h": "767235bbba161371906cda5078754935055eada10df9e81fa290469e462e8962",
+        "steamclientpublic.h": "d2f70151b6a62c6b62fb7915778ef74547414ca4a429336d6f4b9244b4b27ec3",
+        "steamtypes.h": "7977578d2e444875ac084ed5b42f2906c38405e7ebacd70bb93994ac972e7f30"
+      }
+    },
+    {
+      "label": "1.03",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteamremotestorage.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "bc6dbeda6c5e482b24c0461aba018bd08353b57a0678bfccaad7cd8983d0ed03",
+        "isteamclient.h": "9b47fb7fac59f339e7e77bb305431d93de3742437c2ff42a3260937a6a60405f",
+        "isteamfriends.h": "53f6da8239ca95e654e0b49299dd464a1cff62df3484e063f588e8bb5b1e43e8",
+        "isteamremotestorage.h": "ea5c0a5ef67ee96045fe5b9f36490cd24082b3d32b6174aba10bf0d6eab2a6f5",
+        "isteamuser.h": "25f12213c3fae856a16743ae9b47155246202c869413df0649201ccce5b3c2eb",
+        "isteamuserstats.h": "dab8d38318b7125b036566b2b3957855f1f998ee7b85240e7f128e6f705f5d22",
+        "isteamutils.h": "6d7345c7a707d5e073af0287420b137f8703e75766efca147e0ac7390835e7c7",
+        "steamclientpublic.h": "06a322a65a897869f3e67ade59cdd352966f8632278c11294268a8507664f683",
+        "steamtypes.h": "dd6db1d7c2629855c33cd4a1d7b893ffd69ea2f1c29ad0334b5fefe6fb257064"
+      }
+    },
+    {
+      "label": "1.04",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteamremotestorage.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "8b84124896b1a885768d178472bc4207afa1b02df6d9f7816c207575671ddf43",
+        "isteamclient.h": "b3858d3bd3d1f73d6e1e2310684c02f81b42e9192224e43e49a6d3e10ee3ca0f",
+        "isteamfriends.h": "84ec05ff63728bb12db3348ed19ff2c2118268ac0a5fa0c201b3f174beac2f1c",
+        "isteamremotestorage.h": "ea5c0a5ef67ee96045fe5b9f36490cd24082b3d32b6174aba10bf0d6eab2a6f5",
+        "isteamuser.h": "6a6520a246966e22ac091cd725e911845789c5c0583acf9f519d6dab603681ac",
+        "isteamuserstats.h": "3301afe14ac3444066b59d372425ed9f6eac143a79bbb3dabd47ca256c601063",
+        "isteamutils.h": "12b1debd6595d6a75dc8eee4cdea0413887dce30a232a61f49d49baea3f3579d",
+        "steamclientpublic.h": "447d0e93be8360dce51cd99b051bdc4f2b4f0f69c74928424c7b37ad500a4375",
+        "steamtypes.h": "dd6db1d7c2629855c33cd4a1d7b893ffd69ea2f1c29ad0334b5fefe6fb257064"
+      }
+    },
+    {
+      "label": "1.05",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteamremotestorage.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "8b84124896b1a885768d178472bc4207afa1b02df6d9f7816c207575671ddf43",
+        "isteamclient.h": "b3858d3bd3d1f73d6e1e2310684c02f81b42e9192224e43e49a6d3e10ee3ca0f",
+        "isteamfriends.h": "2d1d3df6355b80e11e917ecba1a5cc0deb3e5bba229b1ea9e2a014d95b913f03",
+        "isteamremotestorage.h": "ea5c0a5ef67ee96045fe5b9f36490cd24082b3d32b6174aba10bf0d6eab2a6f5",
+        "isteamuser.h": "e4b776de0914a8cb6f4689ffac253197b462fa5f3c735ef529498dadc902867e",
+        "isteamuserstats.h": "f50f928304477743b1be630653df7e01b96f16286b550d8a8cca773cd0dbf4f4",
+        "isteamutils.h": "12b1debd6595d6a75dc8eee4cdea0413887dce30a232a61f49d49baea3f3579d",
+        "steamclientpublic.h": "c76dafb1385a122df5cf04a3e55d89ed334632aca5d05405861cfdea210ec4c3",
+        "steamtypes.h": "d8dad861446c66688443135e3f141b4604214a773ce5606d798fef2afaabda0d"
+      }
+    },
+    {
+      "label": "1.06",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteamremotestorage.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "8b84124896b1a885768d178472bc4207afa1b02df6d9f7816c207575671ddf43",
+        "isteamclient.h": "be595af1b0d81bae5d57ccaf88e1ed7b240e1cd6ddb88c121516d8b66c424263",
+        "isteamfriends.h": "2d1d3df6355b80e11e917ecba1a5cc0deb3e5bba229b1ea9e2a014d95b913f03",
+        "isteamremotestorage.h": "ea5c0a5ef67ee96045fe5b9f36490cd24082b3d32b6174aba10bf0d6eab2a6f5",
+        "isteamuser.h": "2846cf70c9a35568cb9f80971358d8f71c505b66425d0c626f4d03e19eeeda95",
+        "isteamuserstats.h": "f50f928304477743b1be630653df7e01b96f16286b550d8a8cca773cd0dbf4f4",
+        "isteamutils.h": "12b1debd6595d6a75dc8eee4cdea0413887dce30a232a61f49d49baea3f3579d",
+        "steamclientpublic.h": "1c2316074fbb35fe084527e17847824b09d792a074fc123eddaba131e06dd5b3",
+        "steamtypes.h": "1a48502a2d94452dce45652cee4d1276935e776dc42e6395cc656d2903b0a336"
+      }
+    },
+    {
+      "label": "1.07",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteamremotestorage.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "8b84124896b1a885768d178472bc4207afa1b02df6d9f7816c207575671ddf43",
+        "isteamclient.h": "be595af1b0d81bae5d57ccaf88e1ed7b240e1cd6ddb88c121516d8b66c424263",
+        "isteamfriends.h": "2d1d3df6355b80e11e917ecba1a5cc0deb3e5bba229b1ea9e2a014d95b913f03",
+        "isteamremotestorage.h": "ea5c0a5ef67ee96045fe5b9f36490cd24082b3d32b6174aba10bf0d6eab2a6f5",
+        "isteamuser.h": "2846cf70c9a35568cb9f80971358d8f71c505b66425d0c626f4d03e19eeeda95",
+        "isteamuserstats.h": "f50f928304477743b1be630653df7e01b96f16286b550d8a8cca773cd0dbf4f4",
+        "isteamutils.h": "a2181126623803e27b1583ff9297c5a8fba3ecb4e105a5b88f6ab8745ec26fc9",
+        "steamclientpublic.h": "1c2316074fbb35fe084527e17847824b09d792a074fc123eddaba131e06dd5b3",
+        "steamtypes.h": "1a48502a2d94452dce45652cee4d1276935e776dc42e6395cc656d2903b0a336"
+      }
+    },
+    {
+      "label": "1.08",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteamremotestorage.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "8b84124896b1a885768d178472bc4207afa1b02df6d9f7816c207575671ddf43",
+        "isteamclient.h": "a9b1f31dc30714b6bdbe429c4d43e4e429fe67bfe0148e514e28ff326fa49fb6",
+        "isteamfriends.h": "6df2ac11992b55840e67ab50b6713f6e23ea5b0fb935b8bff05488d2dc7ce2a6",
+        "isteamremotestorage.h": "ea5c0a5ef67ee96045fe5b9f36490cd24082b3d32b6174aba10bf0d6eab2a6f5",
+        "isteamuser.h": "15710ad07ebcf5458f6480e8a8442895d01bed7aafc9df59e98cc115ff5d0190",
+        "isteamuserstats.h": "056153c21e6df487547352e96de1d3ebd8d577195cb02504c3f32abc2b27fcd8",
+        "isteamutils.h": "1679b651fd6fcd82634d414eccdb4b3cb2b68a0d3266c0829c8d1247bbd1af66",
+        "steamclientpublic.h": "46ecee650c55bb5899a629779d8d27d1f6659764e5c28041c00e52ed1ff121c7",
+        "steamtypes.h": "6aea6d91231f34bfdfc781f0ff6b85a40198f76f3833014b6b300cb828330468"
+      }
+    },
+    {
+      "label": "1.09",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteamremotestorage.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "5bdea0c9b0ee50e474976c67c297880c963e9d6b65aded6d00d550fd60675449",
+        "isteamclient.h": "a9b1f31dc30714b6bdbe429c4d43e4e429fe67bfe0148e514e28ff326fa49fb6",
+        "isteamfriends.h": "b5262e48b97038175bfa8a005caffbf0b879438f35f1a601c3c4f333bf219c25",
+        "isteamremotestorage.h": "ea5c0a5ef67ee96045fe5b9f36490cd24082b3d32b6174aba10bf0d6eab2a6f5",
+        "isteamuser.h": "4ccce14984d6f68026e3bd357dec493638891700c8f047a5b613d669564a4de9",
+        "isteamuserstats.h": "f75cbe457e57f7b542c70e2509264a2006149d78cb357f3c959ff87cc847e88c",
+        "isteamutils.h": "e0c28909e53d657e8262c305e07cfbc46508bcf4069168c1ff2f4847aa9743d4",
+        "steamclientpublic.h": "4a1e097f095c6c046084084c8bb5f55664e8233c2c80f33f2477cf8487523de7",
+        "steamtypes.h": "91dc05641fadf4227ec961f80cc851c060fde2e1d3cf5ddfdda1a06ca075d107"
+      }
+    },
+    {
+      "label": "1.10",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteamremotestorage.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "5bdea0c9b0ee50e474976c67c297880c963e9d6b65aded6d00d550fd60675449",
+        "isteamclient.h": "a9b1f31dc30714b6bdbe429c4d43e4e429fe67bfe0148e514e28ff326fa49fb6",
+        "isteamfriends.h": "d955177767e4e79bde70c3b189ee7d6f19db43247ea0b399957139ad6e923725",
+        "isteamremotestorage.h": "ea5c0a5ef67ee96045fe5b9f36490cd24082b3d32b6174aba10bf0d6eab2a6f5",
+        "isteamuser.h": "4ccce14984d6f68026e3bd357dec493638891700c8f047a5b613d669564a4de9",
+        "isteamuserstats.h": "f75cbe457e57f7b542c70e2509264a2006149d78cb357f3c959ff87cc847e88c",
+        "isteamutils.h": "3b596bd6130c073032eca5809ade2f988e5862da9341eec4c6f3d73bb383d958",
+        "steamclientpublic.h": "84dc5b76d9c598fc21011ec44f5ab08a4d11b3a9a04132726ad3232997a20a1e",
+        "steamtypes.h": "91dc05641fadf4227ec961f80cc851c060fde2e1d3cf5ddfdda1a06ca075d107"
+      }
+    },
+    {
+      "label": "1.11",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteamremotestorage.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "5bdea0c9b0ee50e474976c67c297880c963e9d6b65aded6d00d550fd60675449",
+        "isteamclient.h": "83bbba808a15f8f174bb1d982e1437044cddb6738ab51731eafaea42be24233c",
+        "isteamfriends.h": "ed1910b2253fe314ee361fda5cce67213c28241b5cdc7e45f11e71c4ed77e6b7",
+        "isteamremotestorage.h": "ea5c0a5ef67ee96045fe5b9f36490cd24082b3d32b6174aba10bf0d6eab2a6f5",
+        "isteamuser.h": "1b671482aed76bb9b50331ea3296ee4ff9081d188cc6dc854e9185479ff3b217",
+        "isteamuserstats.h": "f75cbe457e57f7b542c70e2509264a2006149d78cb357f3c959ff87cc847e88c",
+        "isteamutils.h": "dbd2f1cbfc6602f0f274975da8c982bd15b70a31570a6a89c6856deb29115a5f",
+        "steamclientpublic.h": "37f708d9ce770756e0ad451e7d16a1fa55f04479a6edd8ba1045f1a049d3f6a9",
+        "steamtypes.h": "12f89bf4ce0fae05b45ced54fc153f03a949890a14d6b434126a8b59f3989bc2"
+      }
+    },
+    {
+      "label": "1.12",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteamremotestorage.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "f2f9e9bb562e704bfd15a70a851fb022f9e8f9cc25d42e44359205f9c1d8cc85",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "606916e42eb6cec1b1eced56c1de6f6937d6ef4f05442f2f039891067f6a4080",
+        "isteamfriends.h": "98af323e27749d2721d1bce12cfe8e58caf6ae75665cd7903007b362e5b78ec0",
+        "isteamremotestorage.h": "ded45f758c34af2bead627f961b8fad65e95718578664f3e3bf3089b53424b5b",
+        "isteamuser.h": "9f38c2e879da7535b9e8c936285937f627649dd3139d9203e06c035c33c52a17",
+        "isteamuserstats.h": "854595b41adb82c160889420635d9a8f0df558e84ef64f4c963ee47e8c701659",
+        "isteamutils.h": "6b480982f1896dea30dfd21ad9c31a6f66268d6f1ed6c1ef521e002c1c2b7de3",
+        "steamclientpublic.h": "9f4e7a8a24db7b4445447361978f7b7aa5ef7f0785e2826c6d17bfb58fad2fd0",
+        "steamtypes.h": "12f89bf4ce0fae05b45ced54fc153f03a949890a14d6b434126a8b59f3989bc2"
+      }
+    },
+    {
+      "label": "1.13",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteamremotestorage.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "f02a4658176cd273741a4ff4edfb059084f176934239695796a4f2e701f799b7",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "8daa58126ed19effcad096d864326e68b70613b5e62d8b9eef6eee4d9b488100",
+        "isteamfriends.h": "f7db821f675787b101e003ab890bb8d3cc3aa4fc50ab8bcaba624dd4df5959aa",
+        "isteamremotestorage.h": "3d03dfa3c2dba5e0d9bb9a8d8fcce72d1aaebe771e6c0ccf87a50ef22dec718c",
+        "isteamuser.h": "398eda604cfed34863e3243ed9d21ee7943ea7ed9209e7b596879260019186b2",
+        "isteamuserstats.h": "c0fca75f3e7a4ea3bd79352a1f0e78f02243cf9aa2face9a580e3bd5e169ba6b",
+        "isteamutils.h": "1fd0768899850d83eea6e3118e80a6311739cd77d283e1086709a294a15aee0d",
+        "steamclientpublic.h": "92d153e4d07faf2747afdfe902598a6cfc099c0a9a7e42bdc824ffda6415a8c5",
+        "steamtypes.h": "1b0ddd628e64cd47fa2d9889c30801f7af75f146698fa923c85188ee55bbb2ae"
+      }
+    },
+    {
+      "label": "1.14",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteamremotestorage.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "f02a4658176cd273741a4ff4edfb059084f176934239695796a4f2e701f799b7",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "8daa58126ed19effcad096d864326e68b70613b5e62d8b9eef6eee4d9b488100",
+        "isteamfriends.h": "f7db821f675787b101e003ab890bb8d3cc3aa4fc50ab8bcaba624dd4df5959aa",
+        "isteamremotestorage.h": "3d03dfa3c2dba5e0d9bb9a8d8fcce72d1aaebe771e6c0ccf87a50ef22dec718c",
+        "isteamuser.h": "398eda604cfed34863e3243ed9d21ee7943ea7ed9209e7b596879260019186b2",
+        "isteamuserstats.h": "fc87fd429a45ad8ec0906bf57eff25adc264c3db87ab57174fb7be95a9f90425",
+        "isteamutils.h": "1fd0768899850d83eea6e3118e80a6311739cd77d283e1086709a294a15aee0d",
+        "steamclientpublic.h": "92d153e4d07faf2747afdfe902598a6cfc099c0a9a7e42bdc824ffda6415a8c5",
+        "steamtypes.h": "1b0ddd628e64cd47fa2d9889c30801f7af75f146698fa923c85188ee55bbb2ae"
+      }
+    },
+    {
+      "label": "1.15",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteamremotestorage.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "f02a4658176cd273741a4ff4edfb059084f176934239695796a4f2e701f799b7",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "4cfd1b5f69f6a478c50ffd7ac04f92d3720ecb7ffe6de8e1f215144a59a0bb32",
+        "isteamfriends.h": "f7db821f675787b101e003ab890bb8d3cc3aa4fc50ab8bcaba624dd4df5959aa",
+        "isteamremotestorage.h": "3d03dfa3c2dba5e0d9bb9a8d8fcce72d1aaebe771e6c0ccf87a50ef22dec718c",
+        "isteamuser.h": "398eda604cfed34863e3243ed9d21ee7943ea7ed9209e7b596879260019186b2",
+        "isteamuserstats.h": "fc87fd429a45ad8ec0906bf57eff25adc264c3db87ab57174fb7be95a9f90425",
+        "isteamutils.h": "1fd0768899850d83eea6e3118e80a6311739cd77d283e1086709a294a15aee0d",
+        "steamclientpublic.h": "958efd0002a0d2c6f2d9bbe6880ae18f7590d0439ca3d118bae1196506e6f39d",
+        "steamtypes.h": "1b0ddd628e64cd47fa2d9889c30801f7af75f146698fa923c85188ee55bbb2ae"
+      }
+    },
+    {
+      "label": "1.16",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteamremotestorage.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "d5bf309ac2f50dcd3e24097e78a57578d2da4b2d2e068d90952c0de7fc9c0a8e",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "e4a6d203f0ff5712ebde14404ab866e6d308e3db41527912faf7ef556c8c8c93",
+        "isteamfriends.h": "41a2d3854c135335f014e8bcb0a09b6d4ef7903926ce549694f4039fbe56cd44",
+        "isteamremotestorage.h": "afe6dd90c44ef5087354674f0ec670a26b14759da8bb033d9692c718a8c598cd",
+        "isteamuser.h": "83d9099a17148992a6d72cf757970d9c328e17c18a4d0a7d40bb8634e7fdc14b",
+        "isteamuserstats.h": "520999dbf2a9b5bcdb469ac5e42bfeb6fd9f7592e51af9e753b7bd19b1d9f48a",
+        "isteamutils.h": "56b938c69ac62a69323b86bd5c9dfc82eccaa747add6e69bf80f77e3afe978d7",
+        "steamclientpublic.h": "3816ba01b5d79fe095abb50c52b81c66e5edd18aa27e58529b6ae29275da85c2",
+        "steamtypes.h": "40766c8c94fdffc052d32e98b6ed1db09a754a71e90bd7f877b28dd8349b9932"
+      }
+    },
+    {
+      "label": "1.17",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteamremotestorage.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "63f0a75889e1e6334b0516fc6b3a77392897b50408e4f75c3d271a19d0c11d61",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "bc7b6c1bfb24eedb7c1cbac8ee094627e896e86b03beb476de2b96d650423cf4",
+        "isteamfriends.h": "6428ef1ae6be355955caaff16348d76bbef871bad06f27566aa7283c1194a6e7",
+        "isteamremotestorage.h": "23f9a35ededc447120851e7f895eecb7a08de8a8aca8fdd49cad2ca4a9e9374a",
+        "isteamuser.h": "51fd5c72c41b7d2e0193cb0456fa04fb420df830bd72f2aaf179370dbaf57b0f",
+        "isteamuserstats.h": "520999dbf2a9b5bcdb469ac5e42bfeb6fd9f7592e51af9e753b7bd19b1d9f48a",
+        "isteamutils.h": "56b938c69ac62a69323b86bd5c9dfc82eccaa747add6e69bf80f77e3afe978d7",
+        "steamclientpublic.h": "77fb4cbd2c8700bcd60a4e38ecbee9d9f4d243d381a5c0a85a567c00bd9441aa",
+        "steamtypes.h": "40766c8c94fdffc052d32e98b6ed1db09a754a71e90bd7f877b28dd8349b9932"
+      }
+    },
+    {
+      "label": "1.18",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteamremotestorage.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "864cc4cefb6a45c47c23703a684f89930be4b91c37a1f35bf9a2020c4b10352f",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "bc7b6c1bfb24eedb7c1cbac8ee094627e896e86b03beb476de2b96d650423cf4",
+        "isteamfriends.h": "1721910474ea40669cfdff7aaf599536caa7f8957ed5b2bcfeea9f3fc64966ca",
+        "isteamremotestorage.h": "1e01e4106eae185878def9d015368f58f89dc3d14bfb2de342b5a7a4092026cb",
+        "isteamuser.h": "51fd5c72c41b7d2e0193cb0456fa04fb420df830bd72f2aaf179370dbaf57b0f",
+        "isteamuserstats.h": "520999dbf2a9b5bcdb469ac5e42bfeb6fd9f7592e51af9e753b7bd19b1d9f48a",
+        "isteamutils.h": "0916745d1512dbb6d4d1b37adc05a6bb94ac3b4ea428457475debb2b900ffbc2",
+        "steamclientpublic.h": "597097dc289faea13cf4354fc035b8a7b0d7dfaaa905d60589651c8ed7ac9e50",
+        "steamtypes.h": "40766c8c94fdffc052d32e98b6ed1db09a754a71e90bd7f877b28dd8349b9932"
+      }
+    },
+    {
+      "label": "1.19",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteamremotestorage.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "864cc4cefb6a45c47c23703a684f89930be4b91c37a1f35bf9a2020c4b10352f",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "bc7b6c1bfb24eedb7c1cbac8ee094627e896e86b03beb476de2b96d650423cf4",
+        "isteamfriends.h": "58299e68d31ed4758c36e5e9776bdec89ad81c5a3a41a6d94720fd9141c0d026",
+        "isteamremotestorage.h": "b088785f6a69c547a23e2bce2f552fc2a2010058188695ace0d5918f2abf6c39",
+        "isteamuser.h": "51fd5c72c41b7d2e0193cb0456fa04fb420df830bd72f2aaf179370dbaf57b0f",
+        "isteamuserstats.h": "520999dbf2a9b5bcdb469ac5e42bfeb6fd9f7592e51af9e753b7bd19b1d9f48a",
+        "isteamutils.h": "0916745d1512dbb6d4d1b37adc05a6bb94ac3b4ea428457475debb2b900ffbc2",
+        "steamclientpublic.h": "edc5adf51bc17d3845b372498f720ccf5fe263338cf2c0d2a67267c23c8f9bdc",
+        "steamtypes.h": "3bba060aecdfd646a3a502ec005d8f7827b5954075d481d92a474a4f47f886c1"
+      }
+    },
+    {
+      "label": "1.20",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteamremotestorage.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "864cc4cefb6a45c47c23703a684f89930be4b91c37a1f35bf9a2020c4b10352f",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "0709c157c92069b066196275628f15e8646ed6f57d9fe5064ff00900047b7a79",
+        "isteamfriends.h": "bd56a6011f8c6f2b0f42caedfc4367e3697811d2a7db4a0b2d68c1591b49e5a6",
+        "isteamremotestorage.h": "d8abe1be66c05a41ba7b7f06f297305a5dc116d59bd3bb01115d7e35a7c2987b",
+        "isteamuser.h": "51fd5c72c41b7d2e0193cb0456fa04fb420df830bd72f2aaf179370dbaf57b0f",
+        "isteamuserstats.h": "dae32585f44b44268a42ad61e593a0ec526b4d48827760705a4cda2fab27fc59",
+        "isteamutils.h": "0916745d1512dbb6d4d1b37adc05a6bb94ac3b4ea428457475debb2b900ffbc2",
+        "steamclientpublic.h": "f96a0e201ff8d0ebd5ebc950fe63c3cebdcbcbfbcc998fdf0ee82592012d9dd4",
+        "steamtypes.h": "3bba060aecdfd646a3a502ec005d8f7827b5954075d481d92a474a4f47f886c1"
+      }
+    },
+    {
+      "label": "1.21",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteamremotestorage.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "864cc4cefb6a45c47c23703a684f89930be4b91c37a1f35bf9a2020c4b10352f",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "0709c157c92069b066196275628f15e8646ed6f57d9fe5064ff00900047b7a79",
+        "isteamfriends.h": "342dd34ec2e8b434e4c183ddebb89243e77706f01e509c125c19263b4f1adf07",
+        "isteamremotestorage.h": "d8abe1be66c05a41ba7b7f06f297305a5dc116d59bd3bb01115d7e35a7c2987b",
+        "isteamuser.h": "51fd5c72c41b7d2e0193cb0456fa04fb420df830bd72f2aaf179370dbaf57b0f",
+        "isteamuserstats.h": "dae32585f44b44268a42ad61e593a0ec526b4d48827760705a4cda2fab27fc59",
+        "isteamutils.h": "f047f665114d54cdba69f3950cc93cc6329df7362d22481986a6e191b0e0c1d3",
+        "steamclientpublic.h": "f96a0e201ff8d0ebd5ebc950fe63c3cebdcbcbfbcc998fdf0ee82592012d9dd4",
+        "steamtypes.h": "3bba060aecdfd646a3a502ec005d8f7827b5954075d481d92a474a4f47f886c1"
+      }
+    },
+    {
+      "label": "1.22",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteamremotestorage.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "8d2c7da3014a46e19b36361fb63a2388fee4a76809c0f05abea8cdb729785e6b",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "0709c157c92069b066196275628f15e8646ed6f57d9fe5064ff00900047b7a79",
+        "isteamfriends.h": "342dd34ec2e8b434e4c183ddebb89243e77706f01e509c125c19263b4f1adf07",
+        "isteamremotestorage.h": "c2f3d73d8ab16a66ff39b3495a80956337a4ca7af5c6411b65d47fafe1bf9d60",
+        "isteamuser.h": "571231e8fbd2329d9b1ee327df2ec24dca0428772e0a2b3d90acdee364156109",
+        "isteamuserstats.h": "dae32585f44b44268a42ad61e593a0ec526b4d48827760705a4cda2fab27fc59",
+        "isteamutils.h": "f047f665114d54cdba69f3950cc93cc6329df7362d22481986a6e191b0e0c1d3",
+        "steamclientpublic.h": "495d7e5717e09c61fe9ac326a6f181f966a2c93aee0918d9a05bacec4dc48083",
+        "steamtypes.h": "3bba060aecdfd646a3a502ec005d8f7827b5954075d481d92a474a4f47f886c1"
+      }
+    },
+    {
+      "label": "1.23a",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteamremotestorage.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "57443030e5b3532bb33766df8e597b58927e855fc62895eac51a947098cde9a0",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "11a8436fa264ffd0e7e100dc1379b5a5ec4381013ecef4f62e037924d1ff782f",
+        "isteamfriends.h": "48223f72c33c8eb17e51e5237983b03d45e3e9a4c605ee0de0514f41168cd1ae",
+        "isteamremotestorage.h": "9e8e2563ca47a99e1eb511ec5a8e5d7b819ef70028aa873c7c80096025b36c6f",
+        "isteamuser.h": "d8ff8a08e6254a673d24bc1f88cfd050a5a11b687732302aef2e45a98045b0ab",
+        "isteamuserstats.h": "8ffc4b58892e6ebbbf2796eec73a6803c5c2bc098cc0e78accce1034ba6b518d",
+        "isteamutils.h": "d6b227709b167cb190010701530a89db58569f4212c7e6b44838de4448966900",
+        "steamclientpublic.h": "d12cc2177d60308433b36f8b40997e8fff99931aac25fa8a8b14161db7c47611",
+        "steamtypes.h": "939486c88bbbb106d09267f99d4bc967297ee8203af30531f7c8d7bd19bd5cdd"
+      }
+    },
+    {
+      "label": "1.25",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteamremotestorage.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "35529c50e528ca69f1b237ce2160a36b778d600563628a1c9438231700c87f08",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "c7e1234eaf9f739503a86b8e3a10d43f48d3f4f32933eddb6f82d4f60c5518a6",
+        "isteamfriends.h": "dd70a50b39236b7baf26047b4afb1efef965cb19a5afce69c5e2f35322194f78",
+        "isteamremotestorage.h": "48d4730fe3bfd23489fb17917ecec377da546730412045e77e87aa1e754a445e",
+        "isteamuser.h": "c745fda5c445a8bb6fc2cede7272a483a6c03b4288bffdf523bd694ba24beb86",
+        "isteamuserstats.h": "8ffc4b58892e6ebbbf2796eec73a6803c5c2bc098cc0e78accce1034ba6b518d",
+        "isteamutils.h": "dbf3142e2490c87e7a8e138a7fe027262aaf8c12ba19f47d7ad9e6e9ffc4a933",
+        "steamclientpublic.h": "830c338a8c4f90814d88b7a5c2b4fbfeab2ea4177323aa1a83898515c847e3d1",
+        "steamtypes.h": "c91dc1ff262c3c1ad7955ae12c91944ddb64d8682a3e14493598e06666cb8e88"
+      }
+    },
+    {
+      "label": "1.26a",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteamremotestorage.h",
+        "isteamugc.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "495607468f7c002b3b957fe9ed42970ca1fd1dc7f49cf50afdc4fe479ff7481e",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "77ec258ff95195246ef57194a347253de09022eeecb1b45080aa8fe98c13fd8e",
+        "isteamfriends.h": "8b7ffc254b6686c99f434b0be0d6bff1d02a22bf318976f9b86bf0400689b0b8",
+        "isteamremotestorage.h": "31f0ef2f8e1d34a5092feed1d2e11c72b11a24d43d0ce4a7779292062419f98d",
+        "isteamugc.h": "b1039a14a042180449c71cff7f69f8e49667d361600a64b3531d14ad8bd15fff",
+        "isteamuser.h": "93372da662a482dada251e0f5fcff55fe0329cd070b9035acaa64427f13369a5",
+        "isteamuserstats.h": "8ffc4b58892e6ebbbf2796eec73a6803c5c2bc098cc0e78accce1034ba6b518d",
+        "isteamutils.h": "dbf3142e2490c87e7a8e138a7fe027262aaf8c12ba19f47d7ad9e6e9ffc4a933",
+        "steamclientpublic.h": "9980867671fea48295e9882ca7ea4a3d2a4998d3fb4b770f4bb3baf21fcc2103",
+        "steamtypes.h": "348d1051f5ff23c19b96261c91c3a3646b41d44c6f5517e4a44a560b6302b064"
+      }
+    },
+    {
+      "label": "1.27",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteamremotestorage.h",
+        "isteamugc.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "495607468f7c002b3b957fe9ed42970ca1fd1dc7f49cf50afdc4fe479ff7481e",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "77ec258ff95195246ef57194a347253de09022eeecb1b45080aa8fe98c13fd8e",
+        "isteamfriends.h": "8b7ffc254b6686c99f434b0be0d6bff1d02a22bf318976f9b86bf0400689b0b8",
+        "isteamremotestorage.h": "31f0ef2f8e1d34a5092feed1d2e11c72b11a24d43d0ce4a7779292062419f98d",
+        "isteamugc.h": "b1039a14a042180449c71cff7f69f8e49667d361600a64b3531d14ad8bd15fff",
+        "isteamuser.h": "93372da662a482dada251e0f5fcff55fe0329cd070b9035acaa64427f13369a5",
+        "isteamuserstats.h": "8ffc4b58892e6ebbbf2796eec73a6803c5c2bc098cc0e78accce1034ba6b518d",
+        "isteamutils.h": "dbf3142e2490c87e7a8e138a7fe027262aaf8c12ba19f47d7ad9e6e9ffc4a933",
+        "steamclientpublic.h": "0e0067fda5d83e3178c4976abbc8cc5ba8ffe5c72fa4755e7b96a98e53bb0397",
+        "steamtypes.h": "348d1051f5ff23c19b96261c91c3a3646b41d44c6f5517e4a44a560b6302b064"
+      }
+    },
+    {
+      "label": "1.28",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteamremotestorage.h",
+        "isteamugc.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "495607468f7c002b3b957fe9ed42970ca1fd1dc7f49cf50afdc4fe479ff7481e",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "1bf6fd2e12c96052c2f81376403f31704b898c773ccba257e6ba03973a08418f",
+        "isteamfriends.h": "8b7ffc254b6686c99f434b0be0d6bff1d02a22bf318976f9b86bf0400689b0b8",
+        "isteamremotestorage.h": "31f0ef2f8e1d34a5092feed1d2e11c72b11a24d43d0ce4a7779292062419f98d",
+        "isteamugc.h": "b1039a14a042180449c71cff7f69f8e49667d361600a64b3531d14ad8bd15fff",
+        "isteamuser.h": "3702cb271cfac51e75e6022fb661837bac0135e683285b2bc11236ba3ab82156",
+        "isteamuserstats.h": "8ffc4b58892e6ebbbf2796eec73a6803c5c2bc098cc0e78accce1034ba6b518d",
+        "isteamutils.h": "d23b0b2baad448cb5a5d06f868cc98fd1da1e6468b07350048a48be89c893bf2",
+        "steamclientpublic.h": "07a13c1fa9b914f10bcef6c11a30193cd1c5892189c439b4816f4bf5b1d5785d",
+        "steamtypes.h": "348d1051f5ff23c19b96261c91c3a3646b41d44c6f5517e4a44a560b6302b064"
+      }
+    },
+    {
+      "label": "1.29a",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteamremotestorage.h",
+        "isteamugc.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "495607468f7c002b3b957fe9ed42970ca1fd1dc7f49cf50afdc4fe479ff7481e",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "1fa808e2fc6d9d37ae1ad11ff979a521fc34d4d0848cd8ff2d4f879f67f69ec2",
+        "isteamfriends.h": "8b7ffc254b6686c99f434b0be0d6bff1d02a22bf318976f9b86bf0400689b0b8",
+        "isteamremotestorage.h": "93d0c43439efe8be49f1b2dcd880aba3ec450bb7de2f66efacf24a8b9cb3d23f",
+        "isteamugc.h": "c911b6b11359b5fa09080124b580a88771dfa8706635c6a3b4f10940e0445f81",
+        "isteamuser.h": "3702cb271cfac51e75e6022fb661837bac0135e683285b2bc11236ba3ab82156",
+        "isteamuserstats.h": "8ffc4b58892e6ebbbf2796eec73a6803c5c2bc098cc0e78accce1034ba6b518d",
+        "isteamutils.h": "fcb5524946e57431dfae699ee3ec263b68c06ea947af38687f5b99a16f14a84a",
+        "steamclientpublic.h": "c024be34793951dcd416be01385145872e184b5527bbcadc74e84a0cd2aa93fd",
+        "steamtypes.h": "348d1051f5ff23c19b96261c91c3a3646b41d44c6f5517e4a44a560b6302b064"
+      }
+    },
+    {
+      "label": "1.30",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteamremotestorage.h",
+        "isteamugc.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "495607468f7c002b3b957fe9ed42970ca1fd1dc7f49cf50afdc4fe479ff7481e",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "2f414f3d6d7334892256195fadc1bfc1201491785765319db9115c13a55b8988",
+        "isteamfriends.h": "8b7ffc254b6686c99f434b0be0d6bff1d02a22bf318976f9b86bf0400689b0b8",
+        "isteamremotestorage.h": "6fbcb431c248b90c1a2bd5bf4ca01036ed91810acf2231878cb59467570e0e01",
+        "isteamugc.h": "e26e1e3c43445c1b6a711790df570bc1eab01b0b6605f5f1879d5a0a238c72d6",
+        "isteamuser.h": "3702cb271cfac51e75e6022fb661837bac0135e683285b2bc11236ba3ab82156",
+        "isteamuserstats.h": "8ffc4b58892e6ebbbf2796eec73a6803c5c2bc098cc0e78accce1034ba6b518d",
+        "isteamutils.h": "fcb5524946e57431dfae699ee3ec263b68c06ea947af38687f5b99a16f14a84a",
+        "steamclientpublic.h": "5a2edbdae5b5a0d407db13f24f1ea2052bd913fb8732dd507df856d4f027c67c",
+        "steamtypes.h": "c3e651d385fa9efcdd0a12c5e6b755106af661ff122de2777f3193488d459d71"
+      }
+    },
+    {
+      "label": "1.31",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteamremotestorage.h",
+        "isteamugc.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "495607468f7c002b3b957fe9ed42970ca1fd1dc7f49cf50afdc4fe479ff7481e",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "bae6abc844169605eb78bd175cfb04228ce4439bf86a2b0a7ce39e3ce6ed6b06",
+        "isteamfriends.h": "8b7ffc254b6686c99f434b0be0d6bff1d02a22bf318976f9b86bf0400689b0b8",
+        "isteamremotestorage.h": "19636046cdeaf8f97bf57cc3f8cbb48e77b8812037d19cf50970881d3f2f3a8c",
+        "isteamugc.h": "98b2b4712ebce2cb1b28aaee55cf7961ae1e81e45ed97c2a313ebe8e933a9ab7",
+        "isteamuser.h": "3702cb271cfac51e75e6022fb661837bac0135e683285b2bc11236ba3ab82156",
+        "isteamuserstats.h": "8ffc4b58892e6ebbbf2796eec73a6803c5c2bc098cc0e78accce1034ba6b518d",
+        "isteamutils.h": "fcb5524946e57431dfae699ee3ec263b68c06ea947af38687f5b99a16f14a84a",
+        "steamclientpublic.h": "088d4bd02f988d560e0f2128811b7e85f4413e7e52d02ca4a9827a36060073a7",
+        "steamtypes.h": "c3e651d385fa9efcdd0a12c5e6b755106af661ff122de2777f3193488d459d71"
+      }
+    },
+    {
+      "label": "1.32",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteaminventory.h",
+        "isteamremotestorage.h",
+        "isteamugc.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "430029a3d5efc8db427ffb8b95dcffc60628a679d7fb4e3680a0237d0ecea48c",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "e0f32beb347432af1ef24d743f1cf7a65918eec9809795e681b3353d8d3eb29a",
+        "isteamfriends.h": "0d7148b2900eb4c9eab72a4bea156af491920730a15417a09832f257ba33e65a",
+        "isteaminventory.h": "10add40e50435379e553f14b565bceed8eb1631f22ae922097fcf1c85ab9a4bb",
+        "isteamremotestorage.h": "63faaaf7877601b285daf5021b9326c05970d0e55ec4d798e9dfa78ab0a3e77a",
+        "isteamugc.h": "80c11d423cd2eced37e0cae022e734527406dbdb19a8d16fea4a5cda244cbe08",
+        "isteamuser.h": "2d2b1c11c9e701594a1d86c292eaae4d6471a03854aca0978c36d959e5066536",
+        "isteamuserstats.h": "30e90bca1646a5769232f0a8e59ed181eb1df9d000af07ed39e468abc8a2e0d5",
+        "isteamutils.h": "fcb5524946e57431dfae699ee3ec263b68c06ea947af38687f5b99a16f14a84a",
+        "steamclientpublic.h": "dfbbdda97c8c49f8d1783f099525475fc31c9f64927acd844c4fed1a69a99793",
+        "steamtypes.h": "7c106b03012623b33e6eeb5a750a713392cf69293a21b02156b36168615651d7"
+      }
+    },
+    {
+      "label": "1.33b",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteaminventory.h",
+        "isteamremotestorage.h",
+        "isteamugc.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "430029a3d5efc8db427ffb8b95dcffc60628a679d7fb4e3680a0237d0ecea48c",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "e0f32beb347432af1ef24d743f1cf7a65918eec9809795e681b3353d8d3eb29a",
+        "isteamfriends.h": "35f68a4388792b133c5a836954e1cfe49e7ff250f8cc896da239aefd2ddb8fe3",
+        "isteaminventory.h": "10add40e50435379e553f14b565bceed8eb1631f22ae922097fcf1c85ab9a4bb",
+        "isteamremotestorage.h": "63faaaf7877601b285daf5021b9326c05970d0e55ec4d798e9dfa78ab0a3e77a",
+        "isteamugc.h": "9799b84538ef1d175dcc58378d7e2d399ac57c72f9b933f73f8750f853a87a02",
+        "isteamuser.h": "2d2b1c11c9e701594a1d86c292eaae4d6471a03854aca0978c36d959e5066536",
+        "isteamuserstats.h": "30e90bca1646a5769232f0a8e59ed181eb1df9d000af07ed39e468abc8a2e0d5",
+        "isteamutils.h": "fcb5524946e57431dfae699ee3ec263b68c06ea947af38687f5b99a16f14a84a",
+        "steamclientpublic.h": "79802063af08863ed592edc72cdd1965ab1c74579a2b2a800b95e3bf6da1bc01",
+        "steamtypes.h": "3419338dd05ac439751858ed72da6e8a201a474553b825be595910807fc600ae"
+      }
+    },
+    {
+      "label": "1.34",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteaminventory.h",
+        "isteamremotestorage.h",
+        "isteamugc.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "430029a3d5efc8db427ffb8b95dcffc60628a679d7fb4e3680a0237d0ecea48c",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "e0f32beb347432af1ef24d743f1cf7a65918eec9809795e681b3353d8d3eb29a",
+        "isteamfriends.h": "35f68a4388792b133c5a836954e1cfe49e7ff250f8cc896da239aefd2ddb8fe3",
+        "isteaminventory.h": "55bafd81d61104fe13e87d7d1a89c7627c73c06d67e388a05a6bb16be0a1a37d",
+        "isteamremotestorage.h": "cdc6ac52e8813165286b1f7c8a5691e64249a6f3be13e3a1594c11cf70bfd7a0",
+        "isteamugc.h": "5d1e22b0275bd2ac1e4a6a52697c81b9f9300717949d116e5445cd00c59fd12a",
+        "isteamuser.h": "2d2b1c11c9e701594a1d86c292eaae4d6471a03854aca0978c36d959e5066536",
+        "isteamuserstats.h": "30e90bca1646a5769232f0a8e59ed181eb1df9d000af07ed39e468abc8a2e0d5",
+        "isteamutils.h": "2e0b789b0182eadbc05ea699ab28e2f9ed1aa0afe885436501c7a3ac910e568c",
+        "steamclientpublic.h": "29d6980780c9d5604a0fcf2ba4bf5fba37dd01f29240d1614f204f719bed2535",
+        "steamtypes.h": "3419338dd05ac439751858ed72da6e8a201a474553b825be595910807fc600ae"
+      }
+    },
+    {
+      "label": "1.35",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteaminventory.h",
+        "isteamremotestorage.h",
+        "isteamugc.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "430029a3d5efc8db427ffb8b95dcffc60628a679d7fb4e3680a0237d0ecea48c",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "e0f32beb347432af1ef24d743f1cf7a65918eec9809795e681b3353d8d3eb29a",
+        "isteamfriends.h": "35f68a4388792b133c5a836954e1cfe49e7ff250f8cc896da239aefd2ddb8fe3",
+        "isteaminventory.h": "55bafd81d61104fe13e87d7d1a89c7627c73c06d67e388a05a6bb16be0a1a37d",
+        "isteamremotestorage.h": "84c8f09e8049015b18b46db716eeac9c53363a3b1fc0c0024cacb6eff5bd866e",
+        "isteamugc.h": "7dfc0d5e6ae9d38977122db90ae0d460a1f25774894cb16963798ff63611d334",
+        "isteamuser.h": "5d57a8d6ad868144d309f95025dc146d8e93555913c7056593389c3a2cb72943",
+        "isteamuserstats.h": "30e90bca1646a5769232f0a8e59ed181eb1df9d000af07ed39e468abc8a2e0d5",
+        "isteamutils.h": "2e0b789b0182eadbc05ea699ab28e2f9ed1aa0afe885436501c7a3ac910e568c",
+        "steamclientpublic.h": "fcc1ec02655a1e8de743ca79e6430d9583ccd4ea7f560b2e125907183b693963",
+        "steamtypes.h": "3419338dd05ac439751858ed72da6e8a201a474553b825be595910807fc600ae"
+      }
+    },
+    {
+      "label": "1.35a",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteaminventory.h",
+        "isteamremotestorage.h",
+        "isteamugc.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "430029a3d5efc8db427ffb8b95dcffc60628a679d7fb4e3680a0237d0ecea48c",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "e0f32beb347432af1ef24d743f1cf7a65918eec9809795e681b3353d8d3eb29a",
+        "isteamfriends.h": "35f68a4388792b133c5a836954e1cfe49e7ff250f8cc896da239aefd2ddb8fe3",
+        "isteaminventory.h": "55bafd81d61104fe13e87d7d1a89c7627c73c06d67e388a05a6bb16be0a1a37d",
+        "isteamremotestorage.h": "84c8f09e8049015b18b46db716eeac9c53363a3b1fc0c0024cacb6eff5bd866e",
+        "isteamugc.h": "7dfc0d5e6ae9d38977122db90ae0d460a1f25774894cb16963798ff63611d334",
+        "isteamuser.h": "5d57a8d6ad868144d309f95025dc146d8e93555913c7056593389c3a2cb72943",
+        "isteamuserstats.h": "30e90bca1646a5769232f0a8e59ed181eb1df9d000af07ed39e468abc8a2e0d5",
+        "isteamutils.h": "2e0b789b0182eadbc05ea699ab28e2f9ed1aa0afe885436501c7a3ac910e568c",
+        "steamclientpublic.h": "fcc1ec02655a1e8de743ca79e6430d9583ccd4ea7f560b2e125907183b693963",
+        "steamtypes.h": "3419338dd05ac439751858ed72da6e8a201a474553b825be595910807fc600ae"
+      }
+    },
+    {
+      "label": "1.36",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteaminventory.h",
+        "isteamremotestorage.h",
+        "isteamugc.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "646f6910ba1bfca12c5623d787045030b856cb05ab381b2d9b037147358f27d5",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "e8e8c04e42a1b457177e17541d3ceaf1e30b1c71f7406b1a22c247951810ee36",
+        "isteamfriends.h": "1117584c0d7d3975ddf1e7e4d7475edac4faafdf240cf34befc57435687fd372",
+        "isteaminventory.h": "e638e46a19b842235508b72b61be66fa3160e05f09356387ab71439407100161",
+        "isteamremotestorage.h": "ed71ae6b8a3c371082ffb2c8c806069fc39dcaebce886a54efa358c2effba822",
+        "isteamugc.h": "4344a0689e0426cf163dbea3af68d74b880c519d438fa0320ef948ac776260e7",
+        "isteamuser.h": "0337c1d894b07b69059255d336a1f8ba586a2a28d487083bf494a87b9d50662e",
+        "isteamuserstats.h": "f298fee5ad58896f13722f13897a5237f9d4dc8959667e90828bebcd632d8a7d",
+        "isteamutils.h": "dc95a26c7cd56a83d003834d818e85b782ce6544e6eb911118d23912bd9b183a",
+        "steamclientpublic.h": "f8a7a5194d8ce314141987dd70cfd68132e9bde141f5f51a0cc02e8a9319c515",
+        "steamtypes.h": "0098a1d37a42d7983548e942ea8f225c268c63eb974a136a48154617f2418876"
+      }
+    },
+    {
+      "label": "1.37",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteaminventory.h",
+        "isteamremotestorage.h",
+        "isteamugc.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "08071cdc166536c23363102e3991eb5d7fcbc6492c8a193ccc7715fb3f8c7636",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "9196823f92b90a5f759c2ee534654920b5d8e53f1ee5c42a6dafa82a95e7635c",
+        "isteamfriends.h": "1117584c0d7d3975ddf1e7e4d7475edac4faafdf240cf34befc57435687fd372",
+        "isteaminventory.h": "e638e46a19b842235508b72b61be66fa3160e05f09356387ab71439407100161",
+        "isteamremotestorage.h": "4c1241a0bb823edd4155366cfeb729edc54b10c7fa25c77c7b640b6798f3de36",
+        "isteamugc.h": "9ad8c20dde516bd6c12fccf6711fc012e9e02e78db499d78eed0b0aff630fd1d",
+        "isteamuser.h": "1156726522340be5b7fdf8282e464adb1dad2fba78fa2efcbd320f8ac2966a37",
+        "isteamuserstats.h": "f298fee5ad58896f13722f13897a5237f9d4dc8959667e90828bebcd632d8a7d",
+        "isteamutils.h": "984e1e4eaab47a641a50a5bc393bf137b28a524c132a6084312a778b134f3496",
+        "steamclientpublic.h": "b16c1aa22d4504fe67ebaa39a7bb12459c869530e8c9ab7ddb0363f3093c03f7",
+        "steamtypes.h": "f050286a6f433b298e9f8b25a759717068e044c7c5a75a2b313a234a60178dc2"
+      }
+    },
+    {
+      "label": "1.38a",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteaminventory.h",
+        "isteamremotestorage.h",
+        "isteamugc.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "e994fa85202b096da35ed97d224f437fd5d537f7944bb7ec4f15708d1e9628cd",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "9196823f92b90a5f759c2ee534654920b5d8e53f1ee5c42a6dafa82a95e7635c",
+        "isteamfriends.h": "e9a3a141045739de526ccab7bf394a8f0179c8c85878202cce33c565bed94125",
+        "isteaminventory.h": "838df0972f7a4608b2764754165c97a7c57bb0fa30067ec52e1cee465cb3d865",
+        "isteamremotestorage.h": "e195a7103744531ac684e66412233f41ea09586375a891694a853561f4ef4fd3",
+        "isteamugc.h": "ba7649b1e114040eeecbea7f01651d43993c2ec5b3a0125f5bc81060570d0bc4",
+        "isteamuser.h": "3dbfd8ba730dcc043cc1ebc83b61966c5dd3168fe77ca53e33c8fd044fd548a5",
+        "isteamuserstats.h": "f298fee5ad58896f13722f13897a5237f9d4dc8959667e90828bebcd632d8a7d",
+        "isteamutils.h": "7373281ce511affca11200abab7717a574a2a6369a4453d98ed2deff537e4890",
+        "steamclientpublic.h": "bd580c729795d30051d97faba83435942afc7614e7a7c0688c46659d2f7a951f",
+        "steamtypes.h": "f050286a6f433b298e9f8b25a759717068e044c7c5a75a2b313a234a60178dc2"
+      }
+    },
+    {
+      "label": "1.39",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteaminventory.h",
+        "isteamremotestorage.h",
+        "isteamugc.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "e994fa85202b096da35ed97d224f437fd5d537f7944bb7ec4f15708d1e9628cd",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "a95e2a8b64fc6bd68cde6ad4c6ed9f26b5dfaf3c6702075f3892aff6810016d3",
+        "isteamfriends.h": "0991e58a38af329609999f4e9c1b2dc68adb78f0de6017e54dba81933e42413f",
+        "isteaminventory.h": "6a719351c0f783a87170bb8c2e2df19266adfc1f242d0038ec028c2179068355",
+        "isteamremotestorage.h": "e195a7103744531ac684e66412233f41ea09586375a891694a853561f4ef4fd3",
+        "isteamugc.h": "8ba6044c98627c4a084616db22e5f233f337a955e12b42a861745feef61d2464",
+        "isteamuser.h": "3dbfd8ba730dcc043cc1ebc83b61966c5dd3168fe77ca53e33c8fd044fd548a5",
+        "isteamuserstats.h": "f298fee5ad58896f13722f13897a5237f9d4dc8959667e90828bebcd632d8a7d",
+        "isteamutils.h": "7373281ce511affca11200abab7717a574a2a6369a4453d98ed2deff537e4890",
+        "steamclientpublic.h": "550236b4842fbea469bd0b0da9b01466bafb6b0f12e447390820e27cb4add6e7",
+        "steamtypes.h": "f050286a6f433b298e9f8b25a759717068e044c7c5a75a2b313a234a60178dc2"
+      }
+    },
+    {
+      "label": "1.40",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteaminventory.h",
+        "isteamremotestorage.h",
+        "isteamugc.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "e994fa85202b096da35ed97d224f437fd5d537f7944bb7ec4f15708d1e9628cd",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "a95e2a8b64fc6bd68cde6ad4c6ed9f26b5dfaf3c6702075f3892aff6810016d3",
+        "isteamfriends.h": "0991e58a38af329609999f4e9c1b2dc68adb78f0de6017e54dba81933e42413f",
+        "isteaminventory.h": "e63af9e51ef7dde560d42c54c26330bb240fb269db1512a6b0679a1e4d33ed70",
+        "isteamremotestorage.h": "e195a7103744531ac684e66412233f41ea09586375a891694a853561f4ef4fd3",
+        "isteamugc.h": "b23b10dc427ec877e818343cd0fb416d7dad222de38213bb6b93b30a41c451b1",
+        "isteamuser.h": "82e36a7ac6840c19dc152ae5af3bd81027b546ca73e4eba300127f42e1b12835",
+        "isteamuserstats.h": "f298fee5ad58896f13722f13897a5237f9d4dc8959667e90828bebcd632d8a7d",
+        "isteamutils.h": "a607af1d81ee8fd9dc106133b8998b504020ec531dbe3c2c65b4f34f4847fe12",
+        "steamclientpublic.h": "cf915d42325a16d9bc3f7a52e0eb34b9a5790ad10c98b92ad47567f33535edab",
+        "steamtypes.h": "f050286a6f433b298e9f8b25a759717068e044c7c5a75a2b313a234a60178dc2"
+      }
+    },
+    {
+      "label": "1.41",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteaminventory.h",
+        "isteamremotestorage.h",
+        "isteamugc.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "e994fa85202b096da35ed97d224f437fd5d537f7944bb7ec4f15708d1e9628cd",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "2a98a19862bc994c7f8fe34160fe0549f5bcb4de795c6acd3e134d91f25a9b10",
+        "isteamfriends.h": "0991e58a38af329609999f4e9c1b2dc68adb78f0de6017e54dba81933e42413f",
+        "isteaminventory.h": "e63af9e51ef7dde560d42c54c26330bb240fb269db1512a6b0679a1e4d33ed70",
+        "isteamremotestorage.h": "e195a7103744531ac684e66412233f41ea09586375a891694a853561f4ef4fd3",
+        "isteamugc.h": "d6b4aba78a4e797801fdab7644f341cd9c031c5f69a76d8377a8d50bd2b3dae1",
+        "isteamuser.h": "82e36a7ac6840c19dc152ae5af3bd81027b546ca73e4eba300127f42e1b12835",
+        "isteamuserstats.h": "f298fee5ad58896f13722f13897a5237f9d4dc8959667e90828bebcd632d8a7d",
+        "isteamutils.h": "a607af1d81ee8fd9dc106133b8998b504020ec531dbe3c2c65b4f34f4847fe12",
+        "steamclientpublic.h": "7bc17c5436ddd4ba96db1f11d4f602f7de98def28f8663d811cc20d8f76938ca",
+        "steamtypes.h": "716a175f15773f22862bad5e901d2b70dd37595a3e8e6c242e57cdda54aa0a8c"
+      }
+    },
+    {
+      "label": "1.42",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteaminventory.h",
+        "isteamremotestorage.h",
+        "isteamugc.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "e994fa85202b096da35ed97d224f437fd5d537f7944bb7ec4f15708d1e9628cd",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "580244a769a1ec08cf3a2406470501bd2a4aaea0bd0a7d6171fb38392194103c",
+        "isteamfriends.h": "3d5be68ae7aee6f603e379b4834916cd04ac99c76b5a09a03201016096d4ba08",
+        "isteaminventory.h": "2f3e55155a1d303c2733bf441ce4e3b9bbbf6b6a18bba33aea860ee197bab537",
+        "isteamremotestorage.h": "e195a7103744531ac684e66412233f41ea09586375a891694a853561f4ef4fd3",
+        "isteamugc.h": "d6b4aba78a4e797801fdab7644f341cd9c031c5f69a76d8377a8d50bd2b3dae1",
+        "isteamuser.h": "82e36a7ac6840c19dc152ae5af3bd81027b546ca73e4eba300127f42e1b12835",
+        "isteamuserstats.h": "f298fee5ad58896f13722f13897a5237f9d4dc8959667e90828bebcd632d8a7d",
+        "isteamutils.h": "a607af1d81ee8fd9dc106133b8998b504020ec531dbe3c2c65b4f34f4847fe12",
+        "steamclientpublic.h": "2cdd646abae5d3a90275dffb223119bb0c192347c6c41e457e9969875ee2459b",
+        "steamtypes.h": "5de385dd5267e6d1807bb68c84bd9e1bcb9f8c0f22529c6e2cd1ae3c63516288"
+      }
+    },
+    {
+      "label": "1.43",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteaminventory.h",
+        "isteamremotestorage.h",
+        "isteamugc.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steam_api_common.h",
+        "steamclientpublic.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "0e42376af4b3f09160a8b6193d59d9d0f9babbc48c7b048333cbcecf868d9f88",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "1141d2ea23cc4b051da5e804fc2e6527af963a96b1812b56a6d4e710e5ff6335",
+        "isteamfriends.h": "6a74c5315104a5dd4599f2ba9e09feb224374b441d2a82f273549622846c05fc",
+        "isteaminventory.h": "a36410039dc7bcb25fffec9aa87f01d307622dc795893f62664118f3aa394316",
+        "isteamremotestorage.h": "1d4704d3c269caeaccf44e46b5d421268ccb04694acbf7d5a5be69f59dbbedbe",
+        "isteamugc.h": "809652aaf4e0a9648587292d4a3bf7c347244ee797601aea83dbe2ae313f739d",
+        "isteamuser.h": "87891a0c0722ce4c52d873396000b18e2bb158e33d6c7d214133bb53d1090e19",
+        "isteamuserstats.h": "81c11c5ee92298e5b014678308468c4929c4fb10b117ffa97b3996397e68363e",
+        "isteamutils.h": "db6cc02c9b2c603bdc9288823989a328896873bcb2a44fe130341f562f7550bb",
+        "steam_api_common.h": "11134fd50f66e3e17b2f9bb7c8ebd928ae4ec3cd9626800da12647c48d71a22d",
+        "steamclientpublic.h": "9bfcccc52073c918040e71bcfe5d86e4130bf8b20083e120f4c2aede50e3dfb8",
+        "steamtypes.h": "07bec6226acd43fc1f7fbdf35a40b78d2bb9d9b20455e8bee49770e733f9f3cd"
+      }
+    },
+    {
+      "label": "1.44",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteaminventory.h",
+        "isteamremotestorage.h",
+        "isteamugc.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steam_api_common.h",
+        "steamclientpublic.h",
+        "steamnetworkingtypes.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "0e42376af4b3f09160a8b6193d59d9d0f9babbc48c7b048333cbcecf868d9f88",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "1141d2ea23cc4b051da5e804fc2e6527af963a96b1812b56a6d4e710e5ff6335",
+        "isteamfriends.h": "6a74c5315104a5dd4599f2ba9e09feb224374b441d2a82f273549622846c05fc",
+        "isteaminventory.h": "a36410039dc7bcb25fffec9aa87f01d307622dc795893f62664118f3aa394316",
+        "isteamremotestorage.h": "1d4704d3c269caeaccf44e46b5d421268ccb04694acbf7d5a5be69f59dbbedbe",
+        "isteamugc.h": "809652aaf4e0a9648587292d4a3bf7c347244ee797601aea83dbe2ae313f739d",
+        "isteamuser.h": "87891a0c0722ce4c52d873396000b18e2bb158e33d6c7d214133bb53d1090e19",
+        "isteamuserstats.h": "81c11c5ee92298e5b014678308468c4929c4fb10b117ffa97b3996397e68363e",
+        "isteamutils.h": "db6cc02c9b2c603bdc9288823989a328896873bcb2a44fe130341f562f7550bb",
+        "steam_api_common.h": "11134fd50f66e3e17b2f9bb7c8ebd928ae4ec3cd9626800da12647c48d71a22d",
+        "steamclientpublic.h": "9bfcccc52073c918040e71bcfe5d86e4130bf8b20083e120f4c2aede50e3dfb8",
+        "steamnetworkingtypes.h": "fa9aa5a41112bcffb1936749bda5c586c8fa1d05b9fc97caf56aa47029ae831d",
+        "steamtypes.h": "07bec6226acd43fc1f7fbdf35a40b78d2bb9d9b20455e8bee49770e733f9f3cd"
+      }
+    },
+    {
+      "label": "1.45",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteaminventory.h",
+        "isteamremotestorage.h",
+        "isteamugc.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steam_api_common.h",
+        "steamclientpublic.h",
+        "steamnetworkingtypes.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "0e42376af4b3f09160a8b6193d59d9d0f9babbc48c7b048333cbcecf868d9f88",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "1141d2ea23cc4b051da5e804fc2e6527af963a96b1812b56a6d4e710e5ff6335",
+        "isteamfriends.h": "6a74c5315104a5dd4599f2ba9e09feb224374b441d2a82f273549622846c05fc",
+        "isteaminventory.h": "a36410039dc7bcb25fffec9aa87f01d307622dc795893f62664118f3aa394316",
+        "isteamremotestorage.h": "2264f43d126d22604f94560e3a2dd28fe76879bd368dcf46f2f4e4a10ee57a41",
+        "isteamugc.h": "45775619f08358914795832d2cb7035391dc6b12c62552c225807be50895a11a",
+        "isteamuser.h": "903c2e6c6629bfb18151fb5b6d74286e75aae99431a13b08cbe2f41d58a86709",
+        "isteamuserstats.h": "81c11c5ee92298e5b014678308468c4929c4fb10b117ffa97b3996397e68363e",
+        "isteamutils.h": "de240562097a75e58960d1260084e44cb75e2dbb736ca6f1d7183be2a1b71cce",
+        "steam_api_common.h": "11134fd50f66e3e17b2f9bb7c8ebd928ae4ec3cd9626800da12647c48d71a22d",
+        "steamclientpublic.h": "8e6ab02a706a46aeffa5317cd08336e64ecd5b26a273ce98c3764dd597491255",
+        "steamnetworkingtypes.h": "a10347c57e13839a8dc37d90f95f5cf8f8db2d9530b2184a43d4adb122ede05b",
+        "steamtypes.h": "b4ec6c93154fa91d1fb834950d836a0355d81227e9e1322c79a8bfab4e43a417"
+      }
+    },
+    {
+      "label": "1.46",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteaminventory.h",
+        "isteamremotestorage.h",
+        "isteamugc.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steam_api_common.h",
+        "steamclientpublic.h",
+        "steamnetworkingtypes.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "0e42376af4b3f09160a8b6193d59d9d0f9babbc48c7b048333cbcecf868d9f88",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "381954138941a493bee2ca5ef221da9c3be9b13214c10c25692d17f35c032770",
+        "isteamfriends.h": "6a74c5315104a5dd4599f2ba9e09feb224374b441d2a82f273549622846c05fc",
+        "isteaminventory.h": "a36410039dc7bcb25fffec9aa87f01d307622dc795893f62664118f3aa394316",
+        "isteamremotestorage.h": "2264f43d126d22604f94560e3a2dd28fe76879bd368dcf46f2f4e4a10ee57a41",
+        "isteamugc.h": "45775619f08358914795832d2cb7035391dc6b12c62552c225807be50895a11a",
+        "isteamuser.h": "903c2e6c6629bfb18151fb5b6d74286e75aae99431a13b08cbe2f41d58a86709",
+        "isteamuserstats.h": "81c11c5ee92298e5b014678308468c4929c4fb10b117ffa97b3996397e68363e",
+        "isteamutils.h": "de240562097a75e58960d1260084e44cb75e2dbb736ca6f1d7183be2a1b71cce",
+        "steam_api_common.h": "11134fd50f66e3e17b2f9bb7c8ebd928ae4ec3cd9626800da12647c48d71a22d",
+        "steamclientpublic.h": "20fc29f2f2fb879336f254de939c1faff658455eb728bac1ec469b1c2d927cc4",
+        "steamnetworkingtypes.h": "a10347c57e13839a8dc37d90f95f5cf8f8db2d9530b2184a43d4adb122ede05b",
+        "steamtypes.h": "b4ec6c93154fa91d1fb834950d836a0355d81227e9e1322c79a8bfab4e43a417"
+      }
+    },
+    {
+      "label": "1.47",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteaminventory.h",
+        "isteamremotestorage.h",
+        "isteamugc.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steam_api_common.h",
+        "steamclientpublic.h",
+        "steamnetworkingtypes.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "0e42376af4b3f09160a8b6193d59d9d0f9babbc48c7b048333cbcecf868d9f88",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "6a68f7b9056777d12ef0307edc64cd67c6c7baa125931722aa965c2fbce1336c",
+        "isteamfriends.h": "95d76ced48bc10448fa86bf354cf1dbeffce5b0a73954f68cd4dce4f875a9bc8",
+        "isteaminventory.h": "a36410039dc7bcb25fffec9aa87f01d307622dc795893f62664118f3aa394316",
+        "isteamremotestorage.h": "2b541c7cabb193895074d812054de9941956ad98b17da81c72bfac8c7f6bbefd",
+        "isteamugc.h": "e2a5230575d249fcc5a0ec2b6f6ac60c51a9577aa94c17b816b6700f66cd7d07",
+        "isteamuser.h": "ad6a4c9d7c44c284baeb3a8a2ee1a4a79d097a194496ca86b25242f500300a0a",
+        "isteamuserstats.h": "81c11c5ee92298e5b014678308468c4929c4fb10b117ffa97b3996397e68363e",
+        "isteamutils.h": "9dab35476c9d56f6e7149e973f64bdae66500e832e94e71a2cbeba34b7523050",
+        "steam_api_common.h": "11134fd50f66e3e17b2f9bb7c8ebd928ae4ec3cd9626800da12647c48d71a22d",
+        "steamclientpublic.h": "375c468cc83c25bedc518e1e191637d0bb340246b24eb42e9eea56f51ad9f6bf",
+        "steamnetworkingtypes.h": "24650e329c55f1d3666b26cef0c042fd8ebb319b4b0b79f537be3b392780db53",
+        "steamtypes.h": "99565c82fd90a73fdfd5153087fe337a5816cd175b61a092c570d08b9906e65d"
+      }
+    },
+    {
+      "label": "1.48a",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteaminventory.h",
+        "isteamremotestorage.h",
+        "isteamugc.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steam_api_common.h",
+        "steamclientpublic.h",
+        "steamnetworkingtypes.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "0e42376af4b3f09160a8b6193d59d9d0f9babbc48c7b048333cbcecf868d9f88",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "2b33ac58a8d840f78018d421bc4494e63374668fa1f7cf7de68bda7ce2fb3ff2",
+        "isteamfriends.h": "9b300e2d34621c579613ca57d61dc690092819774589665db4aada598ab59788",
+        "isteaminventory.h": "cb88144f13042750f4b8f2bd4cb34243443c67dda2d1ad398cf1e1be6f04a25b",
+        "isteamremotestorage.h": "69b655e024e85929d23400db59c6c84218366823f4a4ae4da037523e01c65ea5",
+        "isteamugc.h": "596d9b85dd16e844883251357eb47d7cc456a359fb0319edc96b395e6ba4cbf2",
+        "isteamuser.h": "b44fa88f425d3a79c3576c87f484ee0941c9d9c643824b1008b069dde97c8226",
+        "isteamuserstats.h": "cf3410694b718b890d37b40465a1af106cfecb41c1f46198ac96b655e4fc2e52",
+        "isteamutils.h": "16c555e10222411ff00a28cc566f41d7bd29c4f84a5b348e7c3b36d4eea6b764",
+        "steam_api_common.h": "08dbc0c5c90fac8a9d4024af909ab2b824259b5543076d35cfc75bed6d874891",
+        "steamclientpublic.h": "eab5649a3dca2629480c067509bcc43c0ef6485d925924ba2be44dfe0a61d400",
+        "steamnetworkingtypes.h": "c9ffe10b73c6e5b83929c73a5bdc1d57126e21184df215a8dce44f73d6dd36e9",
+        "steamtypes.h": "9bf173dcca4c430ebe681540c4b93c332bf99c02a6a5a71a743cb53b06365d9a"
+      }
+    },
+    {
+      "label": "1.49",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteaminventory.h",
+        "isteamremotestorage.h",
+        "isteamugc.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steam_api_common.h",
+        "steamclientpublic.h",
+        "steamnetworkingtypes.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "97d7ab016ee3b311dee6513797df9beba84688a4f8382638a7f5576c19c11a98",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "2b33ac58a8d840f78018d421bc4494e63374668fa1f7cf7de68bda7ce2fb3ff2",
+        "isteamfriends.h": "477d6d3198ae5d9b44320243cc0b12f9269465ad9a1669aac2c39f1ad4881d0f",
+        "isteaminventory.h": "d53594094ab687204c71d85e5547b08c07e9c4cb5e18c76f30004d46f7bf7805",
+        "isteamremotestorage.h": "69b655e024e85929d23400db59c6c84218366823f4a4ae4da037523e01c65ea5",
+        "isteamugc.h": "596d9b85dd16e844883251357eb47d7cc456a359fb0319edc96b395e6ba4cbf2",
+        "isteamuser.h": "aa5bc4c9d7e63e3feb877651715212596c83f0f52ec6de7bb78979f8a13b2b84",
+        "isteamuserstats.h": "daa5a1271e310dbaed526933f4f69e92eca4f610e82beecb9f494ad995d65159",
+        "isteamutils.h": "16c555e10222411ff00a28cc566f41d7bd29c4f84a5b348e7c3b36d4eea6b764",
+        "steam_api_common.h": "08dbc0c5c90fac8a9d4024af909ab2b824259b5543076d35cfc75bed6d874891",
+        "steamclientpublic.h": "565a97cb06ef336fee86c4dc06c16d94f815cc0504ad6b09722c9219163a3bea",
+        "steamnetworkingtypes.h": "44f58fb87964f142e8d9920213ce58d5ad55adc7e9ae57048928bd9593f8f788",
+        "steamtypes.h": "9bf173dcca4c430ebe681540c4b93c332bf99c02a6a5a71a743cb53b06365d9a"
+      }
+    },
+    {
+      "label": "1.50",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteaminventory.h",
+        "isteamremotestorage.h",
+        "isteamugc.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steam_api_common.h",
+        "steamclientpublic.h",
+        "steamnetworkingtypes.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "97d7ab016ee3b311dee6513797df9beba84688a4f8382638a7f5576c19c11a98",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "2b33ac58a8d840f78018d421bc4494e63374668fa1f7cf7de68bda7ce2fb3ff2",
+        "isteamfriends.h": "477d6d3198ae5d9b44320243cc0b12f9269465ad9a1669aac2c39f1ad4881d0f",
+        "isteaminventory.h": "d53594094ab687204c71d85e5547b08c07e9c4cb5e18c76f30004d46f7bf7805",
+        "isteamremotestorage.h": "69b655e024e85929d23400db59c6c84218366823f4a4ae4da037523e01c65ea5",
+        "isteamugc.h": "596d9b85dd16e844883251357eb47d7cc456a359fb0319edc96b395e6ba4cbf2",
+        "isteamuser.h": "aa5bc4c9d7e63e3feb877651715212596c83f0f52ec6de7bb78979f8a13b2b84",
+        "isteamuserstats.h": "daa5a1271e310dbaed526933f4f69e92eca4f610e82beecb9f494ad995d65159",
+        "isteamutils.h": "9a5f44ddb2d208bf1ae3fb80e836193c4b117be3d4c4d98b30baec6f4d1eda4a",
+        "steam_api_common.h": "08dbc0c5c90fac8a9d4024af909ab2b824259b5543076d35cfc75bed6d874891",
+        "steamclientpublic.h": "565a97cb06ef336fee86c4dc06c16d94f815cc0504ad6b09722c9219163a3bea",
+        "steamnetworkingtypes.h": "ddbe24a8671cd11713ca52e1cfc0f1b21dd236a0b349455c3ccb209251173e20",
+        "steamtypes.h": "9bf173dcca4c430ebe681540c4b93c332bf99c02a6a5a71a743cb53b06365d9a"
+      }
+    },
+    {
+      "label": "1.51",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteaminventory.h",
+        "isteamremotestorage.h",
+        "isteamugc.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steam_api_common.h",
+        "steamclientpublic.h",
+        "steamnetworkingtypes.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "97d7ab016ee3b311dee6513797df9beba84688a4f8382638a7f5576c19c11a98",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "2b33ac58a8d840f78018d421bc4494e63374668fa1f7cf7de68bda7ce2fb3ff2",
+        "isteamfriends.h": "3cc07ab9736a1c9593eabd3e64ef51a0e369063206062209ca7d1b0208aa1845",
+        "isteaminventory.h": "d53594094ab687204c71d85e5547b08c07e9c4cb5e18c76f30004d46f7bf7805",
+        "isteamremotestorage.h": "45134c960944700789b816cbf9fe865332c56ee2858ceb4b0bcad7e94e3ec9e6",
+        "isteamugc.h": "d84d3d791ed2d7716f5dbe95e6092419614bf59fc505edbed3e8629fafc4a881",
+        "isteamuser.h": "aa5bc4c9d7e63e3feb877651715212596c83f0f52ec6de7bb78979f8a13b2b84",
+        "isteamuserstats.h": "daa5a1271e310dbaed526933f4f69e92eca4f610e82beecb9f494ad995d65159",
+        "isteamutils.h": "32dbc735d982ce3ec2c042f8980426d1eee830b08dbb012e5ce00df83e22420f",
+        "steam_api_common.h": "08dbc0c5c90fac8a9d4024af909ab2b824259b5543076d35cfc75bed6d874891",
+        "steamclientpublic.h": "8ff14fc0e3346574326af3e8ac03060b1efa0c4531a3a48a59493ff4b242673a",
+        "steamnetworkingtypes.h": "81111eb9ea23b8e724607f2cc44c140df7da71fc7dc5742c414d64b248d3beaa",
+        "steamtypes.h": "9bf173dcca4c430ebe681540c4b93c332bf99c02a6a5a71a743cb53b06365d9a"
+      }
+    },
+    {
+      "label": "1.52",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteaminventory.h",
+        "isteamremotestorage.h",
+        "isteamugc.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steam_api_common.h",
+        "steamclientpublic.h",
+        "steamnetworkingtypes.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "d8cb98f40e1105e455215a9c984025a114919912043466b5c1a44ebbf9d33950",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "2b33ac58a8d840f78018d421bc4494e63374668fa1f7cf7de68bda7ce2fb3ff2",
+        "isteamfriends.h": "3cc07ab9736a1c9593eabd3e64ef51a0e369063206062209ca7d1b0208aa1845",
+        "isteaminventory.h": "c8959e429a043ba392b81ff3f9d16ed5dae331a96e88f6adfa605e69e29e44b8",
+        "isteamremotestorage.h": "9d7652ffe7cde38e55b00e5208bef5d87464e23c19c43bf297285f0088cf7085",
+        "isteamugc.h": "51e2272fad62c68a189b251e9e7508117f95ffcdc199fcec87af1d6b8a932827",
+        "isteamuser.h": "22298a9dea30274a85718e7c94602436409f966399112fc3d413d0504b1b9bca",
+        "isteamuserstats.h": "b7762bee0b9b6ecdd3ac709cf5a0bbefc769acf258353acbb2cf74f0b1e9ee76",
+        "isteamutils.h": "dc9378a73b764de63758519f17574babb8f4857ba275f962fde12544156f5c1a",
+        "steam_api_common.h": "08dbc0c5c90fac8a9d4024af909ab2b824259b5543076d35cfc75bed6d874891",
+        "steamclientpublic.h": "e10effaa0602ce0514a00875e3456bef4c792d9e8e6a00a61e6b4604295b51eb",
+        "steamnetworkingtypes.h": "8418874a1dece799c7e8ed4d2a87738f594b271ff486ef46e886b04b5042b831",
+        "steamtypes.h": "17d120f7e2b8b173b7cd086207f8207b58c4966a6e1c9c24c5e041b71e552efb"
+      }
+    },
+    {
+      "label": "1.53a",
+      "local": true,
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteaminventory.h",
+        "isteamremotestorage.h",
+        "isteamugc.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steam_api_common.h",
+        "steamclientpublic.h",
+        "steamnetworkingtypes.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "d8cb98f40e1105e455215a9c984025a114919912043466b5c1a44ebbf9d33950",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "2b33ac58a8d840f78018d421bc4494e63374668fa1f7cf7de68bda7ce2fb3ff2",
+        "isteamfriends.h": "3cc07ab9736a1c9593eabd3e64ef51a0e369063206062209ca7d1b0208aa1845",
+        "isteaminventory.h": "471bd877191478306586a1b504664529433152c6945b1c20fbaa743dd77b7dc9",
+        "isteamremotestorage.h": "b31ceedc3000429277d3de2226d85484b1c8eee6973ef033fd29b8cbde7ac9c4",
+        "isteamugc.h": "c485c30502a83c73bed7503341b86c97ab142b5dcab8e9d22dc819c5a267cfdf",
+        "isteamuser.h": "22298a9dea30274a85718e7c94602436409f966399112fc3d413d0504b1b9bca",
+        "isteamuserstats.h": "b7762bee0b9b6ecdd3ac709cf5a0bbefc769acf258353acbb2cf74f0b1e9ee76",
+        "isteamutils.h": "0b0c7534cc12de3c66c06fa697c18fc618969be0c6a3e4502a4d63ad5af0ece7",
+        "steam_api_common.h": "08dbc0c5c90fac8a9d4024af909ab2b824259b5543076d35cfc75bed6d874891",
+        "steamclientpublic.h": "d669aac236d01b674b4ab6dc74d5fe47155b429ebe15e4561b7496ba1eafa7d6",
+        "steamnetworkingtypes.h": "2018798ea1d7c8072f91bb37a9b651347c6027597d0fdc4a7fcfb9db245fd329",
+        "steamtypes.h": "17d120f7e2b8b173b7cd086207f8207b58c4966a6e1c9c24c5e041b71e552efb"
+      }
+    },
+    {
       "label": "1.54",
       "commit": "28ab7e1d4d73ffd2afef76a5c90f9551ae033bd7",
       "headers": [
@@ -166,6 +1794,42 @@
     {
       "label": "1.58",
       "commit": "f5d5c5790ae2211adfbe7c2f5af5a1bdf07e93d0",
+      "headers": [
+        "isteamapps.h",
+        "isteamappticket.h",
+        "isteamclient.h",
+        "isteamfriends.h",
+        "isteaminventory.h",
+        "isteamremotestorage.h",
+        "isteamugc.h",
+        "isteamuser.h",
+        "isteamuserstats.h",
+        "isteamutils.h",
+        "steam_api_common.h",
+        "steamclientpublic.h",
+        "steamnetworkingtypes.h",
+        "steamtypes.h"
+      ],
+      "files": {
+        "isteamapps.h": "01255fb5cc5c7e4164ea1f3c0ac65ab6f4ee71b091cb52d39cbdf79951162106",
+        "isteamappticket.h": "01ae66f9508ed26d8dd0aefd21202f454835576e5d7386c11bcd84d11316e035",
+        "isteamclient.h": "2b33ac58a8d840f78018d421bc4494e63374668fa1f7cf7de68bda7ce2fb3ff2",
+        "isteamfriends.h": "4f1927edf451c5c2c546d2312c4d9cac514cc7c32cec19108ba3bf0cf4d79be6",
+        "isteaminventory.h": "471bd877191478306586a1b504664529433152c6945b1c20fbaa743dd77b7dc9",
+        "isteamremotestorage.h": "b31ceedc3000429277d3de2226d85484b1c8eee6973ef033fd29b8cbde7ac9c4",
+        "isteamugc.h": "63819694d5f30893796a7d2bd45e7aac6b003d88af1c89d1563ef35817ef3772",
+        "isteamuser.h": "2d93e98fdfd50551a2c53f0c3fcb3e90bbe4f135683db7005fc018f8074c36c5",
+        "isteamuserstats.h": "b7762bee0b9b6ecdd3ac709cf5a0bbefc769acf258353acbb2cf74f0b1e9ee76",
+        "isteamutils.h": "84977f230502f369bd00388da0c9d53d10e4df7817ae54cac70950007b5a3f84",
+        "steam_api_common.h": "ea4ce9d643f11e7080685822ee8984280a4ac72de754ebc4621224c0127d63d2",
+        "steamclientpublic.h": "97d1b93e87ff65cb57b5972673966c3dfad0f1476e26a73621704ce897e444fc",
+        "steamnetworkingtypes.h": "a17e8f3a61c921edbfc47914cac3b2fad5ff166174bccf7ffd149c37da5fd276",
+        "steamtypes.h": "2099a0d3d3af99af274836d929c19ce4939ce5e336e9b7c084fe54a75724d337"
+      }
+    },
+    {
+      "label": "1.58a",
+      "local": true,
       "headers": [
         "isteamapps.h",
         "isteamappticket.h",

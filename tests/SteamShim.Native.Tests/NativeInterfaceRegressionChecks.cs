@@ -238,7 +238,8 @@ unsafe partial class Program
 
     static void TestNoCrossVersionLiveReuse()
     {
-        // Live steam_api pins UserStats013 while the game requests 011.
+        // Live steam_api pins UserStats013 while the game requests 008. No
+        // header ever defined 008, so this still exercises the dynamic path.
         var slots = new Dictionary<string, Dictionary<string, int>>
         {
             ["ISteamUserStats"] = new() { ["GetAchievementName"] = 14, ["RequestUserStats"] = 15 },
@@ -249,7 +250,7 @@ unsafe partial class Program
             var vtable = AllocateTestVtable(128);
             *(nint*)(vtable + 14 * sizeof(nint)) = (nint)
                 (delegate* unmanaged[Cdecl]<nint, nint>)&OriginalSentinel7777;
-            var wrapper = Native.Wrap(AllocateTestInstance(vtable), "STEAMUSERSTATS_INTERFACE_VERSION011");
+            var wrapper = Native.Wrap(AllocateTestInstance(vtable), "STEAMUSERSTATS_INTERFACE_VERSION008");
             var table = *(nint**)wrapper;
             var getNameByIndex = (delegate* unmanaged[Cdecl]<nint, uint, nint>)table[14];
             Check(
@@ -279,14 +280,14 @@ unsafe partial class Program
         }
 
         // Live registry pins UserStats013 but exposes no flat slots. The old
-        // code fell back to the checked-in 013 table for a 011 request.
+        // code fell back to the checked-in 013 table for an unlisted 008 request.
         var emptySlots = new Dictionary<string, Dictionary<string, int>> { ["ISteamUserStats"] = new() };
         using (var scope = new NativeRegistryScope(emptySlots, pins))
         {
             var vtable = AllocateTestVtable(128);
             *(nint*)(vtable + 14 * sizeof(nint)) = (nint)
                 (delegate* unmanaged[Cdecl]<nint, nint>)&OriginalSentinel7777;
-            var wrapper = Native.Wrap(AllocateTestInstance(vtable), "STEAMUSERSTATS_INTERFACE_VERSION011");
+            var wrapper = Native.Wrap(AllocateTestInstance(vtable), "STEAMUSERSTATS_INTERFACE_VERSION008");
             var table = *(nint**)wrapper;
             var getNameByIndex = (delegate* unmanaged[Cdecl]<nint, uint, nint>)table[14];
             Check(
@@ -477,7 +478,8 @@ unsafe partial class Program
         using var scope = new NativeRegistryScope(null, null);
         var vtable = AllocateTestVtable(128);
         var original = AllocateTestInstance(vtable);
-        var version = "STEAMUSERSTATS_INTERFACE_VERSION012";
+        // 008 has no SDK header version, so it always takes the dynamic-table path.
+        var version = "STEAMUSERSTATS_INTERFACE_VERSION008";
         var first = *(nint**)Native.Wrap(original, version);
         var second = *(nint**)Native.Wrap(original, version);
         Check(first == second, "unchanged registry and client reuse the dynamic table");

@@ -25,6 +25,7 @@ $commands = [ordered]@{
     format     = 'build\Format.ps1'
     generate   = 'build\Generate.ps1'
     import     = 'build\Import.ps1'
+    partner    = 'build\Import-PartnerSdk.ps1'
     tools      = 'tools\steam-tools.ps1'
 }
 
@@ -40,6 +41,7 @@ Usage: .\steam.ps1 <command> [options]
   format       Format the sources                              (-Check checks only)
   generate     Regenerate generated sources and format the project
   import       Import a local SDK snapshot                     (-SdkDirectory <dir> -Label <label>)
+  partner      Import cached partner SDK history                (-Version <label>... -SkipTest)
   tools        Run a low-level development tool                (see tools\steam-tools.ps1 help)
 
 Test modes for "test" (only one at a time; default is the full pipeline):
@@ -54,6 +56,7 @@ Test modes for "test" (only one at a time; default is the full pipeline):
 Options:
   build:   -Configuration Debug|Release  -SkipX86  -SkipGui
   release: -Zip  -Clean  -Strict  -SkipGui
+  partner: -SdkRoot <dir>  -Version <label>...  -SkipTest  -DryRun
   test:    -Configuration Debug|Release  -NoRestore  -SkipNativeSmoke
            mode-specific: -CheckX86  -SkipX86  -KeepWork  -SkipPublish  -SkipFunctional
            Loader: -Tfm <target-framework>

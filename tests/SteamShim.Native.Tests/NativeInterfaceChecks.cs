@@ -25,9 +25,26 @@ unsafe partial class Program
                 File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "interface-tables.json"))
             )
         )
+        using (
+            var imported = JsonDocument.Parse(
+                File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "imported-methods.json"))
+            )
+        )
         {
+            var exactCatalogInterfaces = imported
+                .RootElement.GetProperty("interfaces")
+                .EnumerateObject()
+                .Select(entry => entry.Name)
+                .ToHashSet(StringComparer.Ordinal);
             foreach (var entry in tables.RootElement.EnumerateObject())
             {
+                // Header-derived tables take precedence over the hand-reconstructed
+                // RVA tables. Only versions without such a table still exercise
+                // the legacy fallback populated by this loop.
+                if (exactCatalogInterfaces.Contains(entry.Name))
+                {
+                    continue;
+                }
                 var instance = Native.Wrap((nint)original, entry.Name);
                 Check(instance != (nint)original, "reconstructed interface " + entry.Name);
                 var functions = *(nint**)instance;
@@ -118,6 +135,9 @@ unsafe partial class Program
                 && *(ulong*)info == 5472080,
             "friend game ID rewrite after original call"
         );
+        // Apps001 is now served by its header-derived static table rather than
+        // the legacy fallback; its lone slot forwards to the real vtable[0].
+        table[0] = (nint)(delegate* unmanaged[Cdecl]<nint, uint, nint, nint, int, int>)&OriginalAppData;
         var oldApps = Native.Wrap((nint)original, "STEAMAPPS_INTERFACE_VERSION001");
         v = *(nint**)oldApps;
         byte* appData = stackalloc byte[64];

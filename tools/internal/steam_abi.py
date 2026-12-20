@@ -42,9 +42,40 @@ U32 = {
     "HAuthTicket",
 }
 
+# Headers before 1.11 spell fixed-width integer types with C99 names in a few
+# signatures. They are identical ABI aliases of the SDK's own scalar names.
+_INTEGER_TYPE_ALIASES = {
+    "uint64_t": "uint64",
+    "int64_t": "int64",
+    "uint32_t": "uint32",
+    "int32_t": "int32",
+    "uint16_t": "uint16",
+    "int16_t": "int16",
+    "uint8_t": "uint8",
+    "int8_t": "int8",
+}
+
+_ANNOTATION_MACRO = re.compile(
+    r"(?:STEAM_[A-Z_]+|OUT_ARRAY_COUNT|OUT_ARRAY_CALL|ARRAY_COUNT_D|"
+    r"ARRAY_COUNT)\s*\("
+)
+
+_FUNCTION_POINTER_TYPEDEFS = {
+    "SteamAPIWarningMessageHook_t",
+    "SteamAPI_CheckCallbackRegistered_t",
+    "SteamAPI_PostAPIResultInProcess_t",
+}
+
 
 def annotations(text):
-    while match := re.search(r"STEAM_[A-Z_]+\s*\(", text):
+    """Remove documentation macros that wrap or precede SDK parameters.
+
+    Recent headers use STEAM_* annotations. Older headers also used
+    OUT_ARRAY_COUNT, OUT_ARRAY_CALL and ARRAY_COUNT(_D) around array
+    parameters. They document buffer direction and capacity only; they are
+    not C++ types and must not become part of the ABI identity.
+    """
+    while match := _ANNOTATION_MACRO.search(text):
         end, depth = (match.end(), 1)
         while depth:
             if text[end] == "(":
@@ -58,9 +89,10 @@ def annotations(text):
 
 def csharp_type(text):
     text = text.strip()
+    text = text.replace("const ", "").strip()
+    text = _INTEGER_TYPE_ALIASES.get(text, text)
     if "*" in text or "&" in text or text.startswith("ISteam"):
         return "nint"
-    text = text.replace("const ", "").strip()
     types = {
         "void": "void",
         "bool": "byte",
@@ -89,7 +121,7 @@ def csharp_type(text):
         "SteamItemDef_t",
     } or text.startswith("E"):
         return "int"
-    if text in {"SteamAPIWarningMessageHook_t", "SteamAPI_CheckCallbackRegistered_t"}:
+    if text in _FUNCTION_POINTER_TYPEDEFS:
         return "nint"
     raise ValueError(f"Unrecognized type: {text}")
 
@@ -164,8 +196,10 @@ def _parameter_types(signature, name):
             parameters.append("fnptr")
             continue
         argument = re.sub(r"\b[A-Za-z_]\w*\s*$", "", argument).strip()
-        parameters.append(re.sub(r"\s+", "", argument.replace("const ", "")))
-    return re.sub(r"\s+", "", result.replace("const ", "")), tuple(parameters)
+        parameter = re.sub(r"\s+", "", argument.replace("const ", ""))
+        parameters.append(_INTEGER_TYPE_ALIASES.get(parameter, parameter))
+    result = re.sub(r"\s+", "", result.replace("const ", ""))
+    return _INTEGER_TYPE_ALIASES.get(result, result), tuple(parameters)
 
 
 def signature_identity(signature, name):

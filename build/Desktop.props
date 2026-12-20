@@ -16,7 +16,6 @@
         <OptimizationPreference>Size</OptimizationPreference>
         <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
         <Product>SteamShim</Product>
-        <Version>1.0.0</Version>
         <IlcFoldIdenticalMethodBodies>true</IlcFoldIdenticalMethodBodies>
         <StackTraceSupport Condition="'$(Configuration)' == 'Release'">false</StackTraceSupport>
         <DebuggerSupport Condition="'$(Configuration)' == 'Release'">false</DebuggerSupport>

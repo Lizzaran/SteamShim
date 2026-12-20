@@ -238,10 +238,10 @@ unsafe partial class Program
         {
             ("ISteamApps009", 31, 9),
             ("ISteamRemoteStorage016", 20, 14),
-            ("ISteamUser023", 3, 10),
-            ("ISteamUser023", 10, 13),
+            ("ISteamUser023", 3, 14),
+            ("ISteamUser023", 10, 15),
             ("ISteamUser023", 13, 23),
-            ("ISteamFriends018", 7, 5),
+            ("ISteamFriends018", 7, 7),
             ("ISteamInventory003", 28, 3),
             ("ISteamInventory003", 29, 3),
             ("ISteamUserStats013", 0, 3),

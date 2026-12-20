@@ -10,7 +10,6 @@
         <!-- Size: the loader is a cold utility - no hot loops to favor. -->
         <OptimizationPreference>Size</OptimizationPreference>
         <InvariantGlobalization>true</InvariantGlobalization>
-        <Version>1.0.0</Version>
         <Product>SteamShim.Loader</Product>
         <Description>General-purpose launcher with DLL injection support (NativeAOT)</Description>
     </PropertyGroup>

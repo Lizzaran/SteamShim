@@ -85,6 +85,7 @@ def register_snapshot(
     cache_path=CACHE,
     dry_run=False,
     partial=False,
+    baseline_only=False,
 ):
     """Validate and persist one local SDK snapshot; return a summary dict.
 
@@ -93,8 +94,13 @@ def register_snapshot(
     its ``headers`` entry, so snapshots with different header inventories can
     coexist. A full snapshot must contain every baseline header; with
     ``partial`` only the baseline headers present in the SDK are recorded.
+    ``baseline_only`` additionally omits discovered extra isteam*.h files, which
+    lets a historical release contribute evidence for the tracked families
+    without importing every optional interface family into the same snapshot.
     """
     validate_label(label)
+    if baseline_only and not partial:
+        raise SnapshotError("baseline_only requires partial registration")
     sdk = Path(sdk).resolve()
     if not sdk.is_dir():
         raise SnapshotError(f"{sdk}: SDK directory does not exist")
@@ -122,7 +128,9 @@ def register_snapshot(
         baseline_present = steam_sources.present_headers(
             sdk, manifest["headers"]
         )
-        headers = sorted(set(baseline_present) | set(discovered))
+        headers = sorted(
+            set(baseline_present) | (set() if baseline_only else set(discovered))
+        )
         if not headers:
             raise SnapshotError(
                 f"SDK directory contains no tracked headers: {sdk}"
@@ -243,6 +251,14 @@ def main(argv=None):
             "requiring every manifest-level tracked header"
         ),
     )
+    parser.add_argument(
+        "--baseline-only",
+        action="store_true",
+        help=(
+            "With --partial, record only baseline headers present in the SDK "
+            "and omit additional discovered isteam*.h files"
+        ),
+    )
     args = parser.parse_args(argv)
     try:
         summary = register_snapshot(
@@ -252,6 +268,7 @@ def main(argv=None):
             args.cache,
             dry_run=args.dry_run,
             partial=args.partial,
+            baseline_only=args.baseline_only,
         )
     except SnapshotError as error:
         print(f"ERROR: {error}", file=sys.stderr)
