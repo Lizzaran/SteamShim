@@ -5,6 +5,12 @@ profile file, edits it with the shared [SteamShim.Shell](../SteamShim.Shell/READ
 saves it back; it keeps no game library and launches no games. The artifact is the self-contained
 NativeAOT executable `SteamShim.Configurator.exe`.
 
+![Configurator editing Solar Run’s SteamShim.ini with Show console window switched on](../../assets/screenshots/configurator-launch.png)
+
+The amber dot beside **Launch** marks a tab with unsaved edits. Here, the editor highlights
+**Show console window** because its value changed. The bottom bar shows which file **Save**
+will update.
+
 ## Role
 
 Configurator is the thin host for the shared profile editor: it starts an empty
@@ -40,10 +46,13 @@ tabs, DLC rows, pickers, validation and reset behaviour, and window limits. All 
 
 ## Usage
 
-Start `SteamShim.Configurator.exe`, then open an `.ini` or `.json` profile with **Open** or
-`Ctrl+O`. **Save** (`Ctrl+S`) writes the same file and **Save as** (`Ctrl+Shift+S`) writes a copy. A
-changed file produces a save conflict; closing with unsaved edits asks before discarding them.
-`Ctrl+F` searches setting names in the open profile.
+Start `SteamShim.Configurator.exe` and choose **Open** (`Ctrl+O`) to select an `.ini` or
+`.json` profile. Press `Ctrl+F` to search across tabs. For example, search for `directory`
+and select **Data directory** to jump to **Local folders** on the **Emulation** tab.
+
+**Save** (`Ctrl+S`) updates the open file. **Save as…** (`Ctrl+Shift+S`) writes a copy.
+Configurator reports a conflict if another program changed the file and asks before
+discarding unsaved edits when you close the window.
 
 A profile opened directly is labelled **Local profile**. The **In library** and **In game folder**
 labels appear only when Launcher attaches a library-managed profile or a game-folder profile to the

@@ -2,6 +2,10 @@
 
 Solar Run is a small standalone game for Windows x64 and x86 and the reference test application for SteamShim. Fly a ship through every crystal on a course as fast as possible. Published builds are NativeAOT, call Valve's Steamworks API directly through its native library, and include package integrity checks, runtime protection and an exposure audit. The demo runs without SteamShim; its optional shim test checks a loaded `SteamShim.dll`.
 
+![Sunset Ridge before takeoff with all eight crystals, the diagnostics panel and Steam status visible](../../assets/screenshots/demo-sunset-ridge.png)
+
+*Sunset Ridge in a live Steam session, with player details hidden and the [exposure audit](#exposure-audit) skipped for this test.*
+
 ## Role
 
 - **Playable game.** A Raylib flight game with two courses, a crystal-collecting goal, a timer that starts on the first move, and pause while the Steam Overlay is open or the window loses focus. Controls are listed under [Controls](#controls).

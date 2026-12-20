@@ -184,6 +184,28 @@
         <Setter Property="Data" Value="{DynamicResource MarkIcon}" />
         <Setter Property="Foreground" Value="{DynamicResource AccentText}" />
     </Style>
+    <Style Selector="HyperlinkButton.external">
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontWeight" Value="Medium" />
+        <Setter Property="Foreground" Value="#C5BDFF" />
+        <Setter Property="MinHeight" Value="26" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="ContentTemplate">
+            <DataTemplate x:DataType="x:String">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                    <TextBlock Text="{Binding}" />
+                    <PathIcon
+                        Width="10"
+                        Height="10"
+                        Data="M3 0 H14 V11 H12 V3.5 L1.5 14 0 12.5 10.5 2 H3 Z"
+                    />
+                </StackPanel>
+            </DataTemplate>
+        </Setter>
+    </Style>
     <Style Selector="Button">
         <Setter Property="MinHeight" Value="37" />
         <Setter Property="Padding" Value="15,8" />

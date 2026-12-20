@@ -1,15 +1,39 @@
 # SteamShim
 
+[![Latest release](https://img.shields.io/github/v/release/Lizzaran/SteamShim?label=latest%20release&color=6f55d7)](https://github.com/Lizzaran/SteamShim/releases/latest)
+[![Windows offline checks](https://github.com/Lizzaran/SteamShim/actions/workflows/offline.yml/badge.svg)](https://github.com/Lizzaran/SteamShim/actions/workflows/offline.yml)
+[![Total release downloads](https://img.shields.io/github/downloads/Lizzaran/SteamShim/total?color=238636)](https://github.com/Lizzaran/SteamShim/releases)
+[![Windows x64 and x86](https://img.shields.io/badge/Windows-x64%20%2F%20x86-0078D4)](build/README.md#outputs)
+[![.NET SDK](https://img.shields.io/badge/dynamic/json?url=https://raw.githubusercontent.com/Lizzaran/SteamShim/master/global.json&query=%24.sdk.version&label=.NET%20SDK&color=512BD4)](global.json)
+
+**[Download](https://github.com/Lizzaran/SteamShim/releases/latest)** ·
+[Configuration](#configuration-and-local-data) ·
+[Launcher](src/SteamShim.Launcher/README.md) ·
+[Configurator](src/SteamShim.Configurator/README.md) ·
+[Demo](src/SteamShim.Demo/README.md) ·
+[Build](#build) ·
+[Report Issue](https://github.com/Lizzaran/SteamShim/issues/new)
+
 SteamShim is a Windows toolkit for running games against a locally configured Steam
 profile. A startup loader injects a thin NativeAOT shim into the game. The shim handles
 app identity, ownership, local game data and a small set of related Steam interfaces,
-and forwards the rest of the Steam API to the installed Steam client. Desktop applications
-manage profiles and the game library. The bundled Solar Run demo is both a playable game
-and the security test fixture for the shim.
+and forwards the rest of the Steam API to the installed Steam client. The bundled
+[Solar Run demo](src/SteamShim.Demo/README.md) is both a playable game and the security
+test fixture for the shim.
 
 Windows x64 is the primary target. The repository also builds x86 runtime binaries and
 has deterministic x86 tests; compatibility with an individual third-party game still
 needs live testing against that game and the installed Steam client.
+
+## Desktop apps
+
+| [Launcher](src/SteamShim.Launcher/README.md) | [Configurator](src/SteamShim.Configurator/README.md) |
+|---|---|
+| [![Solar Run selected in the Launcher library][library]][library] | [![Configurator showing an unsaved change to the launch settings][editor]][editor] |
+| Launch games and manage their configurations. | Edit an INI or JSON profile outside the library. |
+
+[library]: assets/screenshots/launcher-library.png
+[editor]: assets/screenshots/configurator-launch.png
 
 ## Architecture
 

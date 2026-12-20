@@ -5,6 +5,12 @@ and launch settings, starts them through SteamShim's loader, deploys the standal
 caches artwork and metadata. It builds on the shared [SteamShim.Shell](../SteamShim.Shell/README.md)
 library and produces the self-contained NativeAOT executable `SteamShim.Launcher.exe`.
 
+![Launcher with Solar Run selected, its quick settings visible and Game details expanded](../../assets/screenshots/launcher-library.png)
+
+In this sample library, expand **Game details** to see where Launcher saves the
+[Solar Run](../SteamShim.Demo/README.md) profile. Use **Quick settings** to change the overlay,
+language or launch options. Choose **Game settings** to open the full editor.
+
 ## Role
 
 - **Library and profiles.** Owns `library.json`, its lock, previous snapshot and settings-move
@@ -114,16 +120,27 @@ contacting the store, then keeps the stale data visible while refreshing.
 
 ## Usage
 
-- **Add a game.** **Add game** or `Ctrl+O` picks a folder and opens the wizard; fetch DLC,
-  optionally run **Test launch**, then add. Dropping folders adds them directly after analysis.
+### Add a game
+
+Choose **Add game** or press `Ctrl+O` and select the game folder. In **Game details**, check
+the detected executable and Steam App ID. You can change **Library title** without renaming
+the folder or executable.
+
+![Add game wizard showing SteamShim.Demo.exe, the edited library title Solar Run and Steam App ID 480](../../assets/screenshots/launcher-add-game.png)
+
+You can fetch add-ons under **DLC** or run **Test launch** under **Scan results** before
+choosing **Add game**. To skip the wizard, drop folders onto the library. Launcher adds
+them directly after scanning.
+
+### Manage the library
+
 - **Find and arrange games.** `Ctrl+F` searches titles, folders, executable names and App IDs. The
   funnel and location filters select **All locations**, **In library** or **In game folder**; the
   star limits the list to favourites and the sort menu chooses title, last-played or recently-added
   order.
-- **Edit.** **Game settings** opens the full editor; **Quick settings** edits common values inline.
-  **Open profile** opens any INI or JSON file without adding or changing a library record. `F2`
-  renames the entry; use **Change folder…** in the menu to relink a moved game. `Delete` asks
-  before removing it and leaves game files untouched.
+- **Edit.** **Open profile** opens an INI or JSON file independently of the selected game.
+  Press `F2` to rename an entry or use **Change folder…** to relink a moved game. `Delete`
+  asks before removing the entry and leaves game files untouched.
 - **Play and shortcuts.** **Play** resolves and starts the current mode. **Create desktop shortcut**
   is in the game's menu; the shortcut follows later mode switches and records play history.
   **Refresh metadata** requests fresh artwork and tags.

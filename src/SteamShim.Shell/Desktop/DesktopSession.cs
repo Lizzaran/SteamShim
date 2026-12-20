@@ -139,11 +139,15 @@ internal static class DesktopSession
             if (!await CheckLimitsAsync(dialog, new Size(420, 200), new Size(420, 320)))
                 return false;
             var controls = dialog.GetVisualDescendants().ToArray();
-            var buttons = controls.OfType<Button>().Where(b => b.IsEffectivelyVisible).ToArray();
+            var visible = controls.OfType<Button>().Where(b => b.IsEffectivelyVisible);
+            var buttons = visible.Where(b => b is not HyperlinkButton).ToArray();
+            var links = visible.OfType<HyperlinkButton>().ToArray();
             var ok =
                 dialog.WindowDecorations == WindowDecorations.None
                 && !dialog.CanResize
                 && buttons is [{ Name: "CloseWindow", IsEffectivelyEnabled: true }]
+                && links is [{ IsEffectivelyEnabled: true, Content: "View on GitHub" } link]
+                && link.NavigateUri?.AbsoluteUri == "https://github.com/Lizzaran/SteamShim"
                 && controls.OfType<Image>().Any(image => image.Source != null)
                 && controls
                     .OfType<TextBlock>()

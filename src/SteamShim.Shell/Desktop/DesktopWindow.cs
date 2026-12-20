@@ -283,6 +283,13 @@ internal sealed class DesktopWindow
             Classes = { "subtle" },
         };
         ToolTip.SetTip(version, DesktopInfo.Details);
+        var repository = new HyperlinkButton
+        {
+            Classes = { "external" },
+            Content = "View on GitHub",
+            NavigateUri = new Uri("https://github.com/Lizzaran/SteamShim"),
+        };
+        ToolTip.SetTip(repository, repository.NavigateUri.AbsoluteUri);
         dialog.Content = new StackPanel
         {
             Margin = new Thickness(24),
@@ -326,6 +333,7 @@ internal sealed class DesktopWindow
                     LineHeight = 21,
                     TextWrapping = TextWrapping.Wrap,
                 },
+                repository,
             },
         };
         WindowHeader.StyleDialog(dialog, minHeight: 200, maxHeight: 320);
