@@ -131,10 +131,12 @@ pipeline compares them and also self-tests [ContractVerifier](../tools/ContractV
 the [tools guide](../tools/README.md#api-snapshots) covers capture and review.
 
 The [Windows offline workflow](../.github/workflows/offline.yml) runs on pushes, pull
-requests and manual dispatch. It restores `Offline.slnf` in locked mode, runs
-`./test.ps1 -Offline -NoRestore -CheckX86`, runs the Overlay tests separately, self-tests
-ContractVerifier and checks formatting. It has read-only repository access and publishes
-nothing. Formatting and all prerequisites are the same as for a local run.
+requests and manual dispatch. It restores `Offline.slnf`, runs
+`./test.ps1 -Offline -NoRestore -CheckX86`, runs the Overlay tests separately, verifies
+the Demo's locked x64/x86 package files, self-tests ContractVerifier and checks
+formatting. Test projects carry no package lock files; only the shipped Demo project
+locks its dependency graph, one file per RID. It has read-only repository access and
+publishes nothing. Formatting and all prerequisites are the same as for a local run.
 
 ## Coverage notes
 

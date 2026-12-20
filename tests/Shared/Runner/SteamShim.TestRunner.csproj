@@ -2,7 +2,6 @@
     <Import Project="../TestFramework.props" />
     <PropertyGroup>
         <IsPackable>false</IsPackable>
-        <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     </PropertyGroup>
     <ItemGroup>
         <Compile Include="../IsolatedTests.cs" Link="IsolatedTests.cs" />

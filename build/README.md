@@ -145,7 +145,7 @@ Run these commands from the repository root. Bracketed options are optional.
 
 The full pipeline is `./test.ps1`; it can rewrite generated sources. [tests/Check-Build.ps1](../tests/Check-Build.ps1) exercises entry-point routing and argument validation, release assembly and replacement, the clean and strict rules, and import rollback with disposable fixtures, without building the product. It also runs `tools/internal/pe_finalizer_checks.py` for both overlay configurations. [tests/Check-ContractVerifier.ps1](../tests/Check-ContractVerifier.ps1) tests API verification and capture against sample assemblies. The [tests guide](../tests/README.md) owns the detailed suite and fixture descriptions.
 
-The [Windows offline workflow](../.github/workflows/offline.yml) runs on `windows-latest` with read-only repository contents. It restores `tests/Offline.slnf` in locked mode, runs `./test.ps1 -Offline -NoRestore -CheckX86`, restores and runs the overlay tests, runs the ContractVerifier self-test and checks formatting with `./steam.ps1 format -Check`. It does not publish NativeAOT images or run live checks.
+The [Windows offline workflow](../.github/workflows/offline.yml) runs on `windows-latest` with read-only repository contents. It restores `tests/Offline.slnf`, runs `./test.ps1 -Offline -NoRestore -CheckX86`, restores and runs the overlay tests, verifies the Demo's shipped x64/x86 lock files in locked mode, runs the ContractVerifier self-test and checks formatting with `./steam.ps1 format -Check`. Test projects carry no package lock files ( their RID-specific restores churned the lock files ); only the Demo project locks its dependency graph, with one lock file per RID. It does not publish NativeAOT images or run live checks.
 
 ## Related documentation
 

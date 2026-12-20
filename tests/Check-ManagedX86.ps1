@@ -5,12 +5,11 @@ param(
     [switch] $DependenciesBuilt
 )
 
-# Both managed test projects declare win-x86 in RuntimeIdentifiers. The
-# MSTest-based suites keep lock files ( RestorePackagesWithLockFile ), so a
-# preceding x64 solution restore rewrites them to the win-x64 RID context and a
-# locked x86 restore would fail with NU1004. Re-evaluate instead: the lock
-# files settle to the win-x86 context for this run and the build stays green
-# no matter which configuration ran last.
+# Both managed test projects declare win-x86 in RuntimeIdentifiers. Re-evaluate
+# instead of reusing the preceding x64 restore: the assets files settle to the
+# win-x86 context for this run and the build stays green no matter which
+# configuration ran last. Test projects carry no package lock files, so only
+# the Demo product keeps locked dependency graphs ( one per RID ).
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Shared\X86TestSupport.ps1')
 Push-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)

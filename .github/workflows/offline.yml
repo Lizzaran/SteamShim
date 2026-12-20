@@ -22,12 +22,16 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           global-json-file: global.json
-      - name: Restore offline checks with pinned dependencies
-        run: dotnet restore tests/Offline.slnf --locked-mode
+      - name: Verify locked demo dependencies
+        run: |
+          dotnet restore src/SteamShim.Demo --locked-mode
+          dotnet restore src/SteamShim.Demo -r win-x86 --locked-mode
+      - name: Restore offline checks
+        run: dotnet restore tests/Offline.slnf
       - name: Check offline suites and run Core and Shell on x86
         run: ./test.ps1 -Offline -NoRestore -CheckX86
-      - name: Restore overlay tests with pinned dependencies
-        run: dotnet restore tests/SteamShim.Overlay.Tests --locked-mode
+      - name: Restore overlay tests
+        run: dotnet restore tests/SteamShim.Overlay.Tests
       - name: Check overlay with test doubles
         run: dotnet test tests/SteamShim.Overlay.Tests -c Release --no-restore
       - name: Check API snapshot comparisons on sample assemblies

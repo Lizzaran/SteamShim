@@ -6,7 +6,6 @@
         <IsTestProject>true</IsTestProject>
         <IsPackable>false</IsPackable>
         <GenerateProgramFile>false</GenerateProgramFile>
-        <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
         <VSTestResultsDirectory>$(ArtifactsRoot)/reports/test-results/$(MSBuildProjectName)</VSTestResultsDirectory>
     </PropertyGroup>
     <ItemGroup>

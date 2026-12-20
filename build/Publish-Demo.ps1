@@ -118,9 +118,8 @@ try {
             [IO.File]::Exists($_.Stamp) -and [IO.File]::ReadAllText($_.Stamp) -eq $fingerprint
         }).Count -eq $targets.Count
     if ($Check) {
-        # The shared test runner is restored for both x64 and x86 contexts, so
-        # its RID-specific lock section depends on the preceding restore.
-        # Locked mode would fail with NU1004 after a full solution or x86 run.
+        # Test projects do not carry lock files, so this restore always
+        # follows the current SDK.
         Invoke-Checked dotnet @('run', '--project', $tests, '-c', 'Release')
     }
     if (!$reuse -or $Zip) {
