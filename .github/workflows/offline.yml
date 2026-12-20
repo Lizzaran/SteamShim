@@ -16,7 +16,8 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v5
+      # v6.0.3+ is required to initialize the checkout as a SHA-256 repository.
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: actions/setup-dotnet@v5
