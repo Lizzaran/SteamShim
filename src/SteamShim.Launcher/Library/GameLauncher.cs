@@ -15,6 +15,7 @@ internal static class GameLauncher
     internal static GameLaunch Start(GameLibrary library, long gameId)
     {
         GameProfiles.RecoverInterruptedMove(library);
+        RuntimeBundle.Recover(library, gameId);
         var game = library.LoadGames().FirstOrDefault(entry => entry.Id == gameId)
             ?? throw new InvalidOperationException("This game is no longer in the library.");
         if (!Directory.Exists(game.Folder))

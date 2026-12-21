@@ -71,12 +71,18 @@ public sealed class GameCardViewModel : ObservableObject
     public string Subtitle => string.IsNullOrEmpty(ExeName) ? Record.Folder : ExeName;
 
     internal bool RuntimeUpdateAvailable { get; init; }
-    public string? Warning => details.Warning ?? (RuntimeUpdateAvailable ? "Update available" : null);
-    public bool HasWarning => details.Issue != null || RuntimeUpdateAvailable;
-    internal ProfileIssue? Issue => details.Issue;
+    internal string? RuntimeRecoveryError { get; init; }
+    public string? Warning =>
+        RuntimeRecoveryError != null
+            ? "Interrupted update"
+            : details.Warning ?? (RuntimeUpdateAvailable ? "Update available" : null);
+    public bool HasWarning => Issue != null || RuntimeUpdateAvailable;
+    internal ProfileIssue? Issue =>
+        RuntimeRecoveryError != null ? ProfileIssue.RuntimeRecovery : details.Issue;
     public string? WarningDetail =>
         Issue switch
         {
+            ProfileIssue.RuntimeRecovery => RuntimeRecoveryError,
             ProfileIssue.MissingIni => "SteamShim.ini is missing. Restore the file in the game folder.",
             ProfileIssue.UnreadableIni => "Cannot read SteamShim.ini. Check file access and try again.",
             ProfileIssue.InvalidIni or ProfileIssue.InvalidLibraryProfile => $"{Warning}. {details.Reason}",
@@ -86,6 +92,7 @@ public sealed class GameCardViewModel : ObservableObject
     public string? WarningAction =>
         Issue switch
         {
+            ProfileIssue.RuntimeRecovery => "Try again",
             ProfileIssue.FolderUnavailable => "Change folder…",
             ProfileIssue.MissingIni => "Open folder",
             ProfileIssue.InvalidIni => "Edit in Notepad",

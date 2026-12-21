@@ -7,6 +7,7 @@ namespace SteamShim.Launcher.Library;
 
 internal enum ProfileIssue
 {
+    RuntimeRecovery,
     FolderUnavailable,
     MissingIni,
     InvalidIni,
@@ -170,7 +171,8 @@ internal sealed class ProfileIndex
         GameLibrary library,
         GameRecord game,
         CardDetails? stored = null,
-        bool checkFolder = true
+        bool checkFolder = true,
+        bool verifyContent = false
     )
     {
         var standalone = GameProfiles.UsesGameIni(game);
@@ -179,7 +181,7 @@ internal sealed class ProfileIndex
         if (standalone)
             return missingFolder
                 ? new(null, null, ProfileIssue.FolderUnavailable)
-                : ReadIni(Path.Combine(game.Folder, "SteamShim.ini"));
+                : ReadIni(Path.Combine(game.Folder, "SteamShim.ini"), verifyContent);
         var managed = stored ?? LibraryDetails(game);
         return missingFolder
             ? managed with
@@ -190,7 +192,7 @@ internal sealed class ProfileIndex
             : managed;
     }
 
-    private CardDetails ReadIni(string path)
+    private CardDetails ReadIni(string path, bool verifyContent)
     {
         try
         {
@@ -198,7 +200,12 @@ internal sealed class ProfileIndex
             Entry prior;
             lock (cache)
                 cache.TryGetValue(path, out prior);
-            var stamp = FileStamp.Read(path, prior.Settled(now) ? prior.Stamp : null, true, out var bytes);
+            var stamp = FileStamp.Read(
+                path,
+                !verifyContent && prior.Settled(now) ? prior.Stamp : null,
+                true,
+                out var bytes
+            );
             if (stamp.Size < 0)
             {
                 lock (cache)

@@ -9,6 +9,48 @@ public sealed partial class LauncherViewModel
 {
     private bool creatingShortcut;
 
+    internal async Task DiscardRuntimeRecoveryAsync(GameCardViewModel card)
+    {
+        if (confirming || IsLoading || !Games.Contains(card) || card.RuntimeRecoveryError == null)
+            return;
+        confirming = true;
+        try
+        {
+            var game = card.Record;
+            if (
+                !await dialogs.Confirm(
+                    "Discard update recovery",
+                    $"Discard the interrupted SteamShim update record for “{card.Title}”?\n\n{game.Folder}\n\nGame files and any .bak or .repair files stay in place so you can inspect them. SteamShim will allow edits and launches for this game again.",
+                    "Discard record",
+                    "Cancel"
+                )
+            )
+                return;
+            await WriteAsync(() =>
+            {
+                library.DiscardRuntimeUpdate(game.Id);
+                return true;
+            });
+            await ReloadAsync(game.Id);
+            Success("Update recovery record discarded");
+        }
+        catch (Exception error)
+        {
+            await ReloadAsync(card.Record.Id);
+            await DesktopInfo.ReportAsync(
+                dialogs,
+                "runtime-recovery-discard",
+                "Could not discard update recovery",
+                error,
+                session.Token
+            );
+        }
+        finally
+        {
+            confirming = false;
+        }
+    }
+
     internal async Task UpdateRuntimeAsync(GameCardViewModel card)
     {
         if (confirming || IsLoading || !card.IsStandalone || !Games.Contains(card))

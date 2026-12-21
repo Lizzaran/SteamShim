@@ -13,7 +13,7 @@ internal sealed class LibrarySession : IDisposable
     private readonly GameLibrary library;
     private readonly CancellationTokenSource stop = new();
     private CancellationTokenSource? selection;
-    private (bool Read, string? Digest) observed;
+    private (bool Read, string? Digest, bool Move) observed;
     private int writing;
     private bool closePending;
     internal CancellationToken Token { get; }
@@ -85,17 +85,17 @@ internal sealed class LibrarySession : IDisposable
         // A pending move may prevent the library from being read at all. In that case
         // retry recovery even if the library itself still matches an earlier load.
         observed = default;
-        await WriteAsync(() =>
+        var recoveryErrors = await WriteAsync(() =>
         {
             GameProfiles.RecoverInterruptedMove(library);
-            return true;
+            return RuntimeBundle.RecoverAll(library);
         });
-        (bool Read, string? Digest) loaded = default;
+        (bool Read, string? Digest, bool Move) loaded = default;
         try
         {
             return await ReadAsync(() =>
             {
-                var records = library.LoadGames(digest => loaded = (true, digest));
+                var records = library.LoadGames(digest => loaded = (true, digest, library.HasPendingMove));
                 var cards = new GameCardViewModel[records.Count];
                 RuntimeBundle? bundle = null;
                 if (records.Any(RuntimeBundle.IsDeployed))
@@ -116,7 +116,9 @@ internal sealed class LibrarySession : IDisposable
                     var game = records[i];
                     cards[i] = new GameCardViewModel(game)
                     {
-                        RuntimeUpdateAvailable = bundle?.NeedsUpdate(game) == true,
+                        RuntimeRecoveryError = recoveryErrors.GetValueOrDefault(game.Id),
+                        RuntimeUpdateAvailable =
+                            !recoveryErrors.ContainsKey(game.Id) && bundle?.NeedsUpdate(game) == true,
                     };
                 }
                 return cards;
@@ -133,8 +135,10 @@ internal sealed class LibrarySession : IDisposable
         token.ThrowIfCancellationRequested();
         if (!observed.Read)
             return true;
-        var stamp = await ReadAsync(() => FileStamp.Read(library.LibraryPath));
-        return stamp.Digest != observed.Digest;
+        var current = await ReadAsync(() =>
+            (Stamp: FileStamp.Read(library.LibraryPath), Move: library.HasPendingMove)
+        );
+        return current.Stamp.Digest != observed.Digest || current.Move != observed.Move;
     }
 
     internal Task<CardDetails[]> ReadDetailsAsync(
@@ -149,7 +153,7 @@ internal sealed class LibrarySession : IDisposable
                 Token.ThrowIfCancellationRequested();
                 token.ThrowIfCancellationRequested();
                 var card = cards[i];
-                rows[i] = Index.Read(library, card.Record, card.LibraryDetails);
+                rows[i] = Index.Read(library, card.Record, card.LibraryDetails, verifyContent: true);
             }
             return rows;
         });

@@ -4,14 +4,16 @@ namespace SteamShim.Launcher.Library;
 
 // Compare the shared installation once per library load. Only hash a game file
 // on a possible manual update or when the user requests a full check.
-internal sealed class RuntimeBundle
+internal sealed partial class RuntimeBundle
 {
     internal sealed record Component(string Source, string Name, string Hash);
 
     internal sealed record Change(Component File, string Target, string? Before)
     {
-        internal string Backup(Guid id) => Target + $".{id:N}.bak";
+        internal string Backup(Guid id) => BackupPath(Target, id);
     }
+
+    private static string BackupPath(string target, Guid id) => target + $".{id:N}.bak";
 
     private readonly Component[] files;
 
@@ -133,7 +135,9 @@ internal sealed class RuntimeBundle
             throw new IOException("The game or its location changed. Refresh the library and try again.");
 
         CheckPath(game.Folder);
-        using var writer = AtomicFile.AcquireDocumentWriter(Path.Combine(game.Folder, "SteamShim.ini"));
+        using var writer = AtomicFile.AcquireDocumentWriter(
+            Path.GetFullPath(Path.Combine(game.Folder, "SteamShim.ini"))
+        );
         var changes = Check(game);
         if (!changes.SequenceEqual(approved))
             throw new IOException("The files changed after the check. Review the update again.");
@@ -145,74 +149,65 @@ internal sealed class RuntimeBundle
             using var check = File.Open(change.Target, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
         }
 
-        var id = Guid.NewGuid();
-        var written = new Stack<Change>();
+        var journal = PrepareUpdate(game, changes);
+        var path = library.RuntimeJournal(game.Id);
+        var started = false;
         try
         {
-            foreach (var change in changes)
+            library.UpdateRuntime(game, journal.Ticket, () =>
             {
-                var bytes = File.ReadAllBytes(change.File.Source);
-                if (Updates.UpdatePackage.Hash(bytes) != change.File.Hash)
-                    throw new IOException("The SteamShim installation changed. Check for updates again.");
-                CheckPath(change.Target);
-                if (change.Before == null)
-                    AtomicFile.Create(change.Target, bytes);
-                else
+                SaveJournal(path, journal);
+                started = true;
+                journal = StageRepairs(path, journal, changes);
+                foreach (var change in changes)
                 {
-                    if (FileOwnership.Fingerprint(change.Target) != change.Before)
-                        throw new IOException($"{change.File.Name} changed during the update.");
-                    AtomicFile.ReplaceWithBackup(change.Target, bytes, change.Backup(id));
+                    ApplyFile(change, journal.Ticket);
+                    game.FileHashes[change.Target] = change.File.Hash;
                 }
-                written.Push(change);
-                if (
-                    FileOwnership.Fingerprint(change.Target) != change.File.Hash
-                    || !BackupMatches(change, id)
-                )
-                    throw new IOException($"Could not verify {change.File.Name} after updating.");
-                game.FileHashes[change.Target] = change.File.Hash;
-            }
-            library.Update(game);
+            });
         }
         catch
         {
-            foreach (var change in written)
-            {
-                CheckPath(change.Target);
-                if (
-                    FileOwnership.Fingerprint(change.Target) != change.File.Hash
-                    || !BackupMatches(change, id)
-                )
-                    throw new IOException(
-                        $"Cannot restore {change.Target} after another edit. Backups were kept."
-                    );
-                if (change.Before == null)
-                    File.Delete(change.Target);
-                else
-                    File.Move(change.Backup(id), change.Target, overwrite: true);
-            }
+            if (started)
+                FinishUpdate(path, game.Folder, journal, committed: false);
             throw;
         }
-        foreach (var change in written.Where(c => c.Before != null))
-        {
-            try
-            {
-                if (BackupMatches(change, id))
-                    File.Delete(change.Backup(id));
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                // The files and library are already committed.
-            }
-        }
-        return written.Count;
+        FinishUpdate(path, game.Folder, journal, committed: true);
+        return changes.Length;
     }
 
-    private static bool BackupMatches(Change change, Guid id)
+    private static byte[] ReadSource(Component file)
     {
-        if (change.Before == null)
-            return true;
+        var bytes = File.ReadAllBytes(file.Source);
+        if (Updates.UpdatePackage.Hash(bytes) != file.Hash)
+            throw new IOException("The SteamShim installation changed. Check for updates again.");
+        return bytes;
+    }
+
+    internal static void ApplyFile(Change change, Guid id)
+    {
+        CheckPath(change.Target);
         var backup = change.Backup(id);
         CheckPath(backup);
-        return FileOwnership.Fingerprint(backup) == change.Before;
+        FileOwnership.RequireAbsent(backup);
+        if (change.Before == null)
+        {
+            var stage = StagePath(change.Target, id);
+            if (ReadHash(stage) != change.File.Hash)
+                throw new IOException($"The staged repair for {change.File.Name} changed during the update.");
+            File.Move(stage, change.Target);
+        }
+        else
+        {
+            var bytes = ReadSource(change.File);
+            if (FileOwnership.Fingerprint(change.Target) != change.Before)
+                throw new IOException($"{change.File.Name} changed during the update.");
+            AtomicFile.ReplaceWithBackup(change.Target, bytes, backup);
+        }
+        if (
+            FileOwnership.Fingerprint(change.Target) != change.File.Hash
+            || (change.Before != null && FileOwnership.Fingerprint(backup) != change.Before)
+        )
+            throw new IOException($"Could not verify {change.File.Name} after updating.");
     }
 }

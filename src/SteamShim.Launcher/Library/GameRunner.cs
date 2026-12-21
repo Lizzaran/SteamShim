@@ -82,6 +82,8 @@ public static class GameRunner
     private static IEnumerable<string> RuntimeTargets() =>
         RuntimeSet.Select(file => file.Target).Append("SteamShim.ini");
 
+    internal static bool IsRuntimeComponent(string name) => RuntimeSet.Any(file => file.Target == name);
+
     internal static IEnumerable<(string Source, string Name)> RuntimeFiles(string bundleFolder)
     {
         foreach (var (source, target, required) in RuntimeSet)

@@ -36,10 +36,27 @@ public sealed class GameLibrary : IDisposable
     internal string LibraryPath => path;
     internal string ProfileMovePath => path + ".profile-move";
 
+    internal string RuntimeJournal(long id) => path + $".runtime-{id}";
+
+    internal void RequireNoRuntimeUpdate(long id)
+    {
+        if (HasEntry(RuntimeJournal(id)))
+            throw new IOException(
+                "An interrupted SteamShim update needs recovery. Refresh the library first."
+            );
+    }
+
+    internal void DiscardRuntimeUpdate(long id)
+    {
+        if (id <= 0)
+            throw new ArgumentOutOfRangeException(nameof(id));
+        RuntimeBundle.Discard(this, id);
+    }
+
     internal bool HasPendingMove => HasEntry(ProfileMovePath);
 
     // Directories also occupy a profile name. Do not equate access errors with absence.
-    private static bool HasEntry(string candidate)
+    internal static bool HasEntry(string candidate)
     {
         try
         {
@@ -223,7 +240,8 @@ public sealed class GameLibrary : IDisposable
         Action<LibraryDocument> change,
         GameRecord? edited = null,
         long? removed = null,
-        ActiveProfileMove? move = null
+        ActiveProfileMove? move = null,
+        bool allowRuntimeRecovery = false
     )
     {
         lock (gate)
@@ -235,6 +253,8 @@ public sealed class GameLibrary : IDisposable
                 RequireNoPendingMove();
             else if (edited == null || !move.Owns(this, edited.Id) || !HasPendingMove)
                 throw new IOException("The settings change is no longer active.");
+            if (!allowRuntimeRecovery && (edited?.Id ?? removed) is long gameId && gameId > 0)
+                RequireNoRuntimeUpdate(gameId);
             var source = Read();
             var current = ReadBytes();
             if (!MatchesSnapshot(current))
@@ -444,6 +464,38 @@ public sealed class GameLibrary : IDisposable
         var record = Existing(doc, id);
         return doc.Games[doc.Games.IndexOf(record)] = record.Copy();
     }
+
+    // Keep the library writer from the last snapshot check through the file changes
+    // and receipt commit. Only the affected game's runtime metadata changes.
+    internal void UpdateRuntime(GameRecord game, Guid ticket, Action applyFiles) =>
+        Change(
+            doc =>
+            {
+                var existing = ForWrite(doc, game.Id);
+                if (game.EditStamp == null || !ReferenceEquals(existing.EditStamp, game.EditStamp))
+                    throw new AtomicFile.DocumentChangedException();
+                applyFiles();
+                // A manual editor may have ignored the lock during a long file copy.
+                if (!MatchesSnapshot(ReadBytes()))
+                    throw new AtomicFile.DocumentChangedException();
+                existing.RuntimeUpdateId = ticket;
+                existing.FileHashes = new(game.FileHashes!, StringComparer.OrdinalIgnoreCase);
+            },
+            edited: game
+        );
+
+    internal void ReconcileRuntime(GameRecord game, Action<GameRecord> reconcile) =>
+        Change(
+            doc =>
+            {
+                var existing = ForWrite(doc, game.Id);
+                if (game.EditStamp == null || !ReferenceEquals(existing.EditStamp, game.EditStamp))
+                    throw new AtomicFile.DocumentChangedException();
+                reconcile(existing);
+            },
+            edited: game,
+            allowRuntimeRecovery: true
+        );
 
     // Saving a GUI profile must not rebuild the separate DLC index or change installation data.
     internal void UpdateDesktopProfile(GameRecord game, ActiveProfileMove? move = null) =>

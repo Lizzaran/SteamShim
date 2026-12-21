@@ -216,6 +216,7 @@ public partial class MainWindow : Window
             case ProfileIssue.InvalidLibraryProfile:
                 await DesktopWindow.PathAction(this, model.LibraryFolder, false);
                 break;
+            case ProfileIssue.RuntimeRecovery:
             case ProfileIssue.UnreadableIni:
                 await model.RefreshAsync();
                 break;
@@ -283,10 +284,19 @@ public partial class MainWindow : Window
         });
         Item(card.FavoriteAction, () => model.ToggleFavoriteAsync(card));
         if (card.IsStandalone)
+        {
             Item(
                 "Update SteamShim files…",
                 () => model.UpdateRuntimeAsync(card),
+                enabled: card.RuntimeRecoveryError == null,
                 hint: "Check this game folder against the installed SteamShim files."
+            );
+        }
+        if (card.RuntimeRecoveryError != null)
+            Item(
+                "Discard update recovery…",
+                () => model.DiscardRuntimeRecoveryAsync(card),
+                hint: "Forget the interrupted update record; game files and backups stay."
             );
         Item(
             "Create desktop shortcut",

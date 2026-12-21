@@ -41,6 +41,10 @@ public sealed class GameRecord
     // Older records lack ownership evidence. They must never authorize removal.
     public Dictionary<string, string>? FileHashes { get; set; }
 
+    // A repair can recreate missing files without changing any receipts.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Guid RuntimeUpdateId { get; set; }
+
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? Extra { get; set; }
 

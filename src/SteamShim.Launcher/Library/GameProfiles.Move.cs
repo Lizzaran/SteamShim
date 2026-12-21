@@ -83,6 +83,7 @@ internal static partial class GameProfiles
         var journal = library.ProfileMovePath;
         using var writer = library.AcquireWriter();
         library.RequireNoPendingMove();
+        library.RequireNoRuntimeUpdate(game.Id);
         var current = library.LoadGames().FirstOrDefault(entry => entry.Id == game.Id);
         if (game.EditStamp == null || !ReferenceEquals(game.EditStamp, current?.EditStamp))
             throw new AtomicFile.DocumentChangedException();
