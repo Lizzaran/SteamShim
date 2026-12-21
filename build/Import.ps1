@@ -35,17 +35,22 @@ try {
     $manifestPath = Join-Path $taskRoot 'build/metadata/sdk-sources.json'
     $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
     $existingSnapshot = @($manifest.snapshots | Where-Object { $_.label -eq $label })
-    if ($existingSnapshot.Count -gt 0 -and $existingSnapshot[0].local -ne $true) {
+    if ($existingSnapshot.Count -gt 0 -and !(Test-LocalSdkSnapshot $existingSnapshot[0])) {
         throw "Import label '$label' is reserved by build/metadata/sdk-sources.json."
     }
 
+    $importScript = Join-Path $taskRoot 'tools/internal/import_catalog.py'
+    $registerScript = Join-Path $taskRoot 'tools/internal/register_snapshot.py'
+    $localCacheHydration = @(
+        Get-MissingLocalSdkCache -Snapshots $manifest.snapshots -SdkRoot (Join-Path $layout.Cache 'partner-sdk/extracted') -CacheRoot $layout.SdkHeaders -SkipLabel $label -SkipUnavailable:$DryRun
+    )
     $importArguments = @(
-        (Join-Path $taskRoot 'tools/internal/import_catalog.py'),
+        $importScript,
         '--sdk', $sdkPath,
         '--label', $label
     )
     $registerArguments = @(
-        (Join-Path $taskRoot 'tools/internal/register_snapshot.py'),
+        $registerScript,
         '--sdk', $sdkPath,
         '--label', $label
     )
@@ -54,6 +59,7 @@ try {
         Invoke-Checked python $registerDryRun
         $importArguments += '--dry-run'
         Invoke-Checked python $importArguments
+        Restore-MissingLocalSdkCache -Missing $localCacheHydration -RegisterScript $registerScript -DryRun
         Write-Host 'Dry run only; metadata, evidence, manifest, cache and generated sources were not changed.'
         return
     }
@@ -79,9 +85,17 @@ try {
                 Copy-Item -LiteralPath $path -Destination (Join-Path $backupRoot $name) -Force
             }
         }
-        $cacheExisted = Test-Path -LiteralPath $cacheTarget -PathType Container
-        if ($cacheExisted) {
-            Copy-Item -LiteralPath $cacheTarget -Destination (Join-Path $backupRoot 'cache') -Recurse -Force
+        $cacheTargets = [Collections.Generic.List[string]]::new()
+        $cacheExisted = @{}
+        foreach ($target in @($cacheTarget) + @($localCacheHydration | ForEach-Object { $_.Target })) {
+            if ($cacheTargets.Contains($target)) {
+                continue
+            }
+            $cacheTargets.Add($target)
+            $cacheExisted[$target] = Test-Path -LiteralPath $target -PathType Container
+            if ($cacheExisted[$target]) {
+                Copy-Item -LiteralPath $target -Destination (Join-Path $backupRoot ('cache-' + (Split-Path -Leaf $target))) -Recurse -Force
+            }
         }
         # Generation runs before the verification stage and replaces the
         # checked-in generated sources and the generation fingerprint cache.
@@ -94,6 +108,7 @@ try {
             Copy-Item -LiteralPath $generationCache -Destination (Join-Path $backupRoot 'generation-cache.json') -Force
         }
         try {
+            Restore-MissingLocalSdkCache -Missing $localCacheHydration -RegisterScript $registerScript
             Invoke-Checked python $importArguments
             Invoke-Checked python $registerArguments
             Invoke-Checked python @(
@@ -114,11 +129,13 @@ try {
                     Remove-Item -LiteralPath $path -Force
                 }
             }
-            if (Test-Path -LiteralPath $cacheTarget) {
-                Remove-Item -LiteralPath $cacheTarget -Recurse -Force
-            }
-            if ($cacheExisted) {
-                Copy-Item -LiteralPath (Join-Path $backupRoot 'cache') -Destination $cacheTarget -Recurse -Force
+            foreach ($target in $cacheTargets) {
+                if (Test-Path -LiteralPath $target) {
+                    Remove-Item -LiteralPath $target -Recurse -Force
+                }
+                if ($cacheExisted[$target]) {
+                    Copy-Item -LiteralPath (Join-Path $backupRoot ('cache-' + (Split-Path -Leaf $target))) -Destination $target -Recurse -Force
+                }
             }
             if (Test-Path -LiteralPath $generatedRoot) {
                 Remove-Item -LiteralPath $generatedRoot -Recurse -Force

@@ -54,7 +54,7 @@ try {
             continue
         }
         $snapshot = $existing[$label]
-        if ($null -ne $snapshot -and $snapshot.local -ne $true) {
+        if ($null -ne $snapshot -and !(Test-LocalSdkSnapshot $snapshot)) {
             # Reviewed archive snapshots are imported below from their verified cache.
             continue
         }
@@ -85,7 +85,7 @@ try {
     $orderedCandidates = @($candidates | Sort-Object Key)
     $archiveCandidates = @(
         $manifest.snapshots | Where-Object {
-            ($_.local -ne $true) -and
+            (!(Test-LocalSdkSnapshot $_)) -and
             ($requested.Count -eq 0 -or $requested.ContainsKey([string]$_.label)) -and
             (!$importedLabels.ContainsKey([string]$_.label) -or $Refresh)
         }
@@ -97,7 +97,11 @@ try {
     $importScript = Join-Path $taskRoot 'tools/internal/import_catalog.py'
     $registerScript = Join-Path $taskRoot 'tools/internal/register_snapshot.py'
     $cacheRoot = $layout.SdkHeaders
-    Write-Host "Partner SDK snapshots: $($orderedCandidates.Count) local, $($archiveCandidates.Count) archive"
+    $selectedLocalLabels = @($orderedCandidates | ForEach-Object { $_.Label })
+    $localCacheHydration = @(
+        Get-MissingLocalSdkCache -Snapshots $manifest.snapshots -SdkRoot $sdkRootPath -CacheRoot $cacheRoot -SkipLabel $selectedLocalLabels -SkipUnavailable:$DryRun
+    )
+    Write-Host "Partner SDK snapshots: $($orderedCandidates.Count) local, $($archiveCandidates.Count) archive; $($localCacheHydration.Count) missing local cache(s) to reconstruct"
     if ($DryRun) {
         foreach ($candidate in $orderedCandidates) {
             Invoke-Checked python @($importScript, '--sdk', $candidate.Directory, '--label', $candidate.Label, '--include-history', '--baseline-only', '--dry-run')
@@ -111,6 +115,7 @@ try {
                 Write-Host "Would import verified archive snapshot $($snapshot.label) after fetching its header cache."
             }
         }
+        Restore-MissingLocalSdkCache -Missing $localCacheHydration -RegisterScript $registerScript -DryRun
         Write-Host 'Dry run only; metadata, evidence, manifest, cache and generated sources were not changed.'
         return
     }
@@ -155,6 +160,17 @@ try {
                 Copy-Item -LiteralPath $target -Destination (Join-Path $backupRoot ('cache-' + $label)) -Recurse -Force
             }
         }
+        foreach ($snapshot in $localCacheHydration) {
+            $target = $snapshot.Target
+            if ($cacheTargets.Contains($target)) {
+                continue
+            }
+            $cacheTargets.Add($target)
+            $cacheExisted[$target] = Test-Path -LiteralPath $target -PathType Container
+            if ($cacheExisted[$target]) {
+                Copy-Item -LiteralPath $target -Destination (Join-Path $backupRoot ('cache-' + $snapshot.Label)) -Recurse -Force
+            }
+        }
         $generatedExisted = Test-Path -LiteralPath $generatedRoot -PathType Container
         if ($generatedExisted) {
             Copy-Item -LiteralPath $generatedRoot -Destination (Join-Path $backupRoot 'Generated') -Recurse -Force
@@ -164,6 +180,7 @@ try {
             Copy-Item -LiteralPath $generationCache -Destination (Join-Path $backupRoot 'generation-cache.json') -Force
         }
         try {
+            Restore-MissingLocalSdkCache -Missing $localCacheHydration -RegisterScript $registerScript
             foreach ($candidate in $orderedCandidates) {
                 Write-Host "[partner-import $($candidate.Label)]"
                 Invoke-Checked python @($importScript, '--sdk', $candidate.Directory, '--label', $candidate.Label, '--include-history', '--baseline-only')
@@ -185,7 +202,8 @@ try {
                 }, @{ Expression = { $_.label } }
             )
             $utf8 = [Text.UTF8Encoding]::new($false)
-            [IO.File]::WriteAllText($manifestPath, (($manifest | ConvertTo-Json -Depth 100) + "`n"), $utf8)
+            $manifestText = (($manifest | ConvertTo-Json -Depth 100) + "`n") -replace "`r`n", "`n"
+            [IO.File]::WriteAllText($manifestPath, $manifestText, $utf8)
 
             Write-Host '[partner-abi-history]'
             Invoke-Checked python @((Join-Path $taskRoot 'tools/internal/derive_abi_history.py'), '--download')

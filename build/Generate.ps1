@@ -34,6 +34,16 @@ try {
         '.config\dotnet-tools.json'
     ) | ForEach-Object { Join-Path $taskRoot $_ }
     $inputs += @(Get-ChildItem -LiteralPath (Join-Path $taskRoot 'build\metadata') -File -Filter '*.json' | ForEach-Object FullName)
+    $partnerExtracted = Join-Path $layout.Cache 'partner-sdk\extracted'
+    $partnerReport = Join-Path $layout.Reports 'partner-sdk\releases.json'
+    if (Test-Path -LiteralPath $partnerReport -PathType Leaf) {
+        $inputs += $partnerReport
+    }
+    if (Test-Path -LiteralPath $partnerExtracted -PathType Container) {
+        $inputs += @(Get-ChildItem -LiteralPath $partnerExtracted -Recurse -File -Filter 'steam_api*.dll' |
+            Where-Object { $_.Directory.Name -in @('win64','win32') } |
+            ForEach-Object FullName)
+    }
     $inputs += @(Get-ChildItem -LiteralPath (Join-Path $taskRoot 'src\SteamShim.Native\Interfaces\Legacy') -File -Filter '*.cs' | ForEach-Object FullName)
     $names = @()
     $baseCatalog = Get-Content -LiteralPath (Join-Path $taskRoot 'build\metadata\steam-methods.json') -Raw | ConvertFrom-Json
@@ -67,7 +77,7 @@ try {
     if ($cached) {
         Write-Host 'ABI adapters unchanged; reused verified generated sources.'
     } else {
-        Invoke-SourceGeneration $taskRoot
+        Invoke-SourceGeneration $taskRoot $partnerExtracted $partnerReport
     }
     & (Join-Path $PSScriptRoot 'Format.ps1') -DotNetExecutable $DotNetExecutable -NoRestore:$NoRestore
     foreach ($path in $outputs) {

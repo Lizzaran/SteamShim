@@ -155,6 +155,7 @@ unsafe partial class Program
         TestDynamicTableCacheInvalidation();
         TestCloakElection();
         TestProtectWriteExecutablePages();
+        TestCoopInterfacePassThrough();
     }
 
     static void TestFlatRegistryPinSeparation()
@@ -173,8 +174,8 @@ unsafe partial class Program
         );
         Check(
             Native.GetFlatSlot("SteamUserStats012", "GetAchievementName") == 15
-                && Native.GetFlatSlot("SteamUserStats012", "RequestUserStats") == null,
-            "pin 012 keeps GetAchievementName at slot 15 and has no RequestUserStats"
+                && Native.GetFlatSlot("SteamUserStats012", "RequestUserStats") == 16,
+            "pin 012 keeps GetAchievementName at slot 15 and RequestUserStats at 16"
         );
         Check(
             Native.GetFlatSlot("SteamUserStats013", "GetAchievementName") == 14

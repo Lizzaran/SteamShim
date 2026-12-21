@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """Inventory and cache Steamworks SDK archives from Valve's partner site.
 
-The partner download list requires an authenticated browser session. The tool
-never stores credentials: pass a Cookie header through STEAM_PARTNER_COOKIE or
---cookie-file, or hand archives already downloaded by the browser to
---from-dir. Archive names are reduced to stable labels (1.00 ... 1.65a), and
+Use --login for a temporary interactive session, STEAM_PARTNER_COOKIE or
+--cookie-file for an existing session, or --from-dir for downloaded archives.
+Archive names are reduced to stable labels (1.00 ... 1.65a), and
 every extracted header/DLL is recorded in the generated metadata report.
 """
 
@@ -16,10 +15,13 @@ import re
 import shutil
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
+from contextlib import contextmanager
+from functools import partial
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -34,7 +36,7 @@ EXTRACTED = CACHE / "extracted"
 REPORT = ROOT / "artifacts/reports/partner-sdk/releases.json"
 SOURCE_PAGE = "https://partner.steamgames.com/downloads/list"
 SCHEMA = "steamshim.partner-releases/1"
-PAGE_SCHEMA = "steamshim.partner-sdk-metadata/1"
+PAGE_SCHEMA = "steamshim.partner-sdk-metadata/2"
 ARCHIVE_NAME = re.compile(r"^steamworks_sdk_(\d{3})([a-z]?)\.zip$")
 
 
@@ -124,8 +126,12 @@ def load_inventory(path=INVENTORY):
         document = json.loads(Path(path).read_text(encoding="utf-8"))
     except FileNotFoundError as error:
         raise PartnerSdkError(
-            f"missing release inventory {path}; run 'partner-sdk refresh --write-inventory' "
+            f"missing release inventory {path}; run 'partner-sdk sync --all --write-inventory' "
             "with an authenticated page or use build/metadata/partner-releases.json"
+        ) from error
+    except (OSError, UnicodeError, json.JSONDecodeError) as error:
+        raise PartnerSdkError(
+            f"{path}: cannot read release inventory: {error}"
         ) from error
     if not isinstance(document, dict) or document.get("schema") != SCHEMA:
         raise PartnerSdkError(f"{path}: unsupported inventory schema")
@@ -152,10 +158,13 @@ def load_inventory(path=INVENTORY):
                 raise PartnerSdkError(f"{path}: duplicate release {key} {value!r}")
             seen.add(value)
         for key in ("sha256", "bytes", "headers"):
-            if key in release and key == "sha256":
-                if not re.fullmatch(r"[0-9a-f]{64}", release[key]):
+            if key not in release:
+                continue
+            value = release[key]
+            if key == "sha256":
+                if not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value):
                     raise PartnerSdkError(f"{path}: invalid SHA-256 for {label}")
-            elif key in release and (not isinstance(release[key], int) or release[key] < 0):
+            elif isinstance(value, bool) or not isinstance(value, int) or value < 0:
                 raise PartnerSdkError(f"{path}: invalid {key} for {label}")
     document["releases"] = sorted(releases, key=release_key)
     return document
@@ -256,6 +265,8 @@ _PARTNER_OPENER = urllib.request.build_opener(_SafePartnerRedirectHandler())
 
 
 def request_bytes(url, cookie=None, timeout=120):
+    if not _allowed_partner_url(url):
+        raise PartnerSdkError("refusing to send a request outside the partner site")
     headers = {"User-Agent": "SteamShim partner-sdk/1"}
     if cookie:
         headers["Cookie"] = cookie
@@ -273,6 +284,96 @@ def request_bytes(url, cookie=None, timeout=120):
             f"{url} ended outside https://partner.steamgames.com; the session may have expired"
         )
     return body
+
+
+def _browser_bytes(client, url, timeout=120, redirects=0, list_page=None):
+    """Keep the session in the browser's HTTP client, including HttpOnly cookies."""
+    if not _allowed_partner_url(url):
+        raise PartnerSdkError("refusing to send a request outside the partner site")
+    if list_page is None:
+        list_page = url == SOURCE_PAGE
+    response = client.get(url, max_redirects=0, timeout=timeout * 1000)
+    try:
+        if 300 <= response.status < 400:
+            location = getattr(response, "headers", {}).get("location")
+            if (
+                list_page
+                and isinstance(location, str)
+                and redirects < 3
+            ):
+                target = urllib.parse.urljoin(url, location)
+                if _allowed_partner_url(target):
+                    return _browser_bytes(
+                        client, target, timeout, redirects + 1, list_page=True
+                    )
+            # A signed-out request for the list redirects to the Steamworks home page.
+            if list_page:
+                return b""
+            raise PartnerSdkError(f"HTTP {response.status} or unexpected URL while fetching {url}")
+        if response.status != 200 or (
+            not list_page and response.url != url
+        ) or (list_page and not _allowed_partner_url(response.url)):
+            raise PartnerSdkError(f"HTTP {response.status} or unexpected URL while fetching {url}")
+        return response.body()
+    finally:
+        # Playwright otherwise retains every ZIP until the browser closes.
+        response.dispose()
+
+
+def _wait_for_login(page, fetch, timeout=600):
+    print("Sign in to Steamworks in the temporary window. Close it to cancel.", flush=True)
+    page.goto(SOURCE_PAGE, wait_until="domcontentloaded")
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if page.is_closed():
+            raise PartnerSdkError("Steamworks sign-in cancelled")
+        try:
+            html = fetch(SOURCE_PAGE, timeout=15)
+            return parse_release_links(html.decode("utf-8-sig", errors="replace"))
+        except PartnerSdkError:
+            # Login pages can also arrive as HTTP 200. Only SDK links prove access.
+            time.sleep(3)
+    raise PartnerSdkError("timed out waiting for access to the Steamworks SDK download list")
+
+
+@contextmanager
+def _browser_context():
+    """Keep Playwright optional and use a non-persistent profile for one command."""
+    try:
+        from playwright.sync_api import Error, sync_playwright
+    except ImportError:
+        raise PartnerSdkError("--login requires Playwright. Run python -m pip install playwright") from None
+
+    try:
+        with sync_playwright() as playwright:
+            for channel in ("chrome", "msedge", None):
+                try:
+                    browser = playwright.chromium.launch(channel=channel, headless=False)
+                    break
+                except Error:
+                    continue
+            else:
+                raise PartnerSdkError(
+                    "cannot launch Chrome or Edge. Try python -m playwright install chromium"
+                )
+            try:
+                yield browser.new_context(accept_downloads=False, no_viewport=True)
+            finally:
+                browser.close()
+    except Error:
+        # Playwright diagnostics can include request details. Keep them out of logs.
+        raise PartnerSdkError("Steamworks browser session closed or request failed. Retry --login.") from None
+
+
+@contextmanager
+def browser_login():
+    with _browser_context() as context:
+        page = context.new_page()
+        fetch = partial(_browser_bytes, context.request)
+        releases = _wait_for_login(page, fetch)
+        page.close()
+        print(f"Signed in. Found {len(releases)} partner SDK archives.", flush=True)
+        yield releases, fetch
 
 
 def verify_zip(path, expected_sha=None, expected_bytes=None):
@@ -309,33 +410,53 @@ def select_releases(inventory, requested, include_all):
         if unknown:
             raise PartnerSdkError("unknown SDK releases: " + ", ".join(unknown))
         return [release for release in releases if release["label"] in wanted]
-    return [release for release in releases if not (ZIPS / release["archive"]).is_file()]
+    selected = []
+    for release in releases:
+        target = ZIPS / release["archive"]
+        if target.is_file():
+            try:
+                verify_zip(target, release.get("sha256"), release.get("bytes"))
+                continue
+            except PartnerSdkError:
+                pass
+        selected.append(release)
+    return selected
 
 
-def refresh_inventory(args):
+def _discover_releases(args):
+    if args.login:
+        with browser_login() as (releases, _):
+            return releases
     if args.html_file:
         html = Path(args.html_file).read_text(encoding="utf-8-sig", errors="replace")
     else:
         cookie = resolve_cookie(args)
         if not cookie:
             raise PartnerSdkError(
-                "refreshing the partner page needs an authenticated session: set "
+                "refreshing the partner page needs an authenticated session: use --login, set "
                 "STEAM_PARTNER_COOKIE, pass --cookie-file, or save the signed-in "
                 "page and pass --html-file"
             )
         html = request_bytes(SOURCE_PAGE, cookie).decode("utf-8-sig", errors="replace")
-    discovered = parse_release_links(html)
-    previous = {}
-    if INVENTORY.exists():
-        try:
-            previous = {
-                release["archive"]: release
-                for release in load_inventory(INVENTORY)["releases"]
-            }
-        except PartnerSdkError:
-            previous = {}
+    return parse_release_links(html)
+
+
+def _previous_inventory():
+    if not INVENTORY.exists():
+        return {}
+    # Do not silently treat an unreadable lockfile as empty: a later sync
+    # --write-inventory would drop every reviewed historical PIN.
+    return {
+        release["archive"]: release
+        for release in load_inventory(INVENTORY)["releases"]
+    }
+
+
+def _merge_discovered_inventory(discovered, previous, prune=False):
     releases = []
+    discovered_archives = set()
     for release in discovered:
+        discovered_archives.add(release["archive"])
         merged = dict(release)
         old = previous.get(release["archive"])
         if old:
@@ -343,7 +464,13 @@ def refresh_inventory(args):
                 if key in old:
                     merged[key] = old[key]
         releases.append(merged)
-    inventory = {
+    if not prune:
+        # A temporary absence from the live page must not silently delete a
+        # verified PIN. Retired entries stay until an explicit --prune.
+        for archive, old in previous.items():
+            if archive not in discovered_archives:
+                releases.append(dict(old))
+    return {
         "schema": SCHEMA,
         "source": SOURCE_PAGE,
         "note": (
@@ -353,7 +480,26 @@ def refresh_inventory(args):
         ),
         "releases": sorted(releases, key=release_key),
     }
+
+
+def refresh_inventory(args):
+    discovered = _discover_releases(args)
+    inventory = _merge_discovered_inventory(
+        discovered, _previous_inventory(), prune=args.prune
+    )
+    releases = inventory["releases"]
     if args.write_inventory:
+        unpinned = [
+            release["label"]
+            for release in releases
+            if not release.get("sha256") or release.get("bytes") is None
+        ]
+        if unpinned:
+            raise PartnerSdkError(
+                "refusing to write a partially pinned inventory; use "
+                "'partner-sdk sync --all --write-inventory' to download and pin "
+                "these releases: " + ", ".join(unpinned)
+            )
         write_json(INVENTORY, inventory)
     print(f"Partner download list contains {len(releases)} SDK archives.")
     for release in releases:
@@ -384,13 +530,7 @@ def download_releases(args):
                 os.replace(temporary, target)
             print(f"STAGED {release['archive']}")
         return
-    cookie = resolve_cookie(args)
-    if not cookie:
-        raise PartnerSdkError(
-            "no browser session cookie supplied: set STEAM_PARTNER_COOKIE or "
-            "--cookie-file, or download the listed archives in the signed-in "
-            "browser and pass --from-dir <Downloads>"
-        )
+    pending = []
     for release in selected:
         target = ZIPS / release["archive"]
         if target.is_file() and not args.force:
@@ -400,8 +540,33 @@ def download_releases(args):
                 continue
             except PartnerSdkError:
                 pass
+        pending.append(release)
+    if not pending:
+        return
+
+    if args.login:
+        with browser_login() as (discovered, fetch):
+            available = {item["url"] for item in discovered}
+            missing = [item["label"] for item in pending if item["url"] not in available]
+            if missing:
+                raise PartnerSdkError("missing from partner download list: " + ", ".join(missing))
+            _download_archives(pending, fetch)
+        return
+
+    cookie = resolve_cookie(args)
+    if not cookie:
+        raise PartnerSdkError(
+            "use --login, set STEAM_PARTNER_COOKIE, pass --cookie-file, "
+            "or stage downloaded archives with --from-dir <Downloads>"
+        )
+    _download_archives(pending, partial(request_bytes, cookie=cookie))
+
+
+def _download_archives(releases, fetch):
+    for release in releases:
+        target = ZIPS / release["archive"]
         print(f"DOWNLOAD {release['archive']}", flush=True)
-        data = request_bytes(release["url"], cookie, timeout=300)
+        data = fetch(release["url"], timeout=300)
         temporary = target.with_name(target.name + ".part")
         try:
             temporary.write_bytes(data)
@@ -411,6 +576,85 @@ def download_releases(args):
             temporary.unlink(missing_ok=True)
             raise
         print(f"STORED {release['archive']} {len(data)} bytes sha256={digest[:12]}...")
+
+
+def _sync_inventory(args, previous, discovered, fetch):
+    inventory = _merge_discovered_inventory(discovered, previous, prune=args.prune)
+    selected = select_releases(inventory, args.version, args.all)
+    pending = []
+    for release in selected:
+        target = ZIPS / release["archive"]
+        if target.is_file():
+            try:
+                actual = verify_zip(
+                    target, release.get("sha256"), release.get("bytes")
+                )
+            except PartnerSdkError:
+                pending.append(release)
+                continue
+            release["bytes"] = target.stat().st_size
+            release["sha256"] = actual
+            continue
+        pending.append(release)
+
+    if pending:
+        discovered_labels = {release["label"] for release in discovered}
+        unlisted = [
+            release["label"]
+            for release in pending
+            if release["label"] not in discovered_labels
+        ]
+        if unlisted:
+            raise PartnerSdkError(
+                "cannot download retained releases missing from the live partner "
+                "list: "
+                + ", ".join(unlisted)
+                + "; restore their cached archives or run 'sync --prune --write-inventory' to drop them"
+            )
+        ZIPS.mkdir(parents=True, exist_ok=True)
+        _download_archives(pending, fetch)
+        for release in pending:
+            target = ZIPS / release["archive"]
+            actual = verify_zip(target, release.get("sha256"), release.get("bytes"))
+            release["bytes"] = target.stat().st_size
+            release["sha256"] = actual
+
+    if args.write_inventory:
+        unpinned = [
+            release["label"]
+            for release in inventory["releases"]
+            if not release.get("sha256") or release.get("bytes") is None
+        ]
+        if unpinned:
+            raise PartnerSdkError(
+                "refusing to write a partially pinned inventory; download and "
+                "select these releases first: " + ", ".join(unpinned)
+            )
+        write_json(INVENTORY, inventory)
+        print(f"Wrote {INVENTORY} ({len(inventory['releases'])} releases).")
+    print(
+        f"Partner inventory: {len(inventory['releases'])} releases, "
+        f"{len(selected)} selected, {len(pending)} downloaded."
+    )
+    return inventory
+
+
+def sync_releases(args):
+    previous = _previous_inventory()
+    if args.login:
+        with browser_login() as (discovered, fetch):
+            return _sync_inventory(args, previous, discovered, fetch)
+    cookie = resolve_cookie(args)
+    if not cookie:
+        raise PartnerSdkError(
+            "syncing the partner download list needs an authenticated session: "
+            "use --login, set STEAM_PARTNER_COOKIE, or pass --cookie-file"
+        )
+    html = request_bytes(SOURCE_PAGE, cookie).decode("utf-8-sig", errors="replace")
+    discovered = parse_release_links(html)
+    return _sync_inventory(
+        args, previous, discovered, partial(request_bytes, cookie=cookie)
+    )
 
 
 def _replace_directory(staging, target):
@@ -481,15 +725,63 @@ def metadata_report(args):
             missing.append(release["label"])
             continue
         digest = verify_zip(archive_path, release.get("sha256"), release.get("bytes"))
-        headers = sorted(path.name for path in directory.glob("*.h"))
+        archive_headers = {}
+        archive_dlls = {}
+        with zipfile.ZipFile(archive_path) as archive:
+            for member in archive.namelist():
+                if (
+                    member.startswith("sdk/public/steam/")
+                    and member.count("/") == 3
+                    and member.endswith(".h")
+                ):
+                    name = member.rsplit("/", 1)[1]
+                    if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*\.h", name):
+                        raise PartnerSdkError(
+                            f"{release['archive']}: unsafe header name {name!r}"
+                        )
+                    archive_headers[name] = archive.read(member)
+            for member, relative in (
+                ("sdk/redistributable_bin/win64/steam_api64.dll", "win64/steam_api64.dll"),
+                ("sdk/redistributable_bin/steam_api.dll", "win32/steam_api.dll"),
+            ):
+                try:
+                    archive_dlls[relative] = archive.read(member)
+                except KeyError:
+                    continue
+        extracted_headers = {
+            path.name: path for path in directory.glob("*.h")
+        }
+        if set(extracted_headers) != set(archive_headers):
+            raise PartnerSdkError(
+                f"{release['label']}: extracted headers do not match {release['archive']}"
+            )
+        for name, data in archive_headers.items():
+            if extracted_headers[name].read_bytes() != data:
+                raise PartnerSdkError(
+                    f"{release['label']}: extracted header {name} does not match "
+                    f"{release['archive']}"
+                )
+        headers = sorted(archive_headers)
         warnings = []
         parsed = steam_sdk.parse_headers(release["label"], directory, headers, warnings)
+        extracted_dlls = {
+            path.relative_to(directory).as_posix(): path
+            for path in directory.glob("*/*.dll")
+        }
+        if set(extracted_dlls) != set(archive_dlls):
+            raise PartnerSdkError(
+                f"{release['label']}: extracted DLLs do not match {release['archive']}"
+            )
         dlls = {}
-        for path in sorted(directory.glob("*/*.dll")):
-            dlls[path.relative_to(directory).as_posix()] = {
-                "bytes": path.stat().st_size,
-                "sha256": sha256_file(path),
-            }
+        for relative, data in sorted(archive_dlls.items()):
+            path = extracted_dlls[relative]
+            expected = hashlib.sha256(data).hexdigest()
+            if path.stat().st_size != len(data) or sha256_file(path) != expected:
+                raise PartnerSdkError(
+                    f"{release['label']}: extracted {relative} does not match "
+                    f"{release['archive']}"
+                )
+            dlls[relative] = {"bytes": len(data), "sha256": expected}
         records.append(
             {
                 "label": release["label"],
@@ -497,7 +789,7 @@ def metadata_report(args):
                 "archiveSha256": digest,
                 "archiveBytes": archive_path.stat().st_size,
                 "headers": {
-                    name: steam_sdk.header_digest((directory / name).read_bytes())
+                    name: steam_sdk.header_digest(archive_headers[name])
                     for name in headers
                 },
                 "dlls": dlls,
@@ -535,10 +827,20 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="command", required=True)
 
+    def add_session(command_parser):
+        source = command_parser.add_mutually_exclusive_group()
+        source.add_argument("--login", action="store_true", help="Open a temporary Steamworks sign-in window")
+        source.add_argument("--cookie-file", help="Netscape cookie jar or raw Cookie header")
+        return source
+
     refresh = subparsers.add_parser("refresh", help="Read the authenticated partner list")
-    refresh.add_argument("--cookie-file", help="Netscape cookie jar or raw Cookie header")
-    refresh.add_argument("--html-file", help="Previously saved partner downloads page")
+    add_session(refresh).add_argument("--html-file", help="Previously saved partner downloads page")
     refresh.add_argument("--write-inventory", action="store_true")
+    refresh.add_argument(
+        "--prune",
+        action="store_true",
+        help="Drop previously pinned releases that are missing from the live list",
+    )
     refresh.set_defaults(func=refresh_inventory)
 
     def add_selection(command_parser):
@@ -547,10 +849,27 @@ def main(argv=None):
 
     download = subparsers.add_parser("download", help="Download or stage signed-in browser archives")
     add_selection(download)
-    download.add_argument("--cookie-file", help="Netscape cookie jar or raw Cookie header")
-    download.add_argument("--from-dir", help="Directory holding archives downloaded by the browser")
+    add_session(download).add_argument("--from-dir", help="Directory holding archives downloaded by the browser")
     download.add_argument("--force", action="store_true")
     download.set_defaults(func=download_releases)
+
+    sync = subparsers.add_parser(
+        "sync",
+        help="Discover live releases, sync the inventory and download missing archives",
+    )
+    add_selection(sync)
+    add_session(sync)
+    sync.add_argument(
+        "--write-inventory",
+        action="store_true",
+        help="Write discovered releases and verified archive hashes to the inventory",
+    )
+    sync.add_argument(
+        "--prune",
+        action="store_true",
+        help="Drop previously pinned releases that are missing from the live list",
+    )
+    sync.set_defaults(func=sync_releases)
 
     extract = subparsers.add_parser("extract", help="Extract headers and API DLLs from cached archives")
     add_selection(extract)

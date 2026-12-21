@@ -5,6 +5,84 @@ function Invoke-Checked([string]$Program, [string[]]$Arguments) {
     }
 }
 
+function Test-LocalSdkSnapshot {
+    param([AllowNull()] $Snapshot)
+    if ($null -eq $Snapshot) { return $false }
+    $local = $Snapshot.PSObject.Properties['local']
+    return ($null -ne $local) -and ($local.Value -eq $true)
+}
+
+function Get-MissingLocalSdkCache {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Snapshots,
+        [Parameter(Mandatory)][string]$SdkRoot,
+        [Parameter(Mandatory)][string]$CacheRoot,
+        [string[]]$SkipLabel = @(),
+        [switch]$SkipUnavailable
+    )
+    $skip = @{}
+    foreach ($value in $SkipLabel) {
+        if ($value) {
+            $skip[[string]$value] = $true
+        }
+    }
+    $missing = @()
+    foreach ($snapshot in $Snapshots) {
+        if (!(Test-LocalSdkSnapshot $snapshot)) {
+            continue
+        }
+        $label = [string]$snapshot.label
+        if ($skip.ContainsKey($label)) {
+            continue
+        }
+        $target = Join-Path $CacheRoot $label
+        if (Test-Path -LiteralPath $target -PathType Container) {
+            continue
+        }
+        $directory = Join-Path $SdkRoot $label
+        if (!(Test-Path -LiteralPath $directory -PathType Container)) {
+            if ($SkipUnavailable) { continue }
+            throw "Header cache for local snapshot '$label' is missing and no extracted SDK is available at $directory; extract the partner SDK or register the snapshot explicitly."
+        }
+        if (!@(Get-ChildItem -LiteralPath $directory -File -Recurse -Filter 'isteam*.h').Count) {
+            if ($SkipUnavailable) { continue }
+            throw "No isteam*.h headers found under $directory for local snapshot '$label'."
+        }
+        $missing += [pscustomobject]@{
+            Label = $label
+            Directory = $directory
+            Target = $target
+        }
+    }
+    return @($missing)
+}
+
+function Restore-MissingLocalSdkCache {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Missing,
+        [Parameter(Mandatory)][string]$RegisterScript,
+        [switch]$DryRun
+    )
+    foreach ($snapshot in $Missing) {
+        $verb = if ($DryRun) { 'Would reconstruct' } else { 'Reconstructing' }
+        Write-Host "$verb local SDK header cache for $($snapshot.Label) from $($snapshot.Directory)."
+        $arguments = @(
+            $RegisterScript,
+            '--sdk', $snapshot.Directory,
+            '--label', $snapshot.Label,
+            '--partial',
+            '--baseline-only',
+            '--require-existing-match'
+        )
+        if ($DryRun) {
+            $arguments += '--dry-run'
+        }
+        Invoke-Checked python $arguments
+    }
+}
+
 function Invoke-BuildStep([string]$Name, [scriptblock]$Action) {
     Write-Host "[$Name]"
     $timer = [Diagnostics.Stopwatch]::StartNew()
@@ -39,6 +117,31 @@ function Set-PortableCppToolchain([string]$Root) {
     $env:LIB = (Join-Path $compiler.FullName 'lib\x64') + ';' + (Join-Path $sdk.FullName 'ucrt\x64') + ';' + (Join-Path $sdk.FullName 'um\x64')
     $includeRoot = Join-Path $sdkRoot ('Include\' + $sdk.Name)
     $env:INCLUDE = (Join-Path $compiler.FullName 'include') + ';' + (Join-Path $includeRoot 'ucrt') + ';' + (Join-Path $includeRoot 'shared') + ';' + (Join-Path $includeRoot 'um') + ';' + (Join-Path $includeRoot 'winrt') + ';' + (Join-Path $includeRoot 'cppwinrt')
+}
+
+function Initialize-CppBuildEnvironment {
+    [CmdletBinding()]
+    param([ValidateSet('x64', 'x86')][string]$Architecture = 'x64')
+
+    if ((Get-Command cl.exe -ErrorAction SilentlyContinue) -and
+        (Get-Command link.exe -ErrorAction SilentlyContinue)) {
+        return $true
+    }
+    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+    if (!(Test-Path -LiteralPath $vswhere -PathType Leaf)) { return $false }
+    $installation = @(
+        & $vswhere -latest -prerelease -products * `
+            -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
+            -property installationPath
+    ) | Where-Object { $_ } | Select-Object -First 1
+    if (!$installation) { return $false }
+    $devShell = Join-Path $installation 'Common7\Tools\Microsoft.VisualStudio.DevShell.dll'
+    if (!(Test-Path -LiteralPath $devShell -PathType Leaf)) { return $false }
+    Import-Module $devShell -Force
+    Enter-VsDevShell -VsInstallPath $installation -SkipAutomaticLocation `
+        -DevCmdArguments "-arch=$Architecture -host_arch=$Architecture" | Out-Null
+    return [bool]((Get-Command cl.exe -ErrorAction SilentlyContinue) -and
+        (Get-Command link.exe -ErrorAction SilentlyContinue))
 }
 
 function Invoke-NativeFinalization([string]$RepositoryRoot, [string]$Source, [string]$Destination) {
@@ -182,16 +285,159 @@ function Invoke-NativeAotPublish {
     }
 }
 
-function Invoke-SourceGeneration([string]$RepositoryRoot) {
+function Invoke-SourceGeneration(
+    [string]$RepositoryRoot,
+    [string]$PartnerSdkRoot = '',
+    [string]$PartnerReportPath = ''
+) {
     $tools = Join-Path $RepositoryRoot 'tools\internal'
     Invoke-Checked python @((Join-Path $tools 'generate.py'))
     Invoke-Checked python @((Join-Path $tools 'generate_legacy.py'))
-    # Merge the extracted steam_api64 slot registries into the runtime table.
-    $flatRegistries = @(Get-ChildItem -LiteralPath (Join-Path $RepositoryRoot 'build\metadata') -File -Filter 'flat-registry-*.json' |
-        ForEach-Object FullName)
-    if ($flatRegistries.Count -eq 0) { throw 'No flat-registry-*.json found under build\metadata.' }
-    $arguments = @((Join-Path $tools 'generate_flat_registry.py'), '--emit-cs') +
-        $flatRegistries +
-        @((Join-Path $RepositoryRoot 'src\SteamShim.Native\Generated\FlatSlotRegistry.g.cs'))
-    Invoke-Checked python $arguments
+    # The fallback table comes from the extracted partner SDK x64 DLLs, never
+    # from per-game binaries. A filtered or absent extraction keeps the
+    # checked-in fallback rather than silently emitting a smaller table.
+    if (!$PartnerSdkRoot) {
+        $PartnerSdkRoot = Join-Path $RepositoryRoot 'artifacts\cache\partner-sdk\extracted'
+    }
+    if (!$PartnerReportPath) {
+        $PartnerReportPath = Join-Path $RepositoryRoot 'artifacts\reports\partner-sdk\releases.json'
+    }
+    $flatOutput = Join-Path $RepositoryRoot 'src\SteamShim.Native\Generated\FlatSlotRegistry.g.cs'
+    $partnerReady = $false
+    $partnerCacheSeen = Test-Path -LiteralPath $PartnerSdkRoot -PathType Container
+    if ($partnerCacheSeen) {
+        $inventory = Get-Content -LiteralPath (Join-Path $RepositoryRoot 'build\metadata\partner-releases.json') -Raw | ConvertFrom-Json
+        $labels = @($inventory.releases | ForEach-Object { [string]$_.label })
+        if (!(Test-Path -LiteralPath $PartnerReportPath -PathType Leaf)) {
+            Write-Host "Partner SDK metadata report is missing ($PartnerReportPath); keeping checked-in FlatSlotRegistry.g.cs."
+        } else {
+            $report = Get-Content -LiteralPath $PartnerReportPath -Raw | ConvertFrom-Json
+            $releases = @($report.releases)
+            $reportLabels = @($releases | ForEach-Object { [string]$_.label })
+            $missing = @($labels | Where-Object {
+                !(Test-Path -LiteralPath (Join-Path $PartnerSdkRoot $_) -PathType Container)
+            })
+            $inventoryByLabel = @{}
+            foreach ($entry in $inventory.releases) {
+                $inventoryByLabel[[string]$entry.label] = $entry
+            }
+            $reportValid = (
+                [string]$report.schema -eq 'steamshim.partner-sdk-metadata/2' -and
+                [string]$report.generatedBy -eq 'tools/internal/partner_sdk.py metadata'
+            )
+            $reportByLabel = @{}
+            foreach ($entry in $releases) {
+                $reportByLabel[[string]$entry.label] = $entry
+            }
+            $archiveMismatch = @()
+            foreach ($entry in $releases) {
+                $label = [string]$entry.label
+                $known = $inventoryByLabel[$label]
+                if ($null -eq $known) { continue }
+                if (
+                    [string]$entry.archive -ne [string]$known.archive -or
+                    [string]$entry.archiveSha256 -ne [string]$known.sha256 -or
+                    [long]$entry.archiveBytes -ne [long]$known.bytes
+                ) {
+                    $archiveMismatch += $label
+                }
+            }
+            # Derive the expected DLL set from the pinned archives rather than
+            # from the report being validated. A partial report must not be
+            # able to hide a DLL that its own archive contains.
+            $archiveRoot = Join-Path $RepositoryRoot 'artifacts\cache\partner-sdk\zips'
+            $expectedX64 = @()
+            $expectedX86 = @()
+            $archiveMissing = @()
+            foreach ($label in $labels) {
+                $known = $inventoryByLabel[$label]
+                if ($null -eq $known) { continue }
+                $archivePath = Join-Path $archiveRoot ([string]$known.archive)
+                if (!(Test-Path -LiteralPath $archivePath -PathType Leaf)) {
+                    $archiveMissing += $label
+                    continue
+                }
+                $archive = [IO.Compression.ZipFile]::OpenRead($archivePath)
+                try {
+                    $members = @($archive.Entries | ForEach-Object FullName)
+                    if ($members -contains 'sdk/redistributable_bin/win64/steam_api64.dll') {
+                        $expectedX64 += $label
+                    }
+                    if ($members -contains 'sdk/redistributable_bin/steam_api.dll') {
+                        $expectedX86 += $label
+                    }
+                } finally {
+                    $archive.Dispose()
+                }
+            }
+            $missingX64 = @($expectedX64 | Where-Object {
+                !(Test-Path -LiteralPath (Join-Path $PartnerSdkRoot "$_\win64\steam_api64.dll") -PathType Leaf)
+            })
+            $missingX86 = @($expectedX86 | Where-Object {
+                !(Test-Path -LiteralPath (Join-Path $PartnerSdkRoot "$_\win32\steam_api.dll") -PathType Leaf)
+            })
+            $reportX86 = @($releases | Where-Object {
+                $null -ne $_.dlls -and
+                @($_.dlls.PSObject.Properties.Name) -contains 'win32/steam_api.dll'
+            } | ForEach-Object { [string]$_.label })
+            $reportX86Missing = @($labels | Where-Object { $_ -notin $reportX86 })
+            $reportX64 = @($releases | Where-Object {
+                $null -ne $_.dlls -and
+                @($_.dlls.PSObject.Properties.Name) -contains 'win64/steam_api64.dll'
+            } | ForEach-Object { [string]$_.label })
+            $reportX64Missing = @($expectedX64 | Where-Object { $_ -notin $reportX64 })
+            $hashMismatch = @()
+            foreach ($label in $labels) {
+                $entry = $reportByLabel[$label]
+                if ($null -eq $entry -or $null -eq $entry.dlls) { continue }
+                foreach ($relative in @('win64/steam_api64.dll', 'win32/steam_api.dll')) {
+                    $property = $entry.dlls.PSObject.Properties[$relative]
+                    if ($null -eq $property) { continue }
+                    $path = Join-Path $PartnerSdkRoot (Join-Path $label $relative)
+                    if (!(Test-Path -LiteralPath $path -PathType Leaf)) { continue }
+                    $actualBytes = (Get-Item -LiteralPath $path).Length
+                    $actualSha = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+                    if (
+                        [long]$property.Value.bytes -ne $actualBytes -or
+                        [string]$property.Value.sha256 -ne $actualSha
+                    ) {
+                        $hashMismatch += "$label/$relative"
+                    }
+                }
+            }
+            $labelMismatch = @(
+                Compare-Object -ReferenceObject $labels -DifferenceObject $reportLabels
+            )
+            $partnerReady = (
+                $labels.Count -gt 0 -and
+                $expectedX64.Count -gt 0 -and
+                $expectedX86.Count -gt 0 -and
+                $labelMismatch.Count -eq 0 -and
+                $archiveMissing.Count -eq 0 -and
+                $missing.Count -eq 0 -and
+                $missingX64.Count -eq 0 -and
+                $missingX86.Count -eq 0 -and
+                $archiveMismatch.Count -eq 0 -and
+                $reportX86Missing.Count -eq 0 -and
+                $reportX64Missing.Count -eq 0 -and
+                $hashMismatch.Count -eq 0 -and
+                $reportValid
+            )
+            if (!$partnerReady) {
+                Write-Host "Partner SDK cache is incomplete ($($archiveMissing.Count) missing archives, $($missing.Count) release folders, $($missingX64.Count) x64 DLLs, $($missingX86.Count) x86 DLLs, $($labelMismatch.Count) report/lockfile differences, $($archiveMismatch.Count) archive pin differences, $($reportX86Missing.Count) report x86 omissions, $($reportX64Missing.Count) report x64 omissions, $($hashMismatch.Count) DLL hash mismatches, report accepted: $reportValid); keeping checked-in FlatSlotRegistry.g.cs."
+            }
+        }
+    }
+    if ($partnerReady) {
+        Invoke-Checked python @(
+            (Join-Path $tools 'generate_flat_registry.py'),
+            '--emit-cs-partner-sdk',
+            $PartnerSdkRoot,
+            $flatOutput
+        )
+    } elseif (!(Test-Path -LiteralPath $flatOutput -PathType Leaf)) {
+        throw "FlatSlotRegistry.g.cs is missing and no complete extracted partner SDK cache is available at $PartnerSdkRoot."
+    } elseif (!$partnerCacheSeen) {
+        Write-Host 'No extracted partner SDK cache; keeping checked-in FlatSlotRegistry.g.cs.'
+    }
 }

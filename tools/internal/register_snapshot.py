@@ -86,6 +86,7 @@ def register_snapshot(
     dry_run=False,
     partial=False,
     baseline_only=False,
+    require_existing_match=False,
 ):
     """Validate and persist one local SDK snapshot; return a summary dict.
 
@@ -97,6 +98,10 @@ def register_snapshot(
     ``baseline_only`` additionally omits discovered extra isteam*.h files, which
     lets a historical release contribute evidence for the tracked families
     without importing every optional interface family into the same snapshot.
+    ``require_existing_match`` turns registration into a cache rehydration:
+    the label must already be a local snapshot and the supplied headers must
+    have exactly the reviewed header set and hashes. This prevents rebuilding
+    a missing cache from an extracted SDK that no longer matches the manifest.
     """
     validate_label(label)
     if baseline_only and not partial:
@@ -109,6 +114,7 @@ def register_snapshot(
     manifest = load_manifest(manifest_path)
 
     existing = None
+    existing_entry = None
     for index, snapshot in enumerate(manifest["snapshots"]):
         if snapshot["label"] != label:
             continue
@@ -118,6 +124,7 @@ def register_snapshot(
                 f"{manifest_path}"
             )
         existing = index
+        existing_entry = snapshot
         break
 
     try:
@@ -142,6 +149,20 @@ def register_snapshot(
         name: steam_sdk.header_digest(contents[name])
         for name in sorted(contents)
     }
+    if require_existing_match:
+        if existing_entry is None:
+            raise SnapshotError(
+                f"snapshot label {label!r} is not registered in {manifest_path}; "
+                "cannot recreate an existing cache for it"
+            )
+        if (
+            existing_entry.get("headers") != headers
+            or existing_entry.get("files") != hashes
+        ):
+            raise SnapshotError(
+                f"snapshot label {label!r} in {manifest_path} does not match the "
+                "supplied SDK; refusing to replace reviewed evidence"
+            )
     cache_root, target = cache_target(cache_path, label)
     if not dry_run:
         manifest = json.loads(json.dumps(manifest))
@@ -259,6 +280,15 @@ def main(argv=None):
             "and omit additional discovered isteam*.h files"
         ),
     )
+    parser.add_argument(
+        "--require-existing-match",
+        action="store_true",
+        help=(
+            "Require an existing local snapshot whose headers and hashes match "
+            "the SDK; use this to recreate a missing cache without changing "
+            "reviewed manifest evidence"
+        ),
+    )
     args = parser.parse_args(argv)
     try:
         summary = register_snapshot(
@@ -269,6 +299,7 @@ def main(argv=None):
             dry_run=args.dry_run,
             partial=args.partial,
             baseline_only=args.baseline_only,
+            require_existing_match=args.require_existing_match,
         )
     except SnapshotError as error:
         print(f"ERROR: {error}", file=sys.stderr)

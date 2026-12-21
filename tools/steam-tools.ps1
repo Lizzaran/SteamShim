@@ -39,8 +39,8 @@ Usage: .\tools\steam-tools.ps1 <command> [options]
   abi-history       Derive ABI and struct-layout evidence from SDK headers.
   import-catalog    Import interface versions from an SDK header directory.
   register-snapshot Persist a local SDK snapshot in the header cache.
-  partner-sdk      Inventory, download, extract and hash partner SDK archives.
-  flat-registry     Build an intercept-slot registry from steam_api64.dll.
+  partner-sdk      Inventory, sync, download, extract and hash partner SDK archives.
+  flat-registry     Extract/check a slot registry or regenerate the partner-SDK fallback.
   finalize-pe       Add ordinals and forwarders to a NativeAOT DLL.
   finalize-overlay  Hide Overlay export names and pin their ordinals.
   generate          Regenerate C# sources (modern, legacy and flat slot registry).

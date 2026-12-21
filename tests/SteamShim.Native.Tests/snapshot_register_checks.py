@@ -832,6 +832,99 @@ def test_snapshot_header_inventories(temp):
     )
 
 
+def test_rehydrate_existing_snapshot(temp):
+    root = temp / "rehydrate-existing"
+    root.mkdir(parents=True)
+    manifest = root / "sdk-sources.json"
+    cache = root / "cache"
+    sdk = root / "sdk"
+    write_manifest(manifest, [])
+    write_sdk(sdk)
+    label = "local-rehydrate"
+    first = register_snapshot.register_snapshot(
+        sdk,
+        label,
+        manifest,
+        cache,
+        partial=True,
+        baseline_only=True,
+    )
+    require(not first["replaced"], first)
+    entry = json.loads(manifest.read_text(encoding="utf-8"))["snapshots"][0]
+    cache_directory = cache / label
+    shutil.rmtree(cache_directory)
+
+    restored = register_snapshot.register_snapshot(
+        sdk,
+        label,
+        manifest,
+        cache,
+        partial=True,
+        baseline_only=True,
+        require_existing_match=True,
+    )
+    require(
+        restored["replaced"]
+        and restored["headers"] == len(entry["headers"])
+        and (cache_directory / "isteamlocal.h").is_file()
+        and json.loads(manifest.read_text(encoding="utf-8"))["snapshots"][0] == entry,
+        (restored, entry),
+    )
+
+    # Rehydration must not invent a new snapshot.
+    other_sdk = root / "other-sdk"
+    write_sdk(other_sdk)
+    expect_error(
+        lambda: register_snapshot.register_snapshot(
+            other_sdk,
+            "missing-local",
+            manifest,
+            cache,
+            partial=True,
+            baseline_only=True,
+            require_existing_match=True,
+        ),
+        "not registered",
+    )
+    require(not (cache / "missing-local").exists(), "rehydration created a new cache")
+
+    # Extracted headers that no longer match the reviewed manifest must not
+    # replace that evidence.
+    local_header = sdk / "sdk" / "public" / "steam" / "isteamlocal.h"
+    original_header = local_header.read_text(encoding="utf-8")
+    shutil.rmtree(cache_directory)
+    manifest_before = manifest.read_bytes()
+    local_header.write_text(original_header.replace("Ping", "Pong"), encoding="utf-8")
+    expect_error(
+        lambda: register_snapshot.register_snapshot(
+            sdk,
+            label,
+            manifest,
+            cache,
+            partial=True,
+            baseline_only=True,
+            require_existing_match=True,
+        ),
+        "does not match the supplied SDK",
+    )
+    require(
+        manifest.read_bytes() == manifest_before and not cache_directory.exists(),
+        "a rejected rehydration changed the manifest or created a cache",
+    )
+
+    local_header.write_text(original_header, encoding="utf-8")
+    final = register_snapshot.register_snapshot(
+        sdk,
+        label,
+        manifest,
+        cache,
+        partial=True,
+        baseline_only=True,
+        require_existing_match=True,
+    )
+    require(final["replaced"] and cache_directory.is_dir(), final)
+
+
 def test_invalid_discovered_headers(temp):
     root = temp / "invalid-headers"
     root.mkdir(parents=True)
@@ -1707,6 +1800,7 @@ def main():
         test_new_header_flow(temp)
         test_cache_integrity_and_downloads(temp)
         test_snapshot_header_inventories(temp)
+        test_rehydrate_existing_snapshot(temp)
         test_invalid_discovered_headers(temp)
         test_download_only_verifies_local_snapshot_cache(temp)
         test_download_only_rejects_stale_history(temp)

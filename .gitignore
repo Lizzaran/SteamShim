@@ -6,6 +6,9 @@
 /.clean-*/
 /.dotnet
 
+# Local game-derived flat-thunk evidence is never a repository input.
+/build/metadata/flat-registry-*.json
+
 # .NET and Visual Studio build outputs at any project depth
 bin/
 obj/

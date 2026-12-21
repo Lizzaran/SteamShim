@@ -1,5 +1,6 @@
 #requires -Version 7.0
 # Exercise the real entry point and release assembly with disposable, text-only inputs.
+Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $start = $PWD.Path
@@ -44,7 +45,7 @@ try {
     $entry = Join-Path $scratch 'steam.ps1'
     $releaseEntry = Join-Path $scratch 'release.ps1'
     $release = Join-Path $scratch 'release'
-    foreach ($name in 'steam.ps1', 'build.ps1', 'test.ps1', 'release.ps1', 'Directory.Build.props') {
+    foreach ($name in 'steam.ps1', 'build.ps1', 'test.ps1', 'release.ps1', 'update.ps1', 'Directory.Build.props') {
         Copy-Item -LiteralPath (Join-Path $root $name) -Destination $scratch
     }
     Copy-Item -LiteralPath (Join-Path $root 'build/New-Release.ps1') -Destination $build
@@ -152,6 +153,161 @@ if (!$SdkDirectory -or !$Label -or !$SkipTest -or !$DryRun -or $Configuration -n
     & $entry build -SkipGui
     Assert-Build (!(Test-Path -LiteralPath $release)) 'A non-release command created release/.'
 
+    # update.ps1 must forward its options without launching a browser when a
+    # cookie file or the documented environment session is available.
+    $updateRoot = New-Item -ItemType Directory -Path (Join-Path $scratch 'update-repo')
+    $updateTools = New-Item -ItemType Directory -Path (Join-Path $updateRoot 'tools')
+    Copy-Item -LiteralPath (Join-Path $root 'update.ps1') -Destination $updateRoot
+    $updateLog = Join-Path $updateRoot 'update-calls.log'
+    $updateEntry = Join-Path $updateRoot 'update.ps1'
+    $cookieFile = Join-Path $updateRoot 'session.cookie'
+    Set-Content -LiteralPath $cookieFile -Value 'STEAM_COOKIE=fixture' -NoNewline
+    @'
+[CmdletBinding()]
+param(
+    [Parameter(Position = 0)][string]$Command,
+    [Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest
+)
+Add-Content -LiteralPath (Join-Path $PSScriptRoot 'update-calls.log') -Value ("steam $Command " + ($Rest -join ' '))
+$global:LASTEXITCODE = 0
+'@ | Set-Content -LiteralPath (Join-Path $updateRoot 'steam.ps1')
+    @'
+[CmdletBinding()]
+param(
+    [Parameter(Position = 0)][string]$Tool,
+    [Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest
+)
+Add-Content -LiteralPath (Join-Path $PSScriptRoot '..\update-calls.log') -Value ("tool $Tool " + ($Rest -join ' '))
+$global:LASTEXITCODE = 0
+'@ | Set-Content -LiteralPath (Join-Path $updateTools 'steam-tools.ps1')
+    $null = & $updateEntry -SkipPartnerSync -SkipTest -Configuration Debug
+    $updateText = Get-Content -LiteralPath $updateLog -Raw
+    Assert-Build ($updateText -match 'steam partner -Refresh -SkipTest') 'update.ps1 did not import the partner history.'
+    Assert-Build ($updateText -notmatch 'tool partner-sdk|steam test') 'SkipPartnerSync/SkipTest still invoked a later step.'
+    Remove-Item -LiteralPath $updateLog
+    $null = & $updateEntry -CookieFile $cookieFile -SkipTest
+    $updateText = Get-Content -LiteralPath $updateLog -Raw
+    Assert-Build ($updateText -match 'tool partner-sdk sync --all --cookie-file .*session\.cookie --write-inventory') 'CookieFile was not forwarded.'
+    Assert-Build ($updateText -notmatch '--login') 'CookieFile still requested an interactive login.'
+    Remove-Item -LiteralPath $updateLog
+    $previousCookie = [Environment]::GetEnvironmentVariable('STEAM_PARTNER_COOKIE', 'Process')
+    try {
+        $env:STEAM_PARTNER_COOKIE = 'fixture'
+        $null = & $updateEntry -SkipTest
+        $updateText = Get-Content -LiteralPath $updateLog -Raw
+        Assert-Build ($updateText -match 'tool partner-sdk sync --all --write-inventory') 'Environment cookie did not run the sync.'
+        Assert-Build ($updateText -notmatch '--login|--cookie-file') 'Environment cookie fell back to login or a file.'
+        Remove-Item -LiteralPath $updateLog
+        $null = & $updateEntry -SkipPartnerSync
+        $updateText = Get-Content -LiteralPath $updateLog -Raw
+        Assert-Build ($updateText -match 'steam test -Configuration') 'update.ps1 did not run the selected test command.'
+    }
+    finally {
+        if ($null -eq $previousCookie) {
+            Remove-Item Env:STEAM_PARTNER_COOKIE -ErrorAction SilentlyContinue
+        }
+        else {
+            $env:STEAM_PARTNER_COOKIE = $previousCookie
+        }
+    }
+
+    # The generated fallback is emitted only while the extracted cache and its
+    # archive metadata report agree on every expected DLL and hash. Missing or
+    # tampered DLLs retain the checked-in table; unrelated extra folders are
+    # ignored because generation is restricted to inventory labels.
+    $generationRoot = New-Item -ItemType Directory -Path (Join-Path $scratch 'generation-repo')
+    $generationBuild = New-Item -ItemType Directory -Path (Join-Path $generationRoot 'build')
+    $generationTools = New-Item -ItemType Directory -Path (Join-Path $generationRoot 'tools/internal')
+    $generationMetadata = New-Item -ItemType Directory -Path (Join-Path $generationRoot 'build/metadata')
+    $generationGenerated = New-Item -ItemType Directory -Force -Path (Join-Path $generationRoot 'src/SteamShim.Native/Generated')
+    $generationExtracted = New-Item -ItemType Directory -Force -Path (Join-Path $generationRoot 'artifacts/cache/partner-sdk/extracted')
+    $generationReports = New-Item -ItemType Directory -Force -Path (Join-Path $generationRoot 'artifacts/reports/partner-sdk')
+    $generationZips = New-Item -ItemType Directory -Force -Path (Join-Path $generationRoot 'artifacts/cache/partner-sdk/zips')
+    function New-PartnerArchiveFixture([string]$Path, [string[]]$Entries) {
+        $archive = [IO.Compression.ZipFile]::Open($Path, [IO.Compression.ZipArchiveMode]::Create)
+        try {
+            foreach ($name in $Entries) {
+                $stream = $archive.CreateEntry($name).Open()
+                try { $stream.WriteByte(120) } finally { $stream.Dispose() }
+            }
+        } finally { $archive.Dispose() }
+    }
+    New-PartnerArchiveFixture (Join-Path $generationZips 'steamworks_sdk_100.zip') @('sdk/redistributable_bin/steam_api.dll')
+    New-PartnerArchiveFixture (Join-Path $generationZips 'steamworks_sdk_165.zip') @('sdk/redistributable_bin/steam_api.dll', 'sdk/redistributable_bin/win64/steam_api64.dll')
+    $generationFlat = Join-Path $generationGenerated 'FlatSlotRegistry.g.cs'
+    $generationReport = Join-Path $generationReports 'releases.json'
+    Copy-Item -LiteralPath (Join-Path $root 'build/BuildSupport.ps1') -Destination $generationBuild
+    Set-Content -LiteralPath $generationFlat -Value 'checked-in' -NoNewline
+    Set-Content -LiteralPath (Join-Path $generationMetadata 'partner-releases.json') -Value @'
+{"schema":"steamshim.partner-releases/1","releases":[
+  {"label":"1.00","archive":"steamworks_sdk_100.zip","url":"https://partner.steamgames.com/downloads/steamworks_sdk_100.zip","bytes":1,"sha256":"0000000000000000000000000000000000000000000000000000000000000000"},
+  {"label":"1.65","archive":"steamworks_sdk_165.zip","url":"https://partner.steamgames.com/downloads/steamworks_sdk_165.zip","bytes":1,"sha256":"1111111111111111111111111111111111111111111111111111111111111111"}
+]}
+'@ -NoNewline
+    Set-Content -LiteralPath $generationReport -Value @'
+{"schema":"steamshim.partner-sdk-metadata/2","generatedBy":"tools/internal/partner_sdk.py metadata","releases":[
+  {"label":"1.00","archive":"steamworks_sdk_100.zip","archiveSha256":"0000000000000000000000000000000000000000000000000000000000000000","archiveBytes":1,"dlls":{"win32/steam_api.dll":{"bytes":3,"sha256":"13d6a668eb0789a68e20ff5b93a5fd42981d81c14f9fb6a0756a9368b8e2037e"}}},
+  {"label":"1.65","archive":"steamworks_sdk_165.zip","archiveSha256":"1111111111111111111111111111111111111111111111111111111111111111","archiveBytes":1,"dlls":{"win32/steam_api.dll":{"bytes":3,"sha256":"13d6a668eb0789a68e20ff5b93a5fd42981d81c14f9fb6a0756a9368b8e2037e"},"win64/steam_api64.dll":{"bytes":3,"sha256":"5609f728403e197bb255ef50c62aeabb1f93b09f7b7c379903440b65cd4319cb"}}}
+]}
+'@ -NoNewline
+    $null = New-Item -ItemType Directory -Force -Path (Join-Path $generationExtracted '1.00/win32'),(Join-Path $generationExtracted '1.65/win32')
+    Set-Content -LiteralPath (Join-Path $generationExtracted '1.00/win32/steam_api.dll') -Value 'x86' -NoNewline
+    Set-Content -LiteralPath (Join-Path $generationExtracted '1.65/win32/steam_api.dll') -Value 'x86' -NoNewline
+    Set-Content -LiteralPath (Join-Path $generationTools 'generate.py') -Value 'import sys; sys.exit(0)' -NoNewline
+    Set-Content -LiteralPath (Join-Path $generationTools 'generate_legacy.py') -Value 'import sys; sys.exit(0)' -NoNewline
+    Set-Content -LiteralPath (Join-Path $generationTools 'generate_flat_registry.py') -Value @'
+from pathlib import Path
+import sys
+Path(__file__).resolve().parents[2].joinpath("flat-called").write_text("called")
+sys.exit(0)
+'@ -NoNewline
+    @'
+param([string]$SdkRoot, [string]$Report)
+. (Join-Path $PSScriptRoot 'build/BuildSupport.ps1')
+Invoke-SourceGeneration $PSScriptRoot $SdkRoot $Report
+'@ | Set-Content -LiteralPath (Join-Path $generationRoot 'generation-check.ps1')
+    $generationPwsh = Join-Path $PSHOME 'pwsh.exe'
+    & $generationPwsh -NoLogo -NoProfile -File (Join-Path $generationRoot 'generation-check.ps1') $generationExtracted $generationReport
+    Assert-Build ($LASTEXITCODE -eq 0) 'The partial partner-cache generation check failed.'
+    Assert-Build ((Get-Content -LiteralPath $generationFlat -Raw) -eq 'checked-in') 'A missing x64 DLL replaced the checked-in fallback.'
+    Assert-Build (!(Test-Path -LiteralPath (Join-Path $generationRoot 'flat-called'))) 'The fallback generator ran with a missing x64 DLL.'
+    $null = New-Item -ItemType Directory -Force -Path (Join-Path $generationExtracted '1.65/win64')
+    Set-Content -LiteralPath (Join-Path $generationExtracted '1.65/win64/steam_api64.dll') -Value 'x64' -NoNewline
+    & $generationPwsh -NoLogo -NoProfile -File (Join-Path $generationRoot 'generation-check.ps1') $generationExtracted $generationReport
+    Assert-Build ($LASTEXITCODE -eq 0) 'The complete partner-cache generation check failed.'
+    Assert-Build (Test-Path -LiteralPath (Join-Path $generationRoot 'flat-called')) 'The fallback generator did not run for a complete cache.'
+    Remove-Item -LiteralPath (Join-Path $generationRoot 'flat-called')
+    $generationX64 = Join-Path $generationExtracted '1.65/win64/steam_api64.dll'
+    Set-Content -LiteralPath $generationX64 -Value 'bad' -NoNewline
+    & $generationPwsh -NoLogo -NoProfile -File (Join-Path $generationRoot 'generation-check.ps1') $generationExtracted $generationReport
+    Assert-Build ($LASTEXITCODE -eq 0) 'The tampered-DLL generation check failed.'
+    Assert-Build (!(Test-Path -LiteralPath (Join-Path $generationRoot 'flat-called'))) 'A DLL that does not match the report still emitted the fallback table.'
+    Set-Content -LiteralPath $generationX64 -Value 'x64' -NoNewline
+    $generationX86 = Join-Path $generationExtracted '1.65/win32/steam_api.dll'
+    Remove-Item -LiteralPath $generationX86
+    & $generationPwsh -NoLogo -NoProfile -File (Join-Path $generationRoot 'generation-check.ps1') $generationExtracted $generationReport
+    Assert-Build ($LASTEXITCODE -eq 0) 'The missing-x86 generation check failed.'
+    Assert-Build (!(Test-Path -LiteralPath (Join-Path $generationRoot 'flat-called'))) 'A missing x86 DLL still emitted the fallback table.'
+    Set-Content -LiteralPath $generationX86 -Value 'x86' -NoNewline
+    $null = New-Item -ItemType Directory -Force -Path (Join-Path $generationExtracted 'out-of-inventory')
+    & $generationPwsh -NoLogo -NoProfile -File (Join-Path $generationRoot 'generation-check.ps1') $generationExtracted $generationReport
+    Assert-Build ($LASTEXITCODE -eq 0) 'The extra-folder generation check failed.'
+    Assert-Build (Test-Path -LiteralPath (Join-Path $generationRoot 'flat-called')) 'An unrelated extra extraction folder blocked the labelled fallback generation.'
+    Remove-Item -LiteralPath (Join-Path $generationRoot 'flat-called')
+    $validReport = Get-Content -LiteralPath $generationReport -Raw
+    $staleReport = $validReport -replace 'partner-sdk-metadata/2', 'partner-sdk-metadata/1'
+    Set-Content -LiteralPath $generationReport -Value $staleReport -NoNewline
+    & $generationPwsh -NoLogo -NoProfile -File (Join-Path $generationRoot 'generation-check.ps1') $generationExtracted $generationReport
+    Assert-Build ($LASTEXITCODE -eq 0) 'The stale-report generation check failed.'
+    Assert-Build (!(Test-Path -LiteralPath (Join-Path $generationRoot 'flat-called'))) 'A pre-change metadata report still emitted the fallback table.'
+    Set-Content -LiteralPath $generationReport -Value $validReport -NoNewline
+    $partialReport = $validReport | ConvertFrom-Json
+    $partialReport.releases[1].dlls.PSObject.Properties.Remove('win64/steam_api64.dll')
+    $partialReport | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $generationReport
+    & $generationPwsh -NoLogo -NoProfile -File (Join-Path $generationRoot 'generation-check.ps1') $generationExtracted $generationReport
+    Assert-Build ($LASTEXITCODE -eq 0) 'The report-without-x64 generation check failed.'
+    Assert-Build (!(Test-Path -LiteralPath (Join-Path $generationRoot 'flat-called'))) 'A report that omits an archive x64 DLL still emitted the fallback table.'
+
     # Import must restore metadata and the snapshot cache when a later stage fails.
     $importRoot = Join-Path $scratch 'import-repo'
     $importBuild = New-Item -ItemType Directory -Path (Join-Path $importRoot 'build')
@@ -178,13 +334,22 @@ if (!$SdkDirectory -or !$Label -or !$SkipTest -or !$DryRun -or $Configuration -n
     @'
 import json, pathlib, shutil, sys
 root = pathlib.Path(__file__).resolve().parents[2]
+arguments = sys.argv[1:]
+with (root / "register-calls.log").open("a", encoding="utf-8") as log:
+    log.write(" ".join(arguments) + "\n")
 if "--dry-run" in sys.argv:
     raise SystemExit(0)
 label = sys.argv[sys.argv.index("--label") + 1]
 metadata = root / "build/metadata"
 manifest_path = metadata / "sdk-sources.json"
 manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-manifest["snapshots"].append({"label": label, "local": True})
+entry = {"label": label, "local": True}
+for index, existing in enumerate(manifest["snapshots"]):
+    if existing["label"] == label:
+        manifest["snapshots"][index] = entry
+        break
+else:
+    manifest["snapshots"].append(entry)
 manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 cache = root / "artifacts/cache/sdk-headers" / label
 if cache.exists():
@@ -278,6 +443,126 @@ throw 'Simulated verify failure'
     Assert-Build (Test-Path -LiteralPath (Join-Path $importGenerated 'ISteamFake.g.cs')) 'Successful import did not keep generated sources.'
     Assert-Build ((Get-Content -LiteralPath (Join-Path $importGenerated 'ISteamExisting.g.cs') -Raw) -eq 'generated-new') 'Successful import did not keep the regenerated source.'
     Assert-Build ((Get-Content -LiteralPath $importGenerationCache -Raw) -eq 'cache-new') 'Successful import did not keep the generation cache.'
+
+    # A single import must also reconstruct missing caches of other local
+    # snapshots, verify them against the manifest, and leave dry runs untouched.
+    $importHydrationExtracted = New-Item -ItemType Directory -Force -Path (Join-Path $importRoot 'artifacts/cache/partner-sdk/extracted/1.00')
+    Set-Content -LiteralPath (Join-Path $importHydrationExtracted 'isteamapps.h') -Value '// extracted local header' -NoNewline
+    $importManifest = Get-Content -LiteralPath (Join-Path $importMetadata 'sdk-sources.json') -Raw | ConvertFrom-Json
+    $importManifest.snapshots = @($importManifest.snapshots) + [pscustomobject]@{
+        label = '1.00'
+        local = $true
+    }
+    Set-Content -LiteralPath (Join-Path $importMetadata 'sdk-sources.json') -Value (($importManifest | ConvertTo-Json -Depth 10) + "`n") -NoNewline
+    Remove-Item -LiteralPath (Join-Path $importRoot 'register-calls.log') -ErrorAction SilentlyContinue
+
+    & $importScript -SdkDirectory $importSdk -Label '1.68' -SkipTest -DryRun
+    Assert-Build (!(Test-Path -LiteralPath (Join-Path $importRoot 'artifacts/cache/sdk-headers/1.00'))) 'Import dry run reconstructed a local cache.'
+    Assert-Build (!(Test-Path -LiteralPath (Join-Path $importRoot 'artifacts/cache/sdk-headers/1.68'))) 'Import dry run created the selected cache.'
+    Remove-Item -LiteralPath $importHydrationExtracted -Recurse -Force
+    & $importScript -SdkDirectory $importSdk -Label '1.68' -SkipTest -DryRun
+    Assert-Build (!(Test-Path -LiteralPath (Join-Path $importRoot 'artifacts/cache/sdk-headers/1.00'))) 'Dry run with a missing unrelated local cache created it.'
+    $importHydrationExtracted = New-Item -ItemType Directory -Force -Path (Join-Path $importRoot 'artifacts/cache/partner-sdk/extracted/1.00')
+    Set-Content -LiteralPath (Join-Path $importHydrationExtracted 'isteamapps.h') -Value '// extracted local header' -NoNewline
+
+    & $importScript -SdkDirectory $importSdk -Label '1.68' -SkipTest
+    $importRegisterCalls = Get-Content -LiteralPath (Join-Path $importRoot 'register-calls.log') -Raw
+    Assert-Build ((Get-Content -LiteralPath (Join-Path $importRoot 'artifacts/cache/sdk-headers/1.00/isteamnew.h') -Raw) -eq 'new-cache') 'Single import did not reconstruct the unreferenced local cache.'
+    Assert-Build ($importRegisterCalls -match '--label 1\.00.*--require-existing-match') 'Single import did not verify the reconstructed local cache against the manifest.'
+    Assert-Build ($importRegisterCalls -match '--label 1\.68') 'Single import did not register its selected snapshot.'
+
+    # A later failure must remove a cache that was reconstructed by that run.
+    Remove-Item -LiteralPath (Join-Path $importRoot 'artifacts/cache/sdk-headers/1.00') -Recurse -Force
+    $importManifestBeforeFailure = Get-Content -LiteralPath (Join-Path $importMetadata 'sdk-sources.json') -Raw
+    Remove-Item -LiteralPath (Join-Path $importRoot 'allow-generate') -Force
+    try {
+        & $importScript -SdkDirectory $importSdk -Label '1.69' -SkipTest
+        throw 'Expected the import failure.'
+    } catch {
+        if ($_.Exception.Message -notlike '*Simulated generate failure*') { throw }
+    }
+    Assert-Build (!(Test-Path -LiteralPath (Join-Path $importRoot 'artifacts/cache/sdk-headers/1.00'))) 'Import failure left a reconstructed cache behind.'
+    Assert-Build ((Get-Content -LiteralPath (Join-Path $importMetadata 'sdk-sources.json') -Raw) -eq $importManifestBeforeFailure) 'Import failure changed the manifest after cache reconstruction.'
+
+    # A filtered partner refresh must reconstruct an unselected local snapshot's
+    # missing header cache from the extracted SDKs, requiring manifest matches.
+    $partnerRoot = Join-Path $scratch 'partner-repo'
+    $partnerBuild = New-Item -ItemType Directory -Path (Join-Path $partnerRoot 'build')
+    $partnerMetadata = New-Item -ItemType Directory -Path (Join-Path $partnerRoot 'build/metadata')
+    $partnerTools = New-Item -ItemType Directory -Path (Join-Path $partnerRoot 'tools/internal')
+    $partnerExtracted = New-Item -ItemType Directory -Path (Join-Path $partnerRoot 'artifacts/cache/partner-sdk/extracted/1.00')
+    $partnerArchiveCache = New-Item -ItemType Directory -Force -Path (Join-Path $partnerRoot 'artifacts/cache/sdk-headers/1.65')
+    $partnerLocalHash = '0' * 64
+    $partnerArchiveHash = '1' * 64
+    Copy-Item -LiteralPath (Join-Path $root 'build/Import-PartnerSdk.ps1') -Destination $partnerBuild
+    Copy-Item -LiteralPath (Join-Path $root 'build/BuildSupport.ps1') -Destination $partnerBuild
+    Copy-Item -LiteralPath (Join-Path $root 'build/Artifacts.ps1') -Destination $partnerBuild
+    Set-Content -LiteralPath (Join-Path $partnerExtracted 'isteamapps.h') -Value '// extracted local header' -NoNewline
+    Set-Content -LiteralPath (Join-Path $partnerArchiveCache 'isteamapps.h') -Value '// archive cache header' -NoNewline
+    @"
+{
+  "schema": "steamshim.sdk-sources/1",
+  "headers": ["isteamapps.h"],
+  "snapshots": [
+    {
+      "label": "1.00",
+      "local": true,
+      "headers": ["isteamapps.h"],
+      "files": {"isteamapps.h": "$partnerLocalHash"}
+    },
+    {
+      "label": "1.65",
+      "commit": "deadbeef",
+      "headers": ["isteamapps.h"],
+      "files": {"isteamapps.h": "$partnerArchiveHash"}
+    }
+  ]
+}
+"@ | Set-Content -LiteralPath (Join-Path $partnerMetadata 'sdk-sources.json')
+    @'
+{"schema":"steamshim.imported-methods/1","sources":[],"interfaces":{}}
+'@ | Set-Content -LiteralPath (Join-Path $partnerMetadata 'imported-methods.json')
+    @'
+{"releases":[{"label":"1.00"},{"label":"1.65"}]}
+'@ | Set-Content -LiteralPath (Join-Path $partnerMetadata 'partner-releases.json')
+    @'
+import pathlib, sys
+root = pathlib.Path(__file__).resolve().parents[2]
+arguments = sys.argv[1:]
+with (root / "partner-calls.log").open("a", encoding="utf-8") as log:
+    log.write("register " + " ".join(arguments) + "\n")
+if "--dry-run" in arguments:
+    raise SystemExit(0)
+label = arguments[arguments.index("--label") + 1]
+cache = root / "artifacts/cache/sdk-headers" / label
+cache.mkdir(parents=True, exist_ok=True)
+(cache / "isteamapps.h").write_text("rehydrated", encoding="utf-8")
+'@ | Set-Content -LiteralPath (Join-Path $partnerTools 'register_snapshot.py')
+    @'
+import pathlib, sys
+root = pathlib.Path(__file__).resolve().parents[2]
+with (root / "partner-calls.log").open("a", encoding="utf-8") as log:
+    log.write("import " + " ".join(sys.argv[1:]) + "\n")
+'@ | Set-Content -LiteralPath (Join-Path $partnerTools 'import_catalog.py')
+    @'
+import pathlib, sys
+root = pathlib.Path(__file__).resolve().parents[2]
+with (root / "partner-calls.log").open("a", encoding="utf-8") as log:
+    log.write("derive " + " ".join(sys.argv[1:]) + "\n")
+'@ | Set-Content -LiteralPath (Join-Path $partnerTools 'derive_abi_history.py')
+    @'
+[CmdletBinding()]
+param([string] $Configuration = 'Release')
+Set-Content -LiteralPath (Join-Path $PSScriptRoot 'generate-called') -Value 'yes' -NoNewline
+'@ | Set-Content -LiteralPath (Join-Path $partnerBuild 'Generate.ps1')
+
+    & (Join-Path $partnerBuild 'Import-PartnerSdk.ps1') -Version '1.65' -Refresh -SkipTest
+    $partnerCalls = Get-Content -LiteralPath (Join-Path $partnerRoot 'partner-calls.log') -Raw
+    Assert-Build ((Get-Content -LiteralPath (Join-Path $partnerRoot 'artifacts/cache/sdk-headers/1.00/isteamapps.h') -Raw) -eq 'rehydrated') 'Partner refresh did not reconstruct the missing local cache.'
+    Assert-Build ($partnerCalls -match 'register .*--label 1\.00.*--require-existing-match') 'Partner refresh did not verify the reconstructed local cache against the manifest.'
+    Assert-Build ($partnerCalls -match 'import .*--label 1\.65') 'Partner refresh did not import the selected archive snapshot.'
+    Assert-Build ($partnerCalls -match 'derive ') 'Partner refresh did not derive ABI history after reconstruction.'
+    Assert-Build (Test-Path -LiteralPath (Join-Path $partnerBuild 'generate-called')) 'Partner refresh did not regenerate after reconstruction.'
 
     # Verify must pass the selected configuration to the overlay finalizer and
     # the independent PE check. Stub the build tools so only the real scripts'

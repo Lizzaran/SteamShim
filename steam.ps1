@@ -20,6 +20,7 @@ $commands = [ordered]@{
     build      = 'build.ps1'
     test       = 'test.ps1'
     release    = 'release.ps1'
+    update     = 'update.ps1'
     desktop    = 'build\Publish-Desktop.ps1'
     demo       = 'build\Publish-Demo.ps1'
     format     = 'build\Format.ps1'
@@ -33,6 +34,7 @@ if ($Help -or $Command -in 'help', '-h', '--help', '?') {
     @'
 Usage: .\steam.ps1 <command> [options]
 
+  update       Refresh partner SDKs, metadata and generated sources (update.ps1)
   build        Build the development distributions in artifacts\   (build.ps1)
   test         Run the verification suites                      (test.ps1)
   release      Build and replace release\                       (release.ps1)
@@ -41,7 +43,7 @@ Usage: .\steam.ps1 <command> [options]
   format       Format the sources                              (-Check checks only)
   generate     Regenerate generated sources and format the project
   import       Import a local SDK snapshot                     (-SdkDirectory <dir> -Label <label>)
-  partner      Import cached partner SDK history                (-Version <label>... -SkipTest)
+  partner      Import cached partner SDK history                (-Version <label>... -SkipTest -Refresh)
   tools        Run a low-level development tool                (see tools\steam-tools.ps1 help)
 
 Test modes for "test" (only one at a time; default is the full pipeline):
@@ -56,18 +58,21 @@ Test modes for "test" (only one at a time; default is the full pipeline):
 Options:
   build:   -Configuration Debug|Release  -SkipX86  -SkipGui
   release: -Zip  -Clean  -Strict  -SkipGui
-  partner: -SdkRoot <dir>  -Version <label>...  -SkipTest  -DryRun
+  update:  -Configuration Debug|Release  -SkipPartnerSync  -SkipTest  -CookieFile <path>
+  partner: -SdkRoot <dir>  -Version <label>...  -SkipTest  -Refresh  -DryRun
   test:    -Configuration Debug|Release  -NoRestore  -SkipNativeSmoke
            mode-specific: -CheckX86  -SkipX86  -KeepWork  -SkipPublish  -SkipFunctional
            Loader: -Tfm <target-framework>
 
 Examples:
+  .\update.ps1
+  .\update.ps1 -SkipTest
   .\steam.ps1 build -SkipGui
   .\steam.ps1 test -Quick
   .\steam.ps1 test -Offline -CheckX86
   .\steam.ps1 release -Zip -Clean
 
-The scripts build.ps1, test.ps1 and release.ps1 can also be called directly.
+The scripts build.ps1, test.ps1, release.ps1 and update.ps1 can also be called directly.
 '@ | Write-Host
     exit 0
 }

@@ -40,6 +40,7 @@ try {
     $env:STEAMSHIM_GENERATION_REPORTS = Join-Path $reportsRoot 'generation'
     $env:PYTHONDONTWRITEBYTECODE = '1'
     if ($PortableToolchainRoot) { Set-PortableCppToolchain ([IO.Path]::GetFullPath($PortableToolchainRoot)) }
+    else { $null = Initialize-CppBuildEnvironment }
     $null = Get-Command python,cl,link
     [xml]$properties = Get-Content -LiteralPath (Join-Path $taskRoot 'Directory.Build.props') -Raw
     $framework = [string]$properties.Project.PropertyGroup.TargetFramework
@@ -59,6 +60,7 @@ try {
         Invoke-Checked python @((Join-Path $taskRoot 'tests\SteamShim.Native.Tests\struct_layout_checks.py'))
         Invoke-Checked python @((Join-Path $taskRoot 'tests\SteamShim.Native.Tests\snapshot_register_checks.py'))
         Invoke-Checked python @((Join-Path $taskRoot 'tests\SteamShim.Native.Tests\generator_evidence_checks.py'))
+        Invoke-Checked python @((Join-Path $taskRoot 'tests\SteamShim.Native.Tests\flat_registry_checks.py'))
         Invoke-Checked python @((Join-Path $taskRoot 'tests\SteamShim.Native.Tests\partner_sdk_checks.py'))
     }
     Invoke-BuildStep 'Solution build and managed checks' {
