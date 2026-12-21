@@ -12,7 +12,6 @@
 [Updater](src/SteamShim.Updater/README.md) ·
 [Configurator](src/SteamShim.Configurator/README.md) ·
 [Demo](src/SteamShim.Demo/README.md) ·
-[Changelog](CHANGELOG.md) ·
 [Build](#build) ·
 [Report Issue](https://github.com/Lizzaran/SteamShim/issues/new)
 
@@ -46,39 +45,6 @@ repair a portable installation. Downloads always require your approval.
 For games set to **In game folder**, an amber warning marks a pending SteamShim update.
 Select the game and choose **Update files…** to refresh just that folder from your local
 installation. [See the per-game update screen](src/SteamShim.Launcher/README.md#update-one-game-folder).
-
-## Release notes
-
-<details open>
-<summary><strong>SteamShim 1.2.0</strong> · 20 December 2026 · Desktop updates and repair</summary>
-
-The release ZIP contains the x64/x86 runtime, loaders, default INI and the Launcher,
-Configurator and Updater for Windows x64. The Updater downloads that release ZIP from
-GitHub to install or repair its files.
-
-- Review GitHub release notes and update or repair your installation in the new Updater.
-- Decide when to download an update in the Launcher, or skip a version.
-- Refresh a single game folder without changing its settings or other games.
-- Get an App ID suggestion when there is one game result or one exact title match.
-- Find the same title bar controls in all three desktop apps.
-
-[Updater guide](src/SteamShim.Updater/README.md) · [Full changelog](CHANGELOG.md)
-
-</details>
-
-<details>
-<summary><strong>SteamShim 1.1.0</strong> · 20 December 2026 · Compatibility and SDK tooling</summary>
-
-- Added 91 historical interface versions. The catalog now covers 101 versions and 3,928 methods.
-- Added tools for checking and importing the 66 partner SDK archives, with rollback if an import fails.
-- Tightened interface compatibility checks and corrected the handling of a renamed connection method.
-- Centralized the product version across the assemblies and desktop apps.
-
-[Detailed changelog](CHANGELOG.md#110---2026-12-20) ·
-[Original GitHub release](https://github.com/Lizzaran/SteamShim/releases/tag/v1.1.0) ·
-[All changes](CHANGELOG.md)
-
-</details>
 
 ## Architecture
 
@@ -207,11 +173,12 @@ guide lists every path.
 |---|---|
 | `./build.ps1` | Publish the x64/x86 runtime, loader, overlay, desktop applications and development test fixtures under `artifacts/`. |
 | `./release.ps1` | Build and replace `release/` with the finished package. Supports `-Zip`, `-SkipGui`, `-Clean` and `-Strict`. |
+| `./update.ps1` | Refresh the Steamworks partner SDK cache, inventory, metadata and generated sources, then run full verification. |
 | `./steam.ps1 desktop` | Publish and verify Launcher, Configurator and Updater. Select one with `-Application`. |
 | `./steam.ps1 demo` | Build, sign and verify the x64/x86 Solar Run packages. |
 | `./steam.ps1 generate` | Regenerate Native interface sources from the checked-in metadata and format the tree. |
 | `./steam.ps1 import -SdkDirectory <dir> -Label <label>` | Import a local Steamworks SDK snapshot through catalog, evidence and generation. |
-| `./steam.ps1 partner [-Version <label>...] [-SkipTest]` | Import cached Steamworks partner SDK history into the catalog, ABI evidence and generated tables. |
+| `./steam.ps1 partner [-Version <label>...] [-SkipTest] [-Refresh]` | Import cached Steamworks partner SDK history into the catalog, ABI evidence and generated tables. |
 
 A development build leaves `release/` alone. A release is assembled beside the current
 one and replaces it only after distribution publishing and PE architecture checks
@@ -282,6 +249,17 @@ historical snapshots in [sdk-sources.json](build/metadata/sdk-sources.json) are 
 from them. The catalog currently covers every public header version of the ten tracked
 families except the obsolete by-value `ISteamRemoteStorage005` ABI; unknown or future
 versions continue through the runtime's dynamic table path.
+
+For a new Steamworks SDK release or a fresh checkout, run `./update.ps1`. It discovers the
+live partner list, downloads and verifies missing archives, extracts and hashes the
+cache, imports the complete partner history into the tracked metadata, regenerates the
+Native interfaces and runs full verification. The interactive login needs Playwright;
+install it once with `python -m pip install playwright` and
+`python -m playwright install chromium`. Use `-CookieFile <cookie>` or the
+`STEAM_PARTNER_COOKIE` environment variable for an unattended session,
+`-SkipPartnerSync` to reuse the extracted cache, and `-SkipTest` to skip
+verification. After the run, review the diff and commit/push, then build with
+`./release.ps1`.
 
 Live checks and third-party game compatibility runs use a real Steam installation. Keep
 machine-specific paths, logs, packages and test game assets out of version control.

@@ -22,6 +22,13 @@ competing writers and a changed backup during confirmation. Artwork and metadata
 exercise offline reuse, failed replacement, explicit refresh and cache limits. Store
 tests use local responses and a test double.
 
+Launcher tests model interrupted game-folder updates before and after the library commit,
+including manual copies made during a repair, a second interruption during rollback or
+cleanup, edited backups and a later release. Monitor tests use real temporary directories
+for atomic replacement, renames, deletions, folders blocking an INI, coalescing and
+cancellation. The hidden Launcher window also checks that external library and INI
+changes reach the UI without a manual refresh.
+
 `Check-Desktop.ps1` adds what unit tests cannot see. It copies each published executable
 into an empty directory, starts a hidden test window, checks minimum sizes and controls,
 verifies that each app accepts its own source build ID and rejects the other
@@ -61,18 +68,37 @@ client:
 cl /nologo /std:c++17 /Zs /I"<SDK>\public\steam" tests\SteamShim.Native.Tests\callback_layout.cpp
 ```
 
-`generator_evidence_checks.py`, `partner_sdk_checks.py`, and the import, snapshot,
-struct-layout and ABI-history checks run in the full pipeline. They validate generated
+`generator_evidence_checks.py`, `flat_registry_checks.py`, `partner_sdk_checks.py`, and
+the import, snapshot, struct-layout and ABI-history checks run in the full pipeline. They validate generated
 catalog evidence against the current SDK manifest and catalog data, and the partner cache
 tooling against offline archive fixtures; see the [tools guide](../tools/README.md#abi-evidence-and-sdk-import).
+The partner-derived flat-registry and architecture checks need the extracted partner cache
+and print an explicit skip when it is unavailable; the synthetic decoder checks always run.
+When the cache is present, the fallback check also compares the decoded, pinned table with
+the checked-in `FlatSlotRegistry.g.cs` (ignoring formatting) so stale generated evidence fails.
+A clean checkout without the cache therefore does not re-prove the checked-in fallback's
+provenance; run the partner sync/extract workflow before treating that table as verified.
+The catalog import checks cover append-only base-version extensions, cumulative and
+repeated imports, older snapshots, and rejected same-slot changes with synthetic headers;
+they do not prove behavior against a future Valve SDK.
+The snapshot registration checks cover verified cache rehydration and rejection of an
+extracted header set that no longer matches the reviewed manifest.
+The build-script checks cover missing-cache reconstruction for both partner and
+single-import flows, the single-import dry run, rollback of a reconstructed cache,
+`update.ps1` option/cookie forwarding, and the partner-cache completeness gate that
+keeps the checked-in fallback when an expected DLL is missing or a downloaded DLL
+does not match the report, while unrelated extra extraction folders are ignored.
 They do not replace runtime tests with a live client.
 
-Native tests have deliberate limits. The inventory result-ID check does not verify the
-expected account. Property-update handles do not have a complete update lifecycle, so a
+Native tests have deliberate limits. The inventory result-ID check verifies the known
+account and the pre-identity compatibility fallback, but does not discover SteamID from
+the real client. Property-update handles do not have a complete update lifecycle, so a
 successful local property test does not establish native support for that operation. The
 x86 layout assertions cover only the structures named in the fixture. The Native.X86
 suite checks generated thiscall and stack-arity variants in a real 32-bit host, but offline
-results do not establish compatibility with an arbitrary x86 game.
+results do not establish compatibility with an arbitrary x86 game. The co-op regressions
+cover `GetAPICallFailureReason` for `SteamUtils002` and `004` through `011` on x64 and
+x86, including local and opaque handles.
 
 ## Loader
 

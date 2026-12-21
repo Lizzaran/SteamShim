@@ -80,12 +80,19 @@ instance is available. The hand-reconstructed legacy RVA tables and the append-o
 "next higher version" fallback are last resorts; if no table can be built, the
 original object is passed through.
 
+Families without a local category, including matchmaking, parties and networking,
+are never emulated: their dynamic wrapper forwards every original slot. Offline x64
+and x86 regressions pin that behavior and verify that co-op-critical direct-forward
+methods of `ISteamFriends` and `ISteamUser` do not acquire a local handler.
+
 Dynamic mounting requires evidence that a slot has the same meaning in the requested
 version:
 
 - The live or checked-in flat slot registry supplies family/method-to-slot mappings.
   The live registry is read from the game's own `steam_api` and takes precedence;
-  `Generated/FlatSlotRegistry.g.cs` is the fallback.
+  `Generated/FlatSlotRegistry.g.cs` is the fallback, generated from the
+  hash-pinned partner SDK x64 `steam_api64.dll` releases; the x86 partner
+  `steam_api.dll` releases are cross-checked against it.
 - For methods the flat API does not export, pointer anchoring compares the requested
   slot with the real catalog version's slot. Only an exact function match is accepted.
 - When a verified slot differs from the catalog position, position-independent
@@ -95,7 +102,8 @@ version:
 `Bootstrap/RuntimeSlotRegistry.cs` parses the game's `steam_api` export table and flat
 thunks at runtime. It discovers the standard or renamed module, records pins and
 method slots, and on x86 decodes the number of 4-byte stack argument words each thunk
-pushes. Dynamic-table decisions are cached by version, vtable, client, pipe, user,
+pushes. Thunk scans are bounded by both the containing section and the next export RVA,
+so an unrecognized wrapper cannot consume a neighbour's code. Dynamic-table decisions are cached by version, vtable, client, pipe, user,
 live-registry epoch and strict-ABI setting, so a later scan or new session invalidates
 them.
 

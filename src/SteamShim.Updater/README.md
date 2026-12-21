@@ -18,59 +18,6 @@ The **Release notes** panel displays the description of the
 [latest stable GitHub release](https://github.com/Lizzaran/SteamShim/releases/latest).
 Choose **View on GitHub** to open that release with its original formatting and downloads.
 
-<details open>
-<summary><strong>SteamShim 1.2.0</strong> · 20 December 2026 · Desktop updates and repair</summary>
-
-- Read release notes, compare versions and check download sizes before updating.
-- Approve a download, postpone it or skip the release from the Launcher.
-- Verify downloaded packages, repair missing files and restore an interrupted update.
-- Refresh a single game folder from the Launcher while preserving its settings.
-- Get automatic App ID suggestions for unambiguous Steam Store results.
-
-SteamShim 1.1.0 predates the Updater; the first upgrade is manual. After that, the
-Updater can install new releases and repair a complete installation.
-
-[Full changelog](../../CHANGELOG.md#120---2026-12-20)
-
-</details>
-
-<details>
-<summary><strong>SteamShim 1.1.0</strong> · 20 December 2026 · Changelog</summary>
-
-### Added
-
-- Support for 91 more historical Steamworks interface versions. The ten interface families
-  now cover **101 versions and 3,928 methods**.
-- Tools to list, verify, extract and hash all 66 partner SDK archives. A release lockfile
-  records the expected SHA-256 digests.
-- The `steam.ps1 partner` command for repeatable catalog imports. Failed imports restore
-  the metadata, cached headers and generated code.
-
-### Changed
-
-- The importer checks both the requested interface and the handler's source layout before
-  using a handler. It skips older declarations when it cannot identify their layout safely.
-- The x86 build generates compatibility variants only where needed for newer interface requests.
-- All assemblies and desktop applications read their version from `Directory.Build.props`.
-
-### Fixed
-
-- The partner downloader rejects redirects to other sites before sending the session cookie.
-- The compatibility check recognizes the rename from `InitiateGameConnection` to
-  `InitiateGameConnection_DEPRECATED`.
-- Failed SDK imports now restore cached headers for previously registered snapshots too.
-
-### Verification and limitations
-
-Windows checks covered NativeAOT x64 builds, native smoke tests, protocol tests, overlays
-and the x86 runtime. The SDK checks covered 66 archives and 68 registered snapshots.
-`ISteamRemoteStorage005` still uses dynamic tables, as do unknown and future versions.
-
-[Original release text, installation instructions and ZIP checksum](https://github.com/Lizzaran/SteamShim/releases/tag/v1.1.0)
-· [Project changelog](../../CHANGELOG.md)
-
-</details>
-
 ## Update approval
 
 Only a button click in the updater or an explicit **Update** in the launcher authorizes a

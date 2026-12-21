@@ -56,11 +56,14 @@ only in memory.
 
 ### Services
 
-- **Callbacks.** `CallbackDispatcher` owns local API result handles in the inclusive range 1337 to 20000; it never reuses a live handle, and automatic
-  wraparound recycling happens only after a successful read. `Complete` and `CompleteWithHandle` publish results; `TryGet` and `IsCompleted` inspect a
+- **Callbacks.** `CallbackDispatcher` separates two local handle spaces: tagged 64-bit API call handles, recognised only while the dispatcher has issued
+  them, and compact opaque 1337-to-20000 handles for 32-bit APIs such as inventory results and leaderboard IDs. It never reuses a live handle, and automatic
+  wraparound recycling happens only after a successful read. A real `SteamAPICall_t` that merely looks small is still forwarded to the Steam client;
+  successful local call handles report `k_ESteamAPICallFailureNone`; failed local I/O calls report `k_ESteamAPICallFailureNetworkFailure` through `GetAPICallFailureReason`. `Complete` and `CompleteWithHandle` publish results; `TryGet` and `IsCompleted` inspect a
   completed result without removing it, while `TryDequeue` removes the earliest queued event. `AddEvent` queues an event without a call handle. The
   queue is FIFO and caps handle-less events at 16,384, dropping the oldest. `Group` ties reservations and events to the service that created them so
-  destroying or cancelling removes them; a pending transfer keeps its handle out of reuse until `EndTransfer`.
+  destroying or cancelling removes them; a pending transfer keeps its handle out of reuse until `EndTransfer`, which releases it after the header was
+  read or the event was delivered.
 - **Save storage.** `LocalStorage` mirrors remote storage onto `Saves/`. Its 100 MiB quota covers every file under the root, including externally created
   files. On Windows, the write lock and quota baseline are shared across instances and processes. Writes replace files atomically and a failed quota
   check leaves the old file intact; up to 64 write streams may be open. Names cannot be rooted, contain a colon, `.`/`..` or empty components, or end a
@@ -75,7 +78,8 @@ only in memory.
   `<DataDirectory>/inventory.json`, treating documents over 16 MiB as unreadable. `Create` reserves a local result handle and posts
   `InventoryResultReady`; `SetProperty` and `RemoveProperty` require a live local result, and `SetProperty` adds the item ID to the result if needed.
   `Submit` writes properties atomically with a byte baseline and reports completion only while the result still exists. A saved document that cannot be
-  represented without loss (non-object groups, duplicate groups, null or non-string values) stays untouched and unsavable. `Serialize` writes an `SSHM`
+  represented without loss (non-object groups, duplicate groups, null or non-string values) stays untouched and unsavable. `ResultItemProperty` reads
+  only the saved dynamic property set; definition defaults are available through `DefinitionProperty`. `Serialize` writes an `SSHM`
   envelope from a result; `Deserialize` reads its item IDs and timestamp into a new result.
 - **Workshop.** `LocalWorkshop` enumerates numeric folders in `<SourceDirectory>/Workshop` and takes an optional title from `[UGC]`; a missing or
   unreadable folder does not disable the rest of the runtime. `Create` snapshots either all items in ID order or the requested IDs in requested order,

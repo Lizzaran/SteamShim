@@ -45,8 +45,13 @@ snapshot and return detached copies; each change takes `library.json.lock`, re-r
 rejects the change with a reload message unless they still match its snapshot (it does not merge
 concurrent edits), validates and replaces the file atomically while rotating the old bytes into
 `library.json.previous`. Unknown JSON members are kept; unsupported versions or modes are refused
-untouched. While the window is visible, a five-second monitor reloads the library and changed
-profiles; closing cancels queued reads and waits for a started write.
+untouched. Closing cancels queued reads and waits for a started write.
+
+While the window is visible, `LibraryMonitor` watches the library, standalone INIs and game
+folder names. It groups notifications for 200 ms and checks only affected profiles after
+an INI change. It checks the entire library and all profiles every two minutes to catch
+missed notifications. The monitor shares directory watches and limits them to 512. Paths
+beyond that limit and unavailable drives use the periodic check. Press `F5` to refresh now.
 
 **Restore backup** appears when the library is missing or damaged (reported as `InvalidDataException`)
 and a previous snapshot exists. It shows its game count and asks for confirmation. A damaged
@@ -189,6 +194,19 @@ file has been edited or is newer than the installed version. A manual copy that 
 matches the installed file is left in place. If the set of files changes while the
 confirmation is open, review the update again. If a file is locked, close the program
 using it and try again.
+
+An update creates `library.json.runtime-<gameId>` next to the library before changing files.
+The Launcher prepares missing files under temporary `.repair` names so a manual copy
+made during the repair stays in place. It saves the update ID and file hashes together
+in the library. On the next library load or launch, it restores the old files if the
+library commit failed, or finishes removing backups if the commit succeeded. If a file
+or backup has changed, **Interrupted update** appears on the affected game. Keep the
+journal, backups and any `.repair` files, check the folder, then select **Try again**.
+Other games remain available. If the journal cannot be resolved because the game folder
+moved or the library reference changed, right-click the game and choose **Discard update
+recovery…** to forget the journal. Receipts for files that still match the interrupted
+update's target are reconciled, while files that match neither the old nor the new state
+are untracked; game files, backups and `.repair` files stay in place for inspection.
 
 ### Command line
 
