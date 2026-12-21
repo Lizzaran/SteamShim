@@ -216,6 +216,7 @@ public sealed partial class LauncherViewModel : ObservableObject
             var loaded = await BusyAsync(session.LoadAsync);
             Games = sortOrder.Apply(loaded);
             loadError = null;
+            monitor.RequestFull();
         }
         catch (Exception e)
         {

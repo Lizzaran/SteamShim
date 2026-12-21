@@ -1,9 +1,11 @@
+using SteamShim.Launcher.Library;
 using SteamShim.Shell.Desktop;
 
 namespace SteamShim.Launcher.ViewModels;
 
 public sealed partial class LauncherViewModel
 {
+    private readonly LibraryMonitor monitor = new();
     internal static IReadOnlyList<string> Locations { get; } =
     ["All locations", "In library", "In game folder"];
     private int modeFilter;
@@ -42,6 +44,7 @@ public sealed partial class LauncherViewModel
         owner.Closed -= StopMonitoring;
         CancelSearch();
         session.Dispose();
+        monitor.Dispose();
     }
 
     private async Task MonitorAsync(CancellationToken token)
@@ -49,22 +52,38 @@ public sealed partial class LauncherViewModel
         try
         {
             await InitialLoad;
-            await Task.Delay(350, token);
+            monitor.RequestFull();
             while (!token.IsCancellationRequested)
             {
-                if (!IsLoading && !confirming && owner.IsVisible && owner.IsEnabled)
+                var changes = await monitor.NextAsync(token);
+                // Retain pending events while a dialog, edit or search owns the UI.
+                while (
+                    IsLoading || confirming || activeSearch != null || !owner.IsVisible || !owner.IsEnabled
+                )
+                    await Task.Delay(300, token);
+                try
                 {
-                    try
+                    if (changes.Full || changes.Folders)
                     {
-                        await RefreshDetailsAsync(token);
+                        var cards = Games;
+                        await session.ReadAsync(() =>
+                        {
+                            monitor.Configure(library.LibraryPath, cards.Select(c => c.Record), token);
+                            return true;
+                        });
+                        if (cards != Games)
+                        {
+                            monitor.RequestFull();
+                            continue;
+                        }
                     }
-                    catch (Exception error)
-                        when (error is IOException or UnauthorizedAccessException or InvalidDataException)
-                    {
-                        DesktopInfo.Record("monitor", error);
-                    }
+                    await RefreshDetailsAsync(token, changes);
                 }
-                await Task.Delay(TimeSpan.FromSeconds(5), token);
+                catch (Exception error)
+                    when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+                {
+                    DesktopInfo.Record("monitor", error);
+                }
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -74,33 +93,39 @@ public sealed partial class LauncherViewModel
         }
     }
 
-    internal async Task RefreshDetailsAsync(CancellationToken token)
+    internal async Task RefreshDetailsAsync(CancellationToken token, LibraryChanges? changes = null)
     {
         var cards = Games;
         if (session.Stopping)
             return;
-        var changed = await session.LibraryChangedAsync(token);
-        if (token.IsCancellationRequested || cards != Games || IsLoading || confirming)
+        var full = changes == null || changes.Full;
+        var changed = (full || changes!.Library) && await session.LibraryChangedAsync(token);
+        bool Stale() => cards != Games || IsLoading || confirming || activeSearch != null || !owner.IsEnabled;
+        if (token.IsCancellationRequested)
             return;
+        if (Stale())
+        {
+            monitor.RequestFull();
+            return;
+        }
         if (changed)
         {
             await ReloadAsync(Selected?.Record.Id);
             return;
         }
-        if (activeSearch != null || cards.Count == 0)
+        var affected = full ? cards : cards.Where(c => changes!.Games.Contains(c.Record.Id)).ToArray();
+        if (affected.Count == 0)
             return;
-        var details = await session.ReadDetailsAsync(cards, token);
-        if (
-            token.IsCancellationRequested
-            || cards != Games
-            || IsLoading
-            || confirming
-            || activeSearch != null
-            || !owner.IsEnabled
-        )
+        var details = await session.ReadDetailsAsync(affected, token);
+        if (token.IsCancellationRequested)
             return;
-        for (int i = 0; i < cards.Count; i++)
-            cards[i].ApplyDetails(details[i]);
+        if (Stale())
+        {
+            monitor.RequestFull();
+            return;
+        }
+        for (int i = 0; i < affected.Count; i++)
+            affected[i].ApplyDetails(details[i]);
         if (HasSearch)
             ShowMatches(Selected, SearchText.Trim());
     }

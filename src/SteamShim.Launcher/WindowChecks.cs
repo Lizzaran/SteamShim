@@ -77,7 +77,9 @@ internal static class WindowChecks
             File.WriteAllText(ini, $"[Main]\nRealAppId={id}\n[Loader]\nExe={exe}\n");
 
         WriteProfile(82115371, "second-game.exe");
-        await model.ReloadAsync();
+        // Let real filesystem notifications populate the library without F5.
+        for (var i = 0; i < 1000 && model.Games.Count != 2; i++)
+            await Task.Delay(20);
         if (model.Selected?.Title != "First")
             return false;
         var before = File.ReadAllBytes(temporary.LibraryPath);
@@ -130,17 +132,22 @@ internal static class WindowChecks
         var stamp = File.GetLastWriteTimeUtc(ini);
         WriteProfile(64995267, "updated.exe");
         File.SetLastWriteTimeUtc(ini, stamp);
-        await model.RefreshAsync();
+        await WaitForIdleAsync(model);
+        for (var i = 0; i < 1000 && model.Selected?.ExeName != "updated.exe"; i++)
+            await Task.Delay(20);
         if (model.Selected?.ExeName != "updated.exe")
             return false;
         model.SearchText = "";
         WriteProfile(64995267, "renamed.exe");
         File.SetLastWriteTimeUtc(ini, stamp);
-        await model.RefreshDetailsAsync(default);
+        for (var i = 0; i < 1000 && model.Selected?.ExeName != "renamed.exe"; i++)
+            await Task.Delay(20);
         if (model.Selected?.ExeName != "renamed.exe")
             return false;
         File.WriteAllText(ini, "[Main\nLanguage=french\n");
-        await model.RefreshDetailsAsync(default);
+        await WaitForIdleAsync(model);
+        for (var i = 0; i < 1000 && model.Selected?.Issue != ProfileIssue.InvalidIni; i++)
+            await Task.Delay(20);
         if (
             model.Selected is not { HasWarning: true, Executable: "", Issue: ProfileIssue.InvalidIni }
             || ((MainWindow)main).WarningButton.Content as string != "Edit in Notepad"
@@ -181,7 +188,7 @@ internal static class WindowChecks
         )
             return false;
 
-        // The user can add a folder again before the next external-change poll.
+        // The user can add a folder again before a pending change notification is handled.
         using var other = new GameLibrary(root);
         other.Delete(model.Selected.Record.Id);
         await model.AddFolderAsync(folder);
@@ -198,12 +205,24 @@ internal static class WindowChecks
         if (!model.LoadFailed || model.CanRestore)
             return false;
         File.Delete(journal);
-        await model.RefreshDetailsAsync(default);
+        await WaitForIdleAsync(model);
+        for (var attempt = 0; attempt < 25 && model.LoadFailed; attempt++)
+        {
+            await model.RefreshDetailsAsync(default);
+            if (model.LoadFailed)
+                await Task.Delay(20);
+        }
         return !model.LoadFailed
             && model.Selected?.Record.Folder == folder
             && await CheckGameIconsAsync(folder)
             && await CheckGameDetailsAsync((MainWindow)main, model, temporary, folder)
             && await CheckRuntimeUpdateAsync(launcher, model, temporary, root);
+    }
+
+    private static async Task WaitForIdleAsync(LauncherViewModel model)
+    {
+        for (var attempt = 0; attempt < 1000 && model.IsLoading; attempt++)
+            await Task.Delay(20);
     }
 
     private static async Task<bool> CheckRuntimeUpdateAsync(
