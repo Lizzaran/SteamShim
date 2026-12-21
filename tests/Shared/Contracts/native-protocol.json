@@ -8,16 +8,16 @@
     "return": 1,
     "buffers": {
       "outItemsArray": "6e1d6ffb67315e64f2be1b15b5453865267137fd4b74f4d9c87b8244f6fb931f",
-      "outItemsArraySize": "0727b8c82e7ce42a9139929f0ae4fde942df8dabbf2860bfbe66860d800b0823"
+      "outItemsArraySize": "25e1826ef4a6d9a43b604a4de49e8803d75e72ef0f610d73d69c5a2b03958090"
     },
     "error": ""
   },
   "Inventory/2": {
-    "return": 0,
+    "return": 1,
     "buffers": {
       "propertyName": "6735046d0d3ceff15f5834558d98cdb7edc440c0de866feb9416c8af80cd8fb1",
       "valueBuffer": "f3cc103136423a57975750907ebc1d367e2985ac6338976d4d5a439f50323f4a",
-      "valueBufferSizeOut": "0727b8c82e7ce42a9139929f0ae4fde942df8dabbf2860bfbe66860d800b0823"
+      "valueBufferSizeOut": "087429ec031b881f6d67bb5d1a98bc748922ba86746d91ee23137b8be02256b6"
     },
     "error": ""
   },
@@ -27,7 +27,7 @@
     "error": ""
   },
   "Inventory/4": {
-    "return": 1,
+    "return": 0,
     "buffers": {},
     "error": ""
   },
@@ -55,7 +55,7 @@
     "return": 1,
     "buffers": {
       "outBuffer": "3d2d94a44dedce76a228a73fe31d2fc59fd38e9926441479dc92a1c25e45de5b",
-      "outBufferSize": "0727b8c82e7ce42a9139929f0ae4fde942df8dabbf2860bfbe66860d800b0823"
+      "outBufferSize": "c0a2da94bab6c052df758545d9a4924bbb947f98dcc4dfdd4e191e2ba2336567"
     },
     "error": ""
   },
@@ -155,7 +155,7 @@
     "return": 1,
     "buffers": {
       "itemDefIDs": "e3f4035627c213718757991d203e7cd59d9211968aeb39a5f0bf26eb6cbdfb91",
-      "itemDefIDsArraySize": "0727b8c82e7ce42a9139929f0ae4fde942df8dabbf2860bfbe66860d800b0823"
+      "itemDefIDsArraySize": "25e1826ef4a6d9a43b604a4de49e8803d75e72ef0f610d73d69c5a2b03958090"
     },
     "error": ""
   },
@@ -164,12 +164,12 @@
     "buffers": {
       "propertyName": "6735046d0d3ceff15f5834558d98cdb7edc440c0de866feb9416c8af80cd8fb1",
       "valueBuffer": "95adff044acab804c1c09d98b3911f16b9ac48780fa24ab534cb58180750fb6c",
-      "valueBufferSizeOut": "0727b8c82e7ce42a9139929f0ae4fde942df8dabbf2860bfbe66860d800b0823"
+      "valueBufferSizeOut": "adf8d374835752582547b9c9c0d4ba02e0f2ee4593e3acfc83378922569a483f"
     },
     "error": ""
   },
   "Inventory/23": {
-    "return": 1350,
+    "return": 6004222206584882489,
     "buffers": {},
     "error": ""
   },
@@ -177,7 +177,7 @@
     "return": 1,
     "buffers": {
       "itemDefIDs": "f3cc103136423a57975750907ebc1d367e2985ac6338976d4d5a439f50323f4a",
-      "itemDefIDsArraySize": "0727b8c82e7ce42a9139929f0ae4fde942df8dabbf2860bfbe66860d800b0823"
+      "itemDefIDsArraySize": "f3cc103136423a57975750907ebc1d367e2985ac6338976d4d5a439f50323f4a"
     },
     "error": ""
   },
@@ -190,7 +190,7 @@
     "error": ""
   },
   "Inventory/26": {
-    "return": 1351,
+    "return": 6004222206584882490,
     "buffers": {},
     "error": ""
   },
@@ -217,7 +217,7 @@
     "error": ""
   },
   "Inventory/30": {
-    "return": 1352,
+    "return": 1350,
     "buffers": {},
     "error": ""
   },
@@ -267,7 +267,7 @@
   "Inventory/37": {
     "return": 1,
     "buffers": {
-      "resultHandle": "95d7166b4e579b0b007cc8b57e3364202a4e00894c369e0262489d493df318a3",
+      "resultHandle": "eda469be0fd1efcc69945274a6b7e7f8e074a810b0ea4bd8542741744523c1da",
       "itemToken": "6735046d0d3ceff15f5834558d98cdb7edc440c0de866feb9416c8af80cd8fb1"
     },
     "error": ""
@@ -297,14 +297,14 @@
     "error": ""
   },
   "Workshop/4": {
-    "return": 1354,
+    "return": 6004222206584882491,
     "buffers": {},
     "error": ""
   },
   "Workshop/5": {
     "return": 1,
     "buffers": {
-      "details": "d92ec62320bd95d061ce0ea1539d50acbe945ff7ab7f3f76cf0c354038e6d6b2"
+      "details": "0315428d0c3b5a297b5791e3e4f0a1744876ee5fc1457155b0d4873916829bb1"
     },
     "error": ""
   },
@@ -330,7 +330,7 @@
   "Workshop/9": {
     "return": 1,
     "buffers": {
-      "uRL": "347656b5ea6defa76ab8ef058583d5e488863475d296c23c45f3a7110d3ebb57"
+      "uRL": "0cb90aa730fafd238af4d57da209c5533295ea7138a235f07a073a99833b146c"
     },
     "error": ""
   },
@@ -363,7 +363,7 @@
   "Workshop/14": {
     "return": 1,
     "buffers": {
-      "uRLOrVideoID": "347656b5ea6defa76ab8ef058583d5e488863475d296c23c45f3a7110d3ebb57",
+      "uRLOrVideoID": "0cb90aa730fafd238af4d57da209c5533295ea7138a235f07a073a99833b146c",
       "originalFileName": "f3cc103136423a57975750907ebc1d367e2985ac6338976d4d5a439f50323f4a",
       "previewType": "f3cc103136423a57975750907ebc1d367e2985ac6338976d4d5a439f50323f4a"
     },
@@ -506,7 +506,7 @@
     "error": ""
   },
   "Workshop/43": {
-    "return": 1355,
+    "return": 6004222206584882492,
     "buffers": {},
     "error": ""
   },
@@ -550,6 +550,13 @@
   "Workshop/21": {
     "return": 1,
     "buffers": {},
+    "error": ""
+  },
+  "Inventory/promo-null-size": {
+    "return": 0,
+    "buffers": {
+      "itemDefIDs": "f3cc103136423a57975750907ebc1d367e2985ac6338976d4d5a439f50323f4a"
+    },
     "error": ""
   },
   "Inventory/count/2147483648": {

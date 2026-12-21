@@ -51,7 +51,7 @@ unsafe partial class Program
             }
 
             Check(
-                result == 1 && appId == 5473560 && available == 1,
+                result == 1 && appId == 110902 && available == 1,
                 $"DLC UTF-8 outputs at capacity {capacity}"
             );
             Check(
@@ -64,7 +64,7 @@ unsafe partial class Program
         byte nullBufferAvailable = 0;
         Check(
             getDlcData(apps, 0, (nint)(&nullBufferAppId), (nint)(&nullBufferAvailable), 0, 16) == 1
-                && nullBufferAppId == 5473560
+                && nullBufferAppId == 110902
                 && nullBufferAvailable == 1,
             "DLC UTF-8 null name buffer preserves the recovered success result"
         );

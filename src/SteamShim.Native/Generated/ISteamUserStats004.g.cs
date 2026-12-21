@@ -377,10 +377,17 @@ public static unsafe partial class Native
         table[12] = (nint)
             (delegate* unmanaged[Thiscall]<nint, nint, uint, uint, byte>)
                 &ISteamUserStats004_IndicateAchievementProgress;
-        table[13] = GetLegacyForwardingThunk(13);
-        table[14] = GetLegacyForwardingThunk(14);
-        table[15] = GetLegacyForwardingThunk(15);
-        table[16] = GetLegacyForwardingThunk(16);
+        table[13] = (nint)
+            (delegate* unmanaged[Thiscall]<nint, ulong, ulong>)&ISteamUserStats004_RequestUserStats;
+        table[14] = (nint)
+            (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, byte>)
+                &ISteamUserStats004_GetUserStatFloat;
+        table[15] = (nint)
+            (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, byte>)
+                &ISteamUserStats004_GetUserStatInt32;
+        table[16] = (nint)
+            (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, byte>)
+                &ISteamUserStats004_GetUserAchievement;
         return (nint)table;
     }
 }
@@ -759,10 +766,14 @@ public static unsafe partial class Native
         table[12] = (nint)
             (delegate* unmanaged[Cdecl]<nint, nint, uint, uint, byte>)
                 &ISteamUserStats004_IndicateAchievementProgress;
-        table[13] = GetLegacyForwardingThunk(13);
-        table[14] = GetLegacyForwardingThunk(14);
-        table[15] = GetLegacyForwardingThunk(15);
-        table[16] = GetLegacyForwardingThunk(16);
+        table[13] = (nint)
+            (delegate* unmanaged[Cdecl]<nint, ulong, ulong>)&ISteamUserStats004_RequestUserStats;
+        table[14] = (nint)
+            (delegate* unmanaged[Cdecl]<nint, ulong, nint, nint, byte>)&ISteamUserStats004_GetUserStatFloat;
+        table[15] = (nint)
+            (delegate* unmanaged[Cdecl]<nint, ulong, nint, nint, byte>)&ISteamUserStats004_GetUserStatInt32;
+        table[16] = (nint)
+            (delegate* unmanaged[Cdecl]<nint, ulong, nint, nint, byte>)&ISteamUserStats004_GetUserAchievement;
         return (nint)table;
     }
 }

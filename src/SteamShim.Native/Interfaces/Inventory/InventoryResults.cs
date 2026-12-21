@@ -14,10 +14,21 @@ public static unsafe partial class Native
         return inventory.Find(resultHandle)?.Timestamp ?? 0;
     }
 
-    // CheckResultSteamID; native slot 4.
-    private static byte InventoryHasResult(LocalInventory inventory, int resultHandle)
+    // CheckResultSteamID; native slot 4. Results created or deserialized by
+    // this local inventory belong to the current account.
+    private static byte InventoryCheckResultSteamID(
+        LocalInventory inventory,
+        int resultHandle,
+        ulong steamIdExpected
+    )
     {
-        return ToNativeBool(inventory.Find(resultHandle) != null);
+        var currentSteamId = Runtime.SteamId;
+        return ToNativeBool(
+            steamIdExpected != 0
+                && inventory.Find(resultHandle) != null
+                && currentSteamId != 0
+                && steamIdExpected == currentSteamId
+        );
     }
 
     // DestroyResult; native slot 5.

@@ -7,34 +7,34 @@ partial class Program
         var callbacks = new CallbackDispatcher();
         var boards = new LocalLeaderboards(callbacks);
         const ulong userId = 0x0102030405060708;
-        const ulong boardHandle = 1338;
-        const ulong entriesHandle = 1340;
+        const ulong boardHandle = CallbackDispatcher.FirstOpaqueHandle;
+        const ulong entriesHandle = CallbackDispatcher.FirstOpaqueHandle + 1;
         const string entry = "0807060504030201" + "0100000039050000" + "00000000000000000000000000000000";
 
         Check(boards.Entry(0, userId) == null, "no entry without a board");
         var created = boards.Create("Score", 2, 1);
         Check(
-            created == 1337
+            created == CallbackDispatcher.FirstCallHandle
                 && boards.Find(boardHandle) is { Name: "Score", Sort: 2, Display: 1, Entries: 0 }
                 && callbacks.TryDequeue(out var found)
-                && found is { CallbackId: 1104, Handle: 1337 }
-                && Convert.ToHexString(found.Payload) == "3A050000000000000100000000000000",
+                && found is { CallbackId: 1104, Handle: CallbackDispatcher.FirstCallHandle }
+                && Convert.ToHexString(found.Payload) == "39050000000000000100000000000000",
             "board allocation order, found flag and padding"
         );
         Check(boards.Entry(0, userId) == null, "zero is not a download handle");
         var downloaded = boards.Download(boardHandle);
         Check(
-            downloaded == 1339
+            downloaded == CallbackDispatcher.FirstCallHandle + 1
                 && boards.Find(boardHandle)?.Entries == entriesHandle
                 && callbacks.TryDequeue(out var scores)
-                && scores is { CallbackId: 1105, Handle: 1339 }
-                && Convert.ToHexString(scores.Payload) == "3A050000000000003C050000000000000100000000000000",
+                && scores is { CallbackId: 1105, Handle: CallbackDispatcher.FirstCallHandle + 1 }
+                && Convert.ToHexString(scores.Payload) == "39050000000000003A050000000000000100000000000000",
             "downloaded board handle, entries handle, count and padding"
         );
         var second = boards.Download(boardHandle);
         var later = boards.Find(boardHandle)!.Entries;
         Check(
-            second == 1341
+            second == CallbackDispatcher.FirstCallHandle + 2
                 && later != entriesHandle
                 && boards.Entry(entriesHandle, userId) is { } current
                 && Convert.ToHexString(current) == entry
@@ -62,7 +62,7 @@ partial class Program
         owned.Download(boardHandle);
         isolated.Forget(boardHandle);
         isolated.Forget(entriesHandle);
-        for (ulong i = entriesHandle + 1; i <= CallbackDispatcher.LastHandle; ++i)
+        for (ulong i = entriesHandle + 1; i <= CallbackDispatcher.LastOpaqueHandle; ++i)
             isolated.AllocateOpaque();
         ExpectException<InvalidOperationException>(
             () => isolated.AllocateOpaque(),
@@ -76,31 +76,55 @@ partial class Program
 
     static void TestLastCallbackHandle()
     {
-        var dispatcher = new CallbackDispatcher();
-        for (ulong i = CallbackDispatcher.FirstHandle; i < CallbackDispatcher.LastHandle; ++i)
+        var opaque = new CallbackDispatcher();
+        for (ulong i = CallbackDispatcher.FirstOpaqueHandle; i < CallbackDispatcher.LastOpaqueHandle; ++i)
         {
-            if (dispatcher.AllocateOpaque() != i)
+            if (opaque.AllocateOpaque() != i)
             {
                 throw new InvalidOperationException("Skipped a free handle");
             }
         }
+        Check(opaque.AllocateOpaque() == CallbackDispatcher.LastOpaqueHandle, "last opaque handle allocates");
+        ExpectException<InvalidOperationException>(
+            () => opaque.AllocateOpaque(),
+            "full opaque range rejects a new reservation"
+        );
+        opaque.Forget(CallbackDispatcher.LastOpaqueHandle);
+        Check(
+            opaque.AllocateOpaque() == CallbackDispatcher.LastOpaqueHandle,
+            "a released opaque handle is reused"
+        );
 
-        // A reentrant allocation cannot reuse the last handle while its payload is built.
+        var dispatcher = new CallbackDispatcher();
+        for (ulong i = CallbackDispatcher.FirstCallHandle; i < CallbackDispatcher.LastCallHandle; ++i)
+        {
+            dispatcher.Complete(1, []);
+        }
+
+        // A reentrant allocation cannot reuse the last call handle while its payload is built.
         var last = dispatcher.CompleteWithHandle(41, handle =>
         {
             ExpectException<InvalidOperationException>(
-                () => dispatcher.AllocateOpaque(),
-                "factory holds the last handle"
+                () => dispatcher.Complete(42, []),
+                "factory holds the last call handle"
             );
+            var opaqueHandle = dispatcher.AllocateOpaque();
+            Check(
+                opaqueHandle == CallbackDispatcher.FirstOpaqueHandle,
+                "call and opaque handle pools allocate independently"
+            );
+            dispatcher.Forget(opaqueHandle);
             return [42];
         });
         Check(
-            last == CallbackDispatcher.LastHandle && dispatcher.IsCompleted(last, out _),
-            "last handle remains available to the original factory"
+            last == CallbackDispatcher.LastCallHandle
+                && dispatcher.IsLocalCall(last)
+                && dispatcher.IsCompleted(last, out _),
+            "last call handle remains available to the original factory"
         );
         ExpectException<InvalidOperationException>(
             () => dispatcher.Complete(42, []),
-            "full range rejects a new result"
+            "full call range rejects a new result"
         );
 
         dispatcher.Forget(last);
@@ -108,23 +132,46 @@ partial class Program
         dispatcher.Forget(transfer);
         Check(dispatcher.TryGet(transfer, 99, new byte[1], out _), "read the transfer header");
         ExpectException<InvalidOperationException>(
-            () => dispatcher.AllocateOpaque(),
+            () => dispatcher.Complete(42, []),
             "a pending buffer transfer holds its slot after the notification"
         );
         dispatcher.EndTransfer(transfer);
-        Check(dispatcher.AllocateOpaque() == transfer, "completed buffer transfer releases its slot");
+        Check(dispatcher.Complete(42, []) == transfer, "a completed buffer transfer releases its call slot");
 
         dispatcher.Forget(transfer);
         var bufferFirst = dispatcher.CompleteWithTransfer(99, _ => [2]);
         dispatcher.EndTransfer(bufferFirst);
         ExpectException<InvalidOperationException>(
-            () => dispatcher.AllocateOpaque(),
+            () => dispatcher.Complete(42, []),
             "a completed buffer does not consume an unread notification"
         );
         Check(
             dispatcher.TryGet(bufferFirst, 99, new byte[1], out _)
-                && dispatcher.AllocateOpaque() == bufferFirst,
+                && dispatcher.Complete(42, []) == bufferFirst,
             "both completion orders allow recycling"
+        );
+        var pumped = new CallbackDispatcher();
+        var pumpHandle = pumped.CompleteWithTransfer(99, _ => [3]);
+        Check(
+            pumped.TryDequeue(out var pumpEvent) && pumpEvent?.Handle == pumpHandle,
+            "a callback-pump consumer receives the transfer event"
+        );
+        pumped.EndTransfer(pumpHandle);
+        for (ulong i = CallbackDispatcher.FirstCallHandle + 1; i <= CallbackDispatcher.LastCallHandle; ++i)
+            pumped.Complete(1, []);
+        Check(pumped.Complete(42, []) == pumpHandle, "ending a delivered transfer releases its call slot");
+        var endedFirst = new CallbackDispatcher();
+        var endedHandle = endedFirst.CompleteWithTransfer(99, _ => [4]);
+        endedFirst.EndTransfer(endedHandle);
+        Check(
+            endedFirst.TryDequeue(out var endedEvent) && endedEvent?.Handle == endedHandle,
+            "a transfer ended before delivery still delivers its queued event"
+        );
+        for (ulong i = CallbackDispatcher.FirstCallHandle + 1; i <= CallbackDispatcher.LastCallHandle; ++i)
+            endedFirst.Complete(1, []);
+        Check(
+            endedFirst.Complete(42, []) == endedHandle,
+            "ending before dequeue must release the call slot after delivery"
         );
 
         var retry = new CallbackDispatcher();
@@ -132,14 +179,17 @@ partial class Program
             () => retry.CompleteWithHandle(7, _ => throw new IOException()),
             "aborted factory"
         );
-        for (ulong i = CallbackDispatcher.FirstHandle; i < CallbackDispatcher.LastHandle; ++i)
-        {
-            retry.AllocateOpaque();
-        }
-
         Check(
-            retry.AllocateOpaque() == CallbackDispatcher.FirstHandle,
-            "factory failure releases its reservation"
+            !retry.IsLocalCall(CallbackDispatcher.FirstCallHandle),
+            "aborted factory does not publish its call handle"
+        );
+        for (ulong i = CallbackDispatcher.FirstCallHandle + 1; i <= CallbackDispatcher.LastCallHandle; ++i)
+        {
+            retry.Complete(1, []);
+        }
+        Check(
+            retry.Complete(42, []) == CallbackDispatcher.FirstCallHandle,
+            "factory failure releases its call reservation"
         );
     }
 
@@ -153,6 +203,21 @@ partial class Program
         var handle = dispatcher.Complete(7, original, failed: true);
         original[0] = 90;
         var destination = new byte[] { 70, 80 };
+        Check(
+            dispatcher.TryGetCallFailureReason(handle, out var failureReason) && failureReason == 1,
+            "a failed local call reports a non-None failure reason"
+        );
+        var successDispatcher = new CallbackDispatcher();
+        var successfulHandle = successDispatcher.Complete(7, original);
+        Check(
+            successDispatcher.TryGetCallFailureReason(successfulHandle, out var successReason)
+                && successReason == -1,
+            "a successful local call reports None"
+        );
+        Check(
+            !dispatcher.TryGetCallFailureReason(ulong.MaxValue, out var unknownReason) && unknownReason == 2,
+            "an unowned handle reports InvalidHandle"
+        );
         Check(
             !dispatcher.TryGet(handle, 8, destination, out failed)
                 && failed
@@ -213,8 +278,10 @@ partial class Program
             "factory failure propagates"
         );
         Check(
-            !dispatcher.TryDequeue(out _) && dispatcher.AllocateOpaque() == nestedHandle + 2,
-            "failed factories advance the handle without posting an event"
+            !dispatcher.TryDequeue(out _)
+                && dispatcher.Complete(10, []) == nestedHandle + 2
+                && dispatcher.AllocateOpaque() == CallbackDispatcher.FirstOpaqueHandle,
+            "failed factories advance the call handle without posting an event"
         );
     }
 }

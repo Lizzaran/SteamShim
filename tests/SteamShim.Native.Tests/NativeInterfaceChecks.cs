@@ -8,7 +8,7 @@ unsafe partial class Program
     {
         var init = (delegate* unmanaged[Cdecl]<nint, nint, nint, byte>)&Native.Initialize;
         var hostIni = IniDocument.Load(iniPath);
-        hostIni.Set("DLC", "5473560", Utf8DlcName);
+        hostIni.Set("DLC", "110902", Utf8DlcName);
         hostIni.Save(iniPath);
         Check(init(Utf8(iniPath), Utf8(Path.Combine(root, "native")), 0) == 1, "native initialization");
         var table = (nint*)NativeMemory.AllocZeroed(64, (nuint)sizeof(nint));
@@ -57,10 +57,7 @@ unsafe partial class Program
         }
 
         Check(((delegate* unmanaged[Cdecl]<nint, byte>)v[1])(apps) == 1, "original this pointer restored");
-        Check(
-            ((delegate* unmanaged[Cdecl]<nint, uint, byte>)v[6])(apps, 5473560) == 1,
-            "native DLC override"
-        );
+        Check(((delegate* unmanaged[Cdecl]<nint, uint, byte>)v[6])(apps, 110902) == 1, "native DLC override");
         TestNativeUtf8DlcNames(apps);
         TestTrackAppUsageEventCopiesCGameId();
         ulong steamId = 0;
@@ -132,7 +129,7 @@ unsafe partial class Program
         byte* info = stackalloc byte[24];
         Check(
             ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)v[7])(friends, 1, (nint)info) == 1
-                && *(ulong*)info == 5472080,
+                && *(ulong*)info == 70,
             "friend game ID rewrite after original call"
         );
         // Apps001 is now served by its header-derived static table rather than
@@ -159,6 +156,48 @@ unsafe partial class Program
             ((delegate* unmanaged[Cdecl]<nint, nint, byte>)v[6])(inv, (nint)(&resultHandle)) == 1,
             "native inventory result creation"
         );
+        var previousSteamId = Native.Runtime.SteamId;
+        try
+        {
+            Native.Runtime.SteamId = 0x0110000100001234;
+            Check(
+                ((delegate* unmanaged[Cdecl]<nint, int, ulong, byte>)v[4])(
+                    inv,
+                    resultHandle,
+                    Native.Runtime.SteamId
+                ) == 1,
+                "CheckResultSteamID accepts the current user"
+            );
+            Check(
+                ((delegate* unmanaged[Cdecl]<nint, int, ulong, byte>)v[4])(
+                    inv,
+                    resultHandle,
+                    0x0110000100005678
+                ) == 0,
+                "CheckResultSteamID rejects another user"
+            );
+            Check(
+                ((delegate* unmanaged[Cdecl]<nint, int, ulong, byte>)v[4])(
+                    inv,
+                    resultHandle + 1,
+                    Native.Runtime.SteamId
+                ) == 0,
+                "CheckResultSteamID rejects an unknown result"
+            );
+            Native.Runtime.SteamId = 0;
+            Check(
+                ((delegate* unmanaged[Cdecl]<nint, int, ulong, byte>)v[4])(
+                    inv,
+                    resultHandle,
+                    0x0110000100005678
+                ) == 0,
+                "CheckResultSteamID rejects an unowned result when the current ID is unknown"
+            );
+        }
+        finally
+        {
+            Native.Runtime.SteamId = previousSteamId;
+        }
         uint itemCount = 0;
         Check(
             ((delegate* unmanaged[Cdecl]<nint, int, nint, nint, byte>)v[1])(
@@ -171,6 +210,7 @@ unsafe partial class Program
             "native inventory size query"
         );
         byte* invItems = stackalloc byte[32];
+        itemCount = 32;
         ((delegate* unmanaged[Cdecl]<nint, int, nint, nint, byte>)v[1])(
             inv,
             resultHandle,
@@ -178,8 +218,8 @@ unsafe partial class Program
             (nint)(&itemCount)
         );
         Check(
-            *(ulong*)invItems == 100 && *(uint*)(invItems + 12) == 0x10001,
-            "native inventory item quantity/flags"
+            *(ulong*)invItems == 100 && *(uint*)(invItems + 12) == 0x10001 && itemCount == 2,
+            "native inventory item quantity/flags and used count"
         );
         var otherInv = Native.Wrap((nint)original, "STEAMINVENTORY_INTERFACE_V003");
         var otherV = *(nint**)otherInv;
@@ -209,13 +249,91 @@ unsafe partial class Program
                 && submitted == unchecked((int)updateHandle),
             "SubmitUpdateProperties completes the registered update handle"
         );
+        uint propertySize = 64;
+        byte* propertyBuffer = stackalloc byte[64];
+        Check(
+            ((delegate* unmanaged[Cdecl]<nint, int, uint, nint, nint, nint, byte>)v[2])(
+                inv,
+                resultHandle,
+                0,
+                Utf8("rarity"),
+                (nint)propertyBuffer,
+                (nint)(&propertySize)
+            ) == 1
+                && propertySize == 5
+                && Marshal.PtrToStringUTF8((nint)propertyBuffer) == "gold",
+            "GetResultItemProperty reports the bytes copied"
+        );
+        uint definitionPropertySize = 64;
+        Check(
+            ((delegate* unmanaged[Cdecl]<nint, int, nint, nint, nint, byte>)v[22])(
+                inv,
+                100,
+                Utf8("name"),
+                (nint)propertyBuffer,
+                (nint)(&definitionPropertySize)
+            ) == 1
+                && definitionPropertySize == 6
+                && Marshal.PtrToStringUTF8((nint)propertyBuffer) == "Alpha",
+            "GetItemDefinitionProperty reports the bytes copied"
+        );
+        uint definitionCount = 0;
+        Check(
+            ((delegate* unmanaged[Cdecl]<nint, nint, nint, byte>)v[21])(inv, 0, (nint)(&definitionCount)) == 1
+                && definitionCount == 2,
+            "GetItemDefinitionIDs size query"
+        );
+        byte* definitionIds = stackalloc byte[(int)(definitionCount * 4)];
+        uint definitionCapacity = definitionCount + 4;
+        Check(
+            ((delegate* unmanaged[Cdecl]<nint, nint, nint, byte>)v[21])(
+                inv,
+                (nint)definitionIds,
+                (nint)(&definitionCapacity)
+            ) == 1
+                && definitionCapacity == definitionCount,
+            "GetItemDefinitionIDs reports the used count"
+        );
+        definitionCapacity = 1;
+        Check(
+            ((delegate* unmanaged[Cdecl]<nint, nint, nint, byte>)v[21])(
+                inv,
+                (nint)definitionIds,
+                (nint)(&definitionCapacity)
+            ) == 0
+                && definitionCapacity == definitionCount,
+            "GetItemDefinitionIDs rejects a too-small array"
+        );
+        uint serializedSize = 0;
+        Check(
+            ((delegate* unmanaged[Cdecl]<nint, int, nint, nint, byte>)v[8])(
+                inv,
+                resultHandle,
+                0,
+                (nint)(&serializedSize)
+            ) == 1
+                && serializedSize > 0,
+            "SerializeResult size query"
+        );
+        uint serializedCapacity = serializedSize + 32;
+        byte* serializedBuffer = stackalloc byte[(int)serializedCapacity];
+        Check(
+            ((delegate* unmanaged[Cdecl]<nint, int, nint, nint, byte>)v[8])(
+                inv,
+                resultHandle,
+                (nint)serializedBuffer,
+                (nint)(&serializedCapacity)
+            ) == 1
+                && serializedCapacity == serializedSize,
+            "SerializeResult reports the bytes copied"
+        );
         Check(
             ((delegate* unmanaged[Cdecl]<nint, int, int>)otherV[0])(otherInv, submitted) == 8,
             "the submitted update handle belongs to its wrapper context"
         );
         var boards = new LocalLeaderboards(new());
         var boardCall = boards.Create("example", 2, 3);
-        Check(boardCall == 1337, "leaderboard API handle allocation order");
+        Check(boardCall == CallbackDispatcher.FirstCallHandle, "leaderboard API handle allocation order");
         TestLegacyAndStorageInterfaces(root, (nint)original);
 
         // Older UGC interface versions must not receive the UGC021 layout

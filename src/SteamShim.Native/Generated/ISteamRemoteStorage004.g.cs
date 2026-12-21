@@ -425,121 +425,11 @@ public static unsafe partial class Native
         }
     }
 
-    // void GetFileListFromServer(); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
-    private static void ISteamRemoteStorage004_GetFileListFromServer(nint self)
-    {
-        TraceCall("ISteamRemoteStorage004_GetFileListFromServer");
-        try
-        {
-            ((delegate* unmanaged[Thiscall]<nint, void>)GetOriginalMethodMapped(self, 22))(
-                GetOriginalInterface(self)
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return;
-        }
-    }
-
-    // bool FileFetch(const char *pchFile); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
-    private static byte ISteamRemoteStorage004_FileFetch(nint self, nint file)
-    {
-        TraceCall("ISteamRemoteStorage004_FileFetch");
-        try
-        {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, byte>)GetOriginalMethodMapped(self, 23))(
-                GetOriginalInterface(self),
-                file
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return 0;
-        }
-    }
-
-    // bool FilePersist(const char *pchFile); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
-    private static byte ISteamRemoteStorage004_FilePersist(nint self, nint file)
-    {
-        TraceCall("ISteamRemoteStorage004_FilePersist");
-        try
-        {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, byte>)GetOriginalMethodMapped(self, 24))(
-                GetOriginalInterface(self),
-                file
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return 0;
-        }
-    }
-
-    // bool SynchronizeToClient(); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
-    private static byte ISteamRemoteStorage004_SynchronizeToClient(nint self)
-    {
-        TraceCall("ISteamRemoteStorage004_SynchronizeToClient");
-        try
-        {
-            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethodMapped(self, 25))(
-                GetOriginalInterface(self)
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return 0;
-        }
-    }
-
-    // bool SynchronizeToServer(); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
-    private static byte ISteamRemoteStorage004_SynchronizeToServer(nint self)
-    {
-        TraceCall("ISteamRemoteStorage004_SynchronizeToServer");
-        try
-        {
-            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethodMapped(self, 26))(
-                GetOriginalInterface(self)
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return 0;
-        }
-    }
-
-    // bool ResetFileRequestState(); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
-    private static byte ISteamRemoteStorage004_ResetFileRequestState(nint self)
-    {
-        TraceCall("ISteamRemoteStorage004_ResetFileRequestState");
-        try
-        {
-            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethodMapped(self, 27))(
-                GetOriginalInterface(self)
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return 0;
-        }
-    }
-
     private static readonly nint Table_ISteamRemoteStorage004 = Create_ISteamRemoteStorage004();
 
     private static nint Create_ISteamRemoteStorage004()
     {
-        var table = (nint*)NativeMemory.Alloc((nuint)(28 * sizeof(nint)));
+        var table = (nint*)NativeMemory.Alloc((nuint)(22 * sizeof(nint)));
         table[0] = (nint)
             (delegate* unmanaged[Thiscall]<nint, nint, nint, int, byte>)&ISteamRemoteStorage004_FileWrite;
         table[1] = (nint)
@@ -569,12 +459,6 @@ public static unsafe partial class Native
         table[19] = GetLegacyForwardingThunk(19);
         table[20] = GetLegacyForwardingThunk(20);
         table[21] = GetLegacyForwardingThunk(21);
-        table[22] = GetLegacyForwardingThunk(22);
-        table[23] = GetLegacyForwardingThunk(23);
-        table[24] = GetLegacyForwardingThunk(24);
-        table[25] = GetLegacyForwardingThunk(25);
-        table[26] = GetLegacyForwardingThunk(26);
-        table[27] = GetLegacyForwardingThunk(27);
         return (nint)table;
     }
 }
@@ -1005,121 +889,11 @@ public static unsafe partial class Native
         }
     }
 
-    // void GetFileListFromServer(); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static void ISteamRemoteStorage004_GetFileListFromServer(nint self)
-    {
-        TraceCall("ISteamRemoteStorage004_GetFileListFromServer");
-        try
-        {
-            ((delegate* unmanaged[Cdecl]<nint, void>)GetOriginalMethodMapped(self, 22))(
-                GetOriginalInterface(self)
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return;
-        }
-    }
-
-    // bool FileFetch(const char *pchFile); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static byte ISteamRemoteStorage004_FileFetch(nint self, nint file)
-    {
-        TraceCall("ISteamRemoteStorage004_FileFetch");
-        try
-        {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, byte>)GetOriginalMethodMapped(self, 23))(
-                GetOriginalInterface(self),
-                file
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return 0;
-        }
-    }
-
-    // bool FilePersist(const char *pchFile); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static byte ISteamRemoteStorage004_FilePersist(nint self, nint file)
-    {
-        TraceCall("ISteamRemoteStorage004_FilePersist");
-        try
-        {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, byte>)GetOriginalMethodMapped(self, 24))(
-                GetOriginalInterface(self),
-                file
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return 0;
-        }
-    }
-
-    // bool SynchronizeToClient(); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static byte ISteamRemoteStorage004_SynchronizeToClient(nint self)
-    {
-        TraceCall("ISteamRemoteStorage004_SynchronizeToClient");
-        try
-        {
-            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethodMapped(self, 25))(
-                GetOriginalInterface(self)
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return 0;
-        }
-    }
-
-    // bool SynchronizeToServer(); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static byte ISteamRemoteStorage004_SynchronizeToServer(nint self)
-    {
-        TraceCall("ISteamRemoteStorage004_SynchronizeToServer");
-        try
-        {
-            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethodMapped(self, 26))(
-                GetOriginalInterface(self)
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return 0;
-        }
-    }
-
-    // bool ResetFileRequestState(); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static byte ISteamRemoteStorage004_ResetFileRequestState(nint self)
-    {
-        TraceCall("ISteamRemoteStorage004_ResetFileRequestState");
-        try
-        {
-            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethodMapped(self, 27))(
-                GetOriginalInterface(self)
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return 0;
-        }
-    }
-
     private static readonly nint Table_ISteamRemoteStorage004 = Create_ISteamRemoteStorage004();
 
     private static nint Create_ISteamRemoteStorage004()
     {
-        var table = (nint*)NativeMemory.Alloc((nuint)(28 * sizeof(nint)));
+        var table = (nint*)NativeMemory.Alloc((nuint)(22 * sizeof(nint)));
         table[0] = (nint)
             (delegate* unmanaged[Cdecl]<nint, nint, nint, int, byte>)&ISteamRemoteStorage004_FileWrite;
         table[1] = (nint)
@@ -1148,12 +922,6 @@ public static unsafe partial class Native
         table[19] = GetLegacyForwardingThunk(19);
         table[20] = GetLegacyForwardingThunk(20);
         table[21] = GetLegacyForwardingThunk(21);
-        table[22] = GetLegacyForwardingThunk(22);
-        table[23] = GetLegacyForwardingThunk(23);
-        table[24] = GetLegacyForwardingThunk(24);
-        table[25] = GetLegacyForwardingThunk(25);
-        table[26] = GetLegacyForwardingThunk(26);
-        table[27] = GetLegacyForwardingThunk(27);
         return (nint)table;
     }
 }

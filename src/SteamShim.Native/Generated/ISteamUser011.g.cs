@@ -286,10 +286,11 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Thiscall]<nint, nint, int, n
         var table = (nint*)NativeMemory.Alloc((nuint)(11 * sizeof(nint)));
         table[0] = GetLegacyForwardingThunk(0);
         table[1] = (nint)(delegate* unmanaged[Thiscall]<nint, byte>)&ISteamUser011_BLoggedOn;
-        table[2] = GetLegacyForwardingThunk(2);
+        table[2] = (nint)(delegate* unmanaged[Thiscall]<nint, nint, nint>)&ISteamUser011_GetSteamID;
         table[3] = GetLegacyForwardingThunk(3);
         table[4] = GetLegacyForwardingThunk(4);
-        table[5] = GetLegacyForwardingThunk(5);
+        table[5] = (nint)
+            (delegate* unmanaged[Thiscall]<nint, ulong, int, nint, void>)&ISteamUser011_TrackAppUsageEvent;
         table[6] = GetLegacyForwardingThunk(6);
         table[7] = GetLegacyForwardingThunk(7);
         table[8] = GetLegacyForwardingThunk(8);
@@ -583,10 +584,11 @@ public static unsafe partial class Native
         var table = (nint*)NativeMemory.Alloc((nuint)(11 * sizeof(nint)));
         table[0] = GetLegacyForwardingThunk(0);
         table[1] = (nint)(delegate* unmanaged[Cdecl]<nint, byte>)&ISteamUser011_BLoggedOn;
-        table[2] = GetLegacyForwardingThunk(2);
+        table[2] = (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint>)&ISteamUser011_GetSteamID;
         table[3] = GetLegacyForwardingThunk(3);
         table[4] = GetLegacyForwardingThunk(4);
-        table[5] = GetLegacyForwardingThunk(5);
+        table[5] = (nint)
+            (delegate* unmanaged[Cdecl]<nint, ulong, int, nint, void>)&ISteamUser011_TrackAppUsageEvent;
         table[6] = GetLegacyForwardingThunk(6);
         table[7] = GetLegacyForwardingThunk(7);
         table[8] = GetLegacyForwardingThunk(8);

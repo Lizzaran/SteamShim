@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Checks for the automatic SDK catalog import evidence tool."""
 
+import json
 import sys
 import tempfile
 from pathlib import Path
@@ -96,6 +97,30 @@ def forwarded_imported_method(interface, slot, method, signature, *, reused):
     }
 
 
+def parsed_base_version(methods, version_string="SteamTest001", number=1):
+    return {
+        "files": {},
+        "interfaces": {
+            "ISteamTest001": {
+                "family": "ISteamTest",
+                "versionString": version_string,
+                "versionNumber": number,
+                "methods": methods,
+            }
+        },
+    }
+
+
+def base_declarations(extra=()):
+    return [
+        {"name": "Keep", "signature": "int Keep( const char *pchName )"},
+        {"name": "ForwardAppId", "signature": "void ForwardAppId( AppId_t appId )"},
+        {"name": "Overload", "signature": "int Overload( int32 nValue )"},
+        {"name": "Overload", "signature": "int Overload( float flValue )"},
+        *extra,
+    ]
+
+
 def forward_call(method):
     returns, arguments, _ = generate.parse(method)
     types = ", ".join(["nint"] + arguments + [returns])
@@ -138,6 +163,34 @@ def test_vtable_slot_order():
         [method["name"] for method in declared] == ["A", "Bf", "A", "C", "A"],
         "assign_vtable_slots modified its input",
     )
+    destructor_entry = {
+        "methods": [
+            {
+                "name": "~ISteamDestructor",
+                "signature": "virtual ~ISteamDestructor()",
+                "destructor": True,
+            },
+            {"name": "Ping", "signature": "void Ping()"},
+        ]
+    }
+    classified, _, _ = import_catalog.classify_methods(
+        "ISteamDestructor001", destructor_entry, {}
+    )
+    require(
+        [(method["slot"], method["method"]) for method in classified]
+        == [(1, "Ping")],
+        f"destructor must occupy slot 0 without becoming a handler: {classified}",
+    )
+    require(
+        generate.vtable_table_shape([{"slot": 1}, {"slot": 2}]) == (3, [0])
+        and generate.vtable_table_shape([{"slot": 5}])
+        == (6, [0, 1, 2, 3, 4]),
+        "gapped vtable slots must allocate through the highest slot and fill every gap",
+    )
+    require(
+        generate.vtable_table_shape([{"slot": 0, "slotCount": 2}]) == (2, [1]),
+        "an uncataloged trailing slot must still extend the generated table",
+    )
 
 
 def test_legacy_signatures_and_history_import():
@@ -158,6 +211,22 @@ def test_legacy_signatures_and_history_import():
         == steam_abi.signature_identity("void Count(uint64 value)", "Count"),
         "C99 and SDK fixed-width integer aliases must have one handler identity",
     )
+    for type_name, expected in (
+        ("HHTMLBrowser", "uint"),
+        ("ControllerHandle_t", "ulong"),
+        ("ControllerActionSetHandle_t", "ulong"),
+        ("ControllerAnalogActionHandle_t", "ulong"),
+        ("ControllerDigitalActionHandle_t", "ulong"),
+    ):
+        profile, error = steam_abi.abi_profile(
+            f"{type_name} Echo( {type_name} value )", "Echo"
+        )
+        require(
+            error is None
+            and profile["returns"] == expected
+            and profile["arguments"] == [expected],
+            f"handle typedef {type_name} must classify as {expected}: {profile} {error}",
+        )
 
     def historical(methods):
         return {
@@ -175,6 +244,37 @@ def test_legacy_signatures_and_history_import():
         {"name": "Keep", "signature": "int Keep( const char *pchName )"}
     ]
     empty = {"schema": steam_catalog.IMPORTED_SCHEMA, "sources": [], "interfaces": {}}
+    trailing, trailing_summary = import_catalog.merge_import(
+        base_methods=BASE,
+        imported_document=empty,
+        parsed={
+            "files": {},
+            "interfaces": {
+                "ISteamTrailing001": {
+                    "family": "ISteamTrailing",
+                    "versionString": "SteamTrailing001",
+                    "versionNumber": 1,
+                    "methods": [
+                        {"name": "Ping", "signature": "void Ping()"},
+                        {
+                            "name": "~ISteamTrailing",
+                            "signature": "virtual ~ISteamTrailing()",
+                            "destructor": True,
+                        },
+                    ],
+                }
+            },
+        },
+        label="trailing-sdk",
+        include_new_families=True,
+    )
+    trailing_entry = trailing["interfaces"]["ISteamTrailing001"]
+    trailing_methods = steam_catalog.flatten_imported(trailing)
+    require(
+        trailing_entry["slotCount"] == 2
+        and generate.vtable_table_shape(trailing_methods) == (2, [1]),
+        f"trailing destructor slot was lost: {trailing_entry} {trailing_methods}",
+    )
     skipped, summary = import_catalog.merge_import(
         base_methods=BASE,
         imported_document=empty,
@@ -234,9 +334,226 @@ def test_legacy_signatures_and_history_import():
     )
 
 
+def test_existing_version_appends():
+    empty = {
+        "schema": steam_catalog.IMPORTED_SCHEMA,
+        "sources": [],
+        "interfaces": {},
+        "appends": {},
+    }
+    appended, summary = import_catalog.merge_import(
+        base_methods=BASE,
+        imported_document=empty,
+        parsed=parsed_base_version(
+            base_declarations(
+                [{"name": "Appended", "signature": "bool Appended( const char *pchValue )"}]
+            )
+        ),
+        label="append-sdk",
+    )
+    require(
+        summary["importedInterfaces"] == 0
+        and summary["appendedInterfaces"] == 1
+        and summary["appendedMethods"] == 1,
+        summary,
+    )
+    append_entry = appended["appends"]["ISteamTest001"]
+    require(
+        append_entry["versionString"] == "SteamTest001"
+        and append_entry["methods"]
+        == [
+            {
+                "slot": 4,
+                "method": "Appended",
+                "signature": "bool Appended( const char *pchValue )",
+                "classification": "direct_forwarder",
+                "handlerReuse": False,
+                "sourceLabel": "append-sdk",
+            }
+        ],
+        append_entry,
+    )
+    require(
+        any(
+            observation["reason"] == "existing_version_appended"
+            and observation["methods"] == ["Appended"]
+            and observation["slots"] == [4]
+            for observation in appended["observations"]
+        ),
+        appended["observations"],
+    )
+    flattened = steam_catalog.flatten_imported(appended)
+    appended_method = next(
+        method for method in flattened if method["interface"] == "ISteamTest001"
+    )
+    require(
+        appended_method["slot"] == 4
+        and appended_method["imported"]
+        and appended_method["appendOnly"]
+        and appended_method["sourceLabel"] == "append-sdk",
+        appended_method,
+    )
+    _, status = generate.rule(
+        appended_method, forward_call(appended_method)
+    )
+    require(
+        status == "direct_forward",
+        f"appended method inherited a local handler: {status}",
+    )
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "imported.json"
+        path.write_text(json.dumps(appended), encoding="utf-8")
+        loaded = steam_catalog.load_imported_document(path)
+        require(
+            any(
+                method["interface"] == "ISteamTest001"
+                and method["slot"] == 4
+                and method["appendOnly"]
+                for method in steam_catalog.flatten_imported(loaded)
+            ),
+            "appended methods survive the imported-catalog JSON round-trip",
+        )
+
+    # Re-importing the same snapshot must not duplicate the appended method.
+    # The label remains authoritative, so its contribution is detected again
+    # rather than being treated as pre-existing evidence from another snapshot.
+    repeated, repeated_summary = import_catalog.merge_import(
+        base_methods=BASE,
+        imported_document=appended,
+        parsed=parsed_base_version(
+            base_declarations(
+                [{"name": "Appended", "signature": "bool Appended( const char *pchValue )"}]
+            )
+        ),
+        label="append-sdk",
+    )
+    require(
+        repeated_summary["appendedInterfaces"] == 1
+        and repeated_summary["appendedMethods"] == 1
+        and len(repeated["appends"]["ISteamTest001"]["methods"]) == 1
+        and any(
+            observation["reason"] == "existing_version_appended"
+            for observation in repeated["observations"]
+        ),
+        (repeated_summary, repeated["observations"]),
+    )
+
+    # A later snapshot may append another method. Earlier bytes must stay
+    # untouched and each method keeps the source label that first saw it.
+    cumulative, cumulative_summary = import_catalog.merge_import(
+        base_methods=BASE,
+        imported_document=repeated,
+        parsed=parsed_base_version(
+            base_declarations(
+                [
+                    {"name": "Appended", "signature": "bool Appended( const char *pchValue )"},
+                    {"name": "Later", "signature": "void Later( uint32 nValue )"},
+                ]
+            )
+        ),
+        label="append-2-sdk",
+    )
+    methods = cumulative["appends"]["ISteamTest001"]["methods"]
+    require(
+        cumulative_summary["appendedMethods"] == 1
+        and [(method["slot"], method["method"], method["sourceLabel"]) for method in methods]
+        == [(4, "Appended", "append-sdk"), (5, "Later", "append-2-sdk")],
+        (cumulative_summary, methods),
+    )
+
+    # Re-importing an older label that still has its own append must restore
+    # that contribution and keep the later label's higher-slot append.
+    reapplied, reapplied_summary = import_catalog.merge_import(
+        base_methods=BASE,
+        imported_document=cumulative,
+        parsed=parsed_base_version(
+            base_declarations(
+                [{"name": "Appended", "signature": "bool Appended( const char *pchValue )"}]
+            )
+        ),
+        label="append-sdk",
+    )
+    require(
+        reapplied_summary["appendedMethods"] == 1
+        and [
+            (method["slot"], method["method"], method["sourceLabel"])
+            for method in reapplied["appends"]["ISteamTest001"]["methods"]
+        ]
+        == [(4, "Appended", "append-sdk"), (5, "Later", "append-2-sdk")],
+        f"re-importing an older label lost its append: {reapplied['appends']}",
+    )
+
+    # An older snapshot without the appended methods is still valid evidence;
+    # it must not remove the union accumulated from newer snapshots.
+    older, older_summary = import_catalog.merge_import(
+        base_methods=BASE,
+        imported_document=cumulative,
+        parsed=parsed_base_version(base_declarations()),
+        label="older-sdk",
+    )
+    require(
+        older_summary["appendedMethods"] == 0
+        and len(older["appends"]["ISteamTest001"]["methods"]) == 2
+        and any(
+            observation["label"] == "older-sdk"
+            and observation["reason"] == "already_in_base_catalog"
+            for observation in older["observations"]
+        ),
+        (older_summary, older["observations"]),
+    )
+
+    # A label that no longer contains the method retracts only its own append;
+    # appends first observed by other labels remain in the union.
+    retracted, retracted_summary = import_catalog.merge_import(
+        base_methods=BASE,
+        imported_document=cumulative,
+        parsed=parsed_base_version(base_declarations()),
+        label="append-sdk",
+    )
+    require(
+        retracted_summary["appendedMethods"] == 0
+        and [
+            (method["slot"], method["method"], method["sourceLabel"])
+            for method in retracted["appends"]["ISteamTest001"]["methods"]
+        ]
+        == [(5, "Later", "append-2-sdk")]
+        and not any(
+            source["label"] == "append-sdk" and "appends" in source
+            for source in retracted["sources"]
+        ),
+        (retracted_summary, retracted["appends"], retracted["sources"]),
+    )
+
+    # A same-version signature change is not an append. It is reported and
+    # never silently folded into the vtable.
+    changed, changed_summary = import_catalog.merge_import(
+        base_methods=BASE,
+        imported_document=empty,
+        parsed=parsed_base_version(
+            [
+                {"name": "Keep", "signature": "int Keep( int nValue )"},
+                {"name": "ForwardAppId", "signature": "void ForwardAppId( AppId_t appId )"},
+                {"name": "Overload", "signature": "int Overload( int32 nValue )"},
+                {"name": "Overload", "signature": "int Overload( float flValue )"},
+            ]
+        ),
+        label="changed-sdk",
+    )
+    require(
+        changed_summary["appendedMethods"] == 0
+        and "ISteamTest001" not in changed["appends"]
+        and any(
+            observation["reason"] == "existing_version_changed"
+            for observation in changed["observations"]
+        ),
+        (changed_summary, changed["observations"]),
+    )
+
+
 def main():
     test_vtable_slot_order()
     test_legacy_signatures_and_history_import()
+    test_existing_version_appends()
     global TMP
     with tempfile.TemporaryDirectory() as directory:
         TMP = Path(directory)
@@ -430,8 +747,14 @@ def main():
         )
         require(not warnings, warnings)
         base, _ = steam_catalog.load_base_methods()
+        base_interfaces = {method["interface"] for method in base}
+        catalog_methods = base + steam_catalog.flatten_imported(
+            steam_catalog.load_imported_document()
+        )
         expected = {}
-        for method in base:
+        for method in catalog_methods:
+            if method["interface"] not in base_interfaces:
+                continue
             expected[method["interface"]] = expected.get(method["interface"], {})
             expected[method["interface"]][
                 steam_abi.signature_identity(method["signature"], method["method"])
@@ -452,8 +775,9 @@ def main():
                 )
                 checked += 1
         require(
-            checked == len(base) and checked > 0,
-            f"checked {checked} header methods, base has {len(base)}",
+            checked == sum(len(methods) for methods in expected.values()) and checked > 0,
+            f"checked {checked} header methods, base catalog has "
+            f"{sum(len(methods) for methods in expected.values())}",
         )
 
     print("PASS: catalog import slot, overload, handler-reuse, and merge checks")

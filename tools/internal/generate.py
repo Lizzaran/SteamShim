@@ -72,7 +72,7 @@ LOCAL_OPERATION_CALLS = {
     "InventoryGetItemsWithPrices": "CopyInventoryPrices(inventory, p0, p1, p2, p3)",
     "InventoryGetResultStatus": "InventoryGetResultStatus(inventory, p0)",
     "InventoryGetResultTimestamp": "InventoryGetResultTimestamp(inventory, p0)",
-    "InventoryCheckResultSteamID": "InventoryHasResult(inventory, p0)",
+    "InventoryCheckResultSteamID": "InventoryCheckResultSteamID(inventory, p0, p1)",
     "InventoryDestroyResult": "InventoryDestroyResult(inventory, callbacks, p0)",
     "InventoryLoadItemDefinitions": "InventoryLoadItemDefinitions(callbacks)",
     "InventoryRequestEligiblePromoItemDefinitionsIDs": "InventoryRequestEligiblePromoItemDefinitionsIDs(callbacks, p0)",
@@ -103,10 +103,12 @@ LOCAL_OPERATION_CALLS = {
     "WorkshopGetItemInstallInfo": "WorkshopGetItemInstallInfo(workshop, p0, p1, p2, p3, p4)",
 }
 LOCAL_OPERATION_CONSTANTS = {
-    "InventoryGetResultItemProperty": "return 0;",
+    "InventoryGetResultItemProperty": "return InventoryGetResultItemProperty(inventory, p0, p1, p2, p3, p4);",
     "InventoryGenerateItems": "return 0;",
     "InventorySendItemDropHeartbeat": "return;",
-    "InventoryGetEligiblePromoItemDefinitionIDs": "return 1;",
+    # Local inventory has no promo definitions; report success with an empty
+    # result list and honor the out-count contract (p2 is the size pointer).
+    "InventoryGetEligiblePromoItemDefinitionIDs": "if (p2 == 0) return 0; *(uint*)p2 = 0; return 1;",
     "InventoryStartPurchase": "return 0;",
     "WorkshopGetItemUpdateProgress": "return 0;",
 }
@@ -518,7 +520,12 @@ def rule(m, cs_call):
             "CreateQueryAllUGCRequest",
         }:
             call = "CreateWorkshopQuery(workshop)"
-        if domain == "Workshop" and name in {
+        if domain == "Workshop" and name == "GetQueryUGCAdditionalPreview" and len(args) >= 8:
+            call = (
+                "CopyWorkshopAdditionalPreview("
+                "workshop, config, p0, p1, p2, p3, p4, p5, p6, p7)"
+            )
+        elif domain == "Workshop" and name in {
             "GetQueryUGCPreviewURL",
             "GetQueryUGCAdditionalPreview",
         }:
@@ -684,12 +691,17 @@ def rule(m, cs_call):
             )
         if name == "IsAPICallCompleted":
             return (
-                f"if (CallbackDispatcher.IsLocal(p0)) {{ if(p1==0)return 0; var done = Runtime.Callbacks.IsCompleted(p0, out var failed); if (done) *(byte*)p1 = ToNativeBool(failed); return ToNativeBool(done); }} {cs_call};",
+                f"if (Runtime.Callbacks.IsLocalCall(p0)) {{ if(p1==0)return 0; var done = Runtime.Callbacks.IsCompleted(p0, out var failed); if (done) *(byte*)p1 = ToNativeBool(failed); return ToNativeBool(done); }} {cs_call};",
+                "adapted_forward",
+            )
+        if name == "GetAPICallFailureReason":
+            return (
+                f"if (Runtime.Callbacks.TryGetCallFailureReason(p0, out var reason)) return reason; {cs_call};",
                 "adapted_forward",
             )
         if name == "GetAPICallResult":
             return (
-                f"if (CallbackDispatcher.IsLocal(p0)) {{ if (p2 < 0 || p1 == 0 || p4 == 0) return 0; var done = Runtime.Callbacks.TryGet(p0, p3, new Span<byte>((void*)p1, p2), out var failed); if (done) *(byte*)p4 = ToNativeBool(failed); return ToNativeBool(done); }} {cs_call};",
+                f"if (Runtime.Callbacks.IsLocalCall(p0)) {{ if (p2 < 0 || p1 == 0 || p4 == 0) return 0; var done = Runtime.Callbacks.TryGet(p0, p3, new Span<byte>((void*)p1, p2), out var failed); if (done) *(byte*)p4 = ToNativeBool(failed); return ToNativeBool(done); }} {cs_call};",
                 "adapted_forward",
             )
     if iface.startswith("ISteamRemoteStorage"):
@@ -1162,17 +1174,25 @@ def tolerant_body(method):
         if name == "IsAPICallCompleted":
             return (
                 (
-                    "if (CallbackDispatcher.IsLocal((ulong)a0)) { if (a1 == 0) return 0; "
+                    "if (Runtime.Callbacks.IsLocalCall((ulong)a0)) { if (a1 == 0) return 0; "
                     "var done = Runtime.Callbacks.IsCompleted((ulong)a0, out var failed); "
                     "if (done) *(byte*)a1 = ToNativeBool(failed); return ToNativeBool(done); } "
                     f"return {call};"
                 ),
                 True,
             )
+        if name == "GetAPICallFailureReason":
+            return (
+                (
+                    "if (Runtime.Callbacks.TryGetCallFailureReason((ulong)a0, out var reason)) "
+                    f"return reason; return {call};"
+                ),
+                True,
+            )
         if name == "GetAPICallResult":
             return (
                 (
-                    "if (CallbackDispatcher.IsLocal((ulong)a0)) { if ((int)a2 < 0 || a1 == 0 || a4 == 0) return 0; "
+                    "if (Runtime.Callbacks.IsLocalCall((ulong)a0)) { if ((int)a2 < 0 || a1 == 0 || a4 == 0) return 0; "
                     "var done = Runtime.Callbacks.TryGet((ulong)a0, (int)a3, "
                     "new Span<byte>((void*)a1, (int)a2), out var failed); "
                     "if (done) *(byte*)a4 = ToNativeBool(failed); return ToNativeBool(done); } "
@@ -1447,6 +1467,15 @@ def write_x86_variant_source(path, coverage, frontier_interfaces=None):
     write_source(path, lines)
 
 
+def vtable_table_shape(methods):
+    """Return the allocated slot count and the slots that need pass-throughs."""
+    highest = max((method["slot"] for method in methods), default=-1)
+    declared = max((method.get("slotCount", 0) for method in methods), default=0)
+    table_slots = max(highest + 1, declared)
+    emitted = {method["slot"] for method in methods}
+    return table_slots, [slot for slot in range(table_slots) if slot not in emitted]
+
+
 def main():
     groups = {}
     coverage = []
@@ -1529,9 +1558,10 @@ def main():
                 tolerant_methods.append(method)
             elif status in {"direct_forward", "forward_unreconstructed"}:
                 direct_slots.add(method["slot"])
+        table_slots, gap_slots = vtable_table_shape(methods)
         lines += [
             f"private static readonly nint Table_{interface} = Create_{interface}();",
-            f"private static nint Create_{interface}() {{ var table = (nint*)NativeMemory.Alloc((nuint)({len(methods)} * sizeof(nint)));",
+            f"private static nint Create_{interface}() {{ var table = (nint*)NativeMemory.Alloc((nuint)({table_slots} * sizeof(nint)));",
         ]
         for method in methods:
             if method["slot"] in direct_slots:
@@ -1559,6 +1589,8 @@ def main():
             lines.append(
                 f"table[{method['slot']}] = (nint)(delegate* unmanaged[Cdecl]<{types}>)&{method_name(method)};"
             )
+        for slot in gap_slots:
+            lines.append(f"table[{slot}] = GetLegacyForwardingThunk({slot});")
         lines += ["return (nint)table; }", "}"]
         write_vtable_source(NATIVE_SOURCE / "Generated" / f"{interface}.g.cs", lines)
 
@@ -1708,8 +1740,8 @@ def main():
     # registry ( the flat API does not export them ) stay on the legacy RVA
     # tables - their raw pass-through is provably the GoldSrc killer
     # ( Half-Life: SteamUser021, GetSteamID/GetAuthSessionTicket region ).
-    # Registry coverage comes from the JSONs of tools/internal/generate_flat_registry.py;
-    # without the JSONs every such method counts as uncovered -> the family
+    # Registry coverage comes from the flat export maps produced by
+    # tools/internal/generate_flat_registry.py; without those exports every such method counts as uncovered -> the family
     # stays legacy ( the safe default ).
     # SUPERSEDED by pointer anchoring: DynamicTables.cs now closes registry
     # gaps by comparing the requested version's slot function pointer against

@@ -535,20 +535,25 @@ public static unsafe partial class Native
         table[1] = GetLegacyForwardingThunk(1);
         table[2] = GetLegacyForwardingThunk(2);
         table[3] = GetLegacyForwardingThunk(3);
-        table[4] = GetLegacyForwardingThunk(4);
+        table[4] = (nint)
+            (delegate* unmanaged[Thiscall]<nint, nint, int, int, nint>)&ISteamFriends006_GetFriendByIndex;
         table[5] = GetLegacyForwardingThunk(5);
         table[6] = GetLegacyForwardingThunk(6);
         table[7] = GetLegacyForwardingThunk(7);
         table[8] = GetLegacyForwardingThunk(8);
-        table[9] = GetLegacyForwardingThunk(9);
+        table[9] = (nint)
+            (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)&ISteamFriends006_GetFriendGamePlayed;
         table[10] = GetLegacyForwardingThunk(10);
         table[11] = GetLegacyForwardingThunk(11);
         table[12] = GetLegacyForwardingThunk(12);
-        table[13] = GetLegacyForwardingThunk(13);
+        table[13] = (nint)
+            (delegate* unmanaged[Thiscall]<nint, nint, int, nint>)&ISteamFriends006_GetClanByIndex;
         table[14] = GetLegacyForwardingThunk(14);
         table[15] = GetLegacyForwardingThunk(15);
         table[16] = GetLegacyForwardingThunk(16);
-        table[17] = GetLegacyForwardingThunk(17);
+        table[17] = (nint)
+            (delegate* unmanaged[Thiscall]<nint, nint, ulong, int, nint>)
+                &ISteamFriends006_GetFriendFromSourceByIndex;
         table[18] = GetLegacyForwardingThunk(18);
         table[19] = GetLegacyForwardingThunk(19);
         table[20] = GetLegacyForwardingThunk(20);
@@ -1102,20 +1107,24 @@ public static unsafe partial class Native
         table[1] = GetLegacyForwardingThunk(1);
         table[2] = GetLegacyForwardingThunk(2);
         table[3] = GetLegacyForwardingThunk(3);
-        table[4] = GetLegacyForwardingThunk(4);
+        table[4] = (nint)
+            (delegate* unmanaged[Cdecl]<nint, nint, int, int, nint>)&ISteamFriends006_GetFriendByIndex;
         table[5] = GetLegacyForwardingThunk(5);
         table[6] = GetLegacyForwardingThunk(6);
         table[7] = GetLegacyForwardingThunk(7);
         table[8] = GetLegacyForwardingThunk(8);
-        table[9] = GetLegacyForwardingThunk(9);
+        table[9] = (nint)
+            (delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)&ISteamFriends006_GetFriendGamePlayed;
         table[10] = GetLegacyForwardingThunk(10);
         table[11] = GetLegacyForwardingThunk(11);
         table[12] = GetLegacyForwardingThunk(12);
-        table[13] = GetLegacyForwardingThunk(13);
+        table[13] = (nint)(delegate* unmanaged[Cdecl]<nint, nint, int, nint>)&ISteamFriends006_GetClanByIndex;
         table[14] = GetLegacyForwardingThunk(14);
         table[15] = GetLegacyForwardingThunk(15);
         table[16] = GetLegacyForwardingThunk(16);
-        table[17] = GetLegacyForwardingThunk(17);
+        table[17] = (nint)
+            (delegate* unmanaged[Cdecl]<nint, nint, ulong, int, nint>)
+                &ISteamFriends006_GetFriendFromSourceByIndex;
         table[18] = GetLegacyForwardingThunk(18);
         table[19] = GetLegacyForwardingThunk(19);
         table[20] = GetLegacyForwardingThunk(20);

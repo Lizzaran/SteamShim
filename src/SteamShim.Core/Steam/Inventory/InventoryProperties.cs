@@ -5,7 +5,7 @@ namespace SteamShim;
 public sealed partial class LocalInventory
 {
     private Result? FindUpdateResult(ulong handle) =>
-        CallbackDispatcher.IsLocal(handle) ? Find((int)handle) : null;
+        CallbackDispatcher.IsLocalOpaque(handle) ? Find((int)handle) : null;
 
     public bool RemoveProperty(ulong handle, ulong item, string name)
     {
@@ -263,7 +263,7 @@ public sealed partial class LocalInventory
             {
                 if (
                     !data.CanSave
-                    || !CallbackDispatcher.IsLocal(handle)
+                    || !CallbackDispatcher.IsLocalOpaque(handle)
                     || !results.TryGetValue((int)handle, out var result)
                     || result.Owner.Dispatcher != callbacks
                 )

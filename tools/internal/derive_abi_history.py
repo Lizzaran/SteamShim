@@ -368,6 +368,25 @@ def profile_key(method):
     )
 
 
+def method_layout_identity(method):
+    """Normalize a declaration to its ABI identity for layout history.
+
+    Const qualifiers, parameter names, default arguments and documentation
+    macros do not change the vtable ABI. ``signature_identity`` removes them
+    while still distinguishing overloads by their C++ types. Unclassified
+    declarations fall back to their textual form so parser upgrades remain
+    visible instead of being mistaken for an append.
+    """
+    try:
+        return steam_abi.signature_identity(method["signature"], method["name"])
+    except (KeyError, ValueError):
+        return (
+            method.get("name"),
+            method.get("parseError"),
+            method.get("signature"),
+        )
+
+
 def profile_from_catalog(method):
     returns, arguments, hidden = steam_abi.parse(method)
     return (returns, tuple(arguments), bool(hidden))
@@ -654,6 +673,7 @@ def main(argv=None):
     sources = []
     interfaces = {}
     snapshot_results = {}
+    last_seen_identities = {}
     for label, directory, header_names, commit, one_off in snapshots:
         if not directory.is_dir():
             raise steam_sources.SourceError(
@@ -675,6 +695,10 @@ def main(argv=None):
         sources.append(source)
         for interface_id, entry in result["interfaces"].items():
             family = entry["family"]
+            key = (family, interface_id)
+            current_identity = [
+                method_layout_identity(method) for method in entry["methods"]
+            ]
             existing = interfaces.setdefault(family, {}).get(interface_id)
             if existing is None:
                 interfaces[family][interface_id] = {
@@ -685,11 +709,23 @@ def main(argv=None):
                 existing["evidence"].append(label)
                 previous = existing["methods"]
                 current = entry["methods"]
+                previous_identity = [
+                    method_layout_identity(method) for method in previous
+                ]
                 if current == previous:
-                    continue
-                if len(current) > len(previous) and current[: len(previous)] == previous:
-                    additions = current[len(previous) :]
-                    existing["methods"].extend(additions)
+                    pass
+                elif current_identity == previous_identity:
+                    # Adopt ABI-neutral declaration updates ( annotations,
+                    # const, parameter names or defaults ). Later snapshots
+                    # then compare against the refreshed declaration.
+                    existing["methods"] = current
+                elif (
+                    len(current_identity) > len(previous_identity)
+                    and current_identity[: len(previous_identity)]
+                    == previous_identity
+                ):
+                    additions = current[len(previous_identity) :]
+                    existing["methods"] = current
                     existing.setdefault("revisions", []).append(
                         {
                             "label": label,
@@ -697,9 +733,15 @@ def main(argv=None):
                         }
                     )
                 else:
-                    warnings.append(
-                        f"{label}: {interface_id} methods changed other than by appending"
-                    )
+                    # Keep the first observed layout as the history record,
+                    # but report each genuinely new non-append layout only
+                    # once. Identical later snapshots used to repeat the same
+                    # warning for every SDK revision.
+                    if last_seen_identities.get(key) != current_identity:
+                        warnings.append(
+                            f"{label}: {interface_id} methods changed other than by appending"
+                        )
+            last_seen_identities[key] = current_identity
 
     layout_type_names = {
         name

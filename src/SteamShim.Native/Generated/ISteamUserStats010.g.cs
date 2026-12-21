@@ -857,90 +857,11 @@ public static unsafe partial class Native
         }
     }
 
-    // bool InstallPS3Trophies(); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
-    private static byte ISteamUserStats010_InstallPS3Trophies(nint self)
-    {
-        TraceCall("ISteamUserStats010_InstallPS3Trophies");
-        try
-        {
-            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethodMapped(self, 41))(
-                GetOriginalInterface(self)
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return 0;
-        }
-    }
-
-    // uint64 GetTrophySpaceRequiredBeforeInstall(); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
-    private static ulong ISteamUserStats010_GetTrophySpaceRequiredBeforeInstall(nint self)
-    {
-        TraceCall("ISteamUserStats010_GetTrophySpaceRequiredBeforeInstall");
-        try
-        {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong>)GetOriginalMethodMapped(self, 42))(
-                GetOriginalInterface(self)
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return 0;
-        }
-    }
-
-    // bool SetUserStatsData(const void *pvData, uint32 cubData); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
-    private static byte ISteamUserStats010_SetUserStatsData(nint self, nint pvData, uint cubData)
-    {
-        TraceCall("ISteamUserStats010_SetUserStatsData");
-        try
-        {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, uint, byte>)GetOriginalMethodMapped(self, 43))(
-                GetOriginalInterface(self),
-                pvData,
-                cubData
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return 0;
-        }
-    }
-
-    // bool GetUserStatsData(void *pvData, uint32 cubData, uint32 *pcubWritten); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
-    private static byte ISteamUserStats010_GetUserStatsData(
-        nint self,
-        nint pvData,
-        uint cubData,
-        nint pcubWritten
-    )
-    {
-        TraceCall("ISteamUserStats010_GetUserStatsData");
-        try
-        {
-            return (
-                (delegate* unmanaged[Thiscall]<nint, nint, uint, nint, byte>)GetOriginalMethodMapped(self, 44)
-            )(GetOriginalInterface(self), pvData, cubData, pcubWritten);
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return 0;
-        }
-    }
-
     private static readonly nint Table_ISteamUserStats010 = Create_ISteamUserStats010();
 
     private static nint Create_ISteamUserStats010()
     {
-        var table = (nint*)NativeMemory.Alloc((nuint)(45 * sizeof(nint)));
+        var table = (nint*)NativeMemory.Alloc((nuint)(41 * sizeof(nint)));
         table[0] = GetLegacyForwardingThunk(0);
         table[1] = (nint)
             (delegate* unmanaged[Thiscall]<nint, nint, nint, byte>)&ISteamUserStats010_GetStatFloat;
@@ -1029,10 +950,6 @@ public static unsafe partial class Native
         table[40] = (nint)
             (delegate* unmanaged[Thiscall]<nint, nint, nint, uint, int>)
                 &ISteamUserStats010_GetGlobalStatHistoryInt64;
-        table[41] = GetLegacyForwardingThunk(41);
-        table[42] = GetLegacyForwardingThunk(42);
-        table[43] = GetLegacyForwardingThunk(43);
-        table[44] = GetLegacyForwardingThunk(44);
         return (nint)table;
     }
 }
@@ -1891,90 +1808,11 @@ public static unsafe partial class Native
         }
     }
 
-    // bool InstallPS3Trophies(); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static byte ISteamUserStats010_InstallPS3Trophies(nint self)
-    {
-        TraceCall("ISteamUserStats010_InstallPS3Trophies");
-        try
-        {
-            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethodMapped(self, 41))(
-                GetOriginalInterface(self)
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return 0;
-        }
-    }
-
-    // uint64 GetTrophySpaceRequiredBeforeInstall(); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static ulong ISteamUserStats010_GetTrophySpaceRequiredBeforeInstall(nint self)
-    {
-        TraceCall("ISteamUserStats010_GetTrophySpaceRequiredBeforeInstall");
-        try
-        {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong>)GetOriginalMethodMapped(self, 42))(
-                GetOriginalInterface(self)
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return 0;
-        }
-    }
-
-    // bool SetUserStatsData(const void *pvData, uint32 cubData); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static byte ISteamUserStats010_SetUserStatsData(nint self, nint pvData, uint cubData)
-    {
-        TraceCall("ISteamUserStats010_SetUserStatsData");
-        try
-        {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, uint, byte>)GetOriginalMethodMapped(self, 43))(
-                GetOriginalInterface(self),
-                pvData,
-                cubData
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return 0;
-        }
-    }
-
-    // bool GetUserStatsData(void *pvData, uint32 cubData, uint32 *pcubWritten); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static byte ISteamUserStats010_GetUserStatsData(
-        nint self,
-        nint pvData,
-        uint cubData,
-        nint pcubWritten
-    )
-    {
-        TraceCall("ISteamUserStats010_GetUserStatsData");
-        try
-        {
-            return (
-                (delegate* unmanaged[Cdecl]<nint, nint, uint, nint, byte>)GetOriginalMethodMapped(self, 44)
-            )(GetOriginalInterface(self), pvData, cubData, pcubWritten);
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return 0;
-        }
-    }
-
     private static readonly nint Table_ISteamUserStats010 = Create_ISteamUserStats010();
 
     private static nint Create_ISteamUserStats010()
     {
-        var table = (nint*)NativeMemory.Alloc((nuint)(45 * sizeof(nint)));
+        var table = (nint*)NativeMemory.Alloc((nuint)(41 * sizeof(nint)));
         table[0] = GetLegacyForwardingThunk(0);
         table[1] = (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint, byte>)&ISteamUserStats010_GetStatFloat;
         table[2] = (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint, byte>)&ISteamUserStats010_GetStatInt32;
@@ -2054,10 +1892,6 @@ public static unsafe partial class Native
         table[40] = (nint)
             (delegate* unmanaged[Cdecl]<nint, nint, nint, uint, int>)
                 &ISteamUserStats010_GetGlobalStatHistoryInt64;
-        table[41] = GetLegacyForwardingThunk(41);
-        table[42] = GetLegacyForwardingThunk(42);
-        table[43] = GetLegacyForwardingThunk(43);
-        table[44] = GetLegacyForwardingThunk(44);
         return (nint)table;
     }
 }

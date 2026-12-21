@@ -3930,7 +3930,7 @@
     "method": "GetAPICallFailureReason",
     "signature": "ESteamAPICallFailure GetAPICallFailureReason( SteamAPICall_t hSteamAPICall )",
     "rva": "0x56be0",
-    "classification": "direct_forwarder"
+    "classification": "custom_or_adapted"
   },
   {
     "interface": "ISteamUtils011",

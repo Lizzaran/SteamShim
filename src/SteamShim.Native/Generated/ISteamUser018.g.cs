@@ -604,94 +604,11 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Thiscall]<nint, nint, int, n
         }
     }
 
-    // void LogOn(bool bInteractive); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
-    private static void ISteamUser018_LogOn(nint self, byte interactive)
-    {
-        TraceCall("ISteamUser018_LogOn");
-        try
-        {
-            ((delegate* unmanaged[Thiscall]<nint, byte, void>)GetOriginalMethodMapped(self, 25))(
-                GetOriginalInterface(self),
-                interactive
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return;
-        }
-    }
-
-    // void LogOnAndLinkSteamAccountToPSN(bool bInteractive, const char *pchUserName, const char *pchPassword); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
-    private static void ISteamUser018_LogOnAndLinkSteamAccountToPSN(
-        nint self,
-        byte interactive,
-        nint userName,
-        nint password
-    )
-    {
-        TraceCall("ISteamUser018_LogOnAndLinkSteamAccountToPSN");
-        try
-        {
-            ((delegate* unmanaged[Thiscall]<nint, byte, nint, nint, void>)GetOriginalMethodMapped(self, 26))(
-                GetOriginalInterface(self),
-                interactive,
-                userName,
-                password
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return;
-        }
-    }
-
-    // void LogOnAndCreateNewSteamAccountIfNeeded(bool bInteractive); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
-    private static void ISteamUser018_LogOnAndCreateNewSteamAccountIfNeeded(nint self, byte interactive)
-    {
-        TraceCall("ISteamUser018_LogOnAndCreateNewSteamAccountIfNeeded");
-        try
-        {
-            ((delegate* unmanaged[Thiscall]<nint, byte, void>)GetOriginalMethodMapped(self, 27))(
-                GetOriginalInterface(self),
-                interactive
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return;
-        }
-    }
-
-    // CSteamID GetConsoleSteamID(); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
-    private static nint ISteamUser018_GetConsoleSteamID(nint self, nint resultBuffer)
-    {
-        TraceCall("ISteamUser018_GetConsoleSteamID");
-        try
-        {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, nint>)GetOriginalMethodMapped(self, 28))(
-                GetOriginalInterface(self),
-                resultBuffer
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return 0;
-        }
-    }
-
     private static readonly nint Table_ISteamUser018 = Create_ISteamUser018();
 
     private static nint Create_ISteamUser018()
     {
-        var table = (nint*)NativeMemory.Alloc((nuint)(29 * sizeof(nint)));
+        var table = (nint*)NativeMemory.Alloc((nuint)(25 * sizeof(nint)));
         table[0] = GetLegacyForwardingThunk(0);
         table[1] = (nint)(delegate* unmanaged[Thiscall]<nint, byte>)&ISteamUser018_BLoggedOn;
         table[2] = (nint)(delegate* unmanaged[Thiscall]<nint, nint, nint>)&ISteamUser018_GetSteamID;
@@ -721,10 +638,6 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Thiscall]<nint, nint, int, n
         table[22] = GetLegacyForwardingThunk(22);
         table[23] = GetLegacyForwardingThunk(23);
         table[24] = GetLegacyForwardingThunk(24);
-        table[25] = GetLegacyForwardingThunk(25);
-        table[26] = GetLegacyForwardingThunk(26);
-        table[27] = GetLegacyForwardingThunk(27);
-        table[28] = GetLegacyForwardingThunk(28);
         return (nint)table;
     }
 }
@@ -1335,94 +1248,11 @@ public static unsafe partial class Native
         }
     }
 
-    // void LogOn(bool bInteractive); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static void ISteamUser018_LogOn(nint self, byte interactive)
-    {
-        TraceCall("ISteamUser018_LogOn");
-        try
-        {
-            ((delegate* unmanaged[Cdecl]<nint, byte, void>)GetOriginalMethodMapped(self, 25))(
-                GetOriginalInterface(self),
-                interactive
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return;
-        }
-    }
-
-    // void LogOnAndLinkSteamAccountToPSN(bool bInteractive, const char *pchUserName, const char *pchPassword); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static void ISteamUser018_LogOnAndLinkSteamAccountToPSN(
-        nint self,
-        byte interactive,
-        nint userName,
-        nint password
-    )
-    {
-        TraceCall("ISteamUser018_LogOnAndLinkSteamAccountToPSN");
-        try
-        {
-            ((delegate* unmanaged[Cdecl]<nint, byte, nint, nint, void>)GetOriginalMethodMapped(self, 26))(
-                GetOriginalInterface(self),
-                interactive,
-                userName,
-                password
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return;
-        }
-    }
-
-    // void LogOnAndCreateNewSteamAccountIfNeeded(bool bInteractive); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static void ISteamUser018_LogOnAndCreateNewSteamAccountIfNeeded(nint self, byte interactive)
-    {
-        TraceCall("ISteamUser018_LogOnAndCreateNewSteamAccountIfNeeded");
-        try
-        {
-            ((delegate* unmanaged[Cdecl]<nint, byte, void>)GetOriginalMethodMapped(self, 27))(
-                GetOriginalInterface(self),
-                interactive
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return;
-        }
-    }
-
-    // CSteamID GetConsoleSteamID(); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static nint ISteamUser018_GetConsoleSteamID(nint self, nint resultBuffer)
-    {
-        TraceCall("ISteamUser018_GetConsoleSteamID");
-        try
-        {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, nint>)GetOriginalMethodMapped(self, 28))(
-                GetOriginalInterface(self),
-                resultBuffer
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return 0;
-        }
-    }
-
     private static readonly nint Table_ISteamUser018 = Create_ISteamUser018();
 
     private static nint Create_ISteamUser018()
     {
-        var table = (nint*)NativeMemory.Alloc((nuint)(29 * sizeof(nint)));
+        var table = (nint*)NativeMemory.Alloc((nuint)(25 * sizeof(nint)));
         table[0] = GetLegacyForwardingThunk(0);
         table[1] = (nint)(delegate* unmanaged[Cdecl]<nint, byte>)&ISteamUser018_BLoggedOn;
         table[2] = (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint>)&ISteamUser018_GetSteamID;
@@ -1452,10 +1282,6 @@ public static unsafe partial class Native
         table[22] = GetLegacyForwardingThunk(22);
         table[23] = GetLegacyForwardingThunk(23);
         table[24] = GetLegacyForwardingThunk(24);
-        table[25] = GetLegacyForwardingThunk(25);
-        table[26] = GetLegacyForwardingThunk(26);
-        table[27] = GetLegacyForwardingThunk(27);
-        table[28] = GetLegacyForwardingThunk(28);
         return (nint)table;
     }
 }

@@ -7,7 +7,11 @@ partial class Program
         var dispatcher = new CallbackDispatcher();
         var handle = dispatcher.Complete(99, new byte[] { 1, 2 });
         Check(
-            handle == 1337 && dispatcher.IsCompleted(handle, out var failed) && !failed,
+            handle == CallbackDispatcher.FirstCallHandle
+                && dispatcher.IsLocalCall(handle)
+                && !dispatcher.IsLocalCall(CallbackDispatcher.FirstOpaqueHandle)
+                && dispatcher.IsCompleted(handle, out var failed)
+                && !failed,
             "local handle and completion"
         );
         Check(
@@ -33,7 +37,7 @@ partial class Program
             "callback events follow publication order"
         );
         var bounded = new CallbackDispatcher();
-        for (ulong i = CallbackDispatcher.FirstHandle; i <= CallbackDispatcher.LastHandle; i++)
+        for (ulong i = CallbackDispatcher.FirstCallHandle; i <= CallbackDispatcher.LastCallHandle; i++)
         {
             bounded.Complete(1, []);
         }
@@ -44,15 +48,33 @@ partial class Program
         );
 
         // Exercise both public release modes on an otherwise full pool.
-        var recycled = CallbackDispatcher.FirstHandle + 1;
+        var recycled = CallbackDispatcher.FirstCallHandle + 1;
         bounded.Forget(recycled);
-        var reserved = bounded.AllocateOpaque();
-        Check(reserved == recycled, "Forget releases reserved opaque handles");
-        bounded.Forget(reserved);
         Check(bounded.Complete(1, [7]) == recycled, "Forget releases a completed handle for reuse");
         ExpectException<InvalidOperationException>(
             () => bounded.Complete(1, []),
             "exhaustion returns after recycling one slot"
         );
+
+        var reserved = bounded.AllocateOpaque();
+        Check(
+            reserved == CallbackDispatcher.FirstOpaqueHandle && CallbackDispatcher.IsLocalOpaque(reserved),
+            "opaque handles use their own compact space while the call space is full"
+        );
+
+        var opaque = new CallbackDispatcher();
+        var firstOpaque = opaque.AllocateOpaque();
+        for (
+            ulong i = CallbackDispatcher.FirstOpaqueHandle + 1;
+            i <= CallbackDispatcher.LastOpaqueHandle;
+            i++
+        )
+            opaque.AllocateOpaque();
+        ExpectException<InvalidOperationException>(
+            () => opaque.AllocateOpaque(),
+            "opaque handles exhaust independently of the call handle space"
+        );
+        opaque.Forget(firstOpaque);
+        Check(opaque.AllocateOpaque() == firstOpaque, "Forget releases unowned reserved opaque handles");
     }
 }

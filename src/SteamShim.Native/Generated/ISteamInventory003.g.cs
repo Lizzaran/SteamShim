@@ -74,7 +74,14 @@ public static unsafe partial class Native
             {
                 var inventory = GetInterfaceContext(self).Inventory;
                 var callbacks = Runtime.Callbacks;
-                return 0;
+                return InventoryGetResultItemProperty(
+                    inventory,
+                    resultHandle,
+                    unItemIndex,
+                    propertyName,
+                    valueBuffer,
+                    valueBufferSizeOut
+                );
             }
         }
         catch (Exception error)
@@ -120,7 +127,7 @@ public static unsafe partial class Native
             {
                 var inventory = GetInterfaceContext(self).Inventory;
                 var callbacks = Runtime.Callbacks;
-                return InventoryHasResult(inventory, resultHandle);
+                return InventoryCheckResultSteamID(inventory, resultHandle, steamIDExpected);
             }
         }
         catch (Exception error)
@@ -673,6 +680,9 @@ public static unsafe partial class Native
             {
                 var inventory = GetInterfaceContext(self).Inventory;
                 var callbacks = Runtime.Callbacks;
+                if (itemDefIDsArraySize == 0)
+                    return 0;
+                *(uint*)itemDefIDsArraySize = 0;
                 return 1;
             }
         }
@@ -1177,7 +1187,14 @@ public static unsafe partial class Native
             {
                 var inventory = GetInterfaceContext(self).Inventory;
                 var callbacks = Runtime.Callbacks;
-                return 0;
+                return InventoryGetResultItemProperty(
+                    inventory,
+                    resultHandle,
+                    unItemIndex,
+                    propertyName,
+                    valueBuffer,
+                    valueBufferSizeOut
+                );
             }
         }
         catch (Exception error)
@@ -1223,7 +1240,7 @@ public static unsafe partial class Native
             {
                 var inventory = GetInterfaceContext(self).Inventory;
                 var callbacks = Runtime.Callbacks;
-                return InventoryHasResult(inventory, resultHandle);
+                return InventoryCheckResultSteamID(inventory, resultHandle, steamIDExpected);
             }
         }
         catch (Exception error)
@@ -1776,6 +1793,9 @@ public static unsafe partial class Native
             {
                 var inventory = GetInterfaceContext(self).Inventory;
                 var callbacks = Runtime.Callbacks;
+                if (itemDefIDsArraySize == 0)
+                    return 0;
+                *(uint*)itemDefIDsArraySize = 0;
                 return 1;
             }
         }

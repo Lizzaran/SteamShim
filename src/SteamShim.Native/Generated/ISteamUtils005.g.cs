@@ -217,7 +217,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils005_IsAPICallCompleted");
         try
         {
-            if (CallbackDispatcher.IsLocal(hSteamAPICall))
+            if (Runtime.Callbacks.IsLocalCall(hSteamAPICall))
             {
                 if (pbFailed == 0)
                     return 0;
@@ -237,13 +237,15 @@ public static unsafe partial class Native
         }
     }
 
-    // ESteamAPICallFailure GetAPICallFailureReason(SteamAPICall_t hSteamAPICall); RVA imported; direct_forward
+    // ESteamAPICallFailure GetAPICallFailureReason(SteamAPICall_t hSteamAPICall); RVA imported; adapted_forward
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
     private static int ISteamUtils005_GetAPICallFailureReason(nint self, ulong hSteamAPICall)
     {
         TraceCall("ISteamUtils005_GetAPICallFailureReason");
         try
         {
+            if (Runtime.Callbacks.TryGetCallFailureReason(hSteamAPICall, out var reason))
+                return reason;
             return ((delegate* unmanaged[Thiscall]<nint, ulong, int>)GetOriginalMethodMapped(self, 12))(
                 GetOriginalInterface(self),
                 hSteamAPICall
@@ -270,7 +272,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils005_GetAPICallResult");
         try
         {
-            if (CallbackDispatcher.IsLocal(hSteamAPICall))
+            if (Runtime.Callbacks.IsLocalCall(hSteamAPICall))
             {
                 if (cubCallback < 0 || callback == 0 || pbFailed == 0)
                     return 0;
@@ -412,88 +414,6 @@ public static unsafe partial class Native
         }
     }
 
-    // void PostPS3SysutilCallback(uint64_t status, uint64_t param, void* userdata); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
-    private static void ISteamUtils005_PostPS3SysutilCallback(
-        nint self,
-        ulong status,
-        ulong param,
-        nint userdata
-    )
-    {
-        TraceCall("ISteamUtils005_PostPS3SysutilCallback");
-        try
-        {
-            (
-                (delegate* unmanaged[Thiscall]<nint, ulong, ulong, nint, void>)GetOriginalMethodMapped(
-                    self,
-                    20
-                )
-            )(GetOriginalInterface(self), status, param, userdata);
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return;
-        }
-    }
-
-    // bool BIsReadyToShutdown(); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
-    private static byte ISteamUtils005_BIsReadyToShutdown(nint self)
-    {
-        TraceCall("ISteamUtils005_BIsReadyToShutdown");
-        try
-        {
-            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethodMapped(self, 21))(
-                GetOriginalInterface(self)
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return 0;
-        }
-    }
-
-    // bool BIsPSNOnline(); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
-    private static byte ISteamUtils005_BIsPSNOnline(nint self)
-    {
-        TraceCall("ISteamUtils005_BIsPSNOnline");
-        try
-        {
-            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethodMapped(self, 22))(
-                GetOriginalInterface(self)
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return 0;
-        }
-    }
-
-    // void SetPSNGameBootInviteStrings(const char *pchSubject, const char *pchBody); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
-    private static void ISteamUtils005_SetPSNGameBootInviteStrings(nint self, nint subject, nint body)
-    {
-        TraceCall("ISteamUtils005_SetPSNGameBootInviteStrings");
-        try
-        {
-            ((delegate* unmanaged[Thiscall]<nint, nint, nint, void>)GetOriginalMethodMapped(self, 23))(
-                GetOriginalInterface(self),
-                subject,
-                body
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return;
-        }
-    }
-
     // bool ShowGamepadTextInput(EGamepadTextInputMode eInputMode, EGamepadTextInputLineMode eLineInputMode, const char *pchDescription, uint32 unCharMax); RVA imported; direct_forward
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
     private static byte ISteamUtils005_ShowGamepadTextInput(
@@ -510,7 +430,7 @@ public static unsafe partial class Native
             return (
                 (delegate* unmanaged[Thiscall]<nint, int, int, nint, uint, byte>)GetOriginalMethodMapped(
                     self,
-                    24
+                    20
                 )
             )(GetOriginalInterface(self), inputMode, lineInputMode, description, unCharMax);
         }
@@ -528,7 +448,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils005_GetEnteredGamepadTextLength");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, uint>)GetOriginalMethodMapped(self, 25))(
+            return ((delegate* unmanaged[Thiscall]<nint, uint>)GetOriginalMethodMapped(self, 21))(
                 GetOriginalInterface(self)
             );
         }
@@ -546,7 +466,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils005_GetEnteredGamepadTextInput");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, uint, byte>)GetOriginalMethodMapped(self, 26))(
+            return ((delegate* unmanaged[Thiscall]<nint, nint, uint, byte>)GetOriginalMethodMapped(self, 22))(
                 GetOriginalInterface(self),
                 text,
                 cchText
@@ -563,7 +483,7 @@ public static unsafe partial class Native
 
     private static nint Create_ISteamUtils005()
     {
-        var table = (nint*)NativeMemory.Alloc((nuint)(27 * sizeof(nint)));
+        var table = (nint*)NativeMemory.Alloc((nuint)(23 * sizeof(nint)));
         table[0] = GetLegacyForwardingThunk(0);
         table[1] = GetLegacyForwardingThunk(1);
         table[2] = GetLegacyForwardingThunk(2);
@@ -577,7 +497,8 @@ public static unsafe partial class Native
         table[10] = GetLegacyForwardingThunk(10);
         table[11] = (nint)
             (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)&ISteamUtils005_IsAPICallCompleted;
-        table[12] = GetLegacyForwardingThunk(12);
+        table[12] = (nint)
+            (delegate* unmanaged[Thiscall]<nint, ulong, int>)&ISteamUtils005_GetAPICallFailureReason;
         table[13] = (nint)
             (delegate* unmanaged[Thiscall]<nint, ulong, nint, int, int, nint, byte>)
                 &ISteamUtils005_GetAPICallResult;
@@ -590,10 +511,6 @@ public static unsafe partial class Native
         table[20] = GetLegacyForwardingThunk(20);
         table[21] = GetLegacyForwardingThunk(21);
         table[22] = GetLegacyForwardingThunk(22);
-        table[23] = GetLegacyForwardingThunk(23);
-        table[24] = GetLegacyForwardingThunk(24);
-        table[25] = GetLegacyForwardingThunk(25);
-        table[26] = GetLegacyForwardingThunk(26);
         return (nint)table;
     }
 }
@@ -819,7 +736,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils005_IsAPICallCompleted");
         try
         {
-            if (CallbackDispatcher.IsLocal(hSteamAPICall))
+            if (Runtime.Callbacks.IsLocalCall(hSteamAPICall))
             {
                 if (pbFailed == 0)
                     return 0;
@@ -841,13 +758,15 @@ public static unsafe partial class Native
         }
     }
 
-    // ESteamAPICallFailure GetAPICallFailureReason(SteamAPICall_t hSteamAPICall); RVA imported; direct_forward
+    // ESteamAPICallFailure GetAPICallFailureReason(SteamAPICall_t hSteamAPICall); RVA imported; adapted_forward
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static int ISteamUtils005_GetAPICallFailureReason(nint self, ulong hSteamAPICall)
     {
         TraceCall("ISteamUtils005_GetAPICallFailureReason");
         try
         {
+            if (Runtime.Callbacks.TryGetCallFailureReason(hSteamAPICall, out var reason))
+                return reason;
             return ((delegate* unmanaged[Cdecl]<nint, ulong, int>)GetOriginalMethodMapped(self, 12))(
                 GetOriginalInterface(self),
                 hSteamAPICall
@@ -874,7 +793,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils005_GetAPICallResult");
         try
         {
-            if (CallbackDispatcher.IsLocal(hSteamAPICall))
+            if (Runtime.Callbacks.IsLocalCall(hSteamAPICall))
             {
                 if (cubCallback < 0 || callback == 0 || pbFailed == 0)
                     return 0;
@@ -1012,88 +931,6 @@ public static unsafe partial class Native
         }
     }
 
-    // void PostPS3SysutilCallback(uint64_t status, uint64_t param, void* userdata); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static void ISteamUtils005_PostPS3SysutilCallback(
-        nint self,
-        ulong status,
-        ulong param,
-        nint userdata
-    )
-    {
-        TraceCall("ISteamUtils005_PostPS3SysutilCallback");
-        try
-        {
-            ((delegate* unmanaged[Cdecl]<nint, ulong, ulong, nint, void>)GetOriginalMethodMapped(self, 20))(
-                GetOriginalInterface(self),
-                status,
-                param,
-                userdata
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return;
-        }
-    }
-
-    // bool BIsReadyToShutdown(); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static byte ISteamUtils005_BIsReadyToShutdown(nint self)
-    {
-        TraceCall("ISteamUtils005_BIsReadyToShutdown");
-        try
-        {
-            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethodMapped(self, 21))(
-                GetOriginalInterface(self)
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return 0;
-        }
-    }
-
-    // bool BIsPSNOnline(); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static byte ISteamUtils005_BIsPSNOnline(nint self)
-    {
-        TraceCall("ISteamUtils005_BIsPSNOnline");
-        try
-        {
-            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethodMapped(self, 22))(
-                GetOriginalInterface(self)
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return 0;
-        }
-    }
-
-    // void SetPSNGameBootInviteStrings(const char *pchSubject, const char *pchBody); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static void ISteamUtils005_SetPSNGameBootInviteStrings(nint self, nint subject, nint body)
-    {
-        TraceCall("ISteamUtils005_SetPSNGameBootInviteStrings");
-        try
-        {
-            ((delegate* unmanaged[Cdecl]<nint, nint, nint, void>)GetOriginalMethodMapped(self, 23))(
-                GetOriginalInterface(self),
-                subject,
-                body
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return;
-        }
-    }
-
     // bool ShowGamepadTextInput(EGamepadTextInputMode eInputMode, EGamepadTextInputLineMode eLineInputMode, const char *pchDescription, uint32 unCharMax); RVA imported; direct_forward
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static byte ISteamUtils005_ShowGamepadTextInput(
@@ -1110,7 +947,7 @@ public static unsafe partial class Native
             return (
                 (delegate* unmanaged[Cdecl]<nint, int, int, nint, uint, byte>)GetOriginalMethodMapped(
                     self,
-                    24
+                    20
                 )
             )(GetOriginalInterface(self), inputMode, lineInputMode, description, unCharMax);
         }
@@ -1128,7 +965,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils005_GetEnteredGamepadTextLength");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, uint>)GetOriginalMethodMapped(self, 25))(
+            return ((delegate* unmanaged[Cdecl]<nint, uint>)GetOriginalMethodMapped(self, 21))(
                 GetOriginalInterface(self)
             );
         }
@@ -1146,7 +983,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils005_GetEnteredGamepadTextInput");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, uint, byte>)GetOriginalMethodMapped(self, 26))(
+            return ((delegate* unmanaged[Cdecl]<nint, nint, uint, byte>)GetOriginalMethodMapped(self, 22))(
                 GetOriginalInterface(self),
                 text,
                 cchText
@@ -1163,7 +1000,7 @@ public static unsafe partial class Native
 
     private static nint Create_ISteamUtils005()
     {
-        var table = (nint*)NativeMemory.Alloc((nuint)(27 * sizeof(nint)));
+        var table = (nint*)NativeMemory.Alloc((nuint)(23 * sizeof(nint)));
         table[0] = GetLegacyForwardingThunk(0);
         table[1] = GetLegacyForwardingThunk(1);
         table[2] = GetLegacyForwardingThunk(2);
@@ -1177,7 +1014,8 @@ public static unsafe partial class Native
         table[10] = GetLegacyForwardingThunk(10);
         table[11] = (nint)
             (delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)&ISteamUtils005_IsAPICallCompleted;
-        table[12] = GetLegacyForwardingThunk(12);
+        table[12] = (nint)
+            (delegate* unmanaged[Cdecl]<nint, ulong, int>)&ISteamUtils005_GetAPICallFailureReason;
         table[13] = (nint)
             (delegate* unmanaged[Cdecl]<nint, ulong, nint, int, int, nint, byte>)
                 &ISteamUtils005_GetAPICallResult;
@@ -1190,10 +1028,6 @@ public static unsafe partial class Native
         table[20] = GetLegacyForwardingThunk(20);
         table[21] = GetLegacyForwardingThunk(21);
         table[22] = GetLegacyForwardingThunk(22);
-        table[23] = GetLegacyForwardingThunk(23);
-        table[24] = GetLegacyForwardingThunk(24);
-        table[25] = GetLegacyForwardingThunk(25);
-        table[26] = GetLegacyForwardingThunk(26);
         return (nint)table;
     }
 }

@@ -530,116 +530,6 @@ public static unsafe partial class Native
         }
     }
 
-    // void GetFileListFromServer(); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
-    private static void ISteamRemoteStorage012_GetFileListFromServer(nint self)
-    {
-        TraceCall("ISteamRemoteStorage012_GetFileListFromServer");
-        try
-        {
-            ((delegate* unmanaged[Thiscall]<nint, void>)GetOriginalMethodMapped(self, 27))(
-                GetOriginalInterface(self)
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return;
-        }
-    }
-
-    // bool FileFetch(const char *pchFile); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
-    private static byte ISteamRemoteStorage012_FileFetch(nint self, nint file)
-    {
-        TraceCall("ISteamRemoteStorage012_FileFetch");
-        try
-        {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, byte>)GetOriginalMethodMapped(self, 28))(
-                GetOriginalInterface(self),
-                file
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return 0;
-        }
-    }
-
-    // bool FilePersist(const char *pchFile); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
-    private static byte ISteamRemoteStorage012_FilePersist(nint self, nint file)
-    {
-        TraceCall("ISteamRemoteStorage012_FilePersist");
-        try
-        {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, byte>)GetOriginalMethodMapped(self, 29))(
-                GetOriginalInterface(self),
-                file
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return 0;
-        }
-    }
-
-    // bool SynchronizeToClient(); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
-    private static byte ISteamRemoteStorage012_SynchronizeToClient(nint self)
-    {
-        TraceCall("ISteamRemoteStorage012_SynchronizeToClient");
-        try
-        {
-            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethodMapped(self, 30))(
-                GetOriginalInterface(self)
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return 0;
-        }
-    }
-
-    // bool SynchronizeToServer(); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
-    private static byte ISteamRemoteStorage012_SynchronizeToServer(nint self)
-    {
-        TraceCall("ISteamRemoteStorage012_SynchronizeToServer");
-        try
-        {
-            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethodMapped(self, 31))(
-                GetOriginalInterface(self)
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return 0;
-        }
-    }
-
-    // bool ResetFileRequestState(); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
-    private static byte ISteamRemoteStorage012_ResetFileRequestState(nint self)
-    {
-        TraceCall("ISteamRemoteStorage012_ResetFileRequestState");
-        try
-        {
-            return ((delegate* unmanaged[Thiscall]<nint, byte>)GetOriginalMethodMapped(self, 32))(
-                GetOriginalInterface(self)
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return 0;
-        }
-    }
-
     // SteamAPICall_t PublishWorkshopFile(const char *pchFile, const char *pchPreviewFile, AppId_t nConsumerAppId, const char *pchTitle, const char *pchDescription, ERemoteStoragePublishedFileVisibility eVisibility, SteamParamStringArray_t *pTags, EWorkshopFileType eWorkshopFileType); RVA imported; direct_forward
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
     private static ulong ISteamRemoteStorage012_PublishWorkshopFile(
@@ -668,7 +558,7 @@ public static unsafe partial class Native
                     int,
                     nint,
                     int,
-                    ulong>)GetOriginalMethodMapped(self, 33)
+                    ulong>)GetOriginalMethodMapped(self, 27)
             )(
                 GetOriginalInterface(self),
                 file,
@@ -698,7 +588,7 @@ public static unsafe partial class Native
         TraceCall("ISteamRemoteStorage012_CreatePublishedFileUpdateRequest");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 34))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 28))(
                 GetOriginalInterface(self),
                 unPublishedFileId
             );
@@ -722,7 +612,7 @@ public static unsafe partial class Native
         try
         {
             return (
-                (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 35)
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 29)
             )(GetOriginalInterface(self), updateHandle, file);
         }
         catch (Exception error)
@@ -744,7 +634,7 @@ public static unsafe partial class Native
         try
         {
             return (
-                (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 36)
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 30)
             )(GetOriginalInterface(self), updateHandle, previewFile);
         }
         catch (Exception error)
@@ -766,7 +656,7 @@ public static unsafe partial class Native
         try
         {
             return (
-                (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 37)
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 31)
             )(GetOriginalInterface(self), updateHandle, title);
         }
         catch (Exception error)
@@ -788,7 +678,7 @@ public static unsafe partial class Native
         try
         {
             return (
-                (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 38)
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 32)
             )(GetOriginalInterface(self), updateHandle, description);
         }
         catch (Exception error)
@@ -809,7 +699,7 @@ public static unsafe partial class Native
         TraceCall("ISteamRemoteStorage012_UpdatePublishedFileVisibility");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, int, byte>)GetOriginalMethodMapped(self, 39))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, int, byte>)GetOriginalMethodMapped(self, 33))(
                 GetOriginalInterface(self),
                 updateHandle,
                 visibility
@@ -834,7 +724,7 @@ public static unsafe partial class Native
         try
         {
             return (
-                (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 40)
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 34)
             )(GetOriginalInterface(self), updateHandle, tags);
         }
         catch (Exception error)
@@ -851,7 +741,7 @@ public static unsafe partial class Native
         TraceCall("ISteamRemoteStorage012_CommitPublishedFileUpdate");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 41))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 35))(
                 GetOriginalInterface(self),
                 updateHandle
             );
@@ -875,7 +765,7 @@ public static unsafe partial class Native
         try
         {
             return (
-                (delegate* unmanaged[Thiscall]<nint, ulong, uint, ulong>)GetOriginalMethodMapped(self, 42)
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, ulong>)GetOriginalMethodMapped(self, 36)
             )(GetOriginalInterface(self), unPublishedFileId, unMaxSecondsOld);
         }
         catch (Exception error)
@@ -892,7 +782,7 @@ public static unsafe partial class Native
         TraceCall("ISteamRemoteStorage012_DeletePublishedFile");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 43))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 37))(
                 GetOriginalInterface(self),
                 unPublishedFileId
             );
@@ -911,7 +801,7 @@ public static unsafe partial class Native
         TraceCall("ISteamRemoteStorage012_EnumerateUserPublishedFiles");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, uint, ulong>)GetOriginalMethodMapped(self, 44))(
+            return ((delegate* unmanaged[Thiscall]<nint, uint, ulong>)GetOriginalMethodMapped(self, 38))(
                 GetOriginalInterface(self),
                 unStartIndex
             );
@@ -930,7 +820,7 @@ public static unsafe partial class Native
         TraceCall("ISteamRemoteStorage012_SubscribePublishedFile");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 45))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 39))(
                 GetOriginalInterface(self),
                 unPublishedFileId
             );
@@ -949,7 +839,7 @@ public static unsafe partial class Native
         TraceCall("ISteamRemoteStorage012_EnumerateUserSubscribedFiles");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, uint, ulong>)GetOriginalMethodMapped(self, 46))(
+            return ((delegate* unmanaged[Thiscall]<nint, uint, ulong>)GetOriginalMethodMapped(self, 40))(
                 GetOriginalInterface(self),
                 unStartIndex
             );
@@ -968,7 +858,7 @@ public static unsafe partial class Native
         TraceCall("ISteamRemoteStorage012_UnsubscribePublishedFile");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 47))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 41))(
                 GetOriginalInterface(self),
                 unPublishedFileId
             );
@@ -992,7 +882,7 @@ public static unsafe partial class Native
         try
         {
             return (
-                (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 48)
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 42)
             )(GetOriginalInterface(self), updateHandle, changeDescription);
         }
         catch (Exception error)
@@ -1012,7 +902,7 @@ public static unsafe partial class Native
         TraceCall("ISteamRemoteStorage012_GetPublishedItemVoteDetails");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 49))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 43))(
                 GetOriginalInterface(self),
                 unPublishedFileId
             );
@@ -1036,7 +926,7 @@ public static unsafe partial class Native
         try
         {
             return (
-                (delegate* unmanaged[Thiscall]<nint, ulong, byte, ulong>)GetOriginalMethodMapped(self, 50)
+                (delegate* unmanaged[Thiscall]<nint, ulong, byte, ulong>)GetOriginalMethodMapped(self, 44)
             )(GetOriginalInterface(self), unPublishedFileId, voteUp);
         }
         catch (Exception error)
@@ -1056,7 +946,7 @@ public static unsafe partial class Native
         TraceCall("ISteamRemoteStorage012_GetUserPublishedItemVoteDetails");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 51))(
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 45))(
                 GetOriginalInterface(self),
                 unPublishedFileId
             );
@@ -1084,7 +974,7 @@ public static unsafe partial class Native
             return (
                 (delegate* unmanaged[Thiscall]<nint, ulong, uint, nint, nint, ulong>)GetOriginalMethodMapped(
                     self,
-                    52
+                    46
                 )
             )(GetOriginalInterface(self), steamId, unStartIndex, requiredTags, excludedTags);
         }
@@ -1125,7 +1015,7 @@ public static unsafe partial class Native
                     nint,
                     int,
                     nint,
-                    ulong>)GetOriginalMethodMapped(self, 53)
+                    ulong>)GetOriginalMethodMapped(self, 47)
             )(
                 GetOriginalInterface(self),
                 videoProvider,
@@ -1158,7 +1048,7 @@ public static unsafe partial class Native
         try
         {
             return (
-                (delegate* unmanaged[Thiscall]<nint, ulong, int, ulong>)GetOriginalMethodMapped(self, 54)
+                (delegate* unmanaged[Thiscall]<nint, ulong, int, ulong>)GetOriginalMethodMapped(self, 48)
             )(GetOriginalInterface(self), unPublishedFileId, action);
         }
         catch (Exception error)
@@ -1179,7 +1069,7 @@ public static unsafe partial class Native
         TraceCall("ISteamRemoteStorage012_EnumeratePublishedFilesByUserAction");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, int, uint, ulong>)GetOriginalMethodMapped(self, 55))(
+            return ((delegate* unmanaged[Thiscall]<nint, int, uint, ulong>)GetOriginalMethodMapped(self, 49))(
                 GetOriginalInterface(self),
                 action,
                 unStartIndex
@@ -1216,7 +1106,7 @@ public static unsafe partial class Native
                     uint,
                     nint,
                     nint,
-                    ulong>)GetOriginalMethodMapped(self, 56)
+                    ulong>)GetOriginalMethodMapped(self, 50)
             )(GetOriginalInterface(self), enumerationType, unStartIndex, unCount, unDays, tags, userTags);
         }
         catch (Exception error)
@@ -1241,7 +1131,7 @@ public static unsafe partial class Native
             return (
                 (delegate* unmanaged[Thiscall]<nint, ulong, nint, uint, ulong>)GetOriginalMethodMapped(
                     self,
-                    57
+                    51
                 )
             )(GetOriginalInterface(self), hContent, location, unPriority);
         }
@@ -1256,7 +1146,7 @@ public static unsafe partial class Native
 
     private static nint Create_ISteamRemoteStorage012()
     {
-        var table = (nint*)NativeMemory.Alloc((nuint)(58 * sizeof(nint)));
+        var table = (nint*)NativeMemory.Alloc((nuint)(52 * sizeof(nint)));
         table[0] = (nint)
             (delegate* unmanaged[Thiscall]<nint, nint, nint, int, byte>)&ISteamRemoteStorage012_FileWrite;
         table[1] = (nint)
@@ -1321,12 +1211,6 @@ public static unsafe partial class Native
         table[49] = GetLegacyForwardingThunk(49);
         table[50] = GetLegacyForwardingThunk(50);
         table[51] = GetLegacyForwardingThunk(51);
-        table[52] = GetLegacyForwardingThunk(52);
-        table[53] = GetLegacyForwardingThunk(53);
-        table[54] = GetLegacyForwardingThunk(54);
-        table[55] = GetLegacyForwardingThunk(55);
-        table[56] = GetLegacyForwardingThunk(56);
-        table[57] = GetLegacyForwardingThunk(57);
         return (nint)table;
     }
 }
@@ -1857,116 +1741,6 @@ public static unsafe partial class Native
         }
     }
 
-    // void GetFileListFromServer(); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static void ISteamRemoteStorage012_GetFileListFromServer(nint self)
-    {
-        TraceCall("ISteamRemoteStorage012_GetFileListFromServer");
-        try
-        {
-            ((delegate* unmanaged[Cdecl]<nint, void>)GetOriginalMethodMapped(self, 27))(
-                GetOriginalInterface(self)
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return;
-        }
-    }
-
-    // bool FileFetch(const char *pchFile); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static byte ISteamRemoteStorage012_FileFetch(nint self, nint file)
-    {
-        TraceCall("ISteamRemoteStorage012_FileFetch");
-        try
-        {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, byte>)GetOriginalMethodMapped(self, 28))(
-                GetOriginalInterface(self),
-                file
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return 0;
-        }
-    }
-
-    // bool FilePersist(const char *pchFile); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static byte ISteamRemoteStorage012_FilePersist(nint self, nint file)
-    {
-        TraceCall("ISteamRemoteStorage012_FilePersist");
-        try
-        {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, byte>)GetOriginalMethodMapped(self, 29))(
-                GetOriginalInterface(self),
-                file
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return 0;
-        }
-    }
-
-    // bool SynchronizeToClient(); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static byte ISteamRemoteStorage012_SynchronizeToClient(nint self)
-    {
-        TraceCall("ISteamRemoteStorage012_SynchronizeToClient");
-        try
-        {
-            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethodMapped(self, 30))(
-                GetOriginalInterface(self)
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return 0;
-        }
-    }
-
-    // bool SynchronizeToServer(); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static byte ISteamRemoteStorage012_SynchronizeToServer(nint self)
-    {
-        TraceCall("ISteamRemoteStorage012_SynchronizeToServer");
-        try
-        {
-            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethodMapped(self, 31))(
-                GetOriginalInterface(self)
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return 0;
-        }
-    }
-
-    // bool ResetFileRequestState(); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static byte ISteamRemoteStorage012_ResetFileRequestState(nint self)
-    {
-        TraceCall("ISteamRemoteStorage012_ResetFileRequestState");
-        try
-        {
-            return ((delegate* unmanaged[Cdecl]<nint, byte>)GetOriginalMethodMapped(self, 32))(
-                GetOriginalInterface(self)
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return 0;
-        }
-    }
-
     // SteamAPICall_t PublishWorkshopFile(const char *pchFile, const char *pchPreviewFile, AppId_t nConsumerAppId, const char *pchTitle, const char *pchDescription, ERemoteStoragePublishedFileVisibility eVisibility, SteamParamStringArray_t *pTags, EWorkshopFileType eWorkshopFileType); RVA imported; direct_forward
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static ulong ISteamRemoteStorage012_PublishWorkshopFile(
@@ -1995,7 +1769,7 @@ public static unsafe partial class Native
                     int,
                     nint,
                     int,
-                    ulong>)GetOriginalMethodMapped(self, 33)
+                    ulong>)GetOriginalMethodMapped(self, 27)
             )(
                 GetOriginalInterface(self),
                 file,
@@ -2025,7 +1799,7 @@ public static unsafe partial class Native
         TraceCall("ISteamRemoteStorage012_CreatePublishedFileUpdateRequest");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 34))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 28))(
                 GetOriginalInterface(self),
                 unPublishedFileId
             );
@@ -2048,7 +1822,7 @@ public static unsafe partial class Native
         TraceCall("ISteamRemoteStorage012_UpdatePublishedFileFile");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 35))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 29))(
                 GetOriginalInterface(self),
                 updateHandle,
                 file
@@ -2072,7 +1846,7 @@ public static unsafe partial class Native
         TraceCall("ISteamRemoteStorage012_UpdatePublishedFilePreviewFile");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 36))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 30))(
                 GetOriginalInterface(self),
                 updateHandle,
                 previewFile
@@ -2096,7 +1870,7 @@ public static unsafe partial class Native
         TraceCall("ISteamRemoteStorage012_UpdatePublishedFileTitle");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 37))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 31))(
                 GetOriginalInterface(self),
                 updateHandle,
                 title
@@ -2120,7 +1894,7 @@ public static unsafe partial class Native
         TraceCall("ISteamRemoteStorage012_UpdatePublishedFileDescription");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 38))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 32))(
                 GetOriginalInterface(self),
                 updateHandle,
                 description
@@ -2144,7 +1918,7 @@ public static unsafe partial class Native
         TraceCall("ISteamRemoteStorage012_UpdatePublishedFileVisibility");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, int, byte>)GetOriginalMethodMapped(self, 39))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, int, byte>)GetOriginalMethodMapped(self, 33))(
                 GetOriginalInterface(self),
                 updateHandle,
                 visibility
@@ -2168,7 +1942,7 @@ public static unsafe partial class Native
         TraceCall("ISteamRemoteStorage012_UpdatePublishedFileTags");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 40))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 34))(
                 GetOriginalInterface(self),
                 updateHandle,
                 tags
@@ -2188,7 +1962,7 @@ public static unsafe partial class Native
         TraceCall("ISteamRemoteStorage012_CommitPublishedFileUpdate");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 41))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 35))(
                 GetOriginalInterface(self),
                 updateHandle
             );
@@ -2211,7 +1985,7 @@ public static unsafe partial class Native
         TraceCall("ISteamRemoteStorage012_GetPublishedFileDetails");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, uint, ulong>)GetOriginalMethodMapped(self, 42))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, uint, ulong>)GetOriginalMethodMapped(self, 36))(
                 GetOriginalInterface(self),
                 unPublishedFileId,
                 unMaxSecondsOld
@@ -2231,7 +2005,7 @@ public static unsafe partial class Native
         TraceCall("ISteamRemoteStorage012_DeletePublishedFile");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 43))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 37))(
                 GetOriginalInterface(self),
                 unPublishedFileId
             );
@@ -2250,7 +2024,7 @@ public static unsafe partial class Native
         TraceCall("ISteamRemoteStorage012_EnumerateUserPublishedFiles");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, uint, ulong>)GetOriginalMethodMapped(self, 44))(
+            return ((delegate* unmanaged[Cdecl]<nint, uint, ulong>)GetOriginalMethodMapped(self, 38))(
                 GetOriginalInterface(self),
                 unStartIndex
             );
@@ -2269,7 +2043,7 @@ public static unsafe partial class Native
         TraceCall("ISteamRemoteStorage012_SubscribePublishedFile");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 45))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 39))(
                 GetOriginalInterface(self),
                 unPublishedFileId
             );
@@ -2288,7 +2062,7 @@ public static unsafe partial class Native
         TraceCall("ISteamRemoteStorage012_EnumerateUserSubscribedFiles");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, uint, ulong>)GetOriginalMethodMapped(self, 46))(
+            return ((delegate* unmanaged[Cdecl]<nint, uint, ulong>)GetOriginalMethodMapped(self, 40))(
                 GetOriginalInterface(self),
                 unStartIndex
             );
@@ -2307,7 +2081,7 @@ public static unsafe partial class Native
         TraceCall("ISteamRemoteStorage012_UnsubscribePublishedFile");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 47))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 41))(
                 GetOriginalInterface(self),
                 unPublishedFileId
             );
@@ -2330,7 +2104,7 @@ public static unsafe partial class Native
         TraceCall("ISteamRemoteStorage012_UpdatePublishedFileSetChangeDescription");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 48))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 42))(
                 GetOriginalInterface(self),
                 updateHandle,
                 changeDescription
@@ -2353,7 +2127,7 @@ public static unsafe partial class Native
         TraceCall("ISteamRemoteStorage012_GetPublishedItemVoteDetails");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 49))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 43))(
                 GetOriginalInterface(self),
                 unPublishedFileId
             );
@@ -2376,7 +2150,7 @@ public static unsafe partial class Native
         TraceCall("ISteamRemoteStorage012_UpdateUserPublishedItemVote");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, byte, ulong>)GetOriginalMethodMapped(self, 50))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, byte, ulong>)GetOriginalMethodMapped(self, 44))(
                 GetOriginalInterface(self),
                 unPublishedFileId,
                 voteUp
@@ -2399,7 +2173,7 @@ public static unsafe partial class Native
         TraceCall("ISteamRemoteStorage012_GetUserPublishedItemVoteDetails");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 51))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, ulong>)GetOriginalMethodMapped(self, 45))(
                 GetOriginalInterface(self),
                 unPublishedFileId
             );
@@ -2427,7 +2201,7 @@ public static unsafe partial class Native
             return (
                 (delegate* unmanaged[Cdecl]<nint, ulong, uint, nint, nint, ulong>)GetOriginalMethodMapped(
                     self,
-                    52
+                    46
                 )
             )(GetOriginalInterface(self), steamId, unStartIndex, requiredTags, excludedTags);
         }
@@ -2468,7 +2242,7 @@ public static unsafe partial class Native
                     nint,
                     int,
                     nint,
-                    ulong>)GetOriginalMethodMapped(self, 53)
+                    ulong>)GetOriginalMethodMapped(self, 47)
             )(
                 GetOriginalInterface(self),
                 videoProvider,
@@ -2500,7 +2274,7 @@ public static unsafe partial class Native
         TraceCall("ISteamRemoteStorage012_SetUserPublishedFileAction");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, int, ulong>)GetOriginalMethodMapped(self, 54))(
+            return ((delegate* unmanaged[Cdecl]<nint, ulong, int, ulong>)GetOriginalMethodMapped(self, 48))(
                 GetOriginalInterface(self),
                 unPublishedFileId,
                 action
@@ -2524,7 +2298,7 @@ public static unsafe partial class Native
         TraceCall("ISteamRemoteStorage012_EnumeratePublishedFilesByUserAction");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, int, uint, ulong>)GetOriginalMethodMapped(self, 55))(
+            return ((delegate* unmanaged[Cdecl]<nint, int, uint, ulong>)GetOriginalMethodMapped(self, 49))(
                 GetOriginalInterface(self),
                 action,
                 unStartIndex
@@ -2561,7 +2335,7 @@ public static unsafe partial class Native
                     uint,
                     nint,
                     nint,
-                    ulong>)GetOriginalMethodMapped(self, 56)
+                    ulong>)GetOriginalMethodMapped(self, 50)
             )(GetOriginalInterface(self), enumerationType, unStartIndex, unCount, unDays, tags, userTags);
         }
         catch (Exception error)
@@ -2584,7 +2358,7 @@ public static unsafe partial class Native
         try
         {
             return (
-                (delegate* unmanaged[Cdecl]<nint, ulong, nint, uint, ulong>)GetOriginalMethodMapped(self, 57)
+                (delegate* unmanaged[Cdecl]<nint, ulong, nint, uint, ulong>)GetOriginalMethodMapped(self, 51)
             )(GetOriginalInterface(self), hContent, location, unPriority);
         }
         catch (Exception error)
@@ -2598,7 +2372,7 @@ public static unsafe partial class Native
 
     private static nint Create_ISteamRemoteStorage012()
     {
-        var table = (nint*)NativeMemory.Alloc((nuint)(58 * sizeof(nint)));
+        var table = (nint*)NativeMemory.Alloc((nuint)(52 * sizeof(nint)));
         table[0] = (nint)
             (delegate* unmanaged[Cdecl]<nint, nint, nint, int, byte>)&ISteamRemoteStorage012_FileWrite;
         table[1] = (nint)
@@ -2662,12 +2436,6 @@ public static unsafe partial class Native
         table[49] = GetLegacyForwardingThunk(49);
         table[50] = GetLegacyForwardingThunk(50);
         table[51] = GetLegacyForwardingThunk(51);
-        table[52] = GetLegacyForwardingThunk(52);
-        table[53] = GetLegacyForwardingThunk(53);
-        table[54] = GetLegacyForwardingThunk(54);
-        table[55] = GetLegacyForwardingThunk(55);
-        table[56] = GetLegacyForwardingThunk(56);
-        table[57] = GetLegacyForwardingThunk(57);
         return (nint)table;
     }
 }

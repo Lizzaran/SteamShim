@@ -42,8 +42,10 @@
       ""
     ],
     "Fields": [
-      "Public, Static, Literal, HasDefault System.UInt64 FirstHandle = 1337",
-      "Public, Static, Literal, HasDefault System.UInt64 LastHandle = 20000"
+      "Public, Static, Literal, HasDefault System.UInt64 FirstCallHandle = 6004222206584882489",
+      "Public, Static, Literal, HasDefault System.UInt64 FirstOpaqueHandle = 1337",
+      "Public, Static, Literal, HasDefault System.UInt64 LastCallHandle = 6004222206584901152",
+      "Public, Static, Literal, HasDefault System.UInt64 LastOpaqueHandle = 20000"
     ],
     "Properties": [],
     "Methods": [
@@ -55,7 +57,7 @@
       "Public, HideBySig System.UInt64 CompleteWithHandle(None System.Int32 callbackId,None System.Func\u00602[System.UInt64,System.Byte[]] payload,Optional, HasDefault System.Boolean failed = False)",
       "Public, HideBySig System.Void AddEvent(None System.Int32 callbackId,None System.ReadOnlySpan\u00601[System.Byte] payload)",
       "Public, HideBySig System.Void Forget(None System.UInt64 handle)",
-      "Public, Static, HideBySig System.Boolean IsLocal(None System.UInt64 handle)"
+      "Public, Static, HideBySig System.Boolean IsLocalOpaque(None System.UInt64 handle)"
     ]
   },
   "SteamShim.CallbackResult": {

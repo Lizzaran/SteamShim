@@ -138,7 +138,7 @@ public static unsafe partial class Native
         }
     }
 
-    // bool GetQueryUGCPreviewURL(UGCQueryHandle_t handle, uint32 index, OUT_STRING_COUNT(cchURLSize) char *pchURL, uint32 cchURLSize); RVA imported; direct_forward
+    // bool GetQueryUGCPreviewURL(UGCQueryHandle_t handle, uint32 index, OUT_STRING_COUNT(cchURLSize) char *pchURL, uint32 cchURLSize); RVA imported; recovered_local
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
     private static byte ISteamUGC007_GetQueryUGCPreviewURL(
         nint self,
@@ -151,12 +151,12 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC007_GetQueryUGCPreviewURL");
         try
         {
-            return (
-                (delegate* unmanaged[Thiscall]<nint, ulong, uint, nint, uint, byte>)GetOriginalMethodMapped(
-                    self,
-                    5
-                )
-            )(GetOriginalInterface(self), handle, index, uRL, cchURLSize);
+            lock (SynchronizationRoot)
+            {
+                var workshop = GetInterfaceContext(self).Workshop;
+                var config = Runtime.Configuration;
+                return CopyWorkshopPreviewUrl(workshop, config, handle, uRL, cchURLSize);
+            }
         }
         catch (Exception error)
         {
@@ -165,7 +165,7 @@ public static unsafe partial class Native
         }
     }
 
-    // bool GetQueryUGCMetadata(UGCQueryHandle_t handle, uint32 index, OUT_STRING_COUNT(cchMetadatasize) char *pchMetadata, uint32 cchMetadatasize); RVA imported; direct_forward
+    // bool GetQueryUGCMetadata(UGCQueryHandle_t handle, uint32 index, OUT_STRING_COUNT(cchMetadatasize) char *pchMetadata, uint32 cchMetadatasize); RVA imported; recovered_local
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
     private static byte ISteamUGC007_GetQueryUGCMetadata(
         nint self,
@@ -178,12 +178,12 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC007_GetQueryUGCMetadata");
         try
         {
-            return (
-                (delegate* unmanaged[Thiscall]<nint, ulong, uint, nint, uint, byte>)GetOriginalMethodMapped(
-                    self,
-                    6
-                )
-            )(GetOriginalInterface(self), handle, index, metadata, cchMetadatasize);
+            lock (SynchronizationRoot)
+            {
+                var workshop = GetInterfaceContext(self).Workshop;
+                var config = Runtime.Configuration;
+                return WorkshopGetQueryUGCMetadata(workshop, handle, metadata, cchMetadatasize);
+            }
         }
         catch (Exception error)
         {
@@ -322,7 +322,7 @@ public static unsafe partial class Native
         }
     }
 
-    // bool GetQueryUGCKeyValueTag(UGCQueryHandle_t handle, uint32 index, uint32 keyValueTagIndex, OUT_STRING_COUNT(cchKeySize) char *pchKey, uint32 cchKeySize, OUT_STRING_COUNT(cchValueSize) char *pchValue, uint32 cchValueSize); RVA imported; direct_forward
+    // bool GetQueryUGCKeyValueTag(UGCQueryHandle_t handle, uint32 index, uint32 keyValueTagIndex, OUT_STRING_COUNT(cchKeySize) char *pchKey, uint32 cchKeySize, OUT_STRING_COUNT(cchValueSize) char *pchValue, uint32 cchValueSize); RVA imported; recovered_local
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
     private static byte ISteamUGC007_GetQueryUGCKeyValueTag(
         nint self,
@@ -338,27 +338,19 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC007_GetQueryUGCKeyValueTag");
         try
         {
-            return (
-                (delegate* unmanaged[Thiscall]<
-                    nint,
-                    ulong,
-                    uint,
-                    uint,
-                    nint,
-                    uint,
-                    nint,
-                    uint,
-                    byte>)GetOriginalMethodMapped(self, 12)
-            )(
-                GetOriginalInterface(self),
-                handle,
-                index,
-                keyValueTagIndex,
-                key,
-                cchKeySize,
-                value,
-                cchValueSize
-            );
+            lock (SynchronizationRoot)
+            {
+                var workshop = GetInterfaceContext(self).Workshop;
+                var config = Runtime.Configuration;
+                return WorkshopGetQueryUGCKeyValueTagByIndex(
+                    workshop,
+                    handle,
+                    key,
+                    cchKeySize,
+                    value,
+                    cchValueSize
+                );
+            }
         }
         catch (Exception error)
         {
@@ -1173,7 +1165,7 @@ public static unsafe partial class Native
         }
     }
 
-    // bool GetItemInstallInfo(PublishedFileId_t nPublishedFileID, uint64 *punSizeOnDisk, OUT_STRING_COUNT( cchFolderSize ) char *pchFolder, uint32 cchFolderSize, uint32 *punTimeStamp); RVA imported; direct_forward
+    // bool GetItemInstallInfo(PublishedFileId_t nPublishedFileID, uint64 *punSizeOnDisk, OUT_STRING_COUNT( cchFolderSize ) char *pchFolder, uint32 cchFolderSize, uint32 *punTimeStamp); RVA imported; recovered_local
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
     private static byte ISteamUGC007_GetItemInstallInfo(
         nint self,
@@ -1187,16 +1179,19 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC007_GetItemInstallInfo");
         try
         {
-            return (
-                (delegate* unmanaged[Thiscall]<
-                    nint,
-                    ulong,
-                    nint,
-                    nint,
-                    uint,
-                    nint,
-                    byte>)GetOriginalMethodMapped(self, 53)
-            )(GetOriginalInterface(self), nPublishedFileID, sizeOnDisk, folder, cchFolderSize, timeStamp);
+            lock (SynchronizationRoot)
+            {
+                var workshop = GetInterfaceContext(self).Workshop;
+                var config = Runtime.Configuration;
+                return WorkshopGetItemInstallInfo(
+                    workshop,
+                    nPublishedFileID,
+                    sizeOnDisk,
+                    folder,
+                    cchFolderSize,
+                    timeStamp
+                );
+            }
         }
         catch (Exception error)
         {
@@ -1306,8 +1301,12 @@ public static unsafe partial class Native
                 &ISteamUGC007_CreateQueryUGCDetailsRequest;
         table[3] = (nint)(delegate* unmanaged[Thiscall]<nint, ulong, ulong>)&ISteamUGC007_SendQueryUGCRequest;
         table[4] = GetLegacyForwardingThunk(4);
-        table[5] = GetLegacyForwardingThunk(5);
-        table[6] = GetLegacyForwardingThunk(6);
+        table[5] = (nint)
+            (delegate* unmanaged[Thiscall]<nint, ulong, uint, nint, uint, byte>)
+                &ISteamUGC007_GetQueryUGCPreviewURL;
+        table[6] = (nint)
+            (delegate* unmanaged[Thiscall]<nint, ulong, uint, nint, uint, byte>)
+                &ISteamUGC007_GetQueryUGCMetadata;
         table[7] = (nint)
             (delegate* unmanaged[Thiscall]<nint, ulong, uint, nint, uint, byte>)
                 &ISteamUGC007_GetQueryUGCChildren;
@@ -1318,7 +1317,9 @@ public static unsafe partial class Native
         table[10] = GetLegacyForwardingThunk(10);
         table[11] = (nint)
             (delegate* unmanaged[Thiscall]<nint, ulong, uint, uint>)&ISteamUGC007_GetQueryUGCNumKeyValueTags;
-        table[12] = GetLegacyForwardingThunk(12);
+        table[12] = (nint)
+            (delegate* unmanaged[Thiscall]<nint, ulong, uint, uint, nint, uint, nint, uint, byte>)
+                &ISteamUGC007_GetQueryUGCKeyValueTag;
         table[13] = (nint)
             (delegate* unmanaged[Thiscall]<nint, ulong, byte>)&ISteamUGC007_ReleaseQueryUGCRequest;
         table[14] = (nint)
@@ -1376,7 +1377,9 @@ public static unsafe partial class Native
         table[50] = GetLegacyForwardingThunk(50);
         table[51] = GetLegacyForwardingThunk(51);
         table[52] = (nint)(delegate* unmanaged[Thiscall]<nint, ulong, uint>)&ISteamUGC007_GetItemState;
-        table[53] = GetLegacyForwardingThunk(53);
+        table[53] = (nint)
+            (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, uint, nint, byte>)
+                &ISteamUGC007_GetItemInstallInfo;
         table[54] = GetLegacyForwardingThunk(54);
         table[55] = GetLegacyForwardingThunk(55);
         table[56] = GetLegacyForwardingThunk(56);
@@ -1524,7 +1527,7 @@ public static unsafe partial class Native
         }
     }
 
-    // bool GetQueryUGCPreviewURL(UGCQueryHandle_t handle, uint32 index, OUT_STRING_COUNT(cchURLSize) char *pchURL, uint32 cchURLSize); RVA imported; direct_forward
+    // bool GetQueryUGCPreviewURL(UGCQueryHandle_t handle, uint32 index, OUT_STRING_COUNT(cchURLSize) char *pchURL, uint32 cchURLSize); RVA imported; recovered_local
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static byte ISteamUGC007_GetQueryUGCPreviewURL(
         nint self,
@@ -1537,12 +1540,12 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC007_GetQueryUGCPreviewURL");
         try
         {
-            return (
-                (delegate* unmanaged[Cdecl]<nint, ulong, uint, nint, uint, byte>)GetOriginalMethodMapped(
-                    self,
-                    5
-                )
-            )(GetOriginalInterface(self), handle, index, uRL, cchURLSize);
+            lock (SynchronizationRoot)
+            {
+                var workshop = GetInterfaceContext(self).Workshop;
+                var config = Runtime.Configuration;
+                return CopyWorkshopPreviewUrl(workshop, config, handle, uRL, cchURLSize);
+            }
         }
         catch (Exception error)
         {
@@ -1551,7 +1554,7 @@ public static unsafe partial class Native
         }
     }
 
-    // bool GetQueryUGCMetadata(UGCQueryHandle_t handle, uint32 index, OUT_STRING_COUNT(cchMetadatasize) char *pchMetadata, uint32 cchMetadatasize); RVA imported; direct_forward
+    // bool GetQueryUGCMetadata(UGCQueryHandle_t handle, uint32 index, OUT_STRING_COUNT(cchMetadatasize) char *pchMetadata, uint32 cchMetadatasize); RVA imported; recovered_local
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static byte ISteamUGC007_GetQueryUGCMetadata(
         nint self,
@@ -1564,12 +1567,12 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC007_GetQueryUGCMetadata");
         try
         {
-            return (
-                (delegate* unmanaged[Cdecl]<nint, ulong, uint, nint, uint, byte>)GetOriginalMethodMapped(
-                    self,
-                    6
-                )
-            )(GetOriginalInterface(self), handle, index, metadata, cchMetadatasize);
+            lock (SynchronizationRoot)
+            {
+                var workshop = GetInterfaceContext(self).Workshop;
+                var config = Runtime.Configuration;
+                return WorkshopGetQueryUGCMetadata(workshop, handle, metadata, cchMetadatasize);
+            }
         }
         catch (Exception error)
         {
@@ -1708,7 +1711,7 @@ public static unsafe partial class Native
         }
     }
 
-    // bool GetQueryUGCKeyValueTag(UGCQueryHandle_t handle, uint32 index, uint32 keyValueTagIndex, OUT_STRING_COUNT(cchKeySize) char *pchKey, uint32 cchKeySize, OUT_STRING_COUNT(cchValueSize) char *pchValue, uint32 cchValueSize); RVA imported; direct_forward
+    // bool GetQueryUGCKeyValueTag(UGCQueryHandle_t handle, uint32 index, uint32 keyValueTagIndex, OUT_STRING_COUNT(cchKeySize) char *pchKey, uint32 cchKeySize, OUT_STRING_COUNT(cchValueSize) char *pchValue, uint32 cchValueSize); RVA imported; recovered_local
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static byte ISteamUGC007_GetQueryUGCKeyValueTag(
         nint self,
@@ -1724,27 +1727,19 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC007_GetQueryUGCKeyValueTag");
         try
         {
-            return (
-                (delegate* unmanaged[Cdecl]<
-                    nint,
-                    ulong,
-                    uint,
-                    uint,
-                    nint,
-                    uint,
-                    nint,
-                    uint,
-                    byte>)GetOriginalMethodMapped(self, 12)
-            )(
-                GetOriginalInterface(self),
-                handle,
-                index,
-                keyValueTagIndex,
-                key,
-                cchKeySize,
-                value,
-                cchValueSize
-            );
+            lock (SynchronizationRoot)
+            {
+                var workshop = GetInterfaceContext(self).Workshop;
+                var config = Runtime.Configuration;
+                return WorkshopGetQueryUGCKeyValueTagByIndex(
+                    workshop,
+                    handle,
+                    key,
+                    cchKeySize,
+                    value,
+                    cchValueSize
+                );
+            }
         }
         catch (Exception error)
         {
@@ -2582,7 +2577,7 @@ public static unsafe partial class Native
         }
     }
 
-    // bool GetItemInstallInfo(PublishedFileId_t nPublishedFileID, uint64 *punSizeOnDisk, OUT_STRING_COUNT( cchFolderSize ) char *pchFolder, uint32 cchFolderSize, uint32 *punTimeStamp); RVA imported; direct_forward
+    // bool GetItemInstallInfo(PublishedFileId_t nPublishedFileID, uint64 *punSizeOnDisk, OUT_STRING_COUNT( cchFolderSize ) char *pchFolder, uint32 cchFolderSize, uint32 *punTimeStamp); RVA imported; recovered_local
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static byte ISteamUGC007_GetItemInstallInfo(
         nint self,
@@ -2596,16 +2591,19 @@ public static unsafe partial class Native
         TraceCall("ISteamUGC007_GetItemInstallInfo");
         try
         {
-            return (
-                (delegate* unmanaged[Cdecl]<
-                    nint,
-                    ulong,
-                    nint,
-                    nint,
-                    uint,
-                    nint,
-                    byte>)GetOriginalMethodMapped(self, 53)
-            )(GetOriginalInterface(self), nPublishedFileID, sizeOnDisk, folder, cchFolderSize, timeStamp);
+            lock (SynchronizationRoot)
+            {
+                var workshop = GetInterfaceContext(self).Workshop;
+                var config = Runtime.Configuration;
+                return WorkshopGetItemInstallInfo(
+                    workshop,
+                    nPublishedFileID,
+                    sizeOnDisk,
+                    folder,
+                    cchFolderSize,
+                    timeStamp
+                );
+            }
         }
         catch (Exception error)
         {
@@ -2713,8 +2711,12 @@ public static unsafe partial class Native
             (delegate* unmanaged[Cdecl]<nint, nint, uint, ulong>)&ISteamUGC007_CreateQueryUGCDetailsRequest;
         table[3] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong, ulong>)&ISteamUGC007_SendQueryUGCRequest;
         table[4] = GetLegacyForwardingThunk(4);
-        table[5] = GetLegacyForwardingThunk(5);
-        table[6] = GetLegacyForwardingThunk(6);
+        table[5] = (nint)
+            (delegate* unmanaged[Cdecl]<nint, ulong, uint, nint, uint, byte>)
+                &ISteamUGC007_GetQueryUGCPreviewURL;
+        table[6] = (nint)
+            (delegate* unmanaged[Cdecl]<nint, ulong, uint, nint, uint, byte>)
+                &ISteamUGC007_GetQueryUGCMetadata;
         table[7] = (nint)
             (delegate* unmanaged[Cdecl]<nint, ulong, uint, nint, uint, byte>)
                 &ISteamUGC007_GetQueryUGCChildren;
@@ -2725,7 +2727,9 @@ public static unsafe partial class Native
         table[10] = GetLegacyForwardingThunk(10);
         table[11] = (nint)
             (delegate* unmanaged[Cdecl]<nint, ulong, uint, uint>)&ISteamUGC007_GetQueryUGCNumKeyValueTags;
-        table[12] = GetLegacyForwardingThunk(12);
+        table[12] = (nint)
+            (delegate* unmanaged[Cdecl]<nint, ulong, uint, uint, nint, uint, nint, uint, byte>)
+                &ISteamUGC007_GetQueryUGCKeyValueTag;
         table[13] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong, byte>)&ISteamUGC007_ReleaseQueryUGCRequest;
         table[14] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)&ISteamUGC007_AddRequiredTag;
         table[15] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)&ISteamUGC007_AddExcludedTag;
@@ -2778,7 +2782,9 @@ public static unsafe partial class Native
         table[50] = GetLegacyForwardingThunk(50);
         table[51] = GetLegacyForwardingThunk(51);
         table[52] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong, uint>)&ISteamUGC007_GetItemState;
-        table[53] = GetLegacyForwardingThunk(53);
+        table[53] = (nint)
+            (delegate* unmanaged[Cdecl]<nint, ulong, nint, nint, uint, nint, byte>)
+                &ISteamUGC007_GetItemInstallInfo;
         table[54] = GetLegacyForwardingThunk(54);
         table[55] = GetLegacyForwardingThunk(55);
         table[56] = GetLegacyForwardingThunk(56);

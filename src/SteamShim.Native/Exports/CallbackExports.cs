@@ -167,9 +167,9 @@ public static unsafe partial class Native
     {
         try
         {
-            if (CallbackDispatcher.IsLocal(handle))
+            if (Runtime != null && Runtime.Callbacks.IsLocalCall(handle))
             {
-                if (Runtime == null || capacity < 0 || destination == 0 || failedPointer == 0)
+                if (capacity < 0 || destination == 0 || failedPointer == 0)
                 {
                     return 0;
                 }

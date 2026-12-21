@@ -4,23 +4,20 @@ unsafe partial class Program
 {
     static void TestConfigurationAndGuard(FixConfiguration config, string iniPath)
     {
-        Check(
-            config.Owns(5472080) && config.Owns(5473560) && !config.Owns(42),
-            "configured app/DLC ownership"
-        );
+        Check(config.Owns(70) && config.Owns(110902) && !config.Owns(42), "configured app/DLC ownership");
         Check(new FixConfiguration { RealAppId = 1, UnlockAllDlc = true }.Owns(42), "unlock all");
         Check(
-            config.InitialEnvironment()["SteamAppId"] == "5472080"
+            config.InitialEnvironment()["SteamAppId"] == "70"
                 && config.InitialEnvironment()["SteamOverlayGameId"] == "480",
             "initial IDs"
         );
         Check(config.ConnectedEnvironment()["SteamAppId"] == "480", "connected IDs");
         Check(
-            config.RewriteFriendGame(480) == 5472080 && config.RewriteFriendGame(123) == 123,
+            config.RewriteFriendGame(480) == 70 && config.RewriteFriendGame(123) == 123,
             "friend game rewrite"
         );
         Check(
-            config.RewriteFriendGame(0x02000001_000001e0UL) == 5472080,
+            config.RewriteFriendGame(0x02000001_000001e0UL) == 70,
             "complete game ID replaced as in native sample"
         );
         Check(config.InstallDir.Length > 0 && config.SourceDirectory.Length > 0, "directories resolved");

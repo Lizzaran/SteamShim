@@ -171,7 +171,8 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Thiscall]<nint, nint, int, n
         table[2] = GetLegacyForwardingThunk(2);
         table[3] = GetLegacyForwardingThunk(3);
         table[4] = GetLegacyForwardingThunk(4);
-        table[5] = GetLegacyForwardingThunk(5);
+        table[5] = (nint)
+            (delegate* unmanaged[Thiscall]<nint, ulong, int, nint, void>)&ISteamUser010_TrackAppUsageEvent;
         return (nint)table;
     }
 }
@@ -349,7 +350,8 @@ public static unsafe partial class Native
         table[2] = GetLegacyForwardingThunk(2);
         table[3] = GetLegacyForwardingThunk(3);
         table[4] = GetLegacyForwardingThunk(4);
-        table[5] = GetLegacyForwardingThunk(5);
+        table[5] = (nint)
+            (delegate* unmanaged[Cdecl]<nint, ulong, int, nint, void>)&ISteamUser010_TrackAppUsageEvent;
         return (nint)table;
     }
 }

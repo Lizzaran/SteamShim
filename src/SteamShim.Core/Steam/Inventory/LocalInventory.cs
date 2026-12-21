@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 
 namespace SteamShim;
@@ -108,15 +109,58 @@ public sealed partial class LocalInventory
 
     public string DefinitionProperty(int id, string? property)
     {
-        if (
-            !data.Definitions.TryGetValue(id.ToString(CultureInfo.InvariantCulture), out var item)
-            || item.ValueKind != JsonValueKind.Object
-        )
+        lock (data)
+            return ReadProperty(id, property, includeSaved: false);
+    }
+
+    // GetResultItemProperty reads only the dynamic property set of the item
+    // instance; definitions have their own DefinitionProperty lookup.
+    internal string ResultItemProperty(int id, string? property)
+    {
+        lock (data)
+            return ReadProperty(id, property, includeSaved: true);
+    }
+
+    private string ReadProperty(int id, string? property, bool includeSaved)
+    {
+        var itemKey = id.ToString(CultureInfo.InvariantCulture);
+        var key = property?.ToLowerInvariant() ?? AvailablePropertiesKey;
+        if (includeSaved)
+        {
+            if (key == "dynamic_props")
+            {
+                var builder = new StringBuilder("{");
+                var first = true;
+                if (data.Properties.TryGetValue(itemKey, out var dynamicValues))
+                {
+                    foreach (var pair in dynamicValues)
+                    {
+                        if (pair.Key is AvailablePropertiesKey or "dynamic_props")
+                            continue;
+                        if (!first)
+                            builder.Append(',');
+                        first = false;
+                        builder
+                            .Append('"')
+                            .Append(JsonEncodedText.Encode(pair.Key))
+                            .Append("\":\"")
+                            .Append(JsonEncodedText.Encode(pair.Value))
+                            .Append('"');
+                    }
+                }
+                return builder.Append('}').ToString();
+            }
+            return
+                data.Properties.TryGetValue(itemKey, out var values) && values.TryGetValue(key, out var saved)
+                ? saved
+                : "";
+        }
+
+        if (!data.Definitions.TryGetValue(itemKey, out var item) || item.ValueKind != JsonValueKind.Object)
         {
             return "";
         }
 
-        var key = property?.ToLowerInvariant() ?? AvailablePropertiesKey;
         return item.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String
             ? value.GetString() ?? ""
             : "";

@@ -382,38 +382,118 @@ public static unsafe partial class Native
         {
             return;
         }
+        var moduleSize = GetModuleImageSize(module);
+        if (!InModuleRange(baseAddress, moduleSize, 0, 0x40))
+        {
+            return;
+        }
 
-        var peOffset = *(int*)(baseAddress + 0x3C);
+        var peOffsetValue = *(int*)(baseAddress + 0x3C);
+        if (peOffsetValue < 0 || !InModuleRange(baseAddress, moduleSize, (ulong)peOffsetValue, 24))
+        {
+            return;
+        }
+        var peOffset = (uint)peOffsetValue;
         var ntHeaders = baseAddress + peOffset;
         if (ntHeaders[0] != 0x50 || ntHeaders[1] != 0x45)
         {
             return;
         }
-
+        if (!InModuleRange(baseAddress, moduleSize, peOffset + 24, 2))
+        {
+            return;
+        }
         var optionalHeader = ntHeaders + 24;
         // The export directory sits at OptionalHeader+112 for PE32+ but at
         // +96 for PE32 - reading the fixed PE32+ offset parsed the resource
         // directory as exports on 32-bit modules.
         var magic = *(ushort*)optionalHeader;
-        var exportRva = *(uint*)(optionalHeader + (magic == 0x20B ? 112 : 96));
+        var dataDirectoryOffset = magic == 0x20B ? 112 : 96;
+        var optionalHeaderSize = *(ushort*)(ntHeaders + 20);
+        if (
+            optionalHeaderSize < dataDirectoryOffset + 8
+            || !InModuleRange(baseAddress, moduleSize, peOffset + 24, (ulong)dataDirectoryOffset + 8)
+        )
+        {
+            return;
+        }
+        var exportRva = *(uint*)(optionalHeader + dataDirectoryOffset);
         if (exportRva == 0)
         {
             return;
         }
 
         var exportDir = baseAddress + exportRva;
+        if (ThunkReadableBytes(baseAddress, ntHeaders, exportDir, 0x28, moduleSize) < 0x28)
+        {
+            return;
+        }
         var numberOfNames = *(uint*)(exportDir + 0x18);
+        var numberOfFunctions = *(uint*)(exportDir + 0x14);
         var namesRva = *(uint*)(exportDir + 0x20);
         var ordinalsRva = *(uint*)(exportDir + 0x24);
         var functionsRva = *(uint*)(exportDir + 0x1C);
         var names = (uint*)(baseAddress + namesRva);
         var ordinals = (ushort*)(baseAddress + ordinalsRva);
         var functions = (uint*)(baseAddress + functionsRva);
+        var requestedNameCount = Math.Min(numberOfNames, 4096u);
+        var namesTableBytes = ThunkReadableBytes(
+            baseAddress,
+            ntHeaders,
+            baseAddress + namesRva,
+            (int)(requestedNameCount * 4),
+            moduleSize
+        );
+        var ordinalsTableBytes = ThunkReadableBytes(
+            baseAddress,
+            ntHeaders,
+            baseAddress + ordinalsRva,
+            (int)(requestedNameCount * 2),
+            moduleSize
+        );
+        var exportNameCount = Math.Min(
+            Math.Min(requestedNameCount, (uint)(namesTableBytes / 4)),
+            (uint)(ordinalsTableBytes / 2)
+        );
+        var functionCount = Math.Min(numberOfFunctions, 16384u);
+        var functionTableBytes = ThunkReadableBytes(
+            baseAddress,
+            ntHeaders,
+            baseAddress + functionsRva,
+            (int)(functionCount * 4),
+            moduleSize
+        );
+        var readableFunctionCount = Math.Min(functionCount, (uint)(functionTableBytes / 4));
+        var functionRvas = new uint[(int)readableFunctionCount];
+        for (var index = 0; index < functionRvas.Length; index++)
+            functionRvas[index] = functions[index];
+        Array.Sort(functionRvas);
+        var nextFunctionRvas = new List<uint>();
+        foreach (var functionRva in functionRvas)
+        {
+            if (
+                functionRva != 0
+                && ThunkReadableBytes(
+                    baseAddress,
+                    ntHeaders,
+                    baseAddress + functionRva,
+                    1,
+                    moduleSize,
+                    requireExecutable: true
+                ) > 0
+            )
+            {
+                nextFunctionRvas.Add(functionRva);
+            }
+        }
+        var executableFunctionRvas = nextFunctionRvas.ToArray();
         var slotsFound = 0;
 
-        for (uint i = 0; i < numberOfNames && i < 4096; i++)
+        for (uint i = 0; i < exportNameCount; i++)
         {
-            var name = ReadAnsi(baseAddress + names[i]);
+            var nameAddress = baseAddress + names[i];
+            var nameBytes = ThunkReadableBytes(baseAddress, ntHeaders, nameAddress, 512, moduleSize);
+            var name = nameBytes > 0 ? ReadAnsi(nameAddress, nameBytes) : "";
             if (name.Length == 0)
             {
                 continue;
@@ -445,8 +525,25 @@ public static unsafe partial class Native
                 }
 
                 var ordinal = ordinals[i];
-                var functionAddress = baseAddress + functions[ordinal];
-                var slot = ReadThunkSlot(functionAddress);
+                if (ordinal >= readableFunctionCount)
+                {
+                    continue;
+                }
+                var functionRva = functions[ordinal];
+                var functionAddress = baseAddress + functionRva;
+                var nextRva = NextExportRva(executableFunctionRvas, functionRva);
+                var scanLimit = sizeof(nint) == 4 ? X86ThunkScanBytes : FlatThunkScanBytes;
+                if (nextRva > functionRva)
+                    scanLimit = (int)Math.Min((uint)scanLimit, nextRva - functionRva);
+                var readable = ThunkReadableBytes(
+                    baseAddress,
+                    ntHeaders,
+                    functionAddress,
+                    scanLimit,
+                    moduleSize,
+                    requireExecutable: true
+                );
+                var slot = ReadThunkSlot(functionAddress, readable);
                 if (slot is null)
                 {
                     continue;
@@ -465,7 +562,7 @@ public static unsafe partial class Native
                     slotsFound++;
                 }
 
-                if (ReadThunkArgumentSlots(functionAddress) is int argumentSlotCount)
+                if (ReadThunkArgumentSlots(functionAddress, readable) is int argumentSlotCount)
                 {
                     if (!argumentSlots.TryGetValue(family, out var familyArguments))
                     {
@@ -489,7 +586,11 @@ public static unsafe partial class Native
                 var separator = rest.IndexOf("_v", StringComparison.Ordinal);
                 if (separator > 0 && rest.Length == separator + 5)
                 {
-                    var family = "I" + rest[..separator];
+                    var stem = rest[..separator];
+                    const string apiSuffix = "_SteamAPI";
+                    if (stem.EndsWith(apiSuffix, StringComparison.Ordinal))
+                        stem = stem[..^apiSuffix.Length];
+                    var family = "I" + stem;
                     var digits = rest[(separator + 2)..];
                     if (
                         digits.Length == 3
@@ -498,7 +599,7 @@ public static unsafe partial class Native
                         && char.IsAsciiDigit(digits[2])
                     )
                     {
-                        pins.TryAdd(family, rest[..separator] + digits);
+                        pins.TryAdd(family, stem + digits);
                     }
                 }
             }
@@ -508,7 +609,7 @@ public static unsafe partial class Native
         // string in the DLL's data section ( e.g. "SteamClient017" ).
         if (!pins.ContainsKey("ISteamClient"))
         {
-            var clientPin = FindAsciiPattern(baseAddress, ntHeaders);
+            var clientPin = FindAsciiPattern(baseAddress, ntHeaders, moduleSize);
             if (clientPin is { Length: > 0 })
             {
                 pins.TryAdd("ISteamClient", clientPin);
@@ -542,29 +643,62 @@ public static unsafe partial class Native
         }
     }
 
-    private static string ReadAnsi(byte* address)
+    private static string ReadAnsi(byte* address, int maxBytes = int.MaxValue)
     {
-        var end = address;
-        while (*end != 0)
+        var length = 0;
+        while (length < maxBytes && address[length] != 0)
         {
-            end++;
+            length++;
         }
 
-        return System.Text.Encoding.ASCII.GetString(address, (int)(end - address));
+        return System.Text.Encoding.ASCII.GetString(address, length);
+    }
+
+    private const int FlatThunkScanBytes = 64;
+
+    // 256 decoder steps can advance 11 bytes each (0x81 with SIB+disp32+imm32).
+    private const int X86ThunkScanBytes = 4096;
+    private const int X86SlotBufferBytes = 512;
+
+    private static uint NextExportRva(uint[] sortedRvas, uint current)
+    {
+        var index = Array.BinarySearch(sortedRvas, current);
+        if (index < 0)
+            index = ~index;
+        while (index < sortedRvas.Length && sortedRvas[index] <= current)
+            index++;
+        return index < sortedRvas.Length ? sortedRvas[index] : 0;
     }
 
     /// <summary>
-    /// Flat thunk pattern ( x64 ): mov (%rcx),%rax; jmp *(%rax) / *0xXX(%rax) /
-    /// *0xXXXXXXXX(%rax). The slot sits in the jump displacement.
+    /// Flat export decoder. The terse form is mov (%rcx),%rax plus
+    /// jmp *(%rax) / *0xXX(%rax) / *0xXXXXXXXX(%rax), but Valve also emits
+    /// wrappers with a stack prologue, argument setup or a register-tail
+    /// dispatch (mov r10,[rax+slot]; jmp r10). Track the vtable register and
+    /// the method-pointer register through the first dispatch.
     /// </summary>
-    private static int? ReadThunkArgumentSlots(byte* function)
+    private static int? ReadThunkArgumentSlots(byte* function, int readableBytes)
     {
         if (sizeof(nint) != 4)
         {
             return null;
         }
 
-        return ReadThunkArgumentSlots32(function);
+        return ReadThunkArgumentSlots32Bounded(function, readableBytes);
+    }
+
+    internal static int? ReadThunkArgumentSlots32Bounded(byte* function, int readableBytes)
+    {
+        if (readableBytes <= 0)
+        {
+            return null;
+        }
+
+        Span<byte> bounded = stackalloc byte[X86ThunkScanBytes];
+        bounded.Fill(0xCC);
+        new ReadOnlySpan<byte>(function, Math.Min(readableBytes, X86ThunkScanBytes)).CopyTo(bounded);
+        fixed (byte* pointer = bounded)
+            return ReadThunkArgumentSlots32(pointer);
     }
 
     /// <summary>
@@ -747,45 +881,241 @@ public static unsafe partial class Native
         return length;
     }
 
-    private static int? ReadThunkSlot(byte* function)
+    private static int? ReadThunkSlot(byte* function, int readableBytes)
     {
         if (sizeof(nint) == 4)
         {
-            return ReadThunkSlot32(function);
+            return ReadThunkSlot32Bounded(function, readableBytes);
         }
 
-        if (function[0] != 0x48 || function[1] != 0x8B || function[2] != 0x01)
+        if (readableBytes <= 0)
         {
             return null;
         }
 
-        if (function[3] == 0x48 && function[4] == 0xFF && function[5] == 0x20)
+        return DecodeFlatThunk(new ReadOnlySpan<byte>(function, Math.Min(readableBytes, FlatThunkScanBytes)));
+    }
+
+    internal static int? ReadThunkSlot32Bounded(byte* function, int readableBytes)
+    {
+        if (readableBytes <= 0)
+        {
+            return null;
+        }
+
+        Span<byte> bounded = stackalloc byte[X86SlotBufferBytes];
+        bounded.Fill(0xCC);
+        new ReadOnlySpan<byte>(function, Math.Min(readableBytes, X86SlotBufferBytes)).CopyTo(bounded);
+        fixed (byte* pointer = bounded)
+            return ReadThunkSlot32(pointer);
+    }
+
+    private static ulong GetModuleImageSize(nint module)
+    {
+        if (
+            K32GetModuleInformation(-1, module, out var information, (uint)sizeof(ModuleInformation))
+            && information.Base == module
+            && information.Size != 0
+        )
+        {
+            return information.Size;
+        }
+
+        if (VirtualQuery(module, out var region, (nuint)sizeof(MemoryBasicInformation)) != 0)
+        {
+            return (ulong)region.RegionSize;
+        }
+
+        return 0;
+    }
+
+    private static bool InModuleRange(byte* baseAddress, ulong moduleSize, ulong offset, ulong length) =>
+        moduleSize != 0 && offset <= moduleSize && length <= moduleSize - offset;
+
+    private static bool InModuleRange(byte* baseAddress, ulong moduleSize, byte* address, ulong length) =>
+        address >= baseAddress
+        && InModuleRange(baseAddress, moduleSize, (ulong)(address - baseAddress), length);
+
+    /// <summary>
+    /// Return how many thunk bytes are backed by the containing PE section.
+    /// Export tables are untrusted input: a malformed or truncated image must
+    /// not make the decoder read past a mapped section.
+    /// </summary>
+    private static int ThunkReadableBytes(
+        byte* baseAddress,
+        byte* ntHeaders,
+        byte* function,
+        int limit,
+        ulong moduleSize,
+        bool requireExecutable = false
+    )
+    {
+        if (
+            limit <= 0
+            || !InModuleRange(baseAddress, moduleSize, function, 1)
+            || !InModuleRange(baseAddress, moduleSize, ntHeaders, 24)
+        )
         {
             return 0;
         }
 
-        if (function[3] == 0x48 && function[4] == 0xFF && function[5] == 0x60)
+        var rva = (ulong)(function - baseAddress);
+        var sectionCount = Math.Min((int)*(ushort*)(ntHeaders + 6), 96);
+        var optionalHeaderSize = *(ushort*)(ntHeaders + 20);
+        var sectionTableOffset = (ulong)(ntHeaders - baseAddress) + 24 + optionalHeaderSize;
+        if (
+            sectionCount <= 0
+            || !InModuleRange(baseAddress, moduleSize, sectionTableOffset, (ulong)sectionCount * 40)
+        )
         {
-            var displacement = function[6];
-            if (displacement % 8 == 0)
-            {
-                return displacement / 8;
-            }
-
-            return null;
+            return 0;
         }
 
-        if (function[3] == 0x48 && function[4] == 0xFF && function[5] == 0xA0)
+        var sectionTable = ntHeaders + 24 + optionalHeaderSize;
+        for (int i = 0; i < sectionCount; i++)
         {
-            var displacement = *(uint*)(function + 7);
-            if (displacement % 8 == 0 && displacement < 0x800)
+            var section = sectionTable + i * 40;
+            var virtualSize = *(uint*)(section + 8);
+            var virtualAddress = *(uint*)(section + 12);
+            var rawSize = *(uint*)(section + 16);
+            var mapped = virtualSize != 0 ? virtualSize : rawSize;
+            if (mapped == 0)
             {
-                return (int)(displacement / 8);
+                continue;
+            }
+            if (requireExecutable && (*(uint*)(section + 36) & 0x20000000u) == 0)
+            {
+                continue;
+            }
+
+            var start = (ulong)virtualAddress;
+            if (start >= moduleSize)
+            {
+                continue;
+            }
+            var end = Math.Min(start + mapped, moduleSize);
+            if (rva >= start && rva < end)
+            {
+                return (int)Math.Min((ulong)limit, end - rva);
+            }
+        }
+
+        return 0;
+    }
+
+    internal static int? DecodeFlatThunk(ReadOnlySpan<byte> code)
+    {
+        var vtableRegisters = 0;
+        Span<int> slotRegisters = stackalloc int[16];
+        for (var register = 0; register < slotRegisters.Length; register++)
+        {
+            slotRegisters[register] = -1;
+        }
+        for (var index = 0; index + 2 < code.Length; index++)
+        {
+            var hasRex = code[index] >= 0x40 && code[index] <= 0x4F;
+            var rex = hasRex ? code[index] : (byte)0;
+            var opIndex = hasRex ? index + 1 : index;
+            if (opIndex + 1 >= code.Length)
+            {
+                break;
+            }
+            var opcode = code[opIndex];
+            if (opcode == 0x8B && (rex & 0x08) != 0)
+            {
+                var modrm = code[opIndex + 1];
+                var mod = modrm >> 6;
+                var register = ((modrm >> 3) & 7) | ((rex & 0x04) << 1);
+                var baseRegister = (modrm & 7) | ((rex & 0x01) << 3);
+                if (mod == 0)
+                {
+                    if (baseRegister is 1 or 2)
+                    {
+                        vtableRegisters |= 1 << register;
+                    }
+                    else if ((vtableRegisters & (1 << baseRegister)) != 0)
+                    {
+                        // mov reg, [vtable]: slot 0, then usually jmp reg.
+                        slotRegisters[register] = 0;
+                    }
+                    continue;
+                }
+                if (mod is not (1 or 2) || (vtableRegisters & (1 << baseRegister)) == 0)
+                {
+                    continue;
+                }
+                if ((mod == 1 && opIndex + 2 >= code.Length) || (mod == 2 && opIndex + 6 > code.Length))
+                {
+                    continue;
+                }
+                var displacement = mod == 1 ? (sbyte)code[opIndex + 2] : ReadUInt32(code, opIndex + 2);
+                if (displacement >= 0 && displacement % 8 == 0 && displacement < 0x800)
+                {
+                    slotRegisters[register] = displacement / 8;
+                }
+                continue;
+            }
+            if (opcode != 0xFF)
+            {
+                continue;
+            }
+            var callModrm = code[opIndex + 1];
+            var callMod = callModrm >> 6;
+            var extension = (callModrm >> 3) & 7;
+            if (extension is not (2 or 4))
+            {
+                continue;
+            }
+            if (callMod == 3)
+            {
+                var register = (callModrm & 7) | ((rex & 0x01) << 3);
+                if (slotRegisters[register] >= 0)
+                {
+                    return slotRegisters[register];
+                }
+                continue;
+            }
+            var callBase = (callModrm & 7) | ((rex & 0x01) << 3);
+            if ((vtableRegisters & (1 << callBase)) == 0)
+            {
+                continue;
+            }
+            int slotDisplacement;
+            if (callMod == 0)
+            {
+                if (callBase is 4 or 5)
+                {
+                    continue;
+                }
+                slotDisplacement = 0;
+            }
+            else if (callMod == 1)
+            {
+                if (opIndex + 2 >= code.Length)
+                {
+                    continue;
+                }
+                slotDisplacement = (sbyte)code[opIndex + 2];
+            }
+            else
+            {
+                if (opIndex + 6 > code.Length)
+                {
+                    continue;
+                }
+                slotDisplacement = ReadUInt32(code, opIndex + 2);
+            }
+            if (slotDisplacement >= 0 && slotDisplacement % 8 == 0 && slotDisplacement < 0x800)
+            {
+                return slotDisplacement / 8;
             }
         }
 
         return null;
     }
+
+    private static int ReadUInt32(ReadOnlySpan<byte> code, int offset) =>
+        code[offset] | (code[offset + 1] << 8) | (code[offset + 2] << 16) | (code[offset + 3] << 24);
 
     /// <summary>
     /// Flat thunk patterns ( x86, verified against a shipped 32-bit
@@ -905,7 +1235,7 @@ public static unsafe partial class Native
 
                 if (mode == 0x60 || mode == 0x50)
                 {
-                    return Slot32(function[i + 2]);
+                    return Slot32(unchecked((uint)(sbyte)function[i + 2]));
                 }
 
                 if (mode == 0xA0 || mode == 0x90)
@@ -926,7 +1256,9 @@ public static unsafe partial class Native
 
                 if (mode == 0x40)
                 {
-                    return EndsThunkWithRegisterTail32(function, i + 3) ? Slot32(function[i + 2]) : null;
+                    return EndsThunkWithRegisterTail32(function, i + 3)
+                        ? Slot32(unchecked((uint)(sbyte)function[i + 2]))
+                        : null;
                 }
 
                 if (mode == 0x80)
@@ -1004,17 +1336,36 @@ public static unsafe partial class Native
     }
 
     /// <summary>Bounded search for an ASCII string in the loaded module's data sections.</summary>
-    private static string? FindAsciiPattern(byte* baseAddress, byte* ntHeaders)
+    private static string? FindAsciiPattern(byte* baseAddress, byte* ntHeaders, ulong moduleSize)
     {
+        if (!InModuleRange(baseAddress, moduleSize, ntHeaders, 24))
+        {
+            return null;
+        }
         var sectionCount = *(ushort*)(ntHeaders + 6);
         var optionalHeaderSize = *(ushort*)(ntHeaders + 20);
+        var sectionCountToScan = Math.Min((int)sectionCount, 16);
+        var sectionTableOffset = (ulong)(ntHeaders - baseAddress) + 24 + optionalHeaderSize;
+        if (
+            sectionCountToScan <= 0
+            || !InModuleRange(baseAddress, moduleSize, sectionTableOffset, (ulong)sectionCountToScan * 40)
+        )
+        {
+            return null;
+        }
         var sectionTable = ntHeaders + 24 + optionalHeaderSize;
-        for (int i = 0; i < sectionCount && i < 16; i++)
+        string? best = null;
+        var bestNumber = -1;
+        for (int i = 0; i < sectionCountToScan; i++)
         {
             var section = sectionTable + i * 40;
             var virtualSize = *(uint*)(section + 8);
             var virtualAddress = *(uint*)(section + 12);
             if (virtualSize == 0 || virtualSize > 0x200000)
+            {
+                continue;
+            }
+            if (virtualAddress >= moduleSize || (ulong)virtualSize > moduleSize - virtualAddress)
             {
                 continue;
             }
@@ -1027,20 +1378,26 @@ public static unsafe partial class Native
                     continue;
                 }
 
-                var candidate = ReadAnsi(region + offset);
+                var candidate = ReadAnsi(region + offset, (int)Math.Min(64u, virtualSize - offset));
                 if (
                     candidate.Length == 14
-                    && candidate.StartsWith("SteamClient0", StringComparison.Ordinal)
+                    && candidate.StartsWith("SteamClient", StringComparison.Ordinal)
                     && char.IsAsciiDigit(candidate[11])
                     && char.IsAsciiDigit(candidate[12])
                     && char.IsAsciiDigit(candidate[13])
                 )
                 {
-                    return candidate;
+                    var number =
+                        (candidate[11] - '0') * 100 + (candidate[12] - '0') * 10 + (candidate[13] - '0');
+                    if (number > bestNumber)
+                    {
+                        bestNumber = number;
+                        best = candidate;
+                    }
                 }
             }
         }
 
-        return null;
+        return best;
     }
 }

@@ -374,30 +374,11 @@ public static unsafe partial class Native
         }
     }
 
-    // SteamAPICall_t RegisterActivationCode(const char *pchActivationCode); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
-    private static ulong ISteamApps005_RegisterActivationCode(nint self, nint activationCode)
-    {
-        TraceCall("ISteamApps005_RegisterActivationCode");
-        try
-        {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, ulong>)GetOriginalMethodMapped(self, 20))(
-                GetOriginalInterface(self),
-                activationCode
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return 0;
-        }
-    }
-
     private static readonly nint Table_ISteamApps005 = Create_ISteamApps005();
 
     private static nint Create_ISteamApps005()
     {
-        var table = (nint*)NativeMemory.Alloc((nuint)(21 * sizeof(nint)));
+        var table = (nint*)NativeMemory.Alloc((nuint)(20 * sizeof(nint)));
         table[0] = (nint)(delegate* unmanaged[Thiscall]<nint, byte>)&ISteamApps005_BIsSubscribed;
         table[1] = GetLegacyForwardingThunk(1);
         table[2] = GetLegacyForwardingThunk(2);
@@ -418,11 +399,11 @@ public static unsafe partial class Native
         table[14] = (nint)
             (delegate* unmanaged[Thiscall]<nint, uint, void>)&ISteamApps005_RequestAppProofOfPurchaseKey;
         table[15] = GetLegacyForwardingThunk(15);
-        table[16] = GetLegacyForwardingThunk(16);
+        table[16] = (nint)(delegate* unmanaged[Thiscall]<nint, byte, byte>)&ISteamApps005_MarkContentCorrupt;
         table[17] = GetLegacyForwardingThunk(17);
-        table[18] = GetLegacyForwardingThunk(18);
-        table[19] = GetLegacyForwardingThunk(19);
-        table[20] = GetLegacyForwardingThunk(20);
+        table[18] = (nint)
+            (delegate* unmanaged[Thiscall]<nint, uint, nint, uint, uint>)&ISteamApps005_GetAppInstallDir;
+        table[19] = (nint)(delegate* unmanaged[Thiscall]<nint, uint, byte>)&ISteamApps005_BIsAppInstalled;
         return (nint)table;
     }
 }
@@ -802,30 +783,11 @@ public static unsafe partial class Native
         }
     }
 
-    // SteamAPICall_t RegisterActivationCode(const char *pchActivationCode); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static ulong ISteamApps005_RegisterActivationCode(nint self, nint activationCode)
-    {
-        TraceCall("ISteamApps005_RegisterActivationCode");
-        try
-        {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, ulong>)GetOriginalMethodMapped(self, 20))(
-                GetOriginalInterface(self),
-                activationCode
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return 0;
-        }
-    }
-
     private static readonly nint Table_ISteamApps005 = Create_ISteamApps005();
 
     private static nint Create_ISteamApps005()
     {
-        var table = (nint*)NativeMemory.Alloc((nuint)(21 * sizeof(nint)));
+        var table = (nint*)NativeMemory.Alloc((nuint)(20 * sizeof(nint)));
         table[0] = (nint)(delegate* unmanaged[Cdecl]<nint, byte>)&ISteamApps005_BIsSubscribed;
         table[1] = GetLegacyForwardingThunk(1);
         table[2] = GetLegacyForwardingThunk(2);
@@ -846,11 +808,11 @@ public static unsafe partial class Native
         table[14] = (nint)
             (delegate* unmanaged[Cdecl]<nint, uint, void>)&ISteamApps005_RequestAppProofOfPurchaseKey;
         table[15] = GetLegacyForwardingThunk(15);
-        table[16] = GetLegacyForwardingThunk(16);
+        table[16] = (nint)(delegate* unmanaged[Cdecl]<nint, byte, byte>)&ISteamApps005_MarkContentCorrupt;
         table[17] = GetLegacyForwardingThunk(17);
-        table[18] = GetLegacyForwardingThunk(18);
-        table[19] = GetLegacyForwardingThunk(19);
-        table[20] = GetLegacyForwardingThunk(20);
+        table[18] = (nint)
+            (delegate* unmanaged[Cdecl]<nint, uint, nint, uint, uint>)&ISteamApps005_GetAppInstallDir;
+        table[19] = (nint)(delegate* unmanaged[Cdecl]<nint, uint, byte>)&ISteamApps005_BIsAppInstalled;
         return (nint)table;
     }
 }

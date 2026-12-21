@@ -65,10 +65,12 @@ def load_imported_document(path=IMPORTED_PATH):
             "schema": IMPORTED_SCHEMA,
             "sources": [],
             "interfaces": {},
+            "appends": {},
         }
     data = json.loads(path.read_text(encoding="utf-8-sig"))
     if data.get("schema") != IMPORTED_SCHEMA:
         raise ValueError(f"{path}: unsupported schema {data.get('schema')!r}")
+    data.setdefault("appends", {})
     return data
 
 
@@ -88,6 +90,31 @@ def imported_interface_methods(interface_id, entry, source_label=None):
                 "handlerReuse": bool(method.get("handlerReuse")),
                 "handlerSource": method.get("handlerSource"),
                 "sourceLabel": method.get("sourceLabel", source_label),
+                "slotCount": entry.get("slotCount", 0),
+            }
+        )
+    return methods
+
+
+def appended_interface_methods(interface_id, entry):
+    """Appended methods for a version that already exists in the base catalog."""
+    methods = []
+    for method in entry.get("methods", []):
+        methods.append(
+            {
+                "interface": interface_id,
+                "version_string": entry["versionString"],
+                "slot": method["slot"],
+                "method": method["method"],
+                "signature": method["signature"],
+                "rva": "imported",
+                "classification": method.get("classification", "direct_forwarder"),
+                "imported": True,
+                "handlerReuse": bool(method.get("handlerReuse")),
+                "handlerSource": method.get("handlerSource"),
+                "sourceLabel": method.get("sourceLabel", entry.get("sourceLabel")),
+                "appendOnly": True,
+                "slotCount": entry.get("slotCount", 0),
             }
         )
     return methods
@@ -101,6 +128,8 @@ def flatten_imported(document):
                 interface_id, entry, entry.get("sourceLabel")
             )
         )
+    for interface_id, entry in document.get("appends", {}).items():
+        methods.extend(appended_interface_methods(interface_id, entry))
     return methods
 
 

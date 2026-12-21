@@ -198,6 +198,7 @@ public static unsafe partial class Native
             ("ISteamUserStats013", 41) => 3,
             ("ISteamUtils011", 8) => 0,
             ("ISteamUtils011", 10) => 3,
+            ("ISteamUtils011", 11) => 2,
             ("ISteamUtils011", 12) => 6,
             ("ISteamUtils011", 33) => 5,
             ("ISteamClient012", 0) => 0,
@@ -209,7 +210,7 @@ public static unsafe partial class Native
             ("ISteamClient012", 13) => 3,
             ("ISteamClient012", 15) => 3,
             ("ISteamClient012", 17) => 3,
-            ("ISteamClient012", 27) => 3,
+            ("ISteamClient012", 26) => 3,
             ("ISteamClient021", 0) => 0,
             ("ISteamClient021", 2) => 1,
             ("ISteamClient021", 5) => 3,
@@ -240,6 +241,7 @@ public static unsafe partial class Native
             ("ISteamFriends011", 50) => 4,
             ("ISteamFriends015", 0) => 0,
             ("ISteamFriends015", 4) => 3,
+            ("ISteamFriends015", 8) => 3,
             ("ISteamFriends015", 19) => 2,
             ("ISteamFriends015", 25) => 4,
             ("ISteamFriends015", 39) => 3,
@@ -363,10 +365,14 @@ public static unsafe partial class Native
             ("ISteamUGC010", 2) => 2,
             ("ISteamUGC010", 3) => 2,
             ("ISteamUGC010", 4) => 4,
+            ("ISteamUGC010", 5) => 5,
+            ("ISteamUGC010", 6) => 5,
             ("ISteamUGC010", 7) => 5,
             ("ISteamUGC010", 8) => 5,
             ("ISteamUGC010", 9) => 3,
+            ("ISteamUGC010", 10) => 9,
             ("ISteamUGC010", 11) => 3,
+            ("ISteamUGC010", 12) => 8,
             ("ISteamUGC010", 13) => 2,
             ("ISteamUGC010", 14) => 3,
             ("ISteamUGC010", 15) => 3,
@@ -388,6 +394,7 @@ public static unsafe partial class Native
             ("ISteamUGC010", 31) => 3,
             ("ISteamUGC010", 50) => 4,
             ("ISteamUGC010", 59) => 2,
+            ("ISteamUGC010", 60) => 6,
             ("ISteamUGC018", 0) => 7,
             ("ISteamUGC018", 1) => 5,
             ("ISteamUGC018", 2) => 5,
@@ -462,6 +469,7 @@ public static unsafe partial class Native
             ("ISteamUserStats007", 28) => 6,
             ("ISteamUtils002", 9) => 0,
             ("ISteamUtils002", 11) => 3,
+            ("ISteamUtils002", 12) => 2,
             ("ISteamUtils002", 13) => 6,
             _ => -1,
         };
@@ -10420,6 +10428,41 @@ public static unsafe partial class Native
                     nint,
                     byte>)
                     &ISteamUtils011_IsAPICallCompleted_X86_8,
+            ("ISteamUtils011", 11, 1) => (nint)
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, int>)
+                    &ISteamUtils011_GetAPICallFailureReason_X86_1,
+            ("ISteamUtils011", 11, 2) => (nint)
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, int>)
+                    &ISteamUtils011_GetAPICallFailureReason_X86_2,
+            ("ISteamUtils011", 11, 3) => (nint)
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, nint, int>)
+                    &ISteamUtils011_GetAPICallFailureReason_X86_3,
+            ("ISteamUtils011", 11, 4) => (nint)
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, nint, nint, int>)
+                    &ISteamUtils011_GetAPICallFailureReason_X86_4,
+            ("ISteamUtils011", 11, 5) => (nint)
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, nint, nint, nint, int>)
+                    &ISteamUtils011_GetAPICallFailureReason_X86_5,
+            ("ISteamUtils011", 11, 6) => (nint)
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, nint, nint, nint, nint, int>)
+                    &ISteamUtils011_GetAPICallFailureReason_X86_6,
+            ("ISteamUtils011", 11, 7) => (nint)
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, nint, nint, nint, nint, nint, int>)
+                    &ISteamUtils011_GetAPICallFailureReason_X86_7,
+            ("ISteamUtils011", 11, 8) => (nint)
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    int>)
+                    &ISteamUtils011_GetAPICallFailureReason_X86_8,
             ("ISteamUtils011", 12, 1) => (nint)
                 (delegate* unmanaged[Thiscall]<nint, ulong, nint, int, int, nint, nint, byte>)
                     &ISteamUtils011_GetAPICallResult_X86_1,
@@ -11051,22 +11094,22 @@ public static unsafe partial class Native
                     nint,
                     nint>)
                     &ISteamClient012_GetISteamRemoteStorage_X86_8,
-            ("ISteamClient012", 27, 1) => (nint)
+            ("ISteamClient012", 26, 1) => (nint)
                 (delegate* unmanaged[Thiscall]<nint, int, int, nint, nint, nint>)
                     &ISteamClient012_GetISteamUGC_X86_1,
-            ("ISteamClient012", 27, 2) => (nint)
+            ("ISteamClient012", 26, 2) => (nint)
                 (delegate* unmanaged[Thiscall]<nint, int, int, nint, nint, nint, nint>)
                     &ISteamClient012_GetISteamUGC_X86_2,
-            ("ISteamClient012", 27, 3) => (nint)
+            ("ISteamClient012", 26, 3) => (nint)
                 (delegate* unmanaged[Thiscall]<nint, int, int, nint, nint, nint, nint, nint>)
                     &ISteamClient012_GetISteamUGC_X86_3,
-            ("ISteamClient012", 27, 4) => (nint)
+            ("ISteamClient012", 26, 4) => (nint)
                 (delegate* unmanaged[Thiscall]<nint, int, int, nint, nint, nint, nint, nint, nint>)
                     &ISteamClient012_GetISteamUGC_X86_4,
-            ("ISteamClient012", 27, 5) => (nint)
+            ("ISteamClient012", 26, 5) => (nint)
                 (delegate* unmanaged[Thiscall]<nint, int, int, nint, nint, nint, nint, nint, nint, nint>)
                     &ISteamClient012_GetISteamUGC_X86_5,
-            ("ISteamClient012", 27, 6) => (nint)
+            ("ISteamClient012", 26, 6) => (nint)
                 (delegate* unmanaged[Thiscall]<
                     nint,
                     int,
@@ -11080,7 +11123,7 @@ public static unsafe partial class Native
                     nint,
                     nint>)
                     &ISteamClient012_GetISteamUGC_X86_6,
-            ("ISteamClient012", 27, 7) => (nint)
+            ("ISteamClient012", 26, 7) => (nint)
                 (delegate* unmanaged[Thiscall]<
                     nint,
                     int,
@@ -11095,7 +11138,7 @@ public static unsafe partial class Native
                     nint,
                     nint>)
                     &ISteamClient012_GetISteamUGC_X86_7,
-            ("ISteamClient012", 27, 8) => (nint)
+            ("ISteamClient012", 26, 8) => (nint)
                 (delegate* unmanaged[Thiscall]<
                     nint,
                     int,
@@ -12617,6 +12660,53 @@ public static unsafe partial class Native
                     nint,
                     nint>)
                     &ISteamFriends015_GetFriendByIndex_X86_8,
+            ("ISteamFriends015", 8, 1) => (nint)
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, byte>)
+                    &ISteamFriends015_GetFriendGamePlayed_X86_1,
+            ("ISteamFriends015", 8, 2) => (nint)
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, nint, byte>)
+                    &ISteamFriends015_GetFriendGamePlayed_X86_2,
+            ("ISteamFriends015", 8, 3) => (nint)
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, nint, nint, byte>)
+                    &ISteamFriends015_GetFriendGamePlayed_X86_3,
+            ("ISteamFriends015", 8, 4) => (nint)
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, nint, nint, nint, byte>)
+                    &ISteamFriends015_GetFriendGamePlayed_X86_4,
+            ("ISteamFriends015", 8, 5) => (nint)
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, nint, nint, nint, nint, byte>)
+                    &ISteamFriends015_GetFriendGamePlayed_X86_5,
+            ("ISteamFriends015", 8, 6) => (nint)
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, nint, nint, nint, nint, nint, byte>)
+                    &ISteamFriends015_GetFriendGamePlayed_X86_6,
+            ("ISteamFriends015", 8, 7) => (nint)
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    byte>)
+                    &ISteamFriends015_GetFriendGamePlayed_X86_7,
+            ("ISteamFriends015", 8, 8) => (nint)
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    byte>)
+                    &ISteamFriends015_GetFriendGamePlayed_X86_8,
             ("ISteamFriends015", 19, 1) => (nint)
                 (delegate* unmanaged[Thiscall]<nint, nint, int, nint, nint>)
                     &ISteamFriends015_GetClanByIndex_X86_1,
@@ -18362,6 +18452,154 @@ public static unsafe partial class Native
                     nint,
                     byte>)
                     &ISteamUGC010_GetQueryUGCResult_X86_8,
+            ("ISteamUGC010", 5, 1) => (nint)
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, nint, uint, nint, byte>)
+                    &ISteamUGC010_GetQueryUGCPreviewURL_X86_1,
+            ("ISteamUGC010", 5, 2) => (nint)
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, nint, uint, nint, nint, byte>)
+                    &ISteamUGC010_GetQueryUGCPreviewURL_X86_2,
+            ("ISteamUGC010", 5, 3) => (nint)
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, nint, uint, nint, nint, nint, byte>)
+                    &ISteamUGC010_GetQueryUGCPreviewURL_X86_3,
+            ("ISteamUGC010", 5, 4) => (nint)
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, nint, uint, nint, nint, nint, nint, byte>)
+                    &ISteamUGC010_GetQueryUGCPreviewURL_X86_4,
+            ("ISteamUGC010", 5, 5) => (nint)
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    uint,
+                    nint,
+                    uint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    byte>)
+                    &ISteamUGC010_GetQueryUGCPreviewURL_X86_5,
+            ("ISteamUGC010", 5, 6) => (nint)
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    uint,
+                    nint,
+                    uint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    byte>)
+                    &ISteamUGC010_GetQueryUGCPreviewURL_X86_6,
+            ("ISteamUGC010", 5, 7) => (nint)
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    uint,
+                    nint,
+                    uint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    byte>)
+                    &ISteamUGC010_GetQueryUGCPreviewURL_X86_7,
+            ("ISteamUGC010", 5, 8) => (nint)
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    uint,
+                    nint,
+                    uint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    byte>)
+                    &ISteamUGC010_GetQueryUGCPreviewURL_X86_8,
+            ("ISteamUGC010", 6, 1) => (nint)
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, nint, uint, nint, byte>)
+                    &ISteamUGC010_GetQueryUGCMetadata_X86_1,
+            ("ISteamUGC010", 6, 2) => (nint)
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, nint, uint, nint, nint, byte>)
+                    &ISteamUGC010_GetQueryUGCMetadata_X86_2,
+            ("ISteamUGC010", 6, 3) => (nint)
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, nint, uint, nint, nint, nint, byte>)
+                    &ISteamUGC010_GetQueryUGCMetadata_X86_3,
+            ("ISteamUGC010", 6, 4) => (nint)
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, nint, uint, nint, nint, nint, nint, byte>)
+                    &ISteamUGC010_GetQueryUGCMetadata_X86_4,
+            ("ISteamUGC010", 6, 5) => (nint)
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    uint,
+                    nint,
+                    uint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    byte>)
+                    &ISteamUGC010_GetQueryUGCMetadata_X86_5,
+            ("ISteamUGC010", 6, 6) => (nint)
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    uint,
+                    nint,
+                    uint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    byte>)
+                    &ISteamUGC010_GetQueryUGCMetadata_X86_6,
+            ("ISteamUGC010", 6, 7) => (nint)
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    uint,
+                    nint,
+                    uint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    byte>)
+                    &ISteamUGC010_GetQueryUGCMetadata_X86_7,
+            ("ISteamUGC010", 6, 8) => (nint)
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    uint,
+                    nint,
+                    uint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    byte>)
+                    &ISteamUGC010_GetQueryUGCMetadata_X86_8,
             ("ISteamUGC010", 7, 1) => (nint)
                 (delegate* unmanaged[Thiscall]<nint, ulong, uint, nint, uint, nint, byte>)
                     &ISteamUGC010_GetQueryUGCChildren_X86_1,
@@ -18557,6 +18795,146 @@ public static unsafe partial class Native
                     nint,
                     uint>)
                     &ISteamUGC010_GetQueryUGCNumAdditionalPreviews_X86_8,
+            ("ISteamUGC010", 10, 1) => (nint)
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    uint,
+                    uint,
+                    nint,
+                    uint,
+                    nint,
+                    uint,
+                    nint,
+                    nint,
+                    byte>)
+                    &ISteamUGC010_GetQueryUGCAdditionalPreview_X86_1,
+            ("ISteamUGC010", 10, 2) => (nint)
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    uint,
+                    uint,
+                    nint,
+                    uint,
+                    nint,
+                    uint,
+                    nint,
+                    nint,
+                    nint,
+                    byte>)
+                    &ISteamUGC010_GetQueryUGCAdditionalPreview_X86_2,
+            ("ISteamUGC010", 10, 3) => (nint)
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    uint,
+                    uint,
+                    nint,
+                    uint,
+                    nint,
+                    uint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    byte>)
+                    &ISteamUGC010_GetQueryUGCAdditionalPreview_X86_3,
+            ("ISteamUGC010", 10, 4) => (nint)
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    uint,
+                    uint,
+                    nint,
+                    uint,
+                    nint,
+                    uint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    byte>)
+                    &ISteamUGC010_GetQueryUGCAdditionalPreview_X86_4,
+            ("ISteamUGC010", 10, 5) => (nint)
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    uint,
+                    uint,
+                    nint,
+                    uint,
+                    nint,
+                    uint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    byte>)
+                    &ISteamUGC010_GetQueryUGCAdditionalPreview_X86_5,
+            ("ISteamUGC010", 10, 6) => (nint)
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    uint,
+                    uint,
+                    nint,
+                    uint,
+                    nint,
+                    uint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    byte>)
+                    &ISteamUGC010_GetQueryUGCAdditionalPreview_X86_6,
+            ("ISteamUGC010", 10, 7) => (nint)
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    uint,
+                    uint,
+                    nint,
+                    uint,
+                    nint,
+                    uint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    byte>)
+                    &ISteamUGC010_GetQueryUGCAdditionalPreview_X86_7,
+            ("ISteamUGC010", 10, 8) => (nint)
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    uint,
+                    uint,
+                    nint,
+                    uint,
+                    nint,
+                    uint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    byte>)
+                    &ISteamUGC010_GetQueryUGCAdditionalPreview_X86_8,
             ("ISteamUGC010", 11, 1) => (nint)
                 (delegate* unmanaged[Thiscall]<nint, ulong, uint, nint, uint>)
                     &ISteamUGC010_GetQueryUGCNumKeyValueTags_X86_1,
@@ -18604,6 +18982,128 @@ public static unsafe partial class Native
                     nint,
                     uint>)
                     &ISteamUGC010_GetQueryUGCNumKeyValueTags_X86_8,
+            ("ISteamUGC010", 12, 1) => (nint)
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, uint, nint, uint, nint, uint, nint, byte>)
+                    &ISteamUGC010_GetQueryUGCKeyValueTag_X86_1,
+            ("ISteamUGC010", 12, 2) => (nint)
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    uint,
+                    uint,
+                    nint,
+                    uint,
+                    nint,
+                    uint,
+                    nint,
+                    nint,
+                    byte>)
+                    &ISteamUGC010_GetQueryUGCKeyValueTag_X86_2,
+            ("ISteamUGC010", 12, 3) => (nint)
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    uint,
+                    uint,
+                    nint,
+                    uint,
+                    nint,
+                    uint,
+                    nint,
+                    nint,
+                    nint,
+                    byte>)
+                    &ISteamUGC010_GetQueryUGCKeyValueTag_X86_3,
+            ("ISteamUGC010", 12, 4) => (nint)
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    uint,
+                    uint,
+                    nint,
+                    uint,
+                    nint,
+                    uint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    byte>)
+                    &ISteamUGC010_GetQueryUGCKeyValueTag_X86_4,
+            ("ISteamUGC010", 12, 5) => (nint)
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    uint,
+                    uint,
+                    nint,
+                    uint,
+                    nint,
+                    uint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    byte>)
+                    &ISteamUGC010_GetQueryUGCKeyValueTag_X86_5,
+            ("ISteamUGC010", 12, 6) => (nint)
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    uint,
+                    uint,
+                    nint,
+                    uint,
+                    nint,
+                    uint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    byte>)
+                    &ISteamUGC010_GetQueryUGCKeyValueTag_X86_6,
+            ("ISteamUGC010", 12, 7) => (nint)
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    uint,
+                    uint,
+                    nint,
+                    uint,
+                    nint,
+                    uint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    byte>)
+                    &ISteamUGC010_GetQueryUGCKeyValueTag_X86_7,
+            ("ISteamUGC010", 12, 8) => (nint)
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    uint,
+                    uint,
+                    nint,
+                    uint,
+                    nint,
+                    uint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    byte>)
+                    &ISteamUGC010_GetQueryUGCKeyValueTag_X86_8,
             ("ISteamUGC010", 13, 1) => (nint)
                 (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)
                     &ISteamUGC010_ReleaseQueryUGCRequest_X86_1,
@@ -19591,6 +20091,95 @@ public static unsafe partial class Native
                     nint,
                     uint>)
                     &ISteamUGC010_GetItemState_X86_8,
+            ("ISteamUGC010", 60, 1) => (nint)
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, uint, nint, nint, byte>)
+                    &ISteamUGC010_GetItemInstallInfo_X86_1,
+            ("ISteamUGC010", 60, 2) => (nint)
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, uint, nint, nint, nint, byte>)
+                    &ISteamUGC010_GetItemInstallInfo_X86_2,
+            ("ISteamUGC010", 60, 3) => (nint)
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, uint, nint, nint, nint, nint, byte>)
+                    &ISteamUGC010_GetItemInstallInfo_X86_3,
+            ("ISteamUGC010", 60, 4) => (nint)
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    nint,
+                    nint,
+                    uint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    byte>)
+                    &ISteamUGC010_GetItemInstallInfo_X86_4,
+            ("ISteamUGC010", 60, 5) => (nint)
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    nint,
+                    nint,
+                    uint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    byte>)
+                    &ISteamUGC010_GetItemInstallInfo_X86_5,
+            ("ISteamUGC010", 60, 6) => (nint)
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    nint,
+                    nint,
+                    uint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    byte>)
+                    &ISteamUGC010_GetItemInstallInfo_X86_6,
+            ("ISteamUGC010", 60, 7) => (nint)
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    nint,
+                    nint,
+                    uint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    byte>)
+                    &ISteamUGC010_GetItemInstallInfo_X86_7,
+            ("ISteamUGC010", 60, 8) => (nint)
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    nint,
+                    nint,
+                    uint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    byte>)
+                    &ISteamUGC010_GetItemInstallInfo_X86_8,
             ("ISteamUGC018", 0, 1) => (nint)
                 (delegate* unmanaged[Thiscall]<nint, uint, int, int, int, uint, uint, uint, nint, ulong>)
                     &ISteamUGC018_CreateQueryUserUGCRequest_X86_1,
@@ -23729,6 +24318,41 @@ public static unsafe partial class Native
                     nint,
                     byte>)
                     &ISteamUtils002_IsAPICallCompleted_X86_8,
+            ("ISteamUtils002", 12, 1) => (nint)
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, int>)
+                    &ISteamUtils002_GetAPICallFailureReason_X86_1,
+            ("ISteamUtils002", 12, 2) => (nint)
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, int>)
+                    &ISteamUtils002_GetAPICallFailureReason_X86_2,
+            ("ISteamUtils002", 12, 3) => (nint)
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, nint, int>)
+                    &ISteamUtils002_GetAPICallFailureReason_X86_3,
+            ("ISteamUtils002", 12, 4) => (nint)
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, nint, nint, int>)
+                    &ISteamUtils002_GetAPICallFailureReason_X86_4,
+            ("ISteamUtils002", 12, 5) => (nint)
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, nint, nint, nint, int>)
+                    &ISteamUtils002_GetAPICallFailureReason_X86_5,
+            ("ISteamUtils002", 12, 6) => (nint)
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, nint, nint, nint, nint, int>)
+                    &ISteamUtils002_GetAPICallFailureReason_X86_6,
+            ("ISteamUtils002", 12, 7) => (nint)
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, nint, nint, nint, nint, nint, int>)
+                    &ISteamUtils002_GetAPICallFailureReason_X86_7,
+            ("ISteamUtils002", 12, 8) => (nint)
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    int>)
+                    &ISteamUtils002_GetAPICallFailureReason_X86_8,
             ("ISteamUtils002", 13, 1) => (nint)
                 (delegate* unmanaged[Thiscall]<nint, ulong, nint, int, int, nint, nint, byte>)
                     &ISteamUtils002_GetAPICallResult_X86_1,
@@ -67239,7 +67863,7 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
         TraceCall("ISteamUtils011_IsAPICallCompleted_X86_1");
         try
         {
-            if (CallbackDispatcher.IsLocal(hSteamAPICall))
+            if (Runtime.Callbacks.IsLocalCall(hSteamAPICall))
             {
                 if (pbFailed == 0)
                     return 0;
@@ -67274,7 +67898,7 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
         TraceCall("ISteamUtils011_IsAPICallCompleted_X86_2");
         try
         {
-            if (CallbackDispatcher.IsLocal(hSteamAPICall))
+            if (Runtime.Callbacks.IsLocalCall(hSteamAPICall))
             {
                 if (pbFailed == 0)
                     return 0;
@@ -67310,7 +67934,7 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
         TraceCall("ISteamUtils011_IsAPICallCompleted_X86_3");
         try
         {
-            if (CallbackDispatcher.IsLocal(hSteamAPICall))
+            if (Runtime.Callbacks.IsLocalCall(hSteamAPICall))
             {
                 if (pbFailed == 0)
                     return 0;
@@ -67351,7 +67975,7 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
         TraceCall("ISteamUtils011_IsAPICallCompleted_X86_4");
         try
         {
-            if (CallbackDispatcher.IsLocal(hSteamAPICall))
+            if (Runtime.Callbacks.IsLocalCall(hSteamAPICall))
             {
                 if (pbFailed == 0)
                     return 0;
@@ -67402,7 +68026,7 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
         TraceCall("ISteamUtils011_IsAPICallCompleted_X86_5");
         try
         {
-            if (CallbackDispatcher.IsLocal(hSteamAPICall))
+            if (Runtime.Callbacks.IsLocalCall(hSteamAPICall))
             {
                 if (pbFailed == 0)
                     return 0;
@@ -67456,7 +68080,7 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
         TraceCall("ISteamUtils011_IsAPICallCompleted_X86_6");
         try
         {
-            if (CallbackDispatcher.IsLocal(hSteamAPICall))
+            if (Runtime.Callbacks.IsLocalCall(hSteamAPICall))
             {
                 if (pbFailed == 0)
                     return 0;
@@ -67513,7 +68137,7 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
         TraceCall("ISteamUtils011_IsAPICallCompleted_X86_7");
         try
         {
-            if (CallbackDispatcher.IsLocal(hSteamAPICall))
+            if (Runtime.Callbacks.IsLocalCall(hSteamAPICall))
             {
                 if (pbFailed == 0)
                     return 0;
@@ -67573,7 +68197,7 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
         TraceCall("ISteamUtils011_IsAPICallCompleted_X86_8");
         try
         {
-            if (CallbackDispatcher.IsLocal(hSteamAPICall))
+            if (Runtime.Callbacks.IsLocalCall(hSteamAPICall))
             {
                 if (pbFailed == 0)
                     return 0;
@@ -67618,6 +68242,306 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static int ISteamUtils011_GetAPICallFailureReason_X86_1(
+        nint self,
+        ulong hSteamAPICall,
+        nint x86Extra0
+    )
+    {
+        TraceCall("ISteamUtils011_GetAPICallFailureReason_X86_1");
+        try
+        {
+            if (Runtime.Callbacks.TryGetCallFailureReason(hSteamAPICall, out var reason))
+                return reason;
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, nint, int>)GetOriginalMethodMapped(self, 11))(
+                GetOriginalInterface(self),
+                hSteamAPICall,
+                x86Extra0
+            );
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static int ISteamUtils011_GetAPICallFailureReason_X86_2(
+        nint self,
+        ulong hSteamAPICall,
+        nint x86Extra0,
+        nint x86Extra1
+    )
+    {
+        TraceCall("ISteamUtils011_GetAPICallFailureReason_X86_2");
+        try
+        {
+            if (Runtime.Callbacks.TryGetCallFailureReason(hSteamAPICall, out var reason))
+                return reason;
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, int>)GetOriginalMethodMapped(self, 11)
+            )(GetOriginalInterface(self), hSteamAPICall, x86Extra0, x86Extra1);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static int ISteamUtils011_GetAPICallFailureReason_X86_3(
+        nint self,
+        ulong hSteamAPICall,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2
+    )
+    {
+        TraceCall("ISteamUtils011_GetAPICallFailureReason_X86_3");
+        try
+        {
+            if (Runtime.Callbacks.TryGetCallFailureReason(hSteamAPICall, out var reason))
+                return reason;
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, nint, int>)GetOriginalMethodMapped(
+                    self,
+                    11
+                )
+            )(GetOriginalInterface(self), hSteamAPICall, x86Extra0, x86Extra1, x86Extra2);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static int ISteamUtils011_GetAPICallFailureReason_X86_4(
+        nint self,
+        ulong hSteamAPICall,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2,
+        nint x86Extra3
+    )
+    {
+        TraceCall("ISteamUtils011_GetAPICallFailureReason_X86_4");
+        try
+        {
+            if (Runtime.Callbacks.TryGetCallFailureReason(hSteamAPICall, out var reason))
+                return reason;
+            return (
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    int>)GetOriginalMethodMapped(self, 11)
+            )(GetOriginalInterface(self), hSteamAPICall, x86Extra0, x86Extra1, x86Extra2, x86Extra3);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static int ISteamUtils011_GetAPICallFailureReason_X86_5(
+        nint self,
+        ulong hSteamAPICall,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2,
+        nint x86Extra3,
+        nint x86Extra4
+    )
+    {
+        TraceCall("ISteamUtils011_GetAPICallFailureReason_X86_5");
+        try
+        {
+            if (Runtime.Callbacks.TryGetCallFailureReason(hSteamAPICall, out var reason))
+                return reason;
+            return (
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    int>)GetOriginalMethodMapped(self, 11)
+            )(
+                GetOriginalInterface(self),
+                hSteamAPICall,
+                x86Extra0,
+                x86Extra1,
+                x86Extra2,
+                x86Extra3,
+                x86Extra4
+            );
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static int ISteamUtils011_GetAPICallFailureReason_X86_6(
+        nint self,
+        ulong hSteamAPICall,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2,
+        nint x86Extra3,
+        nint x86Extra4,
+        nint x86Extra5
+    )
+    {
+        TraceCall("ISteamUtils011_GetAPICallFailureReason_X86_6");
+        try
+        {
+            if (Runtime.Callbacks.TryGetCallFailureReason(hSteamAPICall, out var reason))
+                return reason;
+            return (
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    int>)GetOriginalMethodMapped(self, 11)
+            )(
+                GetOriginalInterface(self),
+                hSteamAPICall,
+                x86Extra0,
+                x86Extra1,
+                x86Extra2,
+                x86Extra3,
+                x86Extra4,
+                x86Extra5
+            );
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static int ISteamUtils011_GetAPICallFailureReason_X86_7(
+        nint self,
+        ulong hSteamAPICall,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2,
+        nint x86Extra3,
+        nint x86Extra4,
+        nint x86Extra5,
+        nint x86Extra6
+    )
+    {
+        TraceCall("ISteamUtils011_GetAPICallFailureReason_X86_7");
+        try
+        {
+            if (Runtime.Callbacks.TryGetCallFailureReason(hSteamAPICall, out var reason))
+                return reason;
+            return (
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    int>)GetOriginalMethodMapped(self, 11)
+            )(
+                GetOriginalInterface(self),
+                hSteamAPICall,
+                x86Extra0,
+                x86Extra1,
+                x86Extra2,
+                x86Extra3,
+                x86Extra4,
+                x86Extra5,
+                x86Extra6
+            );
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static int ISteamUtils011_GetAPICallFailureReason_X86_8(
+        nint self,
+        ulong hSteamAPICall,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2,
+        nint x86Extra3,
+        nint x86Extra4,
+        nint x86Extra5,
+        nint x86Extra6,
+        nint x86Extra7
+    )
+    {
+        TraceCall("ISteamUtils011_GetAPICallFailureReason_X86_8");
+        try
+        {
+            if (Runtime.Callbacks.TryGetCallFailureReason(hSteamAPICall, out var reason))
+                return reason;
+            return (
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    int>)GetOriginalMethodMapped(self, 11)
+            )(
+                GetOriginalInterface(self),
+                hSteamAPICall,
+                x86Extra0,
+                x86Extra1,
+                x86Extra2,
+                x86Extra3,
+                x86Extra4,
+                x86Extra5,
+                x86Extra6,
+                x86Extra7
+            );
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
     private static byte ISteamUtils011_GetAPICallResult_X86_1(
         nint self,
         ulong hSteamAPICall,
@@ -67631,7 +68555,7 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
         TraceCall("ISteamUtils011_GetAPICallResult_X86_1");
         try
         {
-            if (CallbackDispatcher.IsLocal(hSteamAPICall))
+            if (Runtime.Callbacks.IsLocalCall(hSteamAPICall))
             {
                 if (cubCallback < 0 || callback == 0 || pbFailed == 0)
                     return 0;
@@ -67687,7 +68611,7 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
         TraceCall("ISteamUtils011_GetAPICallResult_X86_2");
         try
         {
-            if (CallbackDispatcher.IsLocal(hSteamAPICall))
+            if (Runtime.Callbacks.IsLocalCall(hSteamAPICall))
             {
                 if (cubCallback < 0 || callback == 0 || pbFailed == 0)
                     return 0;
@@ -67746,7 +68670,7 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
         TraceCall("ISteamUtils011_GetAPICallResult_X86_3");
         try
         {
-            if (CallbackDispatcher.IsLocal(hSteamAPICall))
+            if (Runtime.Callbacks.IsLocalCall(hSteamAPICall))
             {
                 if (cubCallback < 0 || callback == 0 || pbFailed == 0)
                     return 0;
@@ -67808,7 +68732,7 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
         TraceCall("ISteamUtils011_GetAPICallResult_X86_4");
         try
         {
-            if (CallbackDispatcher.IsLocal(hSteamAPICall))
+            if (Runtime.Callbacks.IsLocalCall(hSteamAPICall))
             {
                 if (cubCallback < 0 || callback == 0 || pbFailed == 0)
                     return 0;
@@ -67873,7 +68797,7 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
         TraceCall("ISteamUtils011_GetAPICallResult_X86_5");
         try
         {
-            if (CallbackDispatcher.IsLocal(hSteamAPICall))
+            if (Runtime.Callbacks.IsLocalCall(hSteamAPICall))
             {
                 if (cubCallback < 0 || callback == 0 || pbFailed == 0)
                     return 0;
@@ -67941,7 +68865,7 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
         TraceCall("ISteamUtils011_GetAPICallResult_X86_6");
         try
         {
-            if (CallbackDispatcher.IsLocal(hSteamAPICall))
+            if (Runtime.Callbacks.IsLocalCall(hSteamAPICall))
             {
                 if (cubCallback < 0 || callback == 0 || pbFailed == 0)
                     return 0;
@@ -68012,7 +68936,7 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
         TraceCall("ISteamUtils011_GetAPICallResult_X86_7");
         try
         {
-            if (CallbackDispatcher.IsLocal(hSteamAPICall))
+            if (Runtime.Callbacks.IsLocalCall(hSteamAPICall))
             {
                 if (cubCallback < 0 || callback == 0 || pbFailed == 0)
                     return 0;
@@ -68086,7 +69010,7 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
         TraceCall("ISteamUtils011_GetAPICallResult_X86_8");
         try
         {
-            if (CallbackDispatcher.IsLocal(hSteamAPICall))
+            if (Runtime.Callbacks.IsLocalCall(hSteamAPICall))
             {
                 if (cubCallback < 0 || callback == 0 || pbFailed == 0)
                     return 0;
@@ -71590,7 +72514,7 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
             var result = (
                 (delegate* unmanaged[Thiscall]<nint, int, int, nint, nint, nint>)GetOriginalMethodMapped(
                     self,
-                    27
+                    26
                 )
             )(GetOriginalInterface(self), hSteamUser, hSteamPipe, version, x86Extra0);
             DebugLog($"GetISteam* {ReadUtf8String(version)} -> 0x{result:X}");
@@ -71624,7 +72548,7 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
                     nint,
                     nint,
                     nint,
-                    nint>)GetOriginalMethodMapped(self, 27)
+                    nint>)GetOriginalMethodMapped(self, 26)
             )(GetOriginalInterface(self), hSteamUser, hSteamPipe, version, x86Extra0, x86Extra1);
             DebugLog($"GetISteam* {ReadUtf8String(version)} -> 0x{result:X}");
             return Wrap(result, ReadUtf8String(version));
@@ -71659,7 +72583,7 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
                     nint,
                     nint,
                     nint,
-                    nint>)GetOriginalMethodMapped(self, 27)
+                    nint>)GetOriginalMethodMapped(self, 26)
             )(GetOriginalInterface(self), hSteamUser, hSteamPipe, version, x86Extra0, x86Extra1, x86Extra2);
             DebugLog($"GetISteam* {ReadUtf8String(version)} -> 0x{result:X}");
             return Wrap(result, ReadUtf8String(version));
@@ -71696,7 +72620,7 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
                     nint,
                     nint,
                     nint,
-                    nint>)GetOriginalMethodMapped(self, 27)
+                    nint>)GetOriginalMethodMapped(self, 26)
             )(
                 GetOriginalInterface(self),
                 hSteamUser,
@@ -71744,7 +72668,7 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
                     nint,
                     nint,
                     nint,
-                    nint>)GetOriginalMethodMapped(self, 27)
+                    nint>)GetOriginalMethodMapped(self, 26)
             )(
                 GetOriginalInterface(self),
                 hSteamUser,
@@ -71795,7 +72719,7 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
                     nint,
                     nint,
                     nint,
-                    nint>)GetOriginalMethodMapped(self, 27)
+                    nint>)GetOriginalMethodMapped(self, 26)
             )(
                 GetOriginalInterface(self),
                 hSteamUser,
@@ -71849,7 +72773,7 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
                     nint,
                     nint,
                     nint,
-                    nint>)GetOriginalMethodMapped(self, 27)
+                    nint>)GetOriginalMethodMapped(self, 26)
             )(
                 GetOriginalInterface(self),
                 hSteamUser,
@@ -71906,7 +72830,7 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
                     nint,
                     nint,
                     nint,
-                    nint>)GetOriginalMethodMapped(self, 27)
+                    nint>)GetOriginalMethodMapped(self, 26)
             )(
                 GetOriginalInterface(self),
                 hSteamUser,
@@ -81478,6 +82402,344 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
                 x86Extra6,
                 x86Extra7
             );
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamFriends015_GetFriendGamePlayed_X86_1(
+        nint self,
+        ulong steamIDFriend,
+        nint friendGameInfo,
+        nint x86Extra0
+    )
+    {
+        TraceCall("ISteamFriends015_GetFriendGamePlayed_X86_1");
+        try
+        {
+            var result = (
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, byte>)GetOriginalMethodMapped(self, 8)
+            )(GetOriginalInterface(self), steamIDFriend, friendGameInfo, x86Extra0);
+            if (result != 0 && friendGameInfo != 0)
+                *(ulong*)friendGameInfo = Runtime.Configuration.RewriteFriendGame(*(ulong*)friendGameInfo);
+            return result;
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamFriends015_GetFriendGamePlayed_X86_2(
+        nint self,
+        ulong steamIDFriend,
+        nint friendGameInfo,
+        nint x86Extra0,
+        nint x86Extra1
+    )
+    {
+        TraceCall("ISteamFriends015_GetFriendGamePlayed_X86_2");
+        try
+        {
+            var result = (
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, nint, byte>)GetOriginalMethodMapped(
+                    self,
+                    8
+                )
+            )(GetOriginalInterface(self), steamIDFriend, friendGameInfo, x86Extra0, x86Extra1);
+            if (result != 0 && friendGameInfo != 0)
+                *(ulong*)friendGameInfo = Runtime.Configuration.RewriteFriendGame(*(ulong*)friendGameInfo);
+            return result;
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamFriends015_GetFriendGamePlayed_X86_3(
+        nint self,
+        ulong steamIDFriend,
+        nint friendGameInfo,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2
+    )
+    {
+        TraceCall("ISteamFriends015_GetFriendGamePlayed_X86_3");
+        try
+        {
+            var result = (
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    byte>)GetOriginalMethodMapped(self, 8)
+            )(GetOriginalInterface(self), steamIDFriend, friendGameInfo, x86Extra0, x86Extra1, x86Extra2);
+            if (result != 0 && friendGameInfo != 0)
+                *(ulong*)friendGameInfo = Runtime.Configuration.RewriteFriendGame(*(ulong*)friendGameInfo);
+            return result;
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamFriends015_GetFriendGamePlayed_X86_4(
+        nint self,
+        ulong steamIDFriend,
+        nint friendGameInfo,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2,
+        nint x86Extra3
+    )
+    {
+        TraceCall("ISteamFriends015_GetFriendGamePlayed_X86_4");
+        try
+        {
+            var result = (
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    byte>)GetOriginalMethodMapped(self, 8)
+            )(
+                GetOriginalInterface(self),
+                steamIDFriend,
+                friendGameInfo,
+                x86Extra0,
+                x86Extra1,
+                x86Extra2,
+                x86Extra3
+            );
+            if (result != 0 && friendGameInfo != 0)
+                *(ulong*)friendGameInfo = Runtime.Configuration.RewriteFriendGame(*(ulong*)friendGameInfo);
+            return result;
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamFriends015_GetFriendGamePlayed_X86_5(
+        nint self,
+        ulong steamIDFriend,
+        nint friendGameInfo,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2,
+        nint x86Extra3,
+        nint x86Extra4
+    )
+    {
+        TraceCall("ISteamFriends015_GetFriendGamePlayed_X86_5");
+        try
+        {
+            var result = (
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    byte>)GetOriginalMethodMapped(self, 8)
+            )(
+                GetOriginalInterface(self),
+                steamIDFriend,
+                friendGameInfo,
+                x86Extra0,
+                x86Extra1,
+                x86Extra2,
+                x86Extra3,
+                x86Extra4
+            );
+            if (result != 0 && friendGameInfo != 0)
+                *(ulong*)friendGameInfo = Runtime.Configuration.RewriteFriendGame(*(ulong*)friendGameInfo);
+            return result;
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamFriends015_GetFriendGamePlayed_X86_6(
+        nint self,
+        ulong steamIDFriend,
+        nint friendGameInfo,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2,
+        nint x86Extra3,
+        nint x86Extra4,
+        nint x86Extra5
+    )
+    {
+        TraceCall("ISteamFriends015_GetFriendGamePlayed_X86_6");
+        try
+        {
+            var result = (
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    byte>)GetOriginalMethodMapped(self, 8)
+            )(
+                GetOriginalInterface(self),
+                steamIDFriend,
+                friendGameInfo,
+                x86Extra0,
+                x86Extra1,
+                x86Extra2,
+                x86Extra3,
+                x86Extra4,
+                x86Extra5
+            );
+            if (result != 0 && friendGameInfo != 0)
+                *(ulong*)friendGameInfo = Runtime.Configuration.RewriteFriendGame(*(ulong*)friendGameInfo);
+            return result;
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamFriends015_GetFriendGamePlayed_X86_7(
+        nint self,
+        ulong steamIDFriend,
+        nint friendGameInfo,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2,
+        nint x86Extra3,
+        nint x86Extra4,
+        nint x86Extra5,
+        nint x86Extra6
+    )
+    {
+        TraceCall("ISteamFriends015_GetFriendGamePlayed_X86_7");
+        try
+        {
+            var result = (
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    byte>)GetOriginalMethodMapped(self, 8)
+            )(
+                GetOriginalInterface(self),
+                steamIDFriend,
+                friendGameInfo,
+                x86Extra0,
+                x86Extra1,
+                x86Extra2,
+                x86Extra3,
+                x86Extra4,
+                x86Extra5,
+                x86Extra6
+            );
+            if (result != 0 && friendGameInfo != 0)
+                *(ulong*)friendGameInfo = Runtime.Configuration.RewriteFriendGame(*(ulong*)friendGameInfo);
+            return result;
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamFriends015_GetFriendGamePlayed_X86_8(
+        nint self,
+        ulong steamIDFriend,
+        nint friendGameInfo,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2,
+        nint x86Extra3,
+        nint x86Extra4,
+        nint x86Extra5,
+        nint x86Extra6,
+        nint x86Extra7
+    )
+    {
+        TraceCall("ISteamFriends015_GetFriendGamePlayed_X86_8");
+        try
+        {
+            var result = (
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    byte>)GetOriginalMethodMapped(self, 8)
+            )(
+                GetOriginalInterface(self),
+                steamIDFriend,
+                friendGameInfo,
+                x86Extra0,
+                x86Extra1,
+                x86Extra2,
+                x86Extra3,
+                x86Extra4,
+                x86Extra5,
+                x86Extra6,
+                x86Extra7
+            );
+            if (result != 0 && friendGameInfo != 0)
+                *(ulong*)friendGameInfo = Runtime.Configuration.RewriteFriendGame(*(ulong*)friendGameInfo);
+            return result;
         }
         catch (Exception error)
         {
@@ -107645,6 +108907,462 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamUGC010_GetQueryUGCPreviewURL_X86_1(
+        nint self,
+        ulong handle,
+        uint index,
+        nint uRL,
+        uint cchURLSize,
+        nint x86Extra0
+    )
+    {
+        TraceCall("ISteamUGC010_GetQueryUGCPreviewURL_X86_1");
+        try
+        {
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, nint, uint, byte>)
+                    &ISteamUGC010_GetQueryUGCPreviewURL
+            )(self, handle, index, uRL, cchURLSize);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamUGC010_GetQueryUGCPreviewURL_X86_2(
+        nint self,
+        ulong handle,
+        uint index,
+        nint uRL,
+        uint cchURLSize,
+        nint x86Extra0,
+        nint x86Extra1
+    )
+    {
+        TraceCall("ISteamUGC010_GetQueryUGCPreviewURL_X86_2");
+        try
+        {
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, nint, uint, byte>)
+                    &ISteamUGC010_GetQueryUGCPreviewURL
+            )(self, handle, index, uRL, cchURLSize);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamUGC010_GetQueryUGCPreviewURL_X86_3(
+        nint self,
+        ulong handle,
+        uint index,
+        nint uRL,
+        uint cchURLSize,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2
+    )
+    {
+        TraceCall("ISteamUGC010_GetQueryUGCPreviewURL_X86_3");
+        try
+        {
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, nint, uint, byte>)
+                    &ISteamUGC010_GetQueryUGCPreviewURL
+            )(self, handle, index, uRL, cchURLSize);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamUGC010_GetQueryUGCPreviewURL_X86_4(
+        nint self,
+        ulong handle,
+        uint index,
+        nint uRL,
+        uint cchURLSize,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2,
+        nint x86Extra3
+    )
+    {
+        TraceCall("ISteamUGC010_GetQueryUGCPreviewURL_X86_4");
+        try
+        {
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, nint, uint, byte>)
+                    &ISteamUGC010_GetQueryUGCPreviewURL
+            )(self, handle, index, uRL, cchURLSize);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamUGC010_GetQueryUGCPreviewURL_X86_5(
+        nint self,
+        ulong handle,
+        uint index,
+        nint uRL,
+        uint cchURLSize,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2,
+        nint x86Extra3,
+        nint x86Extra4
+    )
+    {
+        TraceCall("ISteamUGC010_GetQueryUGCPreviewURL_X86_5");
+        try
+        {
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, nint, uint, byte>)
+                    &ISteamUGC010_GetQueryUGCPreviewURL
+            )(self, handle, index, uRL, cchURLSize);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamUGC010_GetQueryUGCPreviewURL_X86_6(
+        nint self,
+        ulong handle,
+        uint index,
+        nint uRL,
+        uint cchURLSize,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2,
+        nint x86Extra3,
+        nint x86Extra4,
+        nint x86Extra5
+    )
+    {
+        TraceCall("ISteamUGC010_GetQueryUGCPreviewURL_X86_6");
+        try
+        {
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, nint, uint, byte>)
+                    &ISteamUGC010_GetQueryUGCPreviewURL
+            )(self, handle, index, uRL, cchURLSize);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamUGC010_GetQueryUGCPreviewURL_X86_7(
+        nint self,
+        ulong handle,
+        uint index,
+        nint uRL,
+        uint cchURLSize,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2,
+        nint x86Extra3,
+        nint x86Extra4,
+        nint x86Extra5,
+        nint x86Extra6
+    )
+    {
+        TraceCall("ISteamUGC010_GetQueryUGCPreviewURL_X86_7");
+        try
+        {
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, nint, uint, byte>)
+                    &ISteamUGC010_GetQueryUGCPreviewURL
+            )(self, handle, index, uRL, cchURLSize);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamUGC010_GetQueryUGCPreviewURL_X86_8(
+        nint self,
+        ulong handle,
+        uint index,
+        nint uRL,
+        uint cchURLSize,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2,
+        nint x86Extra3,
+        nint x86Extra4,
+        nint x86Extra5,
+        nint x86Extra6,
+        nint x86Extra7
+    )
+    {
+        TraceCall("ISteamUGC010_GetQueryUGCPreviewURL_X86_8");
+        try
+        {
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, nint, uint, byte>)
+                    &ISteamUGC010_GetQueryUGCPreviewURL
+            )(self, handle, index, uRL, cchURLSize);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamUGC010_GetQueryUGCMetadata_X86_1(
+        nint self,
+        ulong handle,
+        uint index,
+        nint metadata,
+        uint cchMetadatasize,
+        nint x86Extra0
+    )
+    {
+        TraceCall("ISteamUGC010_GetQueryUGCMetadata_X86_1");
+        try
+        {
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, nint, uint, byte>)
+                    &ISteamUGC010_GetQueryUGCMetadata
+            )(self, handle, index, metadata, cchMetadatasize);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamUGC010_GetQueryUGCMetadata_X86_2(
+        nint self,
+        ulong handle,
+        uint index,
+        nint metadata,
+        uint cchMetadatasize,
+        nint x86Extra0,
+        nint x86Extra1
+    )
+    {
+        TraceCall("ISteamUGC010_GetQueryUGCMetadata_X86_2");
+        try
+        {
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, nint, uint, byte>)
+                    &ISteamUGC010_GetQueryUGCMetadata
+            )(self, handle, index, metadata, cchMetadatasize);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamUGC010_GetQueryUGCMetadata_X86_3(
+        nint self,
+        ulong handle,
+        uint index,
+        nint metadata,
+        uint cchMetadatasize,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2
+    )
+    {
+        TraceCall("ISteamUGC010_GetQueryUGCMetadata_X86_3");
+        try
+        {
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, nint, uint, byte>)
+                    &ISteamUGC010_GetQueryUGCMetadata
+            )(self, handle, index, metadata, cchMetadatasize);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamUGC010_GetQueryUGCMetadata_X86_4(
+        nint self,
+        ulong handle,
+        uint index,
+        nint metadata,
+        uint cchMetadatasize,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2,
+        nint x86Extra3
+    )
+    {
+        TraceCall("ISteamUGC010_GetQueryUGCMetadata_X86_4");
+        try
+        {
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, nint, uint, byte>)
+                    &ISteamUGC010_GetQueryUGCMetadata
+            )(self, handle, index, metadata, cchMetadatasize);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamUGC010_GetQueryUGCMetadata_X86_5(
+        nint self,
+        ulong handle,
+        uint index,
+        nint metadata,
+        uint cchMetadatasize,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2,
+        nint x86Extra3,
+        nint x86Extra4
+    )
+    {
+        TraceCall("ISteamUGC010_GetQueryUGCMetadata_X86_5");
+        try
+        {
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, nint, uint, byte>)
+                    &ISteamUGC010_GetQueryUGCMetadata
+            )(self, handle, index, metadata, cchMetadatasize);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamUGC010_GetQueryUGCMetadata_X86_6(
+        nint self,
+        ulong handle,
+        uint index,
+        nint metadata,
+        uint cchMetadatasize,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2,
+        nint x86Extra3,
+        nint x86Extra4,
+        nint x86Extra5
+    )
+    {
+        TraceCall("ISteamUGC010_GetQueryUGCMetadata_X86_6");
+        try
+        {
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, nint, uint, byte>)
+                    &ISteamUGC010_GetQueryUGCMetadata
+            )(self, handle, index, metadata, cchMetadatasize);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamUGC010_GetQueryUGCMetadata_X86_7(
+        nint self,
+        ulong handle,
+        uint index,
+        nint metadata,
+        uint cchMetadatasize,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2,
+        nint x86Extra3,
+        nint x86Extra4,
+        nint x86Extra5,
+        nint x86Extra6
+    )
+    {
+        TraceCall("ISteamUGC010_GetQueryUGCMetadata_X86_7");
+        try
+        {
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, nint, uint, byte>)
+                    &ISteamUGC010_GetQueryUGCMetadata
+            )(self, handle, index, metadata, cchMetadatasize);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamUGC010_GetQueryUGCMetadata_X86_8(
+        nint self,
+        ulong handle,
+        uint index,
+        nint metadata,
+        uint cchMetadatasize,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2,
+        nint x86Extra3,
+        nint x86Extra4,
+        nint x86Extra5,
+        nint x86Extra6,
+        nint x86Extra7
+    )
+    {
+        TraceCall("ISteamUGC010_GetQueryUGCMetadata_X86_8");
+        try
+        {
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, nint, uint, byte>)
+                    &ISteamUGC010_GetQueryUGCMetadata
+            )(self, handle, index, metadata, cchMetadatasize);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
     private static byte ISteamUGC010_GetQueryUGCChildren_X86_1(
         nint self,
         ulong handle,
@@ -108313,6 +110031,346 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamUGC010_GetQueryUGCAdditionalPreview_X86_1(
+        nint self,
+        ulong handle,
+        uint index,
+        uint previewIndex,
+        nint uRLOrVideoID,
+        uint cchURLSize,
+        nint originalFileName,
+        uint cchOriginalFileNameSize,
+        nint previewType,
+        nint x86Extra0
+    )
+    {
+        TraceCall("ISteamUGC010_GetQueryUGCAdditionalPreview_X86_1");
+        try
+        {
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, uint, nint, uint, nint, uint, nint, byte>)
+                    &ISteamUGC010_GetQueryUGCAdditionalPreview
+            )(
+                self,
+                handle,
+                index,
+                previewIndex,
+                uRLOrVideoID,
+                cchURLSize,
+                originalFileName,
+                cchOriginalFileNameSize,
+                previewType
+            );
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamUGC010_GetQueryUGCAdditionalPreview_X86_2(
+        nint self,
+        ulong handle,
+        uint index,
+        uint previewIndex,
+        nint uRLOrVideoID,
+        uint cchURLSize,
+        nint originalFileName,
+        uint cchOriginalFileNameSize,
+        nint previewType,
+        nint x86Extra0,
+        nint x86Extra1
+    )
+    {
+        TraceCall("ISteamUGC010_GetQueryUGCAdditionalPreview_X86_2");
+        try
+        {
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, uint, nint, uint, nint, uint, nint, byte>)
+                    &ISteamUGC010_GetQueryUGCAdditionalPreview
+            )(
+                self,
+                handle,
+                index,
+                previewIndex,
+                uRLOrVideoID,
+                cchURLSize,
+                originalFileName,
+                cchOriginalFileNameSize,
+                previewType
+            );
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamUGC010_GetQueryUGCAdditionalPreview_X86_3(
+        nint self,
+        ulong handle,
+        uint index,
+        uint previewIndex,
+        nint uRLOrVideoID,
+        uint cchURLSize,
+        nint originalFileName,
+        uint cchOriginalFileNameSize,
+        nint previewType,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2
+    )
+    {
+        TraceCall("ISteamUGC010_GetQueryUGCAdditionalPreview_X86_3");
+        try
+        {
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, uint, nint, uint, nint, uint, nint, byte>)
+                    &ISteamUGC010_GetQueryUGCAdditionalPreview
+            )(
+                self,
+                handle,
+                index,
+                previewIndex,
+                uRLOrVideoID,
+                cchURLSize,
+                originalFileName,
+                cchOriginalFileNameSize,
+                previewType
+            );
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamUGC010_GetQueryUGCAdditionalPreview_X86_4(
+        nint self,
+        ulong handle,
+        uint index,
+        uint previewIndex,
+        nint uRLOrVideoID,
+        uint cchURLSize,
+        nint originalFileName,
+        uint cchOriginalFileNameSize,
+        nint previewType,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2,
+        nint x86Extra3
+    )
+    {
+        TraceCall("ISteamUGC010_GetQueryUGCAdditionalPreview_X86_4");
+        try
+        {
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, uint, nint, uint, nint, uint, nint, byte>)
+                    &ISteamUGC010_GetQueryUGCAdditionalPreview
+            )(
+                self,
+                handle,
+                index,
+                previewIndex,
+                uRLOrVideoID,
+                cchURLSize,
+                originalFileName,
+                cchOriginalFileNameSize,
+                previewType
+            );
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamUGC010_GetQueryUGCAdditionalPreview_X86_5(
+        nint self,
+        ulong handle,
+        uint index,
+        uint previewIndex,
+        nint uRLOrVideoID,
+        uint cchURLSize,
+        nint originalFileName,
+        uint cchOriginalFileNameSize,
+        nint previewType,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2,
+        nint x86Extra3,
+        nint x86Extra4
+    )
+    {
+        TraceCall("ISteamUGC010_GetQueryUGCAdditionalPreview_X86_5");
+        try
+        {
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, uint, nint, uint, nint, uint, nint, byte>)
+                    &ISteamUGC010_GetQueryUGCAdditionalPreview
+            )(
+                self,
+                handle,
+                index,
+                previewIndex,
+                uRLOrVideoID,
+                cchURLSize,
+                originalFileName,
+                cchOriginalFileNameSize,
+                previewType
+            );
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamUGC010_GetQueryUGCAdditionalPreview_X86_6(
+        nint self,
+        ulong handle,
+        uint index,
+        uint previewIndex,
+        nint uRLOrVideoID,
+        uint cchURLSize,
+        nint originalFileName,
+        uint cchOriginalFileNameSize,
+        nint previewType,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2,
+        nint x86Extra3,
+        nint x86Extra4,
+        nint x86Extra5
+    )
+    {
+        TraceCall("ISteamUGC010_GetQueryUGCAdditionalPreview_X86_6");
+        try
+        {
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, uint, nint, uint, nint, uint, nint, byte>)
+                    &ISteamUGC010_GetQueryUGCAdditionalPreview
+            )(
+                self,
+                handle,
+                index,
+                previewIndex,
+                uRLOrVideoID,
+                cchURLSize,
+                originalFileName,
+                cchOriginalFileNameSize,
+                previewType
+            );
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamUGC010_GetQueryUGCAdditionalPreview_X86_7(
+        nint self,
+        ulong handle,
+        uint index,
+        uint previewIndex,
+        nint uRLOrVideoID,
+        uint cchURLSize,
+        nint originalFileName,
+        uint cchOriginalFileNameSize,
+        nint previewType,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2,
+        nint x86Extra3,
+        nint x86Extra4,
+        nint x86Extra5,
+        nint x86Extra6
+    )
+    {
+        TraceCall("ISteamUGC010_GetQueryUGCAdditionalPreview_X86_7");
+        try
+        {
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, uint, nint, uint, nint, uint, nint, byte>)
+                    &ISteamUGC010_GetQueryUGCAdditionalPreview
+            )(
+                self,
+                handle,
+                index,
+                previewIndex,
+                uRLOrVideoID,
+                cchURLSize,
+                originalFileName,
+                cchOriginalFileNameSize,
+                previewType
+            );
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamUGC010_GetQueryUGCAdditionalPreview_X86_8(
+        nint self,
+        ulong handle,
+        uint index,
+        uint previewIndex,
+        nint uRLOrVideoID,
+        uint cchURLSize,
+        nint originalFileName,
+        uint cchOriginalFileNameSize,
+        nint previewType,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2,
+        nint x86Extra3,
+        nint x86Extra4,
+        nint x86Extra5,
+        nint x86Extra6,
+        nint x86Extra7
+    )
+    {
+        TraceCall("ISteamUGC010_GetQueryUGCAdditionalPreview_X86_8");
+        try
+        {
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, uint, nint, uint, nint, uint, nint, byte>)
+                    &ISteamUGC010_GetQueryUGCAdditionalPreview
+            )(
+                self,
+                handle,
+                index,
+                previewIndex,
+                uRLOrVideoID,
+                cchURLSize,
+                originalFileName,
+                cchOriginalFileNameSize,
+                previewType
+            );
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
     private static uint ISteamUGC010_GetQueryUGCNumKeyValueTags_X86_1(
         nint self,
         ulong handle,
@@ -108516,6 +110574,258 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
                 (delegate* unmanaged[Thiscall]<nint, ulong, uint, uint>)
                     &ISteamUGC010_GetQueryUGCNumKeyValueTags
             )(self, handle, index);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamUGC010_GetQueryUGCKeyValueTag_X86_1(
+        nint self,
+        ulong handle,
+        uint index,
+        uint keyValueTagIndex,
+        nint key,
+        uint cchKeySize,
+        nint value,
+        uint cchValueSize,
+        nint x86Extra0
+    )
+    {
+        TraceCall("ISteamUGC010_GetQueryUGCKeyValueTag_X86_1");
+        try
+        {
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, uint, nint, uint, nint, uint, byte>)
+                    &ISteamUGC010_GetQueryUGCKeyValueTag
+            )(self, handle, index, keyValueTagIndex, key, cchKeySize, value, cchValueSize);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamUGC010_GetQueryUGCKeyValueTag_X86_2(
+        nint self,
+        ulong handle,
+        uint index,
+        uint keyValueTagIndex,
+        nint key,
+        uint cchKeySize,
+        nint value,
+        uint cchValueSize,
+        nint x86Extra0,
+        nint x86Extra1
+    )
+    {
+        TraceCall("ISteamUGC010_GetQueryUGCKeyValueTag_X86_2");
+        try
+        {
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, uint, nint, uint, nint, uint, byte>)
+                    &ISteamUGC010_GetQueryUGCKeyValueTag
+            )(self, handle, index, keyValueTagIndex, key, cchKeySize, value, cchValueSize);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamUGC010_GetQueryUGCKeyValueTag_X86_3(
+        nint self,
+        ulong handle,
+        uint index,
+        uint keyValueTagIndex,
+        nint key,
+        uint cchKeySize,
+        nint value,
+        uint cchValueSize,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2
+    )
+    {
+        TraceCall("ISteamUGC010_GetQueryUGCKeyValueTag_X86_3");
+        try
+        {
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, uint, nint, uint, nint, uint, byte>)
+                    &ISteamUGC010_GetQueryUGCKeyValueTag
+            )(self, handle, index, keyValueTagIndex, key, cchKeySize, value, cchValueSize);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamUGC010_GetQueryUGCKeyValueTag_X86_4(
+        nint self,
+        ulong handle,
+        uint index,
+        uint keyValueTagIndex,
+        nint key,
+        uint cchKeySize,
+        nint value,
+        uint cchValueSize,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2,
+        nint x86Extra3
+    )
+    {
+        TraceCall("ISteamUGC010_GetQueryUGCKeyValueTag_X86_4");
+        try
+        {
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, uint, nint, uint, nint, uint, byte>)
+                    &ISteamUGC010_GetQueryUGCKeyValueTag
+            )(self, handle, index, keyValueTagIndex, key, cchKeySize, value, cchValueSize);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamUGC010_GetQueryUGCKeyValueTag_X86_5(
+        nint self,
+        ulong handle,
+        uint index,
+        uint keyValueTagIndex,
+        nint key,
+        uint cchKeySize,
+        nint value,
+        uint cchValueSize,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2,
+        nint x86Extra3,
+        nint x86Extra4
+    )
+    {
+        TraceCall("ISteamUGC010_GetQueryUGCKeyValueTag_X86_5");
+        try
+        {
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, uint, nint, uint, nint, uint, byte>)
+                    &ISteamUGC010_GetQueryUGCKeyValueTag
+            )(self, handle, index, keyValueTagIndex, key, cchKeySize, value, cchValueSize);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamUGC010_GetQueryUGCKeyValueTag_X86_6(
+        nint self,
+        ulong handle,
+        uint index,
+        uint keyValueTagIndex,
+        nint key,
+        uint cchKeySize,
+        nint value,
+        uint cchValueSize,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2,
+        nint x86Extra3,
+        nint x86Extra4,
+        nint x86Extra5
+    )
+    {
+        TraceCall("ISteamUGC010_GetQueryUGCKeyValueTag_X86_6");
+        try
+        {
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, uint, nint, uint, nint, uint, byte>)
+                    &ISteamUGC010_GetQueryUGCKeyValueTag
+            )(self, handle, index, keyValueTagIndex, key, cchKeySize, value, cchValueSize);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamUGC010_GetQueryUGCKeyValueTag_X86_7(
+        nint self,
+        ulong handle,
+        uint index,
+        uint keyValueTagIndex,
+        nint key,
+        uint cchKeySize,
+        nint value,
+        uint cchValueSize,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2,
+        nint x86Extra3,
+        nint x86Extra4,
+        nint x86Extra5,
+        nint x86Extra6
+    )
+    {
+        TraceCall("ISteamUGC010_GetQueryUGCKeyValueTag_X86_7");
+        try
+        {
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, uint, nint, uint, nint, uint, byte>)
+                    &ISteamUGC010_GetQueryUGCKeyValueTag
+            )(self, handle, index, keyValueTagIndex, key, cchKeySize, value, cchValueSize);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamUGC010_GetQueryUGCKeyValueTag_X86_8(
+        nint self,
+        ulong handle,
+        uint index,
+        uint keyValueTagIndex,
+        nint key,
+        uint cchKeySize,
+        nint value,
+        uint cchValueSize,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2,
+        nint x86Extra3,
+        nint x86Extra4,
+        nint x86Extra5,
+        nint x86Extra6,
+        nint x86Extra7
+    )
+    {
+        TraceCall("ISteamUGC010_GetQueryUGCKeyValueTag_X86_8");
+        try
+        {
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, uint, uint, nint, uint, nint, uint, byte>)
+                    &ISteamUGC010_GetQueryUGCKeyValueTag
+            )(self, handle, index, keyValueTagIndex, key, cchKeySize, value, cchValueSize);
         }
         catch (Exception error)
         {
@@ -112987,6 +115297,242 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
                 self,
                 nPublishedFileID
             );
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamUGC010_GetItemInstallInfo_X86_1(
+        nint self,
+        ulong nPublishedFileID,
+        nint sizeOnDisk,
+        nint folder,
+        uint cchFolderSize,
+        nint timeStamp,
+        nint x86Extra0
+    )
+    {
+        TraceCall("ISteamUGC010_GetItemInstallInfo_X86_1");
+        try
+        {
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, uint, nint, byte>)
+                    &ISteamUGC010_GetItemInstallInfo
+            )(self, nPublishedFileID, sizeOnDisk, folder, cchFolderSize, timeStamp);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamUGC010_GetItemInstallInfo_X86_2(
+        nint self,
+        ulong nPublishedFileID,
+        nint sizeOnDisk,
+        nint folder,
+        uint cchFolderSize,
+        nint timeStamp,
+        nint x86Extra0,
+        nint x86Extra1
+    )
+    {
+        TraceCall("ISteamUGC010_GetItemInstallInfo_X86_2");
+        try
+        {
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, uint, nint, byte>)
+                    &ISteamUGC010_GetItemInstallInfo
+            )(self, nPublishedFileID, sizeOnDisk, folder, cchFolderSize, timeStamp);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamUGC010_GetItemInstallInfo_X86_3(
+        nint self,
+        ulong nPublishedFileID,
+        nint sizeOnDisk,
+        nint folder,
+        uint cchFolderSize,
+        nint timeStamp,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2
+    )
+    {
+        TraceCall("ISteamUGC010_GetItemInstallInfo_X86_3");
+        try
+        {
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, uint, nint, byte>)
+                    &ISteamUGC010_GetItemInstallInfo
+            )(self, nPublishedFileID, sizeOnDisk, folder, cchFolderSize, timeStamp);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamUGC010_GetItemInstallInfo_X86_4(
+        nint self,
+        ulong nPublishedFileID,
+        nint sizeOnDisk,
+        nint folder,
+        uint cchFolderSize,
+        nint timeStamp,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2,
+        nint x86Extra3
+    )
+    {
+        TraceCall("ISteamUGC010_GetItemInstallInfo_X86_4");
+        try
+        {
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, uint, nint, byte>)
+                    &ISteamUGC010_GetItemInstallInfo
+            )(self, nPublishedFileID, sizeOnDisk, folder, cchFolderSize, timeStamp);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamUGC010_GetItemInstallInfo_X86_5(
+        nint self,
+        ulong nPublishedFileID,
+        nint sizeOnDisk,
+        nint folder,
+        uint cchFolderSize,
+        nint timeStamp,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2,
+        nint x86Extra3,
+        nint x86Extra4
+    )
+    {
+        TraceCall("ISteamUGC010_GetItemInstallInfo_X86_5");
+        try
+        {
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, uint, nint, byte>)
+                    &ISteamUGC010_GetItemInstallInfo
+            )(self, nPublishedFileID, sizeOnDisk, folder, cchFolderSize, timeStamp);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamUGC010_GetItemInstallInfo_X86_6(
+        nint self,
+        ulong nPublishedFileID,
+        nint sizeOnDisk,
+        nint folder,
+        uint cchFolderSize,
+        nint timeStamp,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2,
+        nint x86Extra3,
+        nint x86Extra4,
+        nint x86Extra5
+    )
+    {
+        TraceCall("ISteamUGC010_GetItemInstallInfo_X86_6");
+        try
+        {
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, uint, nint, byte>)
+                    &ISteamUGC010_GetItemInstallInfo
+            )(self, nPublishedFileID, sizeOnDisk, folder, cchFolderSize, timeStamp);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamUGC010_GetItemInstallInfo_X86_7(
+        nint self,
+        ulong nPublishedFileID,
+        nint sizeOnDisk,
+        nint folder,
+        uint cchFolderSize,
+        nint timeStamp,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2,
+        nint x86Extra3,
+        nint x86Extra4,
+        nint x86Extra5,
+        nint x86Extra6
+    )
+    {
+        TraceCall("ISteamUGC010_GetItemInstallInfo_X86_7");
+        try
+        {
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, uint, nint, byte>)
+                    &ISteamUGC010_GetItemInstallInfo
+            )(self, nPublishedFileID, sizeOnDisk, folder, cchFolderSize, timeStamp);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static byte ISteamUGC010_GetItemInstallInfo_X86_8(
+        nint self,
+        ulong nPublishedFileID,
+        nint sizeOnDisk,
+        nint folder,
+        uint cchFolderSize,
+        nint timeStamp,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2,
+        nint x86Extra3,
+        nint x86Extra4,
+        nint x86Extra5,
+        nint x86Extra6,
+        nint x86Extra7
+    )
+    {
+        TraceCall("ISteamUGC010_GetItemInstallInfo_X86_8");
+        try
+        {
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, uint, nint, byte>)
+                    &ISteamUGC010_GetItemInstallInfo
+            )(self, nPublishedFileID, sizeOnDisk, folder, cchFolderSize, timeStamp);
         }
         catch (Exception error)
         {
@@ -129300,7 +131846,7 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
         TraceCall("ISteamUtils002_IsAPICallCompleted_X86_1");
         try
         {
-            if (CallbackDispatcher.IsLocal(hSteamAPICall))
+            if (Runtime.Callbacks.IsLocalCall(hSteamAPICall))
             {
                 if (pbFailed == 0)
                     return 0;
@@ -129335,7 +131881,7 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
         TraceCall("ISteamUtils002_IsAPICallCompleted_X86_2");
         try
         {
-            if (CallbackDispatcher.IsLocal(hSteamAPICall))
+            if (Runtime.Callbacks.IsLocalCall(hSteamAPICall))
             {
                 if (pbFailed == 0)
                     return 0;
@@ -129371,7 +131917,7 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
         TraceCall("ISteamUtils002_IsAPICallCompleted_X86_3");
         try
         {
-            if (CallbackDispatcher.IsLocal(hSteamAPICall))
+            if (Runtime.Callbacks.IsLocalCall(hSteamAPICall))
             {
                 if (pbFailed == 0)
                     return 0;
@@ -129412,7 +131958,7 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
         TraceCall("ISteamUtils002_IsAPICallCompleted_X86_4");
         try
         {
-            if (CallbackDispatcher.IsLocal(hSteamAPICall))
+            if (Runtime.Callbacks.IsLocalCall(hSteamAPICall))
             {
                 if (pbFailed == 0)
                     return 0;
@@ -129463,7 +132009,7 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
         TraceCall("ISteamUtils002_IsAPICallCompleted_X86_5");
         try
         {
-            if (CallbackDispatcher.IsLocal(hSteamAPICall))
+            if (Runtime.Callbacks.IsLocalCall(hSteamAPICall))
             {
                 if (pbFailed == 0)
                     return 0;
@@ -129517,7 +132063,7 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
         TraceCall("ISteamUtils002_IsAPICallCompleted_X86_6");
         try
         {
-            if (CallbackDispatcher.IsLocal(hSteamAPICall))
+            if (Runtime.Callbacks.IsLocalCall(hSteamAPICall))
             {
                 if (pbFailed == 0)
                     return 0;
@@ -129574,7 +132120,7 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
         TraceCall("ISteamUtils002_IsAPICallCompleted_X86_7");
         try
         {
-            if (CallbackDispatcher.IsLocal(hSteamAPICall))
+            if (Runtime.Callbacks.IsLocalCall(hSteamAPICall))
             {
                 if (pbFailed == 0)
                     return 0;
@@ -129634,7 +132180,7 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
         TraceCall("ISteamUtils002_IsAPICallCompleted_X86_8");
         try
         {
-            if (CallbackDispatcher.IsLocal(hSteamAPICall))
+            if (Runtime.Callbacks.IsLocalCall(hSteamAPICall))
             {
                 if (pbFailed == 0)
                     return 0;
@@ -129679,6 +132225,306 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static int ISteamUtils002_GetAPICallFailureReason_X86_1(
+        nint self,
+        ulong hSteamAPICall,
+        nint x86Extra0
+    )
+    {
+        TraceCall("ISteamUtils002_GetAPICallFailureReason_X86_1");
+        try
+        {
+            if (Runtime.Callbacks.TryGetCallFailureReason(hSteamAPICall, out var reason))
+                return reason;
+            return ((delegate* unmanaged[Thiscall]<nint, ulong, nint, int>)GetOriginalMethodMapped(self, 12))(
+                GetOriginalInterface(self),
+                hSteamAPICall,
+                x86Extra0
+            );
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static int ISteamUtils002_GetAPICallFailureReason_X86_2(
+        nint self,
+        ulong hSteamAPICall,
+        nint x86Extra0,
+        nint x86Extra1
+    )
+    {
+        TraceCall("ISteamUtils002_GetAPICallFailureReason_X86_2");
+        try
+        {
+            if (Runtime.Callbacks.TryGetCallFailureReason(hSteamAPICall, out var reason))
+                return reason;
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, int>)GetOriginalMethodMapped(self, 12)
+            )(GetOriginalInterface(self), hSteamAPICall, x86Extra0, x86Extra1);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static int ISteamUtils002_GetAPICallFailureReason_X86_3(
+        nint self,
+        ulong hSteamAPICall,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2
+    )
+    {
+        TraceCall("ISteamUtils002_GetAPICallFailureReason_X86_3");
+        try
+        {
+            if (Runtime.Callbacks.TryGetCallFailureReason(hSteamAPICall, out var reason))
+                return reason;
+            return (
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, nint, int>)GetOriginalMethodMapped(
+                    self,
+                    12
+                )
+            )(GetOriginalInterface(self), hSteamAPICall, x86Extra0, x86Extra1, x86Extra2);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static int ISteamUtils002_GetAPICallFailureReason_X86_4(
+        nint self,
+        ulong hSteamAPICall,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2,
+        nint x86Extra3
+    )
+    {
+        TraceCall("ISteamUtils002_GetAPICallFailureReason_X86_4");
+        try
+        {
+            if (Runtime.Callbacks.TryGetCallFailureReason(hSteamAPICall, out var reason))
+                return reason;
+            return (
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    int>)GetOriginalMethodMapped(self, 12)
+            )(GetOriginalInterface(self), hSteamAPICall, x86Extra0, x86Extra1, x86Extra2, x86Extra3);
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static int ISteamUtils002_GetAPICallFailureReason_X86_5(
+        nint self,
+        ulong hSteamAPICall,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2,
+        nint x86Extra3,
+        nint x86Extra4
+    )
+    {
+        TraceCall("ISteamUtils002_GetAPICallFailureReason_X86_5");
+        try
+        {
+            if (Runtime.Callbacks.TryGetCallFailureReason(hSteamAPICall, out var reason))
+                return reason;
+            return (
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    int>)GetOriginalMethodMapped(self, 12)
+            )(
+                GetOriginalInterface(self),
+                hSteamAPICall,
+                x86Extra0,
+                x86Extra1,
+                x86Extra2,
+                x86Extra3,
+                x86Extra4
+            );
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static int ISteamUtils002_GetAPICallFailureReason_X86_6(
+        nint self,
+        ulong hSteamAPICall,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2,
+        nint x86Extra3,
+        nint x86Extra4,
+        nint x86Extra5
+    )
+    {
+        TraceCall("ISteamUtils002_GetAPICallFailureReason_X86_6");
+        try
+        {
+            if (Runtime.Callbacks.TryGetCallFailureReason(hSteamAPICall, out var reason))
+                return reason;
+            return (
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    int>)GetOriginalMethodMapped(self, 12)
+            )(
+                GetOriginalInterface(self),
+                hSteamAPICall,
+                x86Extra0,
+                x86Extra1,
+                x86Extra2,
+                x86Extra3,
+                x86Extra4,
+                x86Extra5
+            );
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static int ISteamUtils002_GetAPICallFailureReason_X86_7(
+        nint self,
+        ulong hSteamAPICall,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2,
+        nint x86Extra3,
+        nint x86Extra4,
+        nint x86Extra5,
+        nint x86Extra6
+    )
+    {
+        TraceCall("ISteamUtils002_GetAPICallFailureReason_X86_7");
+        try
+        {
+            if (Runtime.Callbacks.TryGetCallFailureReason(hSteamAPICall, out var reason))
+                return reason;
+            return (
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    int>)GetOriginalMethodMapped(self, 12)
+            )(
+                GetOriginalInterface(self),
+                hSteamAPICall,
+                x86Extra0,
+                x86Extra1,
+                x86Extra2,
+                x86Extra3,
+                x86Extra4,
+                x86Extra5,
+                x86Extra6
+            );
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    private static int ISteamUtils002_GetAPICallFailureReason_X86_8(
+        nint self,
+        ulong hSteamAPICall,
+        nint x86Extra0,
+        nint x86Extra1,
+        nint x86Extra2,
+        nint x86Extra3,
+        nint x86Extra4,
+        nint x86Extra5,
+        nint x86Extra6,
+        nint x86Extra7
+    )
+    {
+        TraceCall("ISteamUtils002_GetAPICallFailureReason_X86_8");
+        try
+        {
+            if (Runtime.Callbacks.TryGetCallFailureReason(hSteamAPICall, out var reason))
+                return reason;
+            return (
+                (delegate* unmanaged[Thiscall]<
+                    nint,
+                    ulong,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    nint,
+                    int>)GetOriginalMethodMapped(self, 12)
+            )(
+                GetOriginalInterface(self),
+                hSteamAPICall,
+                x86Extra0,
+                x86Extra1,
+                x86Extra2,
+                x86Extra3,
+                x86Extra4,
+                x86Extra5,
+                x86Extra6,
+                x86Extra7
+            );
+        }
+        catch (Exception error)
+        {
+            RecordError(error);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
     private static byte ISteamUtils002_GetAPICallResult_X86_1(
         nint self,
         ulong hSteamAPICall,
@@ -129692,7 +132538,7 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
         TraceCall("ISteamUtils002_GetAPICallResult_X86_1");
         try
         {
-            if (CallbackDispatcher.IsLocal(hSteamAPICall))
+            if (Runtime.Callbacks.IsLocalCall(hSteamAPICall))
             {
                 if (cubCallback < 0 || callback == 0 || pbFailed == 0)
                     return 0;
@@ -129748,7 +132594,7 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
         TraceCall("ISteamUtils002_GetAPICallResult_X86_2");
         try
         {
-            if (CallbackDispatcher.IsLocal(hSteamAPICall))
+            if (Runtime.Callbacks.IsLocalCall(hSteamAPICall))
             {
                 if (cubCallback < 0 || callback == 0 || pbFailed == 0)
                     return 0;
@@ -129807,7 +132653,7 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
         TraceCall("ISteamUtils002_GetAPICallResult_X86_3");
         try
         {
-            if (CallbackDispatcher.IsLocal(hSteamAPICall))
+            if (Runtime.Callbacks.IsLocalCall(hSteamAPICall))
             {
                 if (cubCallback < 0 || callback == 0 || pbFailed == 0)
                     return 0;
@@ -129869,7 +132715,7 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
         TraceCall("ISteamUtils002_GetAPICallResult_X86_4");
         try
         {
-            if (CallbackDispatcher.IsLocal(hSteamAPICall))
+            if (Runtime.Callbacks.IsLocalCall(hSteamAPICall))
             {
                 if (cubCallback < 0 || callback == 0 || pbFailed == 0)
                     return 0;
@@ -129934,7 +132780,7 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
         TraceCall("ISteamUtils002_GetAPICallResult_X86_5");
         try
         {
-            if (CallbackDispatcher.IsLocal(hSteamAPICall))
+            if (Runtime.Callbacks.IsLocalCall(hSteamAPICall))
             {
                 if (cubCallback < 0 || callback == 0 || pbFailed == 0)
                     return 0;
@@ -130002,7 +132848,7 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
         TraceCall("ISteamUtils002_GetAPICallResult_X86_6");
         try
         {
-            if (CallbackDispatcher.IsLocal(hSteamAPICall))
+            if (Runtime.Callbacks.IsLocalCall(hSteamAPICall))
             {
                 if (cubCallback < 0 || callback == 0 || pbFailed == 0)
                     return 0;
@@ -130073,7 +132919,7 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
         TraceCall("ISteamUtils002_GetAPICallResult_X86_7");
         try
         {
-            if (CallbackDispatcher.IsLocal(hSteamAPICall))
+            if (Runtime.Callbacks.IsLocalCall(hSteamAPICall))
             {
                 if (cubCallback < 0 || callback == 0 || pbFailed == 0)
                     return 0;
@@ -130147,7 +132993,7 @@ var gameId = *(ulong*)gameID; ((delegate* unmanaged[Cdecl]<nint, nint, int, nint
         TraceCall("ISteamUtils002_GetAPICallResult_X86_8");
         try
         {
-            if (CallbackDispatcher.IsLocal(hSteamAPICall))
+            if (Runtime.Callbacks.IsLocalCall(hSteamAPICall))
             {
                 if (cubCallback < 0 || callback == 0 || pbFailed == 0)
                     return 0;

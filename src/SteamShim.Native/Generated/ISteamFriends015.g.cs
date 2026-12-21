@@ -166,7 +166,7 @@ public static unsafe partial class Native
         }
     }
 
-    // bool GetFriendGamePlayed(CSteamID steamIDFriend, OUT_STRUCT() FriendGameInfo_t *pFriendGameInfo); RVA imported; direct_forward
+    // bool GetFriendGamePlayed(CSteamID steamIDFriend, OUT_STRUCT() FriendGameInfo_t *pFriendGameInfo); RVA imported; adapted_forward
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
     private static byte ISteamFriends015_GetFriendGamePlayed(
         nint self,
@@ -177,11 +177,12 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends015_GetFriendGamePlayed");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 8))(
-                GetOriginalInterface(self),
-                steamIDFriend,
-                friendGameInfo
-            );
+            var result = (
+                (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 8)
+            )(GetOriginalInterface(self), steamIDFriend, friendGameInfo);
+            if (result != 0 && friendGameInfo != 0)
+                *(ulong*)friendGameInfo = Runtime.Configuration.RewriteFriendGame(*(ulong*)friendGameInfo);
+            return result;
         }
         catch (Exception error)
         {
@@ -1477,7 +1478,8 @@ public static unsafe partial class Native
         table[5] = GetLegacyForwardingThunk(5);
         table[6] = GetLegacyForwardingThunk(6);
         table[7] = GetLegacyForwardingThunk(7);
-        table[8] = GetLegacyForwardingThunk(8);
+        table[8] = (nint)
+            (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)&ISteamFriends015_GetFriendGamePlayed;
         table[9] = GetLegacyForwardingThunk(9);
         table[10] = GetLegacyForwardingThunk(10);
         table[11] = GetLegacyForwardingThunk(11);
@@ -1724,7 +1726,7 @@ public static unsafe partial class Native
         }
     }
 
-    // bool GetFriendGamePlayed(CSteamID steamIDFriend, OUT_STRUCT() FriendGameInfo_t *pFriendGameInfo); RVA imported; direct_forward
+    // bool GetFriendGamePlayed(CSteamID steamIDFriend, OUT_STRUCT() FriendGameInfo_t *pFriendGameInfo); RVA imported; adapted_forward
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static byte ISteamFriends015_GetFriendGamePlayed(
         nint self,
@@ -1735,11 +1737,12 @@ public static unsafe partial class Native
         TraceCall("ISteamFriends015_GetFriendGamePlayed");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 8))(
-                GetOriginalInterface(self),
-                steamIDFriend,
-                friendGameInfo
-            );
+            var result = (
+                (delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)GetOriginalMethodMapped(self, 8)
+            )(GetOriginalInterface(self), steamIDFriend, friendGameInfo);
+            if (result != 0 && friendGameInfo != 0)
+                *(ulong*)friendGameInfo = Runtime.Configuration.RewriteFriendGame(*(ulong*)friendGameInfo);
+            return result;
         }
         catch (Exception error)
         {
@@ -3047,7 +3050,8 @@ public static unsafe partial class Native
         table[5] = GetLegacyForwardingThunk(5);
         table[6] = GetLegacyForwardingThunk(6);
         table[7] = GetLegacyForwardingThunk(7);
-        table[8] = GetLegacyForwardingThunk(8);
+        table[8] = (nint)
+            (delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)&ISteamFriends015_GetFriendGamePlayed;
         table[9] = GetLegacyForwardingThunk(9);
         table[10] = GetLegacyForwardingThunk(10);
         table[11] = GetLegacyForwardingThunk(11);

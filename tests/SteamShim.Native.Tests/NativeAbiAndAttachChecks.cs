@@ -106,7 +106,7 @@ unsafe partial class Program
         );
         File.WriteAllText(
             Path.Combine(directory, "SteamShim.ini"),
-            $"[Main]\nRealAppId=5472080\nFakeAppId=480\n[Storage]\nSchemaCache=schema.json\nDataDirectory={Path.Combine(directory, "data")}\n"
+            $"[Main]\nRealAppId=70\nFakeAppId=480\n[Storage]\nSchemaCache=schema.json\nDataDirectory={Path.Combine(directory, "data")}\n"
         );
         return directory;
     }
@@ -238,10 +238,10 @@ unsafe partial class Program
         {
             ("ISteamApps009", 31, 9),
             ("ISteamRemoteStorage016", 20, 14),
-            ("ISteamUser023", 3, 14),
+            ("ISteamUser023", 3, 11),
             ("ISteamUser023", 10, 15),
             ("ISteamUser023", 13, 23),
-            ("ISteamFriends018", 7, 7),
+            ("ISteamFriends018", 7, 5),
             ("ISteamInventory003", 28, 3),
             ("ISteamInventory003", 29, 3),
             ("ISteamUserStats013", 0, 3),
@@ -939,6 +939,29 @@ unsafe partial class Program
             Check(
                 Native.ReadThunkArgumentSlots32(function) == 0,
                 "x86 argument evidence counts a zero-argument tail thunk"
+            );
+            Check(
+                Native.ReadThunkArgumentSlots32Bounded(function, noArguments.Length) == 0
+                    && Native.ReadThunkArgumentSlots32Bounded(function, 8) is null,
+                "x86 argument decoding stops at the readable section boundary"
+            );
+        }
+        byte[] x86SlotThunk = [0x55, 0x8B, 0xEC, 0x8B, 0x4D, 0x08, 0x8B, 0x01, 0xFF, 0x60, 0x10];
+        fixed (byte* function = x86SlotThunk)
+        {
+            Check(
+                Native.ReadThunkSlot32Bounded(function, x86SlotThunk.Length) == 4
+                    && Native.ReadThunkSlot32Bounded(function, 8) is null,
+                "x86 slot decoding stops at the readable section boundary"
+            );
+        }
+        byte[] x86NegativeDisp8 = [.. x86SlotThunk];
+        x86NegativeDisp8[^1] = 0xF8;
+        fixed (byte* function = x86NegativeDisp8)
+        {
+            Check(
+                Native.ReadThunkSlot32Bounded(function, x86NegativeDisp8.Length) is null,
+                "x86 slot decoding rejects a negative disp8"
             );
         }
         fixed (byte* function = pushesAfterSlotLoad)

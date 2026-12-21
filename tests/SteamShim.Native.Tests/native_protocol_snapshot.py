@@ -29,7 +29,7 @@ kernel.FindResourceW.restype = c.c_void_p
 kernel.SizeofResource.argtypes = [c.c_void_p, c.c_void_p]
 kernel.SizeofResource.restype = c.c_uint
 size = kernel.SizeofResource(None, kernel.FindResourceW(None, 1, 3))
-app = 5472080
+app = 70
 
 
 def encoded(text):
@@ -242,6 +242,9 @@ for method in operations:
         continue
     results[method["domain"] + "/" + str(method["slot"])] = snapshot(method)
 results["Workshop/21"] = snapshot(op("Workshop", 21))
+results["Inventory/promo-null-size"] = snapshot(
+    op("Inventory", 24), {"itemDefIDsArraySize": 0}
+)
 # Boundary values specifically exercise the old unsigned word normalization.
 for value in [0x80000000, 0xFFFFFFFF]:
     results["Inventory/count/" + str(value)] = snapshot(

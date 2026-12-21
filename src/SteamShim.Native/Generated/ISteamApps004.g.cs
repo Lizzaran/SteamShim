@@ -262,30 +262,11 @@ public static unsafe partial class Native
         }
     }
 
-    // SteamAPICall_t RegisterActivationCode(const char *pchActivationCode); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
-    private static ulong ISteamApps004_RegisterActivationCode(nint self, nint activationCode)
-    {
-        TraceCall("ISteamApps004_RegisterActivationCode");
-        try
-        {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, ulong>)GetOriginalMethodMapped(self, 14))(
-                GetOriginalInterface(self),
-                activationCode
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return 0;
-        }
-    }
-
     private static readonly nint Table_ISteamApps004 = Create_ISteamApps004();
 
     private static nint Create_ISteamApps004()
     {
-        var table = (nint*)NativeMemory.Alloc((nuint)(15 * sizeof(nint)));
+        var table = (nint*)NativeMemory.Alloc((nuint)(14 * sizeof(nint)));
         table[0] = (nint)(delegate* unmanaged[Thiscall]<nint, byte>)&ISteamApps004_BIsSubscribed;
         table[1] = GetLegacyForwardingThunk(1);
         table[2] = GetLegacyForwardingThunk(2);
@@ -303,7 +284,6 @@ public static unsafe partial class Native
                 &ISteamApps004_BGetDLCDataByIndex;
         table[12] = GetLegacyForwardingThunk(12);
         table[13] = GetLegacyForwardingThunk(13);
-        table[14] = GetLegacyForwardingThunk(14);
         return (nint)table;
     }
 }
@@ -571,30 +551,11 @@ public static unsafe partial class Native
         }
     }
 
-    // SteamAPICall_t RegisterActivationCode(const char *pchActivationCode); RVA imported; direct_forward
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static ulong ISteamApps004_RegisterActivationCode(nint self, nint activationCode)
-    {
-        TraceCall("ISteamApps004_RegisterActivationCode");
-        try
-        {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, ulong>)GetOriginalMethodMapped(self, 14))(
-                GetOriginalInterface(self),
-                activationCode
-            );
-        }
-        catch (Exception error)
-        {
-            RecordError(error);
-            return 0;
-        }
-    }
-
     private static readonly nint Table_ISteamApps004 = Create_ISteamApps004();
 
     private static nint Create_ISteamApps004()
     {
-        var table = (nint*)NativeMemory.Alloc((nuint)(15 * sizeof(nint)));
+        var table = (nint*)NativeMemory.Alloc((nuint)(14 * sizeof(nint)));
         table[0] = (nint)(delegate* unmanaged[Cdecl]<nint, byte>)&ISteamApps004_BIsSubscribed;
         table[1] = GetLegacyForwardingThunk(1);
         table[2] = GetLegacyForwardingThunk(2);
@@ -612,7 +573,6 @@ public static unsafe partial class Native
                 &ISteamApps004_BGetDLCDataByIndex;
         table[12] = GetLegacyForwardingThunk(12);
         table[13] = GetLegacyForwardingThunk(13);
-        table[14] = GetLegacyForwardingThunk(14);
         return (nint)table;
     }
 }

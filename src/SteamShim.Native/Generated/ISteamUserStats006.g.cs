@@ -590,10 +590,17 @@ public static unsafe partial class Native
         table[12] = (nint)
             (delegate* unmanaged[Thiscall]<nint, nint, uint, uint, byte>)
                 &ISteamUserStats006_IndicateAchievementProgress;
-        table[13] = GetLegacyForwardingThunk(13);
-        table[14] = GetLegacyForwardingThunk(14);
-        table[15] = GetLegacyForwardingThunk(15);
-        table[16] = GetLegacyForwardingThunk(16);
+        table[13] = (nint)
+            (delegate* unmanaged[Thiscall]<nint, ulong, ulong>)&ISteamUserStats006_RequestUserStats;
+        table[14] = (nint)
+            (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, byte>)
+                &ISteamUserStats006_GetUserStatFloat;
+        table[15] = (nint)
+            (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, byte>)
+                &ISteamUserStats006_GetUserStatInt32;
+        table[16] = (nint)
+            (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, byte>)
+                &ISteamUserStats006_GetUserAchievement;
         table[17] = (nint)(delegate* unmanaged[Thiscall]<nint, byte, byte>)&ISteamUserStats006_ResetAllStats;
         table[18] = (nint)
             (delegate* unmanaged[Thiscall]<nint, nint, int, int, ulong>)
@@ -1207,10 +1214,14 @@ public static unsafe partial class Native
         table[12] = (nint)
             (delegate* unmanaged[Cdecl]<nint, nint, uint, uint, byte>)
                 &ISteamUserStats006_IndicateAchievementProgress;
-        table[13] = GetLegacyForwardingThunk(13);
-        table[14] = GetLegacyForwardingThunk(14);
-        table[15] = GetLegacyForwardingThunk(15);
-        table[16] = GetLegacyForwardingThunk(16);
+        table[13] = (nint)
+            (delegate* unmanaged[Cdecl]<nint, ulong, ulong>)&ISteamUserStats006_RequestUserStats;
+        table[14] = (nint)
+            (delegate* unmanaged[Cdecl]<nint, ulong, nint, nint, byte>)&ISteamUserStats006_GetUserStatFloat;
+        table[15] = (nint)
+            (delegate* unmanaged[Cdecl]<nint, ulong, nint, nint, byte>)&ISteamUserStats006_GetUserStatInt32;
+        table[16] = (nint)
+            (delegate* unmanaged[Cdecl]<nint, ulong, nint, nint, byte>)&ISteamUserStats006_GetUserAchievement;
         table[17] = (nint)(delegate* unmanaged[Cdecl]<nint, byte, byte>)&ISteamUserStats006_ResetAllStats;
         table[18] = (nint)
             (delegate* unmanaged[Cdecl]<nint, nint, int, int, ulong>)

@@ -17,11 +17,164 @@ unsafe partial class Program
         TestNewerVersionAppendOnlyGenericForwarder();
         TestNewerVersionNonAppendChangesStayUnmounted();
         TestLiveRegistryRenamedModuleFallback();
+        TestModernAccessorPin();
         TestLoaderLockRenamedModuleDefers();
         TestDynamicTableKeepsSlotsBeyondOldLimit();
         TestCompatibilityReport();
         TestAchievementStringsSurviveSiblingApi();
         TestAttachLoaderOperationsOutsideSynchronizationRoot();
+        TestFlatThunkDecoderAndClientPin();
+        TestFlatThunkStopsAtSectionEnd();
+        TestFlatThunkStopsAtNextExport();
+        TestMalformedExportDirectoryDoesNotFault();
+    }
+
+    static void TestFlatThunkDecoderAndClientPin()
+    {
+        Check(
+            Native.DecodeFlatThunk(new byte[] { 0x48, 0x8B, 0x01, 0x48, 0xFF, 0x60, 0x10 }) == 2,
+            "disp8 rax thunk decodes"
+        );
+        Check(
+            Native.DecodeFlatThunk(new byte[] { 0x48, 0x8B, 0x01, 0x48, 0xFF, 0xA0, 0x98, 0x00, 0x00, 0x00 })
+                == 19,
+            "disp32 rax thunk decodes"
+        );
+        Check(
+            Native.DecodeFlatThunk(new byte[] { 0x4C, 0x8B, 0x11, 0x49, 0xFF, 0x62, 0x68 }) == 13,
+            "r10-based thunk decodes"
+        );
+        Check(
+            Native.DecodeFlatThunk(
+                new byte[]
+                {
+                    0x48,
+                    0x83,
+                    0xEC,
+                    0x28,
+                    0x48,
+                    0x8B,
+                    0x01,
+                    0x4C,
+                    0x8B,
+                    0xC2,
+                    0x48,
+                    0x8D,
+                    0x54,
+                    0x24,
+                    0x30,
+                    0xFF,
+                    0x90,
+                    0x30,
+                    0x01,
+                    0x00,
+                    0x00,
+                    0x48,
+                    0x8B,
+                    0x00,
+                    0x48,
+                    0x83,
+                    0xC4,
+                    0x28,
+                    0xC3,
+                }
+            ) == 38,
+            "stack-prologue call wrapper decodes"
+        );
+        Check(
+            Native.DecodeFlatThunk(
+                new byte[]
+                {
+                    0x48,
+                    0x8B,
+                    0x01,
+                    0x4C,
+                    0x8B,
+                    0x90,
+                    0x10,
+                    0x01,
+                    0x00,
+                    0x00,
+                    0x0F,
+                    0xB7,
+                    0x44,
+                    0x24,
+                    0x28,
+                    0x66,
+                    0x89,
+                    0x44,
+                    0x24,
+                    0x28,
+                    0x49,
+                    0xFF,
+                    0xE2,
+                }
+            ) == 34,
+            "register-tail dispatch decodes"
+        );
+        Check(
+            Native.DecodeFlatThunk(new byte[] { 0x48, 0x8B, 0x01, 0x4C, 0x8B, 0x10, 0x49, 0xFF, 0xE2 }) == 0,
+            "register-tail slot zero decodes"
+        );
+        Check(
+            Native.DecodeFlatThunk(new byte[] { 0xFF, 0x60, 0x10 }) is null,
+            "a dispatch without a vtable load stays unmapped"
+        );
+        Check(
+            Native.DecodeFlatThunk(new byte[] { 0x48, 0x8B, 0x01, 0x48, 0xFF, 0xA0, 0xF8, 0xFF, 0xFF, 0xFF })
+                is null,
+            "a negative disp32 is not a valid vtable slot"
+        );
+        Check(
+            Native.DecodeFlatThunk(new byte[] { 0x48, 0x8B, 0x01, 0x48, 0xFF, 0x60, 0xF8 }) is null,
+            "a negative disp8 is not a valid vtable slot"
+        );
+        var synthetic = AllocateSyntheticSteamApiModule(
+            "SteamUser021",
+            ["SteamClient017", "SteamClient020"],
+            new byte[]
+            {
+                0x48,
+                0x8B,
+                0x01,
+                0x4C,
+                0x8B,
+                0x90,
+                0x10,
+                0x01,
+                0x00,
+                0x00,
+                0x0F,
+                0xB7,
+                0x44,
+                0x24,
+                0x28,
+                0x66,
+                0x89,
+                0x44,
+                0x24,
+                0x28,
+                0x49,
+                0xFF,
+                0xE2,
+            }
+        );
+        using var scope = new LiveRegistryTestScope(true, synthetic);
+        var original = AllocateTestInstance(AllocateTestVtable(128));
+        var wrapper = Native.Wrap(original, "SteamUser021");
+        Check(wrapper != 0 && wrapper != original, "synthetic module scans for its live pin");
+        Check(
+            Native.GetLivePinnedVersion("ISteamUser") == "SteamUser021",
+            "the versioned accessor pin is published"
+        );
+        Check(
+            Native.GetLivePinnedVersion("ISteamClient") == "SteamClient020",
+            "the newest client pin wins over the compatibility string"
+        );
+        Check(
+            Native.GetLiveSlotForFamily("ISteamUser", "GetSteamID") == 34,
+            "the live scanner uses the register-tail thunk slot"
+        );
     }
 
     // ---- live-registry retry reaches an already cached table ----
@@ -41,7 +194,14 @@ unsafe partial class Program
     /// loaded into the test host ). The image is process-lifetime scratch,
     /// like every other Native memory allocation.
     /// </summary>
-    static nint AllocateSyntheticSteamApiModule(string pinVersion = "SteamUser021")
+    static nint AllocateSyntheticSteamApiModule(
+        string pinVersion = "SteamUser021",
+        string[]? clientPins = null,
+        byte[]? flatThunk = null,
+        bool modernAccessor = false,
+        uint sectionVirtualSize = 0x600,
+        byte[]? followingFlatThunk = null
+    )
     {
         const int NtOffset = 0x80;
         const int OptionalHeaderSize = 0xF0;
@@ -50,8 +210,9 @@ unsafe partial class Program
         const int OrdinalsRva = 0x320;
         const int FunctionsRva = 0x340;
         const int PinNameRva = 0x380;
-        const int FlatNameRva = 0x3A0;
-        const int FlatThunkRva = 0x3C0;
+        // Leave enough room for the modern _SteamAPI_ accessor spelling.
+        const int FlatNameRva = 0x3B0;
+        const int FlatThunkRva = 0x3D0;
 
         var module = (byte*)NativeMemory.AllocZeroed(0x600);
         module[0] = (byte)'M';
@@ -60,11 +221,17 @@ unsafe partial class Program
         var nt = module + NtOffset;
         nt[0] = (byte)'P';
         nt[1] = (byte)'E';
-        *(ushort*)(nt + 6) = 0; // no sections: FindAsciiPattern skips the scan
+        *(ushort*)(nt + 6) = 0;
         *(ushort*)(nt + 20) = OptionalHeaderSize;
         var optional = nt + 24;
         *(ushort*)optional = 0x20B; // PE32+
         *(uint*)(optional + 112) = ExportOffset;
+        *(ushort*)(nt + 6) = 1;
+        var moduleSection = nt + 24 + OptionalHeaderSize;
+        *(uint*)(moduleSection + 8) = sectionVirtualSize;
+        *(uint*)(moduleSection + 12) = 0;
+        *(uint*)(moduleSection + 16) = 0x600;
+        *(uint*)(moduleSection + 36) = 0x60000020; // code, execute, read
 
         var export = module + ExportOffset;
         *(uint*)(export + 0x14) = 2; // NumberOfFunctions
@@ -79,12 +246,79 @@ unsafe partial class Program
         var pinNumber = pinVersion.StartsWith("SteamUser", StringComparison.Ordinal)
             ? pinVersion["SteamUser".Length..]
             : throw new ArgumentException("expected SteamUser pin", nameof(pinVersion));
-        WriteAscii((nint)module, PinNameRva, "SteamAPI_SteamUser_v" + pinNumber);
+        WriteAscii(
+            (nint)module,
+            PinNameRva,
+            modernAccessor ? "SteamAPI_SteamUser_SteamAPI_v" + pinNumber : "SteamAPI_SteamUser_v" + pinNumber
+        );
         WriteAscii((nint)module, FlatNameRva, "SteamAPI_ISteamUser_GetSteamID");
         // x64 flat thunk: mov rax,[rcx]; jmp qword ptr [rax+0x10] -> slot 2.
-        byte[] thunk = [0x48, 0x8B, 0x01, 0x48, 0xFF, 0x60, 0x10];
+        byte[] thunk = flatThunk ?? [0x48, 0x8B, 0x01, 0x48, 0xFF, 0x60, 0x10];
         Marshal.Copy(thunk, 0, (nint)module + FlatThunkRva, thunk.Length);
+        if (followingFlatThunk is { Length: > 0 })
+        {
+            *(uint*)(export + 0x14) = 3;
+            *(uint*)(module + FunctionsRva + 8) = (uint)(FlatThunkRva + thunk.Length);
+            Marshal.Copy(
+                followingFlatThunk,
+                0,
+                (nint)module + FlatThunkRva + thunk.Length,
+                followingFlatThunk.Length
+            );
+        }
+        if (clientPins is { Length: > 0 })
+        {
+            var cursor = 0x500;
+            foreach (var pin in clientPins)
+            {
+                WriteAscii((nint)module, cursor, pin);
+                cursor += pin.Length + 1;
+            }
+        }
         return (nint)module;
+    }
+
+    static void TestFlatThunkStopsAtSectionEnd()
+    {
+        const uint ThunkRva = 0x3D0;
+        var synthetic = AllocateSyntheticSteamApiModule(sectionVirtualSize: ThunkRva + 4);
+        using var scope = new LiveRegistryTestScope(true, synthetic);
+        var original = AllocateTestInstance(AllocateTestVtable(128));
+        var wrapper = Native.Wrap(original, "SteamUser021");
+        Check(wrapper != 0 && wrapper != original, "a truncated thunk still publishes the pin");
+        Check(
+            Native.GetLiveSlotForFamily("ISteamUser", "GetSteamID") is null,
+            "a thunk ending at the section boundary is not decoded past the image"
+        );
+    }
+
+    static void TestFlatThunkStopsAtNextExport()
+    {
+        var synthetic = AllocateSyntheticSteamApiModule(
+            flatThunk: [0xC3, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC],
+            followingFlatThunk: [0x48, 0x8B, 0x01, 0x48, 0xFF, 0x60, 0x10]
+        );
+        using var scope = new LiveRegistryTestScope(true, synthetic);
+        var original = AllocateTestInstance(AllocateTestVtable(128));
+        var wrapper = Native.Wrap(original, "SteamUser021");
+        Check(wrapper != 0 && wrapper != original, "a return-only export still publishes the pin");
+        Check(
+            Native.GetLiveSlotForFamily("ISteamUser", "GetSteamID") is null,
+            "the next export RVA bounds the thunk scan"
+        );
+    }
+
+    static void TestMalformedExportDirectoryDoesNotFault()
+    {
+        var synthetic = AllocateSyntheticSteamApiModule(sectionVirtualSize: 0x204);
+        using var scope = new LiveRegistryTestScope(true, synthetic);
+        var original = AllocateTestInstance(AllocateTestVtable(128));
+        Check(
+            Native.Wrap(original, "SteamUser021") != 0
+                && Native.GetLiveSlotForFamily("ISteamUser", "GetSteamID") is null
+                && Native.GetLivePinnedVersion("ISteamUser") is null,
+            "an export directory truncated by its section is rejected without faulting"
+        );
     }
 
     static nint ForwardingThunk(int slot)
@@ -299,6 +533,18 @@ unsafe partial class Program
         {
             Native.Runtime.SteamId = previousSteamId;
         }
+    }
+
+    static void TestModernAccessorPin()
+    {
+        var synthetic = AllocateSyntheticSteamApiModule("SteamUser099", modernAccessor: true);
+        using var scope = new LiveRegistryTestScope(enableModuleOverride: true, overrideModule: synthetic);
+        var original = AllocateTestInstance(AllocateTestVtable(128));
+        _ = Native.Wrap(original, "SteamUser099");
+        Check(
+            Native.GetLivePinnedVersion("ISteamUser") == "SteamUser099",
+            "modern _SteamAPI_ accessor pins the live family"
+        );
     }
 
     static void TestLiveRegistryScanDoesNotNeedSynchronizationRoot()
@@ -1142,7 +1388,7 @@ unsafe partial class Program
             var ini = Path.Combine(directory, "SteamShim.ini");
             File.WriteAllText(
                 ini,
-                $"[Main]\nRealAppId=5472080\nFakeAppId=480\n[Storage]\nSchemaCache=schema.json\nDataDirectory={Path.Combine(directory, "data")}\n"
+                $"[Main]\nRealAppId=70\nFakeAppId=480\n[Storage]\nSchemaCache=schema.json\nDataDirectory={Path.Combine(directory, "data")}\n"
             );
             var runtime = new FixRuntime(FixConfiguration.Load(ini), Path.Combine(directory, "data"));
             Native.Runtime = runtime;

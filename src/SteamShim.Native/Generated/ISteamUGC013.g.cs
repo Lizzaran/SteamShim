@@ -316,7 +316,18 @@ public static unsafe partial class Native
             {
                 var workshop = GetInterfaceContext(self).Workshop;
                 var config = Runtime.Configuration;
-                return CopyWorkshopPreviewUrl(workshop, config, handle, uRLOrVideoID, cchURLSize);
+                return CopyWorkshopAdditionalPreview(
+                    workshop,
+                    config,
+                    handle,
+                    index,
+                    previewIndex,
+                    uRLOrVideoID,
+                    cchURLSize,
+                    originalFileName,
+                    cchOriginalFileNameSize,
+                    previewType
+                );
             }
         }
         catch (Exception error)
@@ -2150,7 +2161,18 @@ public static unsafe partial class Native
             {
                 var workshop = GetInterfaceContext(self).Workshop;
                 var config = Runtime.Configuration;
-                return CopyWorkshopPreviewUrl(workshop, config, handle, uRLOrVideoID, cchURLSize);
+                return CopyWorkshopAdditionalPreview(
+                    workshop,
+                    config,
+                    handle,
+                    index,
+                    previewIndex,
+                    uRLOrVideoID,
+                    cchURLSize,
+                    originalFileName,
+                    cchOriginalFileNameSize,
+                    previewType
+                );
             }
         }
         catch (Exception error)

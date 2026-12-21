@@ -34,6 +34,7 @@ public static unsafe partial class Native
             };
         }
 
+        *count = (uint)result.Items.Length;
         return 1;
     }
 
@@ -95,6 +96,7 @@ public static unsafe partial class Native
         else
         {
             bytes.CopyTo(new Span<byte>((void*)bufferPointer, bytes.Length));
+            *(uint*)sizePointer = (uint)bytes.Length;
         }
 
         return 1;
@@ -141,10 +143,15 @@ public static unsafe partial class Native
         // Defensive bound: never index past the actual ID list even if the two
         // inventory counters ever diverge again.
         var count = Math.Min(inventory.DefinitionCount, inventory.DefinitionIds.Length);
-        if (idsPointer == 0 || *capacity < (uint)count)
+        if (idsPointer == 0)
         {
             *capacity = (uint)count;
             return 1;
+        }
+        if (*capacity < (uint)count)
+        {
+            *capacity = (uint)count;
+            return 0;
         }
 
         for (int i = 0; i < count; i++)
@@ -152,6 +159,7 @@ public static unsafe partial class Native
             ((int*)idsPointer)[i] = inventory.DefinitionIds[i];
         }
 
+        *capacity = (uint)count;
         return 1;
     }
 
@@ -163,15 +171,28 @@ public static unsafe partial class Native
         nint sizePointer
     )
     {
-        if (definitionId == 0 || sizePointer == 0)
+        if (definitionId == 0)
         {
             return 0;
         }
 
-        var value = inventory.DefinitionProperty(
-            definitionId,
-            propertyPointer == 0 ? null : ReadUtf8String(propertyPointer)
+        return CopyInventoryPropertyValue(
+            inventory.DefinitionProperty(
+                definitionId,
+                propertyPointer == 0 ? null : ReadUtf8String(propertyPointer)
+            ),
+            valuePointer,
+            sizePointer
         );
+    }
+
+    private static byte CopyInventoryPropertyValue(string value, nint valuePointer, nint sizePointer)
+    {
+        if (sizePointer == 0)
+        {
+            return 0;
+        }
+
         var required = System.Text.Encoding.UTF8.GetByteCount(value) + 1;
         if (valuePointer == 0 || *(uint*)sizePointer < required)
         {
@@ -180,9 +201,35 @@ public static unsafe partial class Native
         else
         {
             CopyUtf8String(value, valuePointer, checked((int)*(uint*)sizePointer));
+            *(uint*)sizePointer = (uint)required;
         }
 
         return 1;
+    }
+
+    private static byte InventoryGetResultItemProperty(
+        LocalInventory inventory,
+        int resultHandle,
+        uint itemIndex,
+        nint propertyPointer,
+        nint valuePointer,
+        nint sizePointer
+    )
+    {
+        var result = inventory.Find(resultHandle);
+        if (result is null || itemIndex >= (uint)result.Items.Length)
+        {
+            return 0;
+        }
+
+        return CopyInventoryPropertyValue(
+            inventory.ResultItemProperty(
+                result.Items[(int)itemIndex],
+                propertyPointer == 0 ? null : ReadUtf8String(propertyPointer)
+            ),
+            valuePointer,
+            sizePointer
+        );
     }
 
     private static byte CopyInventoryPrices(

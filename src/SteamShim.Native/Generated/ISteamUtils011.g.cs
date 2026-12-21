@@ -197,7 +197,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_IsAPICallCompleted");
         try
         {
-            if (CallbackDispatcher.IsLocal(hSteamAPICall))
+            if (Runtime.Callbacks.IsLocalCall(hSteamAPICall))
             {
                 if (pbFailed == 0)
                     return 0;
@@ -217,13 +217,15 @@ public static unsafe partial class Native
         }
     }
 
-    // ESteamAPICallFailure GetAPICallFailureReason( SteamAPICall_t hSteamAPICall ); RVA 0x56be0; direct_forward
+    // ESteamAPICallFailure GetAPICallFailureReason( SteamAPICall_t hSteamAPICall ); RVA 0x56be0; adapted_forward
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
     private static int ISteamUtils011_GetAPICallFailureReason(nint self, ulong hSteamAPICall)
     {
         TraceCall("ISteamUtils011_GetAPICallFailureReason");
         try
         {
+            if (Runtime.Callbacks.TryGetCallFailureReason(hSteamAPICall, out var reason))
+                return reason;
             return ((delegate* unmanaged[Thiscall]<nint, ulong, int>)GetOriginalMethodMapped(self, 11))(
                 GetOriginalInterface(self),
                 hSteamAPICall
@@ -250,7 +252,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_GetAPICallResult");
         try
         {
-            if (CallbackDispatcher.IsLocal(hSteamAPICall))
+            if (Runtime.Callbacks.IsLocalCall(hSteamAPICall))
             {
                 if (cubCallback < 0 || callback == 0 || pbFailed == 0)
                     return 0;
@@ -851,7 +853,8 @@ public static unsafe partial class Native
         table[9] = GetLegacyForwardingThunk(9);
         table[10] = (nint)
             (delegate* unmanaged[Thiscall]<nint, ulong, nint, byte>)&ISteamUtils011_IsAPICallCompleted;
-        table[11] = GetLegacyForwardingThunk(11);
+        table[11] = (nint)
+            (delegate* unmanaged[Thiscall]<nint, ulong, int>)&ISteamUtils011_GetAPICallFailureReason;
         table[12] = (nint)
             (delegate* unmanaged[Thiscall]<nint, ulong, nint, int, int, nint, byte>)
                 &ISteamUtils011_GetAPICallResult;
@@ -1089,7 +1092,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_IsAPICallCompleted");
         try
         {
-            if (CallbackDispatcher.IsLocal(hSteamAPICall))
+            if (Runtime.Callbacks.IsLocalCall(hSteamAPICall))
             {
                 if (pbFailed == 0)
                     return 0;
@@ -1111,13 +1114,15 @@ public static unsafe partial class Native
         }
     }
 
-    // ESteamAPICallFailure GetAPICallFailureReason( SteamAPICall_t hSteamAPICall ); RVA 0x56be0; direct_forward
+    // ESteamAPICallFailure GetAPICallFailureReason( SteamAPICall_t hSteamAPICall ); RVA 0x56be0; adapted_forward
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static int ISteamUtils011_GetAPICallFailureReason(nint self, ulong hSteamAPICall)
     {
         TraceCall("ISteamUtils011_GetAPICallFailureReason");
         try
         {
+            if (Runtime.Callbacks.TryGetCallFailureReason(hSteamAPICall, out var reason))
+                return reason;
             return ((delegate* unmanaged[Cdecl]<nint, ulong, int>)GetOriginalMethodMapped(self, 11))(
                 GetOriginalInterface(self),
                 hSteamAPICall
@@ -1144,7 +1149,7 @@ public static unsafe partial class Native
         TraceCall("ISteamUtils011_GetAPICallResult");
         try
         {
-            if (CallbackDispatcher.IsLocal(hSteamAPICall))
+            if (Runtime.Callbacks.IsLocalCall(hSteamAPICall))
             {
                 if (cubCallback < 0 || callback == 0 || pbFailed == 0)
                     return 0;
@@ -1733,7 +1738,8 @@ public static unsafe partial class Native
         table[9] = GetLegacyForwardingThunk(9);
         table[10] = (nint)
             (delegate* unmanaged[Cdecl]<nint, ulong, nint, byte>)&ISteamUtils011_IsAPICallCompleted;
-        table[11] = GetLegacyForwardingThunk(11);
+        table[11] = (nint)
+            (delegate* unmanaged[Cdecl]<nint, ulong, int>)&ISteamUtils011_GetAPICallFailureReason;
         table[12] = (nint)
             (delegate* unmanaged[Cdecl]<nint, ulong, nint, int, int, nint, byte>)
                 &ISteamUtils011_GetAPICallResult;

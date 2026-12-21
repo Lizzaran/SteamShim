@@ -259,13 +259,13 @@ partial class Program
     private static void CheckFakeAppIdMasking()
     {
         var configuration = FixConfiguration.LoadText(
-            "[Main]\nRealAppId=5472080\nFakeAppId=16777696\n",
+            "[Main]\nRealAppId=70\nFakeAppId=16777696\n",
             AppContext.BaseDirectory
         );
         Check(
             (configuration.FakeAppId & 0xFFFFFF) == 480
-                && configuration.RewriteFriendGame(480) == 5472080
-                && configuration.RewriteFriendGame(0x01000000000001E0UL) == 5472080
+                && configuration.RewriteFriendGame(480) == 70
+                && configuration.RewriteFriendGame(0x01000000000001E0UL) == 70
                 && configuration.RewriteFriendGame(481) == 481,
             "friend game comparison masks the configured fake app id to 24 bits"
         );
@@ -364,10 +364,35 @@ partial class Program
         int handle = inventory.Create(callbacks);
         ulong id = (ulong)handle;
         Check(
-            inventory.SetProperty(id, 10, "Name", "x")
-                && inventory.SetProperty(id, 10, "Other", "y")
-                && inventory.RemoveProperty(id, 10, "name"),
-            "property removal succeeds on an item group"
+            inventory.ResultItemProperty(10, "Name") == ""
+                && inventory.DefinitionProperty(10, "Name") == "FromDefinition",
+            "result item properties do not fall back to definition defaults"
+        );
+        Check(
+            inventory.SetProperty(id, 10, "Name", "x") && inventory.SetProperty(id, 10, "Other", "y"),
+            "property edits create an item group"
+        );
+        Check(
+            inventory.ResultItemProperty(10, "Name") == "x"
+                && inventory.ResultItemProperty(10, "other") == "y"
+                && inventory.ResultItemProperty(10, "missing") == ""
+                && inventory.DefinitionProperty(10, "Name") == "FromDefinition",
+            "result item properties expose only the dynamic saved edits"
+        );
+        using (var aggregate = JsonDocument.Parse(inventory.ResultItemProperty(10, "dynamic_props")))
+        {
+            Check(
+                aggregate.RootElement.GetProperty("name").GetString() == "x"
+                    && aggregate.RootElement.GetProperty("other").GetString() == "y"
+                    && !aggregate.RootElement.TryGetProperty("available_properties", out _),
+                "dynamic_props aggregates the saved dynamic properties as JSON"
+            );
+        }
+        Check(inventory.RemoveProperty(id, 10, "name"), "property removal succeeds on an item group");
+        Check(
+            inventory.ResultItemProperty(10, "name") == ""
+                && inventory.ResultItemProperty(10, "other") == "y",
+            "removed dynamic properties do not reappear from definitions"
         );
         Check(inventory.Submit(callbacks, id), "edit after removal persists");
         using (var document = JsonDocument.Parse(File.ReadAllBytes(saved)))

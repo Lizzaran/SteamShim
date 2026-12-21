@@ -22,6 +22,27 @@ public static unsafe partial class Native
         );
     }
 
+    private static byte CopyWorkshopAdditionalPreview(
+        LocalWorkshop workshop,
+        FixConfiguration configuration,
+        ulong queryHandle,
+        uint index,
+        uint previewIndex,
+        nint destinationBuffer,
+        uint capacity,
+        nint originalFileName,
+        uint originalFileNameSize,
+        nint previewType
+    )
+    {
+        if (previewIndex != 0 || previewType == 0 || !workshop.Exists(queryHandle))
+            return 0;
+        if (originalFileName != 0)
+            CopyWorkshopText("", originalFileName, originalFileNameSize);
+        *(int*)previewType = 0; // k_EItemPreviewType_Image
+        return CopyWorkshopPreviewUrl(workshop, configuration, queryHandle, destinationBuffer, capacity);
+    }
+
     // The recovered query options and tag/preview counts only report existence.
     // The ABI entry points still receive all SDK arguments and acquire the lock.
     private static byte WorkshopQueryExists(LocalWorkshop workshop, ulong queryHandle) =>

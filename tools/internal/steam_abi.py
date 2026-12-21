@@ -29,6 +29,10 @@ U64 = {
     "SteamItemInstanceID_t",
     "SteamInventoryUpdateHandle_t",
     "PublishedFileUpdateHandle_t",
+    "ControllerHandle_t",
+    "ControllerActionSetHandle_t",
+    "ControllerAnalogActionHandle_t",
+    "ControllerDigitalActionHandle_t",
     "CSteamID",
     "CGameID",
 }
@@ -40,6 +44,7 @@ U32 = {
     "AccountID_t",
     "RTime32",
     "HAuthTicket",
+    "HHTMLBrowser",
 }
 
 # Headers before 1.11 spell fixed-width integer types with C99 names in a few
@@ -57,7 +62,8 @@ _INTEGER_TYPE_ALIASES = {
 
 _ANNOTATION_MACRO = re.compile(
     r"(?:STEAM_[A-Z_]+|OUT_ARRAY_COUNT|OUT_ARRAY_CALL|ARRAY_COUNT_D|"
-    r"ARRAY_COUNT)\s*\("
+    r"ARRAY_COUNT|OUT_STRUCT|OUT_STRING|OUT_BUFFER_COUNT|OUT_STRING_COUNT|"
+    r"BUFFER_COUNT|DESC)\s*\("
 )
 
 _FUNCTION_POINTER_TYPEDEFS = {

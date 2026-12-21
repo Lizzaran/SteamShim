@@ -53,7 +53,9 @@ partial class Program
         );
         var result = inventory.Create(callbacks);
         var foreign = callbacks.Complete(77, [1]);
-        inventory.Destroy(callbacks, (int)foreign);
+        var foreignOpaque = callbacks.AllocateOpaque();
+        inventory.Destroy(callbacks, (int)foreignOpaque);
+        callbacks.Forget(foreignOpaque);
         callbacks.Forget((ulong)result);
         inventory.NewContext().Destroy(callbacks, result);
         inventory.Destroy(new CallbackDispatcher(), result);
@@ -61,35 +63,33 @@ partial class Program
             callbacks.IsCompleted(foreign, out _) && inventory.Find(result) != null,
             "foreign handles are protected"
         );
-        for (ulong i = foreign + 1; i <= CallbackDispatcher.LastHandle; ++i)
+        for (ulong i = (ulong)result + 1; i <= CallbackDispatcher.LastOpaqueHandle; ++i)
             callbacks.AllocateOpaque();
         ExpectException<InvalidOperationException>(
             () => callbacks.AllocateOpaque(),
             "foreign destroy frees no slots"
         );
         inventory.Destroy(callbacks, result);
-        var replacement = callbacks.Complete(90, []);
         inventory.Destroy(callbacks, result);
+        var replacement = inventory.Create(callbacks);
         Check(
-            replacement == (ulong)result && callbacks.IsCompleted(replacement, out _),
+            replacement == result && inventory.Find(replacement) != null,
             "inventory destroy recycles exactly its own slot and duplicate destroy is harmless"
         );
         var workshop = new LocalWorkshop(Path.Combine(root, "Workshop"), new());
         var query = workshop.Create();
         var pool = new CallbackDispatcher();
         var payload = new byte[280];
-        for (ulong i = 0; i <= CallbackDispatcher.LastHandle; i++)
+        const ulong extra = 1337;
+        var capacity = CallbackDispatcher.LastCallHandle - CallbackDispatcher.FirstCallHandle + 1;
+        for (ulong i = 0; i < capacity + extra; i++)
         {
             var call = workshop.Send(pool, query);
             if (!pool.TryGet(call, 3401, payload, out _))
                 throw new Exception("Lost a workshop result.");
         }
         Check(
-            pool.TryDequeue(out var first)
-                && first!.Handle
-                    == CallbackDispatcher.FirstHandle
-                        + (CallbackDispatcher.LastHandle + 1)
-                            % (CallbackDispatcher.LastHandle - CallbackDispatcher.FirstHandle + 1),
+            pool.TryDequeue(out var first) && first!.Handle == CallbackDispatcher.FirstCallHandle + extra,
             "polling survives wraparound without stale notifications"
         );
     }
@@ -111,7 +111,8 @@ partial class Program
                 && !second.TryDequeue(out _),
             "releasing a query cancels all unread results and notifications"
         );
-        for (ulong i = 0; i <= CallbackDispatcher.LastHandle; ++i)
+        var callCapacity = CallbackDispatcher.LastCallHandle - CallbackDispatcher.FirstCallHandle + 1;
+        for (ulong i = 0; i < callCapacity + 1337; ++i)
         {
             var next = workshop.Create();
             if (workshop.Send(first, next) == 0 || !workshop.Release(next))
@@ -121,8 +122,8 @@ partial class Program
         var old = workshop.Create();
         var handle = workshop.Send(second, old);
         Check(second.TryGet(handle, 3401, new byte[280], out _), "read the old result");
-        for (ulong i = CallbackDispatcher.FirstHandle; i < CallbackDispatcher.LastHandle; ++i)
-            second.AllocateOpaque();
+        for (ulong i = 1; i < callCapacity; ++i)
+            second.Complete(5, []);
         var reused = second.Complete(91, []);
         Check(
             handle == reused && workshop.Release(old) && second.IsCompleted(reused, out _),
@@ -135,10 +136,10 @@ partial class Program
         var workshop = new LocalWorkshop(Path.Combine(root, "Workshop"), new());
         var query = workshop.Create(new ulong[] { 42 });
         var detail = new byte[LocalWorkshop.DetailsSize];
-        Check(query == 2000 && workshop.QueryResult(query, 0, detail, 5472080, 17), "local workshop query");
+        Check(query == 2000 && workshop.QueryResult(query, 0, detail, 70, 17), "local workshop query");
         Check(
             BitConverter.ToUInt64(detail) == 42
-                && BitConverter.ToUInt32(detail, 0x10) == 5472080
+                && BitConverter.ToUInt32(detail, 0x10) == 70
                 && Encoding.UTF8.GetString(detail, 0x251c, 21).StartsWith("https://steamshim"),
             "workshop native details layout"
         );
@@ -170,7 +171,7 @@ partial class Program
         {
             var (title, prefix) = cases[index];
             var details = Enumerable.Repeat((byte)0xa5, LocalWorkshop.DetailsSize).ToArray();
-            LocalWorkshop.FillDetails(details, new WorkshopItem(42, title, "unused"), 5472080, 17);
+            LocalWorkshop.FillDetails(details, new WorkshopItem(42, title, "unused"), 70, 17);
             var expected = Enumerable.Repeat((byte)0xa5, 0x81).ToArray();
             Encoding.UTF8.GetBytes(prefix + "\0").CopyTo(expected, 0);
             Check(

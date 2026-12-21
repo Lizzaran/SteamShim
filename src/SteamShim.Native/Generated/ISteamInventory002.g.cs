@@ -56,7 +56,7 @@ public static unsafe partial class Native
         }
     }
 
-    // bool GetResultItemProperty(SteamInventoryResult_t resultHandle, uint32 unItemIndex, const char *pchPropertyName, OUT_STRING_COUNT( punValueBufferSizeOut ) char *pchValueBuffer, uint32 *punValueBufferSizeOut); RVA imported; direct_forward
+    // bool GetResultItemProperty(SteamInventoryResult_t resultHandle, uint32 unItemIndex, const char *pchPropertyName, OUT_STRING_COUNT( punValueBufferSizeOut ) char *pchValueBuffer, uint32 *punValueBufferSizeOut); RVA imported; recovered_local
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
     private static byte ISteamInventory002_GetResultItemProperty(
         nint self,
@@ -70,23 +70,19 @@ public static unsafe partial class Native
         TraceCall("ISteamInventory002_GetResultItemProperty");
         try
         {
-            return (
-                (delegate* unmanaged[Thiscall]<
-                    nint,
-                    int,
-                    uint,
-                    nint,
-                    nint,
-                    nint,
-                    byte>)GetOriginalMethodMapped(self, 2)
-            )(
-                GetOriginalInterface(self),
-                resultHandle,
-                unItemIndex,
-                propertyName,
-                valueBuffer,
-                valueBufferSizeOut
-            );
+            lock (SynchronizationRoot)
+            {
+                var inventory = GetInterfaceContext(self).Inventory;
+                var callbacks = Runtime.Callbacks;
+                return InventoryGetResultItemProperty(
+                    inventory,
+                    resultHandle,
+                    unItemIndex,
+                    propertyName,
+                    valueBuffer,
+                    valueBufferSizeOut
+                );
+            }
         }
         catch (Exception error)
         {
@@ -131,7 +127,7 @@ public static unsafe partial class Native
             {
                 var inventory = GetInterfaceContext(self).Inventory;
                 var callbacks = Runtime.Callbacks;
-                return InventoryHasResult(inventory, resultHandle);
+                return InventoryCheckResultSteamID(inventory, resultHandle, steamIDExpected);
             }
         }
         catch (Exception error)
@@ -216,7 +212,7 @@ public static unsafe partial class Native
         }
     }
 
-    // bool SerializeResult(SteamInventoryResult_t resultHandle, OUT_BUFFER_COUNT(punOutBufferSize) void *pOutBuffer, uint32 *punOutBufferSize); RVA imported; direct_forward
+    // bool SerializeResult(SteamInventoryResult_t resultHandle, OUT_BUFFER_COUNT(punOutBufferSize) void *pOutBuffer, uint32 *punOutBufferSize); RVA imported; recovered_local
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
     private static byte ISteamInventory002_SerializeResult(
         nint self,
@@ -228,9 +224,12 @@ public static unsafe partial class Native
         TraceCall("ISteamInventory002_SerializeResult");
         try
         {
-            return (
-                (delegate* unmanaged[Thiscall]<nint, int, nint, nint, byte>)GetOriginalMethodMapped(self, 8)
-            )(GetOriginalInterface(self), resultHandle, outBuffer, outBufferSize);
+            lock (SynchronizationRoot)
+            {
+                var inventory = GetInterfaceContext(self).Inventory;
+                var callbacks = Runtime.Callbacks;
+                return SerializeInventoryResult(inventory, resultHandle, outBuffer, outBufferSize);
+            }
         }
         catch (Exception error)
         {
@@ -239,7 +238,7 @@ public static unsafe partial class Native
         }
     }
 
-    // bool DeserializeResult(SteamInventoryResult_t *pOutResultHandle, BUFFER_COUNT(punOutBufferSize) const void *pBuffer, uint32 unBufferSize, bool bRESERVED_MUST_BE_FALSE = false); RVA imported; direct_forward
+    // bool DeserializeResult(SteamInventoryResult_t *pOutResultHandle, BUFFER_COUNT(punOutBufferSize) const void *pBuffer, uint32 unBufferSize, bool bRESERVED_MUST_BE_FALSE = false); RVA imported; recovered_local
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
     private static byte ISteamInventory002_DeserializeResult(
         nint self,
@@ -252,12 +251,18 @@ public static unsafe partial class Native
         TraceCall("ISteamInventory002_DeserializeResult");
         try
         {
-            return (
-                (delegate* unmanaged[Thiscall]<nint, nint, nint, uint, byte, byte>)GetOriginalMethodMapped(
-                    self,
-                    9
-                )
-            )(GetOriginalInterface(self), outResultHandle, buffer, unBufferSize, rESERVED_MUST_BE_FALSE);
+            lock (SynchronizationRoot)
+            {
+                var inventory = GetInterfaceContext(self).Inventory;
+                var callbacks = Runtime.Callbacks;
+                return DeserializeInventoryResult(
+                    inventory,
+                    callbacks,
+                    outResultHandle,
+                    buffer,
+                    unBufferSize
+                );
+            }
         }
         catch (Exception error)
         {
@@ -580,7 +585,7 @@ public static unsafe partial class Native
         }
     }
 
-    // bool GetItemDefinitionIDs(OUT_ARRAY_COUNT(punItemDefIDsArraySize,List of item definition IDs) SteamItemDef_t *pItemDefIDs, DESC(Size of array is passed in and actual size used is returned in this param) uint32 *punItemDefIDsArraySize); RVA imported; direct_forward
+    // bool GetItemDefinitionIDs(OUT_ARRAY_COUNT(punItemDefIDsArraySize,List of item definition IDs) SteamItemDef_t *pItemDefIDs, DESC(Size of array is passed in and actual size used is returned in this param) uint32 *punItemDefIDsArraySize); RVA imported; recovered_local
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
     private static byte ISteamInventory002_GetItemDefinitionIDs(
         nint self,
@@ -591,11 +596,12 @@ public static unsafe partial class Native
         TraceCall("ISteamInventory002_GetItemDefinitionIDs");
         try
         {
-            return ((delegate* unmanaged[Thiscall]<nint, nint, nint, byte>)GetOriginalMethodMapped(self, 21))(
-                GetOriginalInterface(self),
-                itemDefIDs,
-                itemDefIDsArraySize
-            );
+            lock (SynchronizationRoot)
+            {
+                var inventory = GetInterfaceContext(self).Inventory;
+                var callbacks = Runtime.Callbacks;
+                return CopyInventoryDefinitionIds(inventory, itemDefIDs, itemDefIDsArraySize);
+            }
         }
         catch (Exception error)
         {
@@ -604,7 +610,7 @@ public static unsafe partial class Native
         }
     }
 
-    // bool GetItemDefinitionProperty(SteamItemDef_t iDefinition, const char *pchPropertyName, OUT_STRING_COUNT(punValueBufferSizeOut) char *pchValueBuffer, uint32 *punValueBufferSizeOut); RVA imported; direct_forward
+    // bool GetItemDefinitionProperty(SteamItemDef_t iDefinition, const char *pchPropertyName, OUT_STRING_COUNT(punValueBufferSizeOut) char *pchValueBuffer, uint32 *punValueBufferSizeOut); RVA imported; recovered_local
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
     private static byte ISteamInventory002_GetItemDefinitionProperty(
         nint self,
@@ -617,12 +623,18 @@ public static unsafe partial class Native
         TraceCall("ISteamInventory002_GetItemDefinitionProperty");
         try
         {
-            return (
-                (delegate* unmanaged[Thiscall]<nint, int, nint, nint, nint, byte>)GetOriginalMethodMapped(
-                    self,
-                    22
-                )
-            )(GetOriginalInterface(self), iDefinition, propertyName, valueBuffer, valueBufferSizeOut);
+            lock (SynchronizationRoot)
+            {
+                var inventory = GetInterfaceContext(self).Inventory;
+                var callbacks = Runtime.Callbacks;
+                return CopyInventoryDefinitionProperty(
+                    inventory,
+                    iDefinition,
+                    propertyName,
+                    valueBuffer,
+                    valueBufferSizeOut
+                );
+            }
         }
         catch (Exception error)
         {
@@ -652,7 +664,7 @@ public static unsafe partial class Native
         }
     }
 
-    // bool GetEligiblePromoItemDefinitionIDs(CSteamID steamID, OUT_ARRAY_COUNT(punItemDefIDsArraySize,List of item definition IDs) SteamItemDef_t *pItemDefIDs, DESC(Size of array is passed in and actual size used is returned in this param) uint32 *punItemDefIDsArraySize); RVA imported; direct_forward
+    // bool GetEligiblePromoItemDefinitionIDs(CSteamID steamID, OUT_ARRAY_COUNT(punItemDefIDsArraySize,List of item definition IDs) SteamItemDef_t *pItemDefIDs, DESC(Size of array is passed in and actual size used is returned in this param) uint32 *punItemDefIDsArraySize); RVA imported; recovered_local
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
     private static byte ISteamInventory002_GetEligiblePromoItemDefinitionIDs(
         nint self,
@@ -664,12 +676,15 @@ public static unsafe partial class Native
         TraceCall("ISteamInventory002_GetEligiblePromoItemDefinitionIDs");
         try
         {
-            return (
-                (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, byte>)GetOriginalMethodMapped(
-                    self,
-                    24
-                )
-            )(GetOriginalInterface(self), steamID, itemDefIDs, itemDefIDsArraySize);
+            lock (SynchronizationRoot)
+            {
+                var inventory = GetInterfaceContext(self).Inventory;
+                var callbacks = Runtime.Callbacks;
+                if (itemDefIDsArraySize == 0)
+                    return 0;
+                *(uint*)itemDefIDsArraySize = 0;
+                return 1;
+            }
         }
         catch (Exception error)
         {
@@ -973,7 +988,9 @@ public static unsafe partial class Native
         table[0] = (nint)(delegate* unmanaged[Thiscall]<nint, int, int>)&ISteamInventory002_GetResultStatus;
         table[1] = (nint)
             (delegate* unmanaged[Thiscall]<nint, int, nint, nint, byte>)&ISteamInventory002_GetResultItems;
-        table[2] = GetLegacyForwardingThunk(2);
+        table[2] = (nint)
+            (delegate* unmanaged[Thiscall]<nint, int, uint, nint, nint, nint, byte>)
+                &ISteamInventory002_GetResultItemProperty;
         table[3] = (nint)
             (delegate* unmanaged[Thiscall]<nint, int, uint>)&ISteamInventory002_GetResultTimestamp;
         table[4] = (nint)
@@ -982,8 +999,11 @@ public static unsafe partial class Native
         table[6] = (nint)(delegate* unmanaged[Thiscall]<nint, nint, byte>)&ISteamInventory002_GetAllItems;
         table[7] = (nint)
             (delegate* unmanaged[Thiscall]<nint, nint, nint, uint, byte>)&ISteamInventory002_GetItemsByID;
-        table[8] = GetLegacyForwardingThunk(8);
-        table[9] = GetLegacyForwardingThunk(9);
+        table[8] = (nint)
+            (delegate* unmanaged[Thiscall]<nint, int, nint, nint, byte>)&ISteamInventory002_SerializeResult;
+        table[9] = (nint)
+            (delegate* unmanaged[Thiscall]<nint, nint, nint, uint, byte, byte>)
+                &ISteamInventory002_DeserializeResult;
         table[10] = (nint)
             (delegate* unmanaged[Thiscall]<nint, nint, nint, nint, uint, byte>)
                 &ISteamInventory002_GenerateItems;
@@ -1009,12 +1029,17 @@ public static unsafe partial class Native
             (delegate* unmanaged[Thiscall]<nint, nint, ulong, nint, nint, uint, nint, nint, uint, byte>)
                 &ISteamInventory002_TradeItems;
         table[20] = (nint)(delegate* unmanaged[Thiscall]<nint, byte>)&ISteamInventory002_LoadItemDefinitions;
-        table[21] = GetLegacyForwardingThunk(21);
-        table[22] = GetLegacyForwardingThunk(22);
+        table[21] = (nint)
+            (delegate* unmanaged[Thiscall]<nint, nint, nint, byte>)&ISteamInventory002_GetItemDefinitionIDs;
+        table[22] = (nint)
+            (delegate* unmanaged[Thiscall]<nint, int, nint, nint, nint, byte>)
+                &ISteamInventory002_GetItemDefinitionProperty;
         table[23] = (nint)
             (delegate* unmanaged[Thiscall]<nint, ulong, ulong>)
                 &ISteamInventory002_RequestEligiblePromoItemDefinitionsIDs;
-        table[24] = GetLegacyForwardingThunk(24);
+        table[24] = (nint)
+            (delegate* unmanaged[Thiscall]<nint, ulong, nint, nint, byte>)
+                &ISteamInventory002_GetEligiblePromoItemDefinitionIDs;
         table[25] = (nint)
             (delegate* unmanaged[Thiscall]<nint, nint, nint, uint, ulong>)&ISteamInventory002_StartPurchase;
         table[26] = (nint)(delegate* unmanaged[Thiscall]<nint, ulong>)&ISteamInventory002_RequestPrices;
@@ -1102,7 +1127,7 @@ public static unsafe partial class Native
         }
     }
 
-    // bool GetResultItemProperty(SteamInventoryResult_t resultHandle, uint32 unItemIndex, const char *pchPropertyName, OUT_STRING_COUNT( punValueBufferSizeOut ) char *pchValueBuffer, uint32 *punValueBufferSizeOut); RVA imported; direct_forward
+    // bool GetResultItemProperty(SteamInventoryResult_t resultHandle, uint32 unItemIndex, const char *pchPropertyName, OUT_STRING_COUNT( punValueBufferSizeOut ) char *pchValueBuffer, uint32 *punValueBufferSizeOut); RVA imported; recovered_local
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static byte ISteamInventory002_GetResultItemProperty(
         nint self,
@@ -1116,19 +1141,19 @@ public static unsafe partial class Native
         TraceCall("ISteamInventory002_GetResultItemProperty");
         try
         {
-            return (
-                (delegate* unmanaged[Cdecl]<nint, int, uint, nint, nint, nint, byte>)GetOriginalMethodMapped(
-                    self,
-                    2
-                )
-            )(
-                GetOriginalInterface(self),
-                resultHandle,
-                unItemIndex,
-                propertyName,
-                valueBuffer,
-                valueBufferSizeOut
-            );
+            lock (SynchronizationRoot)
+            {
+                var inventory = GetInterfaceContext(self).Inventory;
+                var callbacks = Runtime.Callbacks;
+                return InventoryGetResultItemProperty(
+                    inventory,
+                    resultHandle,
+                    unItemIndex,
+                    propertyName,
+                    valueBuffer,
+                    valueBufferSizeOut
+                );
+            }
         }
         catch (Exception error)
         {
@@ -1173,7 +1198,7 @@ public static unsafe partial class Native
             {
                 var inventory = GetInterfaceContext(self).Inventory;
                 var callbacks = Runtime.Callbacks;
-                return InventoryHasResult(inventory, resultHandle);
+                return InventoryCheckResultSteamID(inventory, resultHandle, steamIDExpected);
             }
         }
         catch (Exception error)
@@ -1258,7 +1283,7 @@ public static unsafe partial class Native
         }
     }
 
-    // bool SerializeResult(SteamInventoryResult_t resultHandle, OUT_BUFFER_COUNT(punOutBufferSize) void *pOutBuffer, uint32 *punOutBufferSize); RVA imported; direct_forward
+    // bool SerializeResult(SteamInventoryResult_t resultHandle, OUT_BUFFER_COUNT(punOutBufferSize) void *pOutBuffer, uint32 *punOutBufferSize); RVA imported; recovered_local
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static byte ISteamInventory002_SerializeResult(
         nint self,
@@ -1270,9 +1295,12 @@ public static unsafe partial class Native
         TraceCall("ISteamInventory002_SerializeResult");
         try
         {
-            return (
-                (delegate* unmanaged[Cdecl]<nint, int, nint, nint, byte>)GetOriginalMethodMapped(self, 8)
-            )(GetOriginalInterface(self), resultHandle, outBuffer, outBufferSize);
+            lock (SynchronizationRoot)
+            {
+                var inventory = GetInterfaceContext(self).Inventory;
+                var callbacks = Runtime.Callbacks;
+                return SerializeInventoryResult(inventory, resultHandle, outBuffer, outBufferSize);
+            }
         }
         catch (Exception error)
         {
@@ -1281,7 +1309,7 @@ public static unsafe partial class Native
         }
     }
 
-    // bool DeserializeResult(SteamInventoryResult_t *pOutResultHandle, BUFFER_COUNT(punOutBufferSize) const void *pBuffer, uint32 unBufferSize, bool bRESERVED_MUST_BE_FALSE = false); RVA imported; direct_forward
+    // bool DeserializeResult(SteamInventoryResult_t *pOutResultHandle, BUFFER_COUNT(punOutBufferSize) const void *pBuffer, uint32 unBufferSize, bool bRESERVED_MUST_BE_FALSE = false); RVA imported; recovered_local
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static byte ISteamInventory002_DeserializeResult(
         nint self,
@@ -1294,12 +1322,18 @@ public static unsafe partial class Native
         TraceCall("ISteamInventory002_DeserializeResult");
         try
         {
-            return (
-                (delegate* unmanaged[Cdecl]<nint, nint, nint, uint, byte, byte>)GetOriginalMethodMapped(
-                    self,
-                    9
-                )
-            )(GetOriginalInterface(self), outResultHandle, buffer, unBufferSize, rESERVED_MUST_BE_FALSE);
+            lock (SynchronizationRoot)
+            {
+                var inventory = GetInterfaceContext(self).Inventory;
+                var callbacks = Runtime.Callbacks;
+                return DeserializeInventoryResult(
+                    inventory,
+                    callbacks,
+                    outResultHandle,
+                    buffer,
+                    unBufferSize
+                );
+            }
         }
         catch (Exception error)
         {
@@ -1622,7 +1656,7 @@ public static unsafe partial class Native
         }
     }
 
-    // bool GetItemDefinitionIDs(OUT_ARRAY_COUNT(punItemDefIDsArraySize,List of item definition IDs) SteamItemDef_t *pItemDefIDs, DESC(Size of array is passed in and actual size used is returned in this param) uint32 *punItemDefIDsArraySize); RVA imported; direct_forward
+    // bool GetItemDefinitionIDs(OUT_ARRAY_COUNT(punItemDefIDsArraySize,List of item definition IDs) SteamItemDef_t *pItemDefIDs, DESC(Size of array is passed in and actual size used is returned in this param) uint32 *punItemDefIDsArraySize); RVA imported; recovered_local
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static byte ISteamInventory002_GetItemDefinitionIDs(
         nint self,
@@ -1633,11 +1667,12 @@ public static unsafe partial class Native
         TraceCall("ISteamInventory002_GetItemDefinitionIDs");
         try
         {
-            return ((delegate* unmanaged[Cdecl]<nint, nint, nint, byte>)GetOriginalMethodMapped(self, 21))(
-                GetOriginalInterface(self),
-                itemDefIDs,
-                itemDefIDsArraySize
-            );
+            lock (SynchronizationRoot)
+            {
+                var inventory = GetInterfaceContext(self).Inventory;
+                var callbacks = Runtime.Callbacks;
+                return CopyInventoryDefinitionIds(inventory, itemDefIDs, itemDefIDsArraySize);
+            }
         }
         catch (Exception error)
         {
@@ -1646,7 +1681,7 @@ public static unsafe partial class Native
         }
     }
 
-    // bool GetItemDefinitionProperty(SteamItemDef_t iDefinition, const char *pchPropertyName, OUT_STRING_COUNT(punValueBufferSizeOut) char *pchValueBuffer, uint32 *punValueBufferSizeOut); RVA imported; direct_forward
+    // bool GetItemDefinitionProperty(SteamItemDef_t iDefinition, const char *pchPropertyName, OUT_STRING_COUNT(punValueBufferSizeOut) char *pchValueBuffer, uint32 *punValueBufferSizeOut); RVA imported; recovered_local
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static byte ISteamInventory002_GetItemDefinitionProperty(
         nint self,
@@ -1659,12 +1694,18 @@ public static unsafe partial class Native
         TraceCall("ISteamInventory002_GetItemDefinitionProperty");
         try
         {
-            return (
-                (delegate* unmanaged[Cdecl]<nint, int, nint, nint, nint, byte>)GetOriginalMethodMapped(
-                    self,
-                    22
-                )
-            )(GetOriginalInterface(self), iDefinition, propertyName, valueBuffer, valueBufferSizeOut);
+            lock (SynchronizationRoot)
+            {
+                var inventory = GetInterfaceContext(self).Inventory;
+                var callbacks = Runtime.Callbacks;
+                return CopyInventoryDefinitionProperty(
+                    inventory,
+                    iDefinition,
+                    propertyName,
+                    valueBuffer,
+                    valueBufferSizeOut
+                );
+            }
         }
         catch (Exception error)
         {
@@ -1694,7 +1735,7 @@ public static unsafe partial class Native
         }
     }
 
-    // bool GetEligiblePromoItemDefinitionIDs(CSteamID steamID, OUT_ARRAY_COUNT(punItemDefIDsArraySize,List of item definition IDs) SteamItemDef_t *pItemDefIDs, DESC(Size of array is passed in and actual size used is returned in this param) uint32 *punItemDefIDsArraySize); RVA imported; direct_forward
+    // bool GetEligiblePromoItemDefinitionIDs(CSteamID steamID, OUT_ARRAY_COUNT(punItemDefIDsArraySize,List of item definition IDs) SteamItemDef_t *pItemDefIDs, DESC(Size of array is passed in and actual size used is returned in this param) uint32 *punItemDefIDsArraySize); RVA imported; recovered_local
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static byte ISteamInventory002_GetEligiblePromoItemDefinitionIDs(
         nint self,
@@ -1706,9 +1747,15 @@ public static unsafe partial class Native
         TraceCall("ISteamInventory002_GetEligiblePromoItemDefinitionIDs");
         try
         {
-            return (
-                (delegate* unmanaged[Cdecl]<nint, ulong, nint, nint, byte>)GetOriginalMethodMapped(self, 24)
-            )(GetOriginalInterface(self), steamID, itemDefIDs, itemDefIDsArraySize);
+            lock (SynchronizationRoot)
+            {
+                var inventory = GetInterfaceContext(self).Inventory;
+                var callbacks = Runtime.Callbacks;
+                if (itemDefIDsArraySize == 0)
+                    return 0;
+                *(uint*)itemDefIDsArraySize = 0;
+                return 1;
+            }
         }
         catch (Exception error)
         {
@@ -2012,7 +2059,9 @@ public static unsafe partial class Native
         table[0] = (nint)(delegate* unmanaged[Cdecl]<nint, int, int>)&ISteamInventory002_GetResultStatus;
         table[1] = (nint)
             (delegate* unmanaged[Cdecl]<nint, int, nint, nint, byte>)&ISteamInventory002_GetResultItems;
-        table[2] = GetLegacyForwardingThunk(2);
+        table[2] = (nint)
+            (delegate* unmanaged[Cdecl]<nint, int, uint, nint, nint, nint, byte>)
+                &ISteamInventory002_GetResultItemProperty;
         table[3] = (nint)(delegate* unmanaged[Cdecl]<nint, int, uint>)&ISteamInventory002_GetResultTimestamp;
         table[4] = (nint)
             (delegate* unmanaged[Cdecl]<nint, int, ulong, byte>)&ISteamInventory002_CheckResultSteamID;
@@ -2020,8 +2069,11 @@ public static unsafe partial class Native
         table[6] = (nint)(delegate* unmanaged[Cdecl]<nint, nint, byte>)&ISteamInventory002_GetAllItems;
         table[7] = (nint)
             (delegate* unmanaged[Cdecl]<nint, nint, nint, uint, byte>)&ISteamInventory002_GetItemsByID;
-        table[8] = GetLegacyForwardingThunk(8);
-        table[9] = GetLegacyForwardingThunk(9);
+        table[8] = (nint)
+            (delegate* unmanaged[Cdecl]<nint, int, nint, nint, byte>)&ISteamInventory002_SerializeResult;
+        table[9] = (nint)
+            (delegate* unmanaged[Cdecl]<nint, nint, nint, uint, byte, byte>)
+                &ISteamInventory002_DeserializeResult;
         table[10] = (nint)
             (delegate* unmanaged[Cdecl]<nint, nint, nint, nint, uint, byte>)&ISteamInventory002_GenerateItems;
         table[11] = (nint)(delegate* unmanaged[Cdecl]<nint, nint, byte>)&ISteamInventory002_GrantPromoItems;
@@ -2043,12 +2095,17 @@ public static unsafe partial class Native
             (delegate* unmanaged[Cdecl]<nint, nint, ulong, nint, nint, uint, nint, nint, uint, byte>)
                 &ISteamInventory002_TradeItems;
         table[20] = (nint)(delegate* unmanaged[Cdecl]<nint, byte>)&ISteamInventory002_LoadItemDefinitions;
-        table[21] = GetLegacyForwardingThunk(21);
-        table[22] = GetLegacyForwardingThunk(22);
+        table[21] = (nint)
+            (delegate* unmanaged[Cdecl]<nint, nint, nint, byte>)&ISteamInventory002_GetItemDefinitionIDs;
+        table[22] = (nint)
+            (delegate* unmanaged[Cdecl]<nint, int, nint, nint, nint, byte>)
+                &ISteamInventory002_GetItemDefinitionProperty;
         table[23] = (nint)
             (delegate* unmanaged[Cdecl]<nint, ulong, ulong>)
                 &ISteamInventory002_RequestEligiblePromoItemDefinitionsIDs;
-        table[24] = GetLegacyForwardingThunk(24);
+        table[24] = (nint)
+            (delegate* unmanaged[Cdecl]<nint, ulong, nint, nint, byte>)
+                &ISteamInventory002_GetEligiblePromoItemDefinitionIDs;
         table[25] = (nint)
             (delegate* unmanaged[Cdecl]<nint, nint, nint, uint, ulong>)&ISteamInventory002_StartPurchase;
         table[26] = (nint)(delegate* unmanaged[Cdecl]<nint, ulong>)&ISteamInventory002_RequestPrices;

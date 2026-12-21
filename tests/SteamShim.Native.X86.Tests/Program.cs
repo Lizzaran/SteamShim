@@ -40,6 +40,8 @@ unsafe partial class Program
             TestAdaptedSretWithExtraArgument();
             TestTrackAppUsageEventWithExtraArgument();
             TestGenericForwarderWithExtraArgument();
+            TestCoopInterfacePassThrough();
+            TestOlderUtilsFailureReason();
             Console.WriteLine($"PASS: {checks} Native x86 runtime checks");
             return 0;
         }
@@ -76,7 +78,7 @@ unsafe partial class Program
         var iniPath = Path.Combine(root, "SteamShim.ini");
         File.WriteAllText(
             iniPath,
-            "[Main]\nRealAppId=5472080\nFakeAppId=480\nBuildId=42\n[DLC]\n5473560=Supporter Pack\n[Interfaces]\nUtils=true\n[Storage]\nSchemaCache=schema.json"
+            "[Main]\nRealAppId=70\nFakeAppId=480\nBuildId=42\n[DLC]\n110902=Test DLC\n[Interfaces]\nUtils=true\n[Storage]\nSchemaCache=schema.json"
         );
         var config = FixConfiguration.Load(iniPath);
         Native.Runtime = new FixRuntime(config, Path.Combine(root, "native"));
@@ -174,6 +176,84 @@ unsafe partial class Program
         var instance = (nint*)NativeMemory.Alloc((nuint)sizeof(nint));
         *instance = (nint)vtable;
         return (nint)instance;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    static nint OriginalCoopPassThrough(nint self) => 0x5A5A;
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]
+    static int OriginalFailureReasonProbe(nint self, ulong handle) => 57;
+
+    static void TestCoopInterfacePassThrough()
+    {
+        using var registry = new RegistryScope(new(), new(), new());
+        string[] versions = ["SteamMatchMaking009", "SteamNetworkingSockets013"];
+        foreach (var version in versions)
+        {
+            var original = CreateInterface();
+            var originalTable = *(nint**)original;
+            for (var slot = 0; slot < 64; ++slot)
+            {
+                originalTable[slot] = (nint)
+                    (delegate* unmanaged[Thiscall]<nint, nint>)&OriginalCoopPassThrough;
+            }
+
+            var wrapped = Native.Wrap(original, version);
+            Check(wrapped != 0 && wrapped != original, version + " is wrapped for pass-through");
+            var table = *(nint**)wrapped;
+            for (var slot = 0; slot < 64; ++slot)
+            {
+                Check(
+                    ((delegate* unmanaged[Thiscall]<nint, nint>)table[slot])(wrapped) == 0x5A5A,
+                    version + " slot " + slot + " forwards to the original"
+                );
+            }
+        }
+    }
+
+    static void TestOlderUtilsFailureReason()
+    {
+        using var registry = new RegistryScope(new(), new(), new());
+        (string Version, int Slot)[] versions =
+        [
+            ("SteamUtils002", 12),
+            ("SteamUtils004", 12),
+            ("SteamUtils005", 12),
+            ("SteamUtils006", 12),
+            ("SteamUtils007", 12),
+            ("SteamUtils008", 12),
+            ("SteamUtils009", 12),
+            ("SteamUtils010", 12),
+            ("SteamUtils011", 11),
+        ];
+        var localCall = Native.Runtime.Callbacks.Complete(123, [1]);
+        try
+        {
+            foreach (var (version, slot) in versions)
+            {
+                var original = CreateInterface();
+                (*(nint**)original)[slot] = (nint)
+                    (delegate* unmanaged[Thiscall]<nint, ulong, int>)&OriginalFailureReasonProbe;
+                var wrapped = Native.Wrap(original, version);
+                Check(wrapped != 0 && wrapped != original, version + " is wrapped");
+                var table = *(nint**)wrapped;
+                Check(
+                    ((delegate* unmanaged[Thiscall]<nint, ulong, int>)table[slot])(wrapped, localCall) == -1,
+                    version + " local API call reports no API-call failure"
+                );
+                Check(
+                    ((delegate* unmanaged[Thiscall]<nint, ulong, int>)table[slot])(
+                        wrapped,
+                        CallbackDispatcher.FirstOpaqueHandle
+                    ) == 57,
+                    version + " real-looking compact handle forwards to the original client"
+                );
+            }
+        }
+        finally
+        {
+            Native.Runtime.Callbacks.Forget(localCall);
+        }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvThiscall)])]

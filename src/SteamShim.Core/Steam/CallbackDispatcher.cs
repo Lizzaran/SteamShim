@@ -2,11 +2,22 @@ namespace SteamShim;
 
 public sealed record CallbackResult(ulong Handle, int CallbackId, byte[] Payload, bool Failed);
 
-/// <summary>Local API handles: [1337, 20000]. Never reuses a live handle.</summary>
+/// <summary>
+/// Local API call and opaque handles. API call handles use a tagged 64-bit
+/// space and are classified by live registry membership; APIs whose handle
+/// type is 32-bit ( inventory results and leaderboard ids ) keep the compact
+/// [FirstOpaqueHandle, LastOpaqueHandle] space. A live handle is never reused.
+/// </summary>
 public sealed class CallbackDispatcher
 {
-    public const ulong FirstHandle = 1337;
-    public const ulong LastHandle = 20000;
+    public const ulong FirstOpaqueHandle = 1337;
+    public const ulong LastOpaqueHandle = 20000;
+
+    // The low 32 bits stay outside the compact opaque range, so even buggy
+    // game code that truncates a SteamAPICall_t cannot collide with an
+    // inventory/leaderboard handle.
+    public const ulong FirstCallHandle = 0x5353484900010000UL + FirstOpaqueHandle;
+    public const ulong LastCallHandle = 0x5353484900010000UL + LastOpaqueHandle;
 
     // Handle-less events bypass the handle pool. Keep their number bounded so a
     // game that triggers notifications without draining the callback pump
@@ -15,7 +26,8 @@ public sealed class CallbackDispatcher
     internal const int MaximumHandlelessEvents = 16384;
     private const string NoCallHandles = "All local API handles are exhausted";
     private const string NoOpaqueHandles = "All local handles are exhausted";
-    private ulong nextHandle = FirstHandle;
+    private ulong nextHandle = FirstOpaqueHandle;
+    private ulong nextCallHandle = FirstCallHandle;
     private readonly object syncRoot = new();
     private int handlelessEvents;
     private long droppedHandlelessEvents;
@@ -31,7 +43,15 @@ public sealed class CallbackDispatcher
     private readonly HashSet<ulong> building = [];
 
     // A transfer can finish before or after its header is read.
-    private readonly Dictionary<ulong, bool> transfers = [];
+    [Flags]
+    private enum TransferState
+    {
+        Pending = 0,
+        HeaderRead = 1,
+        Delivered = 2,
+    }
+
+    private readonly Dictionary<ulong, TransferState> transfers = [];
     private readonly LinkedList<Notification> pendingEvents = [];
 
     // A query or inventory result owns its events, even when the numeric handles wrap.
@@ -60,7 +80,7 @@ public sealed class CallbackDispatcher
             {
                 if (closed)
                     return 0;
-                var handle = dispatcher.FindAvailableHandle(NoCallHandles);
+                var handle = dispatcher.FindAvailableCallHandle();
                 dispatcher.Publish(new CallbackResult(handle, callbackId, payload.ToArray(), false), this);
                 (calls ??= []).Add(handle);
                 return handle;
@@ -106,14 +126,55 @@ public sealed class CallbackDispatcher
         }
     }
 
-    public static bool IsLocal(ulong handle) => handle is >= FirstHandle and <= LastHandle;
+    public static bool IsLocalOpaque(ulong handle) => handle is >= FirstOpaqueHandle and <= LastOpaqueHandle;
+
+    /// <summary>
+    /// True only for API call handles currently owned by this dispatcher.
+    /// The numeric range of a SteamAPICall_t is opaque, so a real client
+    /// handle that happens to look local must still be forwarded.
+    /// </summary>
+    internal bool IsLocalCall(ulong handle)
+    {
+        lock (syncRoot)
+            return completedResults.ContainsKey(handle) || building.Contains(handle);
+    }
+
+    /// <summary>
+    /// Reports a local API call handle without asking the real client.
+    /// Successful calls are k_ESteamAPICallFailureNone; failed local I/O
+    /// operations use k_ESteamAPICallFailureNetworkFailure (1), the closest
+    /// available failure value, while their CallbackResult flag still carries
+    /// the precise completed/failed state.
+    /// </summary>
+    internal bool TryGetCallFailureReason(ulong handle, out int failureReason)
+    {
+        lock (syncRoot)
+        {
+            if (completedResults.TryGetValue(handle, out var completed))
+            {
+                failureReason = completed.Value.Result.Failed
+                    ? 1 // k_ESteamAPICallFailureNetworkFailure
+                    : -1; // k_ESteamAPICallFailureNone
+                return true;
+            }
+
+            if (building.Contains(handle))
+            {
+                failureReason = -1; // k_ESteamAPICallFailureNone
+                return true;
+            }
+        }
+
+        failureReason = 2; // k_ESteamAPICallFailureInvalidHandle
+        return false;
+    }
 
     public ulong Complete(int callbackId, ReadOnlySpan<byte> payload, bool failed = false)
     {
         var copy = payload.ToArray();
         lock (syncRoot)
         {
-            var handle = FindAvailableHandle(NoCallHandles);
+            var handle = FindAvailableCallHandle();
             return Publish(new CallbackResult(handle, callbackId, copy, failed));
         }
     }
@@ -122,7 +183,7 @@ public sealed class CallbackDispatcher
     {
         lock (syncRoot)
         {
-            var handle = FindAvailableHandle(NoCallHandles);
+            var handle = FindAvailableCallHandle();
             // A factory may reenter and wrap the entire handle range. Reserve its
             // handle until it returns, without publishing an incomplete event.
             building.Add(handle);
@@ -144,7 +205,7 @@ public sealed class CallbackDispatcher
         lock (syncRoot)
         {
             var handle = CompleteWithHandle(callbackId, payload);
-            transfers.Add(handle, false);
+            transfers.Add(handle, TransferState.Pending);
             return handle;
         }
     }
@@ -153,7 +214,10 @@ public sealed class CallbackDispatcher
     {
         lock (syncRoot)
         {
-            if (transfers.Remove(handle, out var headerRead) && headerRead)
+            if (
+                transfers.Remove(handle, out var state)
+                && (state & (TransferState.HeaderRead | TransferState.Delivered)) != 0
+            )
                 readResults.Add(handle);
         }
     }
@@ -195,8 +259,8 @@ public sealed class CallbackDispatcher
             }
 
             result.Value.Result.Payload.CopyTo(destination);
-            if (transfers.ContainsKey(handle))
-                transfers[handle] = true;
+            if (transfers.TryGetValue(handle, out var transfer))
+                transfers[handle] = transfer | TransferState.HeaderRead;
             else
                 readResults.Add(handle);
             failed = result.Value.Result.Failed;
@@ -221,10 +285,16 @@ public sealed class CallbackDispatcher
 
             // completedResults retains this node after it leaves the queue.
             if (result is { Handle: not 0 })
+            {
+                if (transfers.TryGetValue(result.Handle, out var transfer))
+                    transfers[result.Handle] = transfer | TransferState.Delivered;
+                else
+                    readResults.Add(result.Handle);
                 first.Value = first.Value with
                 {
                     Result = result with { Payload = result.Payload.ToArray() },
                 };
+            }
             pendingEvents.RemoveFirst();
             first.Value.Owner?.UnlinkEvent(first);
             return true;
@@ -297,7 +367,7 @@ public sealed class CallbackDispatcher
     {
         lock (syncRoot)
         {
-            var handle = FindAvailableHandle(NoOpaqueHandles);
+            var handle = FindAvailableOpaqueHandle();
             reservedHandles.Add(handle, owner);
             return handle;
         }
@@ -326,33 +396,49 @@ public sealed class CallbackDispatcher
     }
 
     // Called while holding syncRoot. It deliberately does not reserve the handle.
-    private ulong FindAvailableHandle(string exhaustionMessage)
+    private ulong FindAvailableCallHandle()
     {
-        const ulong handleCount = LastHandle - FirstHandle + 1;
-        if (
-            (ulong)(completedResults.Count - readResults.Count + reservedHandles.Count + building.Count)
-            >= handleCount
-        )
+        const ulong handleCount = LastCallHandle - FirstCallHandle + 1;
+        if ((ulong)(completedResults.Count - readResults.Count + building.Count) >= handleCount)
         {
-            throw new InvalidOperationException(exhaustionMessage);
+            throw new InvalidOperationException(NoCallHandles);
         }
 
         for (ulong attempt = 0; attempt < handleCount; attempt++)
         {
-            var handle = nextHandle;
-            nextHandle = nextHandle == LastHandle ? FirstHandle : nextHandle + 1;
+            var handle = nextCallHandle;
+            nextCallHandle = nextCallHandle == LastCallHandle ? FirstCallHandle : nextCallHandle + 1;
             if (readResults.Contains(handle))
                 Forget(handle);
-            if (
-                !completedResults.ContainsKey(handle)
-                && !reservedHandles.ContainsKey(handle)
-                && !building.Contains(handle)
-            )
+            if (!completedResults.ContainsKey(handle) && !building.Contains(handle))
             {
                 return handle;
             }
         }
 
-        throw new InvalidOperationException(exhaustionMessage);
+        throw new InvalidOperationException(NoCallHandles);
+    }
+
+    // Called while holding syncRoot. Opaque handles are the compact 32-bit
+    // resource space and are independent of API call handles.
+    private ulong FindAvailableOpaqueHandle()
+    {
+        const ulong handleCount = LastOpaqueHandle - FirstOpaqueHandle + 1;
+        if ((ulong)reservedHandles.Count >= handleCount)
+        {
+            throw new InvalidOperationException(NoOpaqueHandles);
+        }
+
+        for (ulong attempt = 0; attempt < handleCount; attempt++)
+        {
+            var handle = nextHandle;
+            nextHandle = nextHandle == LastOpaqueHandle ? FirstOpaqueHandle : nextHandle + 1;
+            if (!reservedHandles.ContainsKey(handle))
+            {
+                return handle;
+            }
+        }
+
+        throw new InvalidOperationException(NoOpaqueHandles);
     }
 }

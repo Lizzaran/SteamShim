@@ -13,6 +13,24 @@ from pathlib import Path
 import steam_abi
 
 
+# The evidence targets Steamworks' Windows x64 MSVC ABI. Headers use
+# platform guards for PS3/POSIX/server declarations, and callback structs
+# select their packing from the platform. Supplying the target's predefined
+# macros keeps those branches out of the Windows method/layout evidence.
+DEFAULT_MACROS = {
+    "_WIN32": "1",
+    "_WIN64": "1",
+    "_MSC_VER": "1930",
+    "_M_X64": "100",
+    "_M_AMD64": "100",
+    "__cplusplus": "199711",
+    "VALVE_CALLBACK_PACK_LARGE": "1",
+    # steamnetworkingtypes.h selects the SDR API in these SDK versions; each
+    # header is parsed independently, so supply the same build configuration.
+    "STEAMNETWORKINGSOCKETS_ENABLE_SDR": "1",
+}
+
+
 def discover_headers(directory):
     """Return the sorted unique names of every isteam*.h file under a directory."""
     directory = Path(directory)
@@ -98,10 +116,567 @@ def strip_comments(text):
     return "".join(out)
 
 
-def strip_preprocessor(text):
-    return "\n".join(
-        "" if re.match(r"^\s*#", line) else line for line in text.splitlines()
-    )
+_PP_NUMBER = re.compile(
+    r"(?:0[xX][0-9A-Fa-f]+|0[bB][01]+|\d+)[uUlL]*"
+)
+_PP_CHARACTER = re.compile(
+    r"'(?:\\(?:[abfnrtv\\'\"?]|x[0-9A-Fa-f]+|[0-7]{1,3})|[^'\\])'"
+)
+_PP_IDENTIFIER = re.compile(r"[A-Za-z_]\w*")
+_PP_TWO_CHAR = {"||", "&&", "==", "!=", "<=", ">=", "<<", ">>"}
+_PP_ONE_CHAR = set("+-*/%!~&|^<>?:()")
+
+
+def _pp_integer(text):
+    """Parse a C integer literal ( decimal, octal, hex or binary )."""
+    value = re.sub(r"[uUlL]+$", "", text)
+    if value[:2] in {"0x", "0X"}:
+        return int(value[2:], 16)
+    if value[:2] in {"0b", "0B"}:
+        return int(value[2:], 2)
+    if len(value) > 1 and value[0] == "0":
+        return int(value[1:], 8)
+    return int(value, 10)
+
+
+def _pp_character(text):
+    content = text[1:-1]
+    if content.startswith("\\"):
+        escapes = {
+            "a": 7,
+            "b": 8,
+            "f": 12,
+            "n": 10,
+            "r": 13,
+            "t": 9,
+            "v": 11,
+            "\\": 92,
+            "'": 39,
+            '"': 34,
+            "?": 63,
+        }
+        escaped = content[1:]
+        if escaped in escapes:
+            return escapes[escaped]
+        if escaped.startswith("x"):
+            return int(escaped[1:], 16)
+        return int(escaped, 8)
+    return ord(content)
+
+
+def _pp_tokenize(expression):
+    tokens = []
+    index = 0
+    while index < len(expression):
+        character = expression[index]
+        if character.isspace():
+            index += 1
+            continue
+        if character.isdigit():
+            match = _PP_NUMBER.match(expression, index)
+            if not match:
+                raise ValueError("invalid numeric literal")
+            tokens.append(("number", _pp_integer(match.group(0))))
+            index = match.end()
+            continue
+        if character == "'":
+            match = _PP_CHARACTER.match(expression, index)
+            if not match:
+                raise ValueError("invalid character constant")
+            tokens.append(("number", _pp_character(match.group(0))))
+            index = match.end()
+            continue
+        if character.isalpha() or character == "_":
+            match = _PP_IDENTIFIER.match(expression, index)
+            tokens.append(("identifier", match.group(0)))
+            index = match.end()
+            continue
+        two = expression[index : index + 2]
+        if two in _PP_TWO_CHAR:
+            tokens.append(("operator", two))
+            index += 2
+            continue
+        if character in _PP_ONE_CHAR:
+            tokens.append(("operator", character))
+            index += 1
+            continue
+        raise ValueError(f"unsupported character {character!r}")
+    return tokens
+
+
+class _PPParser:
+    """Recursive-descent parser for the C preprocessor #if grammar."""
+
+    def __init__(self, tokens, macros):
+        self.tokens = tokens
+        self.position = 0
+        self.macros = macros
+
+    def peek(self):
+        return self.tokens[self.position] if self.position < len(self.tokens) else None
+
+    def match(self, value):
+        token = self.peek()
+        if token is not None and token[1] == value:
+            self.position += 1
+            return True
+        return False
+
+    def expect(self, value):
+        if not self.match(value):
+            raise ValueError(f"expected {value!r}")
+
+    def parse(self):
+        if not self.tokens:
+            raise ValueError("empty preprocessor expression")
+        node = self.conditional()
+        if self.peek() is not None:
+            raise ValueError("unexpected token in preprocessor expression")
+        return node
+
+    def conditional(self):
+        condition = self.logical_or()
+        if self.match("?"):
+            when_true = self.conditional()
+            self.expect(":")
+            when_false = self.conditional()
+            return ("conditional", condition, when_true, when_false)
+        return condition
+
+    def logical_or(self):
+        node = self.logical_and()
+        while self.match("||"):
+            node = ("logical_or", node, self.logical_and())
+        return node
+
+    def logical_and(self):
+        node = self.bitwise_or()
+        while self.match("&&"):
+            node = ("logical_and", node, self.bitwise_or())
+        return node
+
+    def bitwise_or(self):
+        node = self.bitwise_xor()
+        while self.match("|"):
+            node = ("binary", "|", node, self.bitwise_xor())
+        return node
+
+    def bitwise_xor(self):
+        node = self.bitwise_and()
+        while self.match("^"):
+            node = ("binary", "^", node, self.bitwise_and())
+        return node
+
+    def bitwise_and(self):
+        node = self.equality()
+        while self.match("&"):
+            node = ("binary", "&", node, self.equality())
+        return node
+
+    def equality(self):
+        node = self.relational()
+        while True:
+            if self.match("=="):
+                node = ("binary", "==", node, self.relational())
+            elif self.match("!="):
+                node = ("binary", "!=", node, self.relational())
+            else:
+                return node
+
+    def relational(self):
+        node = self.shift()
+        while True:
+            for operator in ("<=", ">=", "<", ">"):
+                if self.match(operator):
+                    node = ("binary", operator, node, self.shift())
+                    break
+            else:
+                return node
+
+    def shift(self):
+        node = self.additive()
+        while True:
+            if self.match("<<"):
+                node = ("binary", "<<", node, self.additive())
+            elif self.match(">>"):
+                node = ("binary", ">>", node, self.additive())
+            else:
+                return node
+
+    def additive(self):
+        node = self.multiplicative()
+        while True:
+            if self.match("+"):
+                node = ("binary", "+", node, self.multiplicative())
+            elif self.match("-"):
+                node = ("binary", "-", node, self.multiplicative())
+            else:
+                return node
+
+    def multiplicative(self):
+        node = self.unary()
+        while True:
+            if self.match("*"):
+                node = ("binary", "*", node, self.unary())
+            elif self.match("/"):
+                node = ("binary", "/", node, self.unary())
+            elif self.match("%"):
+                node = ("binary", "%", node, self.unary())
+            else:
+                return node
+
+    def unary(self):
+        for operator in ("!", "~", "+", "-"):
+            if self.match(operator):
+                return ("unary", operator, self.unary())
+        return self.primary()
+
+    def primary(self):
+        token = self.peek()
+        if token is None:
+            raise ValueError("missing preprocessor operand")
+        kind, value = token
+        if kind == "number":
+            self.position += 1
+            return ("number", value)
+        if kind == "identifier":
+            self.position += 1
+            if value == "defined":
+                if self.match("("):
+                    name_token = self.peek()
+                    if name_token is None or name_token[0] != "identifier":
+                        raise ValueError("defined expects a macro name")
+                    self.position += 1
+                    self.expect(")")
+                else:
+                    name_token = self.peek()
+                    if name_token is None or name_token[0] != "identifier":
+                        raise ValueError("defined expects a macro name")
+                    self.position += 1
+                return ("defined", name_token[1])
+            return ("identifier", value)
+        if self.match("("):
+            node = self.conditional()
+            self.expect(")")
+            return node
+        raise ValueError(f"unexpected token {value!r}")
+
+
+def _macro_number(name, macros, seen=None):
+    """Resolve an object-like macro to an integer, expanding expressions."""
+    seen = set() if seen is None else set(seen)
+    if name in seen or name not in macros:
+        return 0
+    value = macros[name]
+    if isinstance(value, int):
+        return value
+    if not isinstance(value, str) or not value.strip():
+        return 0
+    seen.add(name)
+    return _pp_evaluate(value, macros, seen)
+
+
+def _pp_evaluate(expression, macros, seen=None):
+    tokens = _pp_tokenize(expression)
+    parser = _PPParser(_pp_expand_tokens(tokens, macros, seen), macros)
+    node = parser.parse()
+    seen = set() if seen is None else seen
+
+    def trunc_division(left, right):
+        if not right:
+            raise ZeroDivisionError("division by zero in preprocessor expression")
+        quotient = abs(left) // abs(right)
+        return -quotient if (left < 0) != (right < 0) else quotient
+
+    def evaluate(current):
+        kind = current[0]
+        if kind == "number":
+            return current[1]
+        if kind == "defined":
+            return 1 if current[1] in macros else 0
+        if kind == "identifier":
+            return _macro_number(current[1], macros, seen)
+        if kind == "unary":
+            value = evaluate(current[2])
+            operation = current[1]
+            if operation == "!":
+                return 0 if value else 1
+            if operation == "~":
+                return ~value
+            if operation == "+":
+                return value
+            if operation == "-":
+                return -value
+            raise ValueError("unsupported unary operator")
+        if kind == "logical_and":
+            return 1 if evaluate(current[1]) and evaluate(current[2]) else 0
+        if kind == "logical_or":
+            return 1 if evaluate(current[1]) or evaluate(current[2]) else 0
+        if kind == "conditional":
+            return (
+                evaluate(current[2])
+                if evaluate(current[1])
+                else evaluate(current[3])
+            )
+        if kind == "binary":
+            left = evaluate(current[2])
+            right = evaluate(current[3])
+            operation = current[1]
+            if operation == "|":
+                return left | right
+            if operation == "^":
+                return left ^ right
+            if operation == "&":
+                return left & right
+            if operation == "==":
+                return 1 if left == right else 0
+            if operation == "!=":
+                return 1 if left != right else 0
+            if operation == "<":
+                return 1 if left < right else 0
+            if operation == "<=":
+                return 1 if left <= right else 0
+            if operation == ">":
+                return 1 if left > right else 0
+            if operation == ">=":
+                return 1 if left >= right else 0
+            if operation == "<<":
+                return left << right
+            if operation == ">>":
+                return left >> right
+            if operation == "+":
+                return left + right
+            if operation == "-":
+                return left - right
+            if operation == "*":
+                return left * right
+            if operation == "/":
+                return trunc_division(left, right)
+            if operation == "%":
+                return left - trunc_division(left, right) * right
+            raise ValueError("unsupported binary operator")
+        raise ValueError("unsupported preprocessor node")
+
+    return int(evaluate(node))
+
+
+def _pp_expand_tokens(tokens, macros, active=None):
+    """Expand object-like macros as tokens, not as parenthesized values.
+
+    ``defined`` is resolved before any operand expansion. Function-like macros
+    are not expanded; their identifier becomes 0 and a following invocation
+    fails to parse, which surfaces a warning instead of guessing a signature.
+    """
+    active = set() if active is None else set(active)
+    expanded = []
+    index = 0
+    while index < len(tokens):
+        kind, value = tokens[index]
+        if kind == "identifier" and value == "defined":
+            index += 1
+            if index < len(tokens) and tokens[index] == ("operator", "("):
+                index += 1
+                if index >= len(tokens) or tokens[index][0] != "identifier":
+                    raise ValueError("defined expects a macro name")
+                name = tokens[index][1]
+                index += 1
+                if index >= len(tokens) or tokens[index] != ("operator", ")"):
+                    raise ValueError("defined expects a closing parenthesis")
+                index += 1
+            else:
+                if index >= len(tokens) or tokens[index][0] != "identifier":
+                    raise ValueError("defined expects a macro name")
+                name = tokens[index][1]
+                index += 1
+            expanded.append(("number", 1 if name in macros else 0))
+            continue
+        if kind == "identifier":
+            index += 1
+            if value in active:
+                raise ValueError(f"recursive macro expansion: {value}")
+            if value not in macros:
+                expanded.append(("number", 0))
+                continue
+            replacement = macros[value]
+            if replacement is None:
+                expanded.append(("number", 0))
+                continue
+            if isinstance(replacement, int):
+                expanded.append(("number", replacement))
+                continue
+            if not isinstance(replacement, str):
+                expanded.append(("number", 0))
+                continue
+            if not replacement.strip():
+                continue
+            expanded.extend(
+                _pp_expand_tokens(
+                    _pp_tokenize(replacement), macros, active | {value}
+                )
+            )
+            continue
+        expanded.append((kind, value))
+        index += 1
+    return expanded
+
+
+def _eval_condition_state(expression, macros, warnings=None):
+    """Return True, False or None for an unparseable condition.
+
+    The evaluator follows C operator precedence, expands object-like macro
+    tokens recursively, and short-circuits ``&&``, ``||`` and ``?:``.
+    Unknown identifiers are false. ``None`` means the condition cannot be
+    evaluated; callers keep every possible branch and record a warning.
+    """
+    text = expression.strip()
+    if not text:
+        return False
+    try:
+        return bool(_pp_evaluate(text, macros))
+    except (ValueError, ZeroDivisionError, OverflowError, RecursionError):
+        if warnings is not None:
+            warnings.append(f"cannot evaluate preprocessor condition: {expression!r}")
+        return None
+
+
+def _eval_condition(expression, macros, warnings=None):
+    """Boolean compatibility wrapper; unknown conditions keep their branch."""
+    return _eval_condition_state(expression, macros, warnings) is not False
+
+
+def _combine_condition(parent, condition):
+    """Combine a parent frame state with a child condition (None = unknown)."""
+    if parent is False:
+        return False
+    if parent is True:
+        return condition
+    return None if condition is not False else False
+
+
+def _filter_conditionals(text, macros=None, keep_directives=False, warnings=None):
+    """Blank inactive conditional branches while preserving line numbers.
+
+    Conditional directives themselves are blanked. Non-conditional active
+    directives remain when ``keep_directives`` is true, so callers such as
+    the pack parser can still see active ``#pragma pack`` lines.
+    """
+    macros = dict(DEFAULT_MACROS if macros is None else macros)
+    physical = text.splitlines()
+    output = []
+    frames = []
+    index = 0
+    while index < len(physical):
+        line = physical[index]
+        if not line.lstrip().startswith("#"):
+            state = frames[-1]["state"] if frames else True
+            output.append(line if state is not False else "")
+            index += 1
+            continue
+        logical = line
+        span = 1
+        while logical.rstrip().endswith("\\") and index + span < len(physical):
+            logical = logical.rstrip()[:-1].rstrip() + " " + physical[index + span].strip()
+            span += 1
+        match = re.match(r"^\s*#\s*(\w+)\b(.*)$", logical, re.S)
+        directive = match.group(1).lower() if match else ""
+        argument = match.group(2).strip() if match else ""
+        parent_state = frames[-1]["state"] if frames else True
+        if directive in {"if", "ifdef", "ifndef"}:
+            if directive == "ifdef":
+                condition = argument in macros
+            elif directive == "ifndef":
+                condition = argument not in macros
+            else:
+                condition = _eval_condition_state(argument, macros, warnings)
+            state = _combine_condition(parent_state, condition)
+            frames.append(
+                {
+                    "parent": parent_state,
+                    "state": state,
+                    "taken": state,
+                    "else": False,
+                }
+            )
+            output.extend([""] * span)
+        elif directive == "elif":
+            if frames:
+                frame = frames[-1]
+                condition = _eval_condition_state(argument, macros, warnings)
+                if frame["parent"] is False or frame["else"]:
+                    state = False
+                elif frame["taken"] is True:
+                    state = False
+                elif frame["taken"] is None:
+                    state = None if condition is not False else False
+                else:
+                    state = _combine_condition(frame["parent"], condition)
+                frame["state"] = state
+                if frame["taken"] is not True:
+                    if state is True:
+                        frame["taken"] = True
+                    elif state is None:
+                        frame["taken"] = None
+            output.extend([""] * span)
+        elif directive == "else":
+            if frames:
+                frame = frames[-1]
+                if frame["parent"] is False or frame["else"]:
+                    state = False
+                elif frame["taken"] is True:
+                    state = False
+                elif frame["taken"] is None:
+                    state = None
+                else:
+                    state = _combine_condition(frame["parent"], True)
+                frame["state"] = state
+                if frame["taken"] is not True:
+                    frame["taken"] = True
+                frame["else"] = True
+            output.extend([""] * span)
+        elif directive == "endif":
+            if frames:
+                frames.pop()
+            output.extend([""] * span)
+        elif parent_state is False:
+            output.extend([""] * span)
+        else:
+            if parent_state is True and directive == "define":
+                definition = re.match(r"([A-Za-z_]\w*)(.*)$", argument, re.S)
+                if definition:
+                    name, tail = definition.group(1), definition.group(2)
+                    macros[name] = None if tail.startswith("(") else tail.strip()
+            elif parent_state is True and directive == "undef":
+                macros.pop(argument, None)
+            if keep_directives:
+                output.append(line)
+                output.extend([""] * (span - 1))
+            else:
+                output.extend([""] * span)
+        index += span
+    return "\n".join(output)
+
+
+def strip_preprocessor(text, warnings=None):
+    """Drop preprocessor directives including backslash-continued macros.
+
+    Inactive platform branches are evaluated first, so PS3/POSIX/server
+    declarations cannot shift the Windows vtable slots. Macro bodies such as
+    ``struct callbackname##_t {`` are still removed with their continuations.
+    """
+    filtered = _filter_conditionals(text, warnings=warnings)
+    output = []
+    continued = False
+    for line in filtered.splitlines():
+        if continued:
+            continued = line.rstrip().endswith("\\")
+            output.append("")
+            continue
+        if re.match(r"^\s*#", line):
+            continued = line.rstrip().endswith("\\")
+            output.append("")
+            continue
+        output.append(line)
+    return "\n".join(output)
 
 
 def matching_brace(text, opening):
@@ -128,11 +703,29 @@ def matching_paren(text, opening):
     raise ValueError("unbalanced parentheses")
 
 
+_DESTRUCTOR_DECLARATION = re.compile(
+    r"\bvirtual\s+(?:(?:inline|constexpr)\s+)*~([A-Za-z_]\w*)\s*"
+    r"\(\s*(?:void\s*)?\)\s*"
+    r"(?:noexcept(?:\s*\([^)]*\))?\s*)?"
+    r"(?:override\s*)?"
+    r"(?:=\s*(?:0|default)\s*;|\{)",
+    re.S,
+)
+
+
 def parse_methods(class_body):
-    """Parse pure virtual methods in declaration order, with ABI profile."""
+    """Parse pure virtual methods and virtual destructors in declaration order.
+
+    A virtual destructor occupies a vtable slot even when it is not a pure
+    interface method. It is recorded as an uncataloged destructor marker so
+    slot assignment shifts every following method correctly; catalog import
+    skips the marker and the generated table leaves that slot pass-through.
+    """
     methods = []
     for match in re.finditer(r"\bvirtual\b([^;{}]*?)=\s*0\s*;", class_body, re.S):
         declaration = clean_whitespace(match.group(1))
+        if declaration.lstrip().startswith("~"):
+            continue
         opening = declaration.find("(")
         if opening <= 0:
             continue
@@ -165,12 +758,25 @@ def parse_methods(class_body):
             )
             method["abiStable"] = scalar
             method["tolerantEligible"] = tolerant
-        methods.append(method)
-    return methods
+        methods.append((match.start(), method))
+    for match in _DESTRUCTOR_DECLARATION.finditer(class_body):
+        methods.append(
+            (
+                match.start(),
+                {
+                    "name": "~" + match.group(1),
+                    "signature": "virtual ~" + match.group(1) + "()",
+                    "destructor": True,
+                },
+            )
+        )
+    methods.sort(key=lambda item: item[0])
+    return [method for _, method in methods]
 
 
-def _layout_pack_values(text):
+def _layout_pack_values(text, warnings=None):
     """Return the active #pragma pack value for every source line."""
+    text = _filter_conditionals(text, keep_directives=True, warnings=warnings)
     values = []
     stack = []
     current = None
@@ -199,7 +805,7 @@ def _layout_pack_values(text):
     return values
 
 
-def _layout_integer_constants(texts):
+def _layout_integer_constants(texts, warnings=None):
     """Resolve simple compile-time constants used in array bounds."""
     constants = {}
     for text in texts:
@@ -208,7 +814,7 @@ def _layout_integer_constants(texts):
             name, expression = match.group(1), match.group(2).strip()
             if expression and not expression.endswith("\\"):
                 constants.setdefault(name, expression)
-        code = strip_preprocessor(without_comments)
+        code = strip_preprocessor(without_comments, warnings)
         for match in re.finditer(
             r"\bconst\s+[A-Za-z_][\w\s:]*?\b(\w+)\s*=\s*([^;{}]+);",
             code,
@@ -532,12 +1138,12 @@ def _layout_closure(layouts, name, stack=()):
 def parse_layouts(texts, warnings=None):
     """Parse struct/class data layouts from already-read header texts."""
     warnings = warnings if warnings is not None else []
-    substitute = _layout_integer_constants(list(texts.values()))
+    substitute = _layout_integer_constants(list(texts.values()), warnings)
     definitions = []
     for header, text in texts.items():
         without_comments = strip_comments(text)
-        code = strip_preprocessor(without_comments)
-        packs = _layout_pack_values(without_comments)
+        code = strip_preprocessor(without_comments, warnings)
+        packs = _layout_pack_values(without_comments, warnings)
         for match in re.finditer(
             r"\b(struct|class)\s+([A-Za-z_]\w*)\s*(?::[^;{]*)?\{", code
         ):
@@ -652,7 +1258,7 @@ def parse_headers(label, directory, header_names, warnings):
     found = {}
     for text in raw.values():
         without_comments = strip_comments(text)
-        code = strip_preprocessor(without_comments)
+        code = strip_preprocessor(without_comments, warnings)
         for match in re.finditer(r"\bclass\s+(ISteam\w+)\s*(?::[^;{]*)?\s*\{", code):
             class_name = match.group(1)
             opening = match.end() - 1
