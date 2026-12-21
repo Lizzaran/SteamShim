@@ -89,7 +89,7 @@ public sealed partial class LauncherTests
                 loader
             )
                 && GameWindowActivator.IsLoaderConsoleTitle("SteamShim.Loader.exe", loader)
-                && !GameWindowActivator.IsLoaderConsoleTitle("How They Built the Pyramids", loader)
+                && !GameWindowActivator.IsLoaderConsoleTitle("Other Application", loader)
                 && !GameWindowActivator.IsLoaderConsoleTitle(@"C:\Other\SteamShim.Loader.exe", loader),
             "the focus helper only reclaims focus from its own loader console"
         );

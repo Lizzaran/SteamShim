@@ -6,13 +6,13 @@ unsafe partial class Program
     {
         // The original ticket from the real client is kept; only the AppID
         // field is replaced with our RealAppId.
-        var tickets = new TicketService(new FixConfiguration { RealAppId = 5472080 });
+        var tickets = new TicketService(new FixConfiguration { RealAppId = 70 });
         var target = new byte[128];
         target[0x48] = 0x11;
         uint ticketLength = 128;
         Check(
             tickets.ProcessSession(target, ref ticketLength, 17) == 17
-                && BitConverter.ToUInt32(target, 0x48) == 5472080,
+                && BitConverter.ToUInt32(target, 0x48) == 70,
             "session ticket app ID patch"
         );
 

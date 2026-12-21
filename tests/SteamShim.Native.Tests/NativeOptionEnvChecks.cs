@@ -83,7 +83,7 @@ unsafe partial class Program
             string ini = OptionEnvWriteIni(
                 Path.Combine(root, "SteamShim.ini"),
                 "[Main]",
-                "RealAppId=5472080",
+                "RealAppId=70",
                 "FakeAppId=480",
                 "BuildId=42",
                 "[Storage]",

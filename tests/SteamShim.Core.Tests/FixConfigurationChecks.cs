@@ -124,7 +124,7 @@ partial class Program
         var otherInstall = Directory.CreateDirectory(Path.Combine(root, "install-target")).FullName;
         var full = FixConfiguration.LoadText(
             "[Main]\n"
-                + "RealAppId=5472080\n"
+                + "RealAppId=70\n"
                 + "FakeAppId=481\n"
                 + "BuildId=12345\n"
                 + "Language=german\n"
@@ -151,7 +151,7 @@ partial class Program
                 + "DataDirectory=saves\n",
             fullSource
         );
-        Check(full.RealAppId == 5472080, "full: RealAppId");
+        Check(full.RealAppId == 70, "full: RealAppId");
         Check(full.FakeAppId == 481, "full: FakeAppId");
         Check(full.BuildId == 12345, "full: BuildId");
         Check(full.Language == "german", "full: Language");
@@ -196,13 +196,13 @@ partial class Program
         );
         Check(full.Enabled("UnknownInterface"), "full: unknown interface still enabled");
         Check(
-            full.Owns(5472080) && full.Owns(110902) && full.Owns(42) && !full.Owns(7),
+            full.Owns(70) && full.Owns(110902) && full.Owns(42) && !full.Owns(7),
             "full: ownership with DLC and locked rest"
         );
         Check(
             full.InitialEnvironment()["SteamOverlayGameId"] == "481"
                 && full.ConnectedEnvironment()["SteamAppId"] == "481"
-                && full.ConnectedEnvironment()["SteamGameId"] == "5472080",
+                && full.ConnectedEnvironment()["SteamGameId"] == "70",
             "full: fake app id reaches environments"
         );
 

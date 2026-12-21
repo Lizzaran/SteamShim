@@ -15,7 +15,7 @@ parser.add_argument("--hide-module", action="store_true")
 parser.add_argument("--result", type=Path)
 args = parser.parse_args()
 folder = args.dll.resolve().parent
-app = 5472080
+app = 70
 kernel = c.WinDLL("kernel32", use_last_error=True)
 
 
@@ -35,7 +35,7 @@ kernel.VirtualQuery.argtypes = [c.c_void_p, c.POINTER(MemoryBasicInformation), c
 kernel.VirtualQuery.restype = c.c_size_t
 kernel.VirtualProtect.argtypes = [c.c_void_p, c.c_size_t, c.c_uint32, c.POINTER(c.c_uint32)]
 kernel.VirtualProtect.restype = c.c_int
-ini = f"[Main]\nRealAppId={app}\nFakeAppId=480\n[Misc]\nHideModule={str(args.hide_module).lower()}\n[DLC]\n5473560=Supporter Pack\n[Storage]\nSchemaCache=schema.json\nDataDirectory=data\n"
+ini = f"[Main]\nRealAppId={app}\nFakeAppId=480\n[Misc]\nHideModule={str(args.hide_module).lower()}\n[DLC]\n110902=Test DLC\n[Storage]\nSchemaCache=schema.json\nDataDirectory=data\n"
 boolean_cases = {
     "One": ("1", 1),
     "True": ("true", 1),
@@ -404,7 +404,7 @@ try:
     forwarded = c.CFUNCTYPE(c.c_uint8, c.c_void_p)(vtable[1])
     check(forwarded(apps) == 1, "original method forwarding")
     owns = c.CFUNCTYPE(c.c_uint8, c.c_void_p, c.c_uint32)(vtable[6])
-    check(owns(apps, 5473560) == 1 and owns(apps, 42) == 0, "DLC ownership")
+    check(owns(apps, 110902) == 1 and owns(apps, 42) == 0, "DLC ownership")
     owner = c.CFUNCTYPE(c.c_void_p, c.c_void_p, c.c_void_p)(vtable[20])
     steamid = c.c_uint64()
     owner(apps, c.byref(steamid))
