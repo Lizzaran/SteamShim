@@ -13,6 +13,7 @@ public sealed class FixRuntime
     public string DataDirectory { get; }
     public SchemaCatalog Schema { get; }
     public TicketService Tickets { get; }
+    internal SteamConnectionGuard Connection { get; } = new();
 
     public FixRuntime(FixConfiguration configuration, string dataDirectory)
     {

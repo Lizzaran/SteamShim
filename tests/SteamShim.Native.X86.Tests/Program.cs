@@ -20,6 +20,7 @@ unsafe partial class Program
     {
         Environment.SetEnvironmentVariable("STEAMSHIM_DISABLE_SELF_BOOTSTRAP", "1");
         Environment.SetEnvironmentVariable("STEAMSHIM_QUIET", "1");
+        Native.SteamConnectionFailureOverride = _ => { };
         Environment.SetEnvironmentVariable("SHIM_STRICT_ABI", null);
     }
 

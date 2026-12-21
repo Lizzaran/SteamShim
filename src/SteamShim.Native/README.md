@@ -141,6 +141,11 @@ The gate logic lives in
 - **Welcome guard.** Core's `WelcomeGuard` shows one non-blocking welcome per game
   build and writes its marker. `HideModule` suppresses both; `STEAMSHIM_QUIET`
   suppresses only the dialog.
+- **Steam connection failure.** Core's `SteamConnectionGuard` treats a zero pipe or
+  user handle from the connection handshake as a failure. The Native host shows a
+  blocking English error dialog, regardless of `STEAMSHIM_QUIET`, hides the game's
+  own windows, and exits the game with code 1 after the dialog is acknowledged; the
+  error stays open until then.
 - **Overlay host.** When `[Misc] Overlay=true`, a worker loads
   `SteamShim.Overlay.dll` from the shim directory, hides it when `HideModule` is set
   and resolves its pinned ordinals. It passes the resolved client path via ordinal 5,

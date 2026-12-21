@@ -411,8 +411,7 @@ public static unsafe partial class Native
                     // cleanly instead of reusing the ended session.
                     flatClient = 0;
                     flatSessionEnded = true;
-                    LastSteamPipe = 0;
-                    LastSteamUser = 0;
+                    ClearSteamConnection();
                     LastWrappedClient = 0;
                 }
 

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -22,6 +23,37 @@ public static unsafe partial class Native
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int MessageBoxW(nint window, string text, string title, uint flags);
+
+    [DllImport("user32.dll")]
+    private static extern byte EnumWindows(
+        delegate* unmanaged[Stdcall]<nint, nint, byte> callback,
+        nint parameter
+    );
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(nint window, out uint processId);
+
+    [DllImport("user32.dll")]
+    private static extern byte ShowWindowAsync(nint window, int command);
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    private static byte HideCurrentProcessWindow(nint window, nint parameter)
+    {
+        _ = parameter;
+        if (
+            GetWindowThreadProcessId(window, out var processId) != 0
+            && processId == (uint)Environment.ProcessId
+        )
+        {
+            _ = ShowWindowAsync(window, 0);
+        }
+        return 1;
+    }
+
+    private static void HideCurrentProcessWindows()
+    {
+        _ = EnumWindows(&HideCurrentProcessWindow, 0);
+    }
 
     /// <summary>
     /// Auto-closing error dialog: a blocking MessageBox on the bootstrap

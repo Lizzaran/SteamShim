@@ -11,6 +11,7 @@ unsafe partial class Program
     internal static void DisableSelfBootstrapForTests()
     {
         Environment.SetEnvironmentVariable("STEAMSHIM_DISABLE_SELF_BOOTSTRAP", "1");
+        Native.SteamConnectionFailureOverride = _ => { };
     }
 
     sealed class FakeWelcome : IWelcomePlatform
@@ -93,6 +94,7 @@ unsafe partial class Program
         TestNativeInterfaceRegressions();
         TestNativeRuntimeRegressions();
         TestNativeAbiAndAttachChecks();
+        TestSteamConnectionChecks();
         TestX86ThunkArgumentEvidence();
         TestNativeLoaderLockChecks();
         TestHideModulePolicies();

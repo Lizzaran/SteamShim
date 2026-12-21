@@ -96,6 +96,8 @@ only in memory.
 - **Welcome.** `WelcomeGuard.RunOnce` shows a one-time dialog when the target executable's fingerprint (size plus last-write UTC ticks, or `missing`)
   differs from `welcome.mark` in the data directory, then writes the marker atomically. An unreadable marker shows the dialog without being overwritten,
   and marker write failures are ignored. Native supplies `IWelcomePlatform` and skips both dialog and marker when `HideModule` is enabled.
+- **Steam connection.** `SteamConnectionGuard` records the `ConnectToGlobalUser` handshake result with its pipe and user handles. A zero handle marks the
+  connection failed and raises its event once; the Native host subscribes to show the blocking error and close the game.
 
 ## Dependencies
 

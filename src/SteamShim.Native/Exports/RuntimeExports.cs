@@ -33,6 +33,7 @@ public static unsafe partial class Native
             // published until the revalidated commit below.
             var config = FixConfiguration.LoadConfigured(ReadUtf8String(iniPath));
             var runtime = new FixRuntime(config, Path.GetFullPath(ReadUtf8String(dataPath)));
+            AttachSteamConnectionHandler(runtime);
             // One-time welcome per game BUILD: the marker stores the
             // running executable's fingerprint ( size + mtime ), so game
             // updates make the dialog reappear exactly once ( the dialog

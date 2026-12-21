@@ -32,6 +32,7 @@ partial class Program
             WriteLocalFixtures(root);
             TestStorageAndStats(root);
             TestCallbacks();
+            TestSteamConnectionGuard();
             TestInventoryAndWorkshop(root);
             TestCallbackBoundaries();
             TestLeaderboardPayloads();
